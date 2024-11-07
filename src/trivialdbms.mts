@@ -32,9 +32,9 @@ export class Database {
 }
 
 class Cursor {
-  create(){}
+  constructor(){}
   next(){}
-  hasNext():boolean{return false}
+  hasNext(): boolean{return false}
 }
 
 /** Questions to be answered
