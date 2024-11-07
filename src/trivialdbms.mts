@@ -79,4 +79,23 @@ export class Database {
     this.recordsCount--;
     this.recordsListPosition = newRecordsListPosition;
   }
+
+  async createCollection(name: string){}
+  async deleteCollection(name: string){}
+  //async changeCollectionName(old_collection_name: string, new_collection_name: string){} ==> Do we do this?
+  async createDocument(id: string, collection_name: string){} // Should "id" always be a string?
+  async deleteDocument(id: string, collection_name: string){}
+  //async changeDocumentId(collection_name: string, old_document_id: string, new_document_id: string){} ==> Do we do this?
+  async createField(collection_name: string, document_id: string, key: string, value: boolean | string | number, traversable: boolean){}
+  async deleteField(collection_name: string, document_id: string, key: string){}
+  async changeFieldValue(collection_name: string, document_id: string, key: string, new_value: boolean | string | number, traversable: boolean){}
+  //async changeFieldName(collection_name: string, document_id: string, old_key: string, new_key: string){} ==> Do we do this?
+
+  async getCollection(name: string){}
+  async getDocument(id: string, collection_name: string){}
+  //async getFieldValue(collection_name: string, document_id: string, key: string){} ==> Do we do this?
+
+  //
 }
+
+
