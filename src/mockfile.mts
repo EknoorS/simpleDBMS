@@ -24,7 +24,7 @@ export class MockFile implements File {
   // Invariant: for each `[key, value]` in `newSectors`, and for each buffer in `value`, buffer.length === sectorSize
   private newSectors: Map<number, Buffer[]> = new Map();
 
-  public constructor(sectorSize: number) {
+  public constructor(sectorSize: number = 512) {
     this.sectorSize = sectorSize;
     this.size = 0;
   }
