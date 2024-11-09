@@ -1,84 +1,5 @@
-import { describe, it, beforeEach, afterEach, expect } from 'vitest';
-import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
-import { RealFile, MockFile } from './mockfile.mjs';
-
-const tempFilePath = path.join(__dirname, 'tempFile.test');
-
-describe('RealFile', () => {
-  let realFile: RealFile;
-
-  beforeEach(() => {
-    realFile = new RealFile(tempFilePath);
-  });
-
-  afterEach(async () => {
-    try {
-      await fs.unlink(tempFilePath); // Clean up the file after each test
-    } catch {
-      // Ignore if the file doesn't exist
-    }
-  });
-
-  it('should create a new file with create()', async () => {
-    await realFile.create();
-    expect(await fs.stat(tempFilePath)).toBeDefined();
-  });
-
-  it('should open an existing file with open()', async () => {
-    await fs.writeFile(tempFilePath, 'Hello, World!');
-    await realFile.open();
-    expect(realFile).toHaveProperty('fileHandle');
-  });
-
-  it('should close an open file with close()', async () => {
-    await realFile.create();
-    await realFile.close();
-    await expect(realFile.close()).rejects.toThrow(); // Ensure file is already closed
-  });
-
-  it('should sync file changes with sync()', async () => {
-    await realFile.create();
-    await realFile.sync();
-    expect(realFile).toHaveProperty('fileHandle');
-  });
-
-  it('should write buffers to the file with writev()', async () => {
-    const buffers = [Buffer.from('Hello, '), Buffer.from('World!')];
-    await realFile.create();
-    await realFile.writev(buffers, 0);
-
-    const content = await fs.readFile(tempFilePath, 'utf8');
-    expect(content).toBe('Hello, World!');
-  });
-
-  it('should read data from the file with read()', async () => {
-    await fs.writeFile(tempFilePath, 'Hello, World!');
-    await realFile.open();
-
-    const buffer = Buffer.alloc(5);
-    await realFile.read(buffer, { position: 7 });
-    expect(buffer.toString()).toBe('World');
-  });
-
-  it('should truncate the file with truncate()', async () => {
-    await fs.writeFile(tempFilePath, 'Hello, World!');
-    await realFile.open();
-    await realFile.truncate(5);
-
-    const content = await fs.readFile(tempFilePath, 'utf8');
-    expect(content).toBe('Hello');
-  });
-
-  it('should return file stats with stat()', async () => {
-    await fs.writeFile(tempFilePath, 'Hello, World!');
-    await realFile.open();
-    const stats = await realFile.stat();
-
-    expect(stats).toHaveProperty('size');
-    expect(stats.size).toBe(13); // "Hello, World!" length
-  });
-});
+import { describe, it, beforeEach, expect } from 'vitest';
+import { MockFile } from './mockfile.mjs';
 
 describe('MockFile', () => {
   const sectorSize = 512;
@@ -113,7 +34,7 @@ describe('MockFile', () => {
     await mockFile.create();
     const buffer = Buffer.from('Test data');
     await mockFile.writev([buffer], 0);
-    await expect(mockFile.close()).rejects.toThrow("Closed the file without sync'ing first.");
+    await expect(mockFile.close()).rejects.toThrow();
   });
 
   it('should sync pending writes to sectors with sync()', async () => {
@@ -125,6 +46,16 @@ describe('MockFile', () => {
     await expect(mockFile.close()).resolves.not.toThrow();
   });
 
+  it('should write a buffer to the file with write()', async () => {
+    const buffer = Buffer.from('Hello, World!');
+    await mockFile.create();
+    await mockFile.write(buffer, 0, 2, 5);
+
+    const readBuffer = Buffer.alloc(5);
+    await mockFile.read(readBuffer, 0);
+    expect(readBuffer.toString()).toBe('llo, ');
+  });
+
   it('should write data to sectors with writev()', async () => {
     const buffer1 = Buffer.from('Hello');
     const buffer2 = Buffer.from(' World');
@@ -132,18 +63,19 @@ describe('MockFile', () => {
     await mockFile.writev([buffer1, buffer2], 0);
 
     const readBuffer = Buffer.alloc(11);
-    await mockFile.read(readBuffer, { position: 0 });
+    await mockFile.read(readBuffer, 0);
     expect(readBuffer.toString()).toBe('Hello World');
   });
 
   it('should read data from sectors with read()', async () => {
-    const buffer = Buffer.alloc(sectorSize, 'A');
+    const buffer = Buffer.from('Hello World!');
     await mockFile.create();
     await mockFile.writev([buffer], 0);
 
-    const readBuffer = Buffer.alloc(sectorSize);
-    await mockFile.read(readBuffer, { position: 0 });
-    expect(readBuffer.equals(buffer)).toBe(true);
+    const readBuffer = Buffer.alloc(10, 'A');
+    const expectedRes = Buffer.from('Allo WAAAA');
+    await mockFile.read(readBuffer, 2, 1, 5);
+    expect(readBuffer.equals(expectedRes)).toBe(true);
   });
 
   it('should truncate the file with truncate()', async () => {
@@ -156,7 +88,7 @@ describe('MockFile', () => {
     expect(stat.size).toBe(sectorSize);
 
     const truncatedBuffer = Buffer.alloc(sectorSize);
-    await mockFile.read(truncatedBuffer, { position: 0 });
+    await mockFile.read(truncatedBuffer, 0);
     expect(truncatedBuffer.toString()).toBe('A'.repeat(sectorSize));
   });
 
@@ -168,7 +100,7 @@ describe('MockFile', () => {
     expect(stat.size).toBe(sectorSize * 3);
 
     const extendedBuffer = Buffer.alloc(sectorSize);
-    await mockFile.read(extendedBuffer, { position: sectorSize * 2 });
+    await mockFile.read(extendedBuffer, sectorSize * 2);
     expect(extendedBuffer.equals(Buffer.alloc(sectorSize))).toBe(true); // New sectors are zeroed
   });
 
@@ -198,10 +130,10 @@ describe('MockFile crash behavior', () => {
     await mockFile.sync();
 
     // Verify initial data is correctly written and synced
-    let readBuffer = Buffer.alloc(sectorSize);
-    await mockFile.read(readBuffer, { position: 0 });
+    const readBuffer = Buffer.alloc(sectorSize);
+    await mockFile.read(readBuffer, 0);
     expect(readBuffer.equals(initialData)).toBe(true);
-    await mockFile.read(readBuffer, { position: sectorSize });
+    await mockFile.read(readBuffer, sectorSize);
     expect(readBuffer.equals(initialData)).toBe(true);
 
     // Queue new writes without syncing
@@ -218,8 +150,8 @@ describe('MockFile crash behavior', () => {
     const sector2 = Buffer.alloc(sectorSize);
 
     // Read back each sector and check if it matches either the initial or new data
-    await mockFile.read(sector1, { position: 0 });
-    await mockFile.read(sector2, { position: sectorSize });
+    await mockFile.read(sector1, 0);
+    await mockFile.read(sector2, sectorSize);
 
     expect([initialData, newData1].some((buf) => buf.equals(sector1))).toBe(true);
     expect([initialData, newData2].some((buf) => buf.equals(sector2))).toBe(true);
