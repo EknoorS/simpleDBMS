@@ -34,14 +34,14 @@ type Tree = Node | null;
  * If the node's children are themselves interior nodes, this function calls itself recursively on the appropriate child.
  * Then, it replaces the child by the recursive call's result (after splitting it if it is overfull).
  */
-function insertIntoSubtree(node: InteriorNode, value: string): InteriorNode {
+function insertIntoSubtree(_node: InteriorNode, _value: string): InteriorNode {
   throw new Error('Not yet implemented');
 }
 
 /**
  * If the tree is an interior node, calls insertIntoSubtree on it. Then, if the result is overfull, it splits it into multiple nodes.
  */
-function insert(tree: Tree, value: string): Tree {
+function insert(_tree: Tree, _value: string): Tree {
   throw new Error('Not yet implemented');
 }
 
@@ -55,7 +55,7 @@ function insert(tree: Tree, value: string): Tree {
  * - otherwise, it must have a successor. If it has size 2, it is merged with the successor.
  * - otherwise, the successor has size 3. The successor's first child is split off and added to the end of the child.
  */
-function deleteFromSubtree(node: InteriorNode, value: string): InteriorNode {
+function deleteFromSubtree(_node: InteriorNode, _value: string): InteriorNode {
   throw new Error('Not yet implemented');
 }
 
@@ -63,9 +63,11 @@ function deleteFromSubtree(node: InteriorNode, value: string): InteriorNode {
  * If the tree is an interior node, calls deleteFromSubtree on it. Then, if the result is underfull,
  * it uses the sole child node as the new root node.
  */
-function delete_(tree: Tree, value: string): Tree {
+function delete_(_tree: Tree, _value: string): Tree {
   throw new Error('Not yet implemented');
 }
+
+export const _unusedForNow = [deleteFromSubtree, insertIntoSubtree];
 
 process.nextTick(() => {
   let tree: Tree = null;
