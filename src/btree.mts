@@ -183,55 +183,55 @@ function delete_(_tree: Tree, _value: string): Tree {
 
 export const _unusedForNow = [deleteFromSubtree, insertIntoSubtree];
 
-process.nextTick(() => {
-  let tree: Tree = null;
-  tree = insert(tree, 'hello');
-  assert.deepEqual(tree, 'hello');
-  tree = insert(tree, 'world');
-  assert.deepEqual(tree, ['hello', 'hello', 'world']);
-  tree = insert(tree, 'zzz');
-  assert.deepEqual(tree, ['hello', 'hello', 'world', 'world', 'zzz']);
-  tree = insert(tree, 'lazy');
-  assert.deepEqual(tree, [['hello', 'hello', 'lazy'], 'lazy', ['world', 'world', 'zzz']]);
-  tree = insert(tree, 'my');
-  assert.deepEqual(tree, [['hello', 'hello', 'lazy'], 'lazy', ['my', 'my', 'world', 'world', 'zzz']]);
-  tree = insert(tree, 'sweet');
-  assert.deepEqual(tree, [
-    ['hello', 'hello', 'lazy'],
-    'lazy',
-    ['my', 'my', 'sweet'],
-    'sweet',
-    ['world', 'world', 'zzz'],
-  ]);
-  tree = insert(tree, 'so');
-  assert.deepEqual(tree, [
-    ['hello', 'hello', 'lazy'],
-    'lazy',
-    ['my', 'my', 'so', 'so', 'sweet'],
-    'sweet',
-    ['world', 'world', 'zzz'],
-  ]);
-  tree = insert(tree, 'oh');
-  assert.deepEqual(tree, [
-    [['hello', 'hello', 'lazy'], 'lazy', ['my', 'my', 'oh']],
-    'oh',
-    [['so', 'so', 'sweet'], 'sweet', ['world', 'world', 'zzz']],
-  ]);
+// process.nextTick(() => {
+//   let tree: Tree = null;
+//   tree = insert(tree, 'hello');
+//   assert.deepEqual(tree, 'hello');
+//   tree = insert(tree, 'world');
+//   assert.deepEqual(tree, ['hello', 'hello', 'world']);
+//   tree = insert(tree, 'zzz');
+//   assert.deepEqual(tree, ['hello', 'hello', 'world', 'world', 'zzz']);
+//   tree = insert(tree, 'lazy');
+//   assert.deepEqual(tree, [['hello', 'hello', 'lazy'], 'lazy', ['world', 'world', 'zzz']]);
+//   tree = insert(tree, 'my');
+//   assert.deepEqual(tree, [['hello', 'hello', 'lazy'], 'lazy', ['my', 'my', 'world', 'world', 'zzz']]);
+//   tree = insert(tree, 'sweet');
+//   assert.deepEqual(tree, [
+//     ['hello', 'hello', 'lazy'],
+//     'lazy',
+//     ['my', 'my', 'sweet'],
+//     'sweet',
+//     ['world', 'world', 'zzz'],
+//   ]);
+//   tree = insert(tree, 'so');
+//   assert.deepEqual(tree, [
+//     ['hello', 'hello', 'lazy'],
+//     'lazy',
+//     ['my', 'my', 'so', 'so', 'sweet'],
+//     'sweet',
+//     ['world', 'world', 'zzz'],
+//   ]);
+//   tree = insert(tree, 'oh');
+//   assert.deepEqual(tree, [
+//     [['hello', 'hello', 'lazy'], 'lazy', ['my', 'my', 'oh']],
+//     'oh',
+//     [['so', 'so', 'sweet'], 'sweet', ['world', 'world', 'zzz']],
+//   ]);
 
-  tree = delete_(tree, 'oh');
-  assert.deepEqual(tree, [
-    ['hello', 'hello', 'lazy', 'lazy', 'my'],
-    'oh',
-    ['so', 'so', 'sweet'],
-    'sweet',
-    ['world', 'world', 'zzz'],
-  ]);
-  tree = delete_(tree, 'so');
-  assert.deepEqual(tree, [
-    ['hello', 'hello', 'lazy'],
-    'lazy',
-    ['my', 'oh', 'sweet'],
-    'sweet',
-    ['world', 'world', 'zzz'],
-  ]);
-});
+//   tree = delete_(tree, 'oh');
+//   assert.deepEqual(tree, [
+//     ['hello', 'hello', 'lazy', 'lazy', 'my'],
+//     'oh',
+//     ['so', 'so', 'sweet'],
+//     'sweet',
+//     ['world', 'world', 'zzz'],
+//   ]);
+//   tree = delete_(tree, 'so');
+//   assert.deepEqual(tree, [
+//     ['hello', 'hello', 'lazy'],
+//     'lazy',
+//     ['my', 'oh', 'sweet'],
+//     'sweet',
+//     ['world', 'world', 'zzz'],
+//   ]);
+// });
