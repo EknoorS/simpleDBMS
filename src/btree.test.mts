@@ -45,6 +45,7 @@ describe('BTree', () => {
     btree.insert(1, 'one');
     expect(btree.next()).toEqual([1, 'one']);
     expect(btree.next(1)).toEqual([5, 'five']);
+    expect(btree.next(7)).toEqual([10, 'ten']);
     expect(btree.next(10)).toBeUndefined();
     btree.remove(5);
     expect(btree.get(5)).toBeUndefined();
@@ -86,6 +87,7 @@ describe('BTree', () => {
     btree.insert('aa', 'small');
     expect(btree.next()).toEqual(['aa', 'small']);
     expect(btree.next('aa')).toEqual(['bb', 'middle']);
+    expect(btree.next('xx')).toEqual(['zz', 'big']);
     expect(btree.next('zz')).toBeUndefined();
     btree.remove('bb');
     expect(btree.get('bb')).toBeUndefined();

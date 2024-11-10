@@ -96,20 +96,22 @@ export class BTree<Key, Value> {
 
   /**
    * Gets the key-value tree having the given key.
+   * If the given key is not present, returns undefined.
    */
   get(key: Key): Value | undefined {
     return this.mockStorage.filter((kv) => kv[0] === key)[0]?.[1];
   }
 
   /**
-   * Gets the key-value pair right after the given key.
+   * Gets the key-value pair whose key is the smallest key in the btree
+   * that is bigger than the given key.
    */
   next(key?: Key): [Key, Value] | undefined {
     if (!key) return this.mockStorage[0];
     let pos = -1;
     for (let i = 0; i < this.mockStorage.length; i++) {
-      if (this.mockStorage[i][0] === key) {
-        pos = i + 1;
+      if (this.config.compareKeys(this.mockStorage[i][0], key) > 0) {
+        pos = i;
         break;
       }
     }
