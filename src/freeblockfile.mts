@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date
+// @date 
 
 import type { Branded } from './utils.mjs';
 import type { File } from './mockfile.mjs';

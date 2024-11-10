@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date
+// @date 2024-11-8
 
 import { describe, expect, test } from 'vitest';
 import { InMemoryBlockFileMock, type ByteString } from './freeblockfile.mjs';
