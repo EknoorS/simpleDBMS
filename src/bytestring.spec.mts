@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 
+// @date
 
 import { it, expect, describe } from 'vitest';
 import type { ByteString } from './bytestring.mjs';

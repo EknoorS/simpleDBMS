@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-10-21
+// @date
 
 declare const __brand: unique symbol;
 type Brand<B> = { [__brand]: B };
