@@ -1,4 +1,118 @@
 import assert from 'node:assert';
+import { BLOCK_SIZE, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import type { File } from './mockfile.mjs';
+
+/**
+ * Represents the interface for configuring a BTree.
+ */
+export interface BTreeConfig<Key, Value> {
+  /**
+   * Returns a number less than zero, equal to zero,
+   * or greater than zero if `key1` is less than,
+   * equal to, or greater than `key2`, respectively.
+   */
+  compareKeys(key1: Key, key2: Key): number;
+
+  /**
+   * Converts the given key in a ByteString.
+   */
+  keyToBytes(key: Key): ByteString;
+
+  /**
+   * Converts the given value in a ByteString.
+   */
+  valueToBytes(value: Value): ByteString;
+
+  /**
+   * Converts the given ByteString to a key.
+   */
+  bytesToKey(bytes: ByteString): Key;
+
+  /**
+   * Converts the given ByteString to a value.
+   */
+  bytesToValue(bytes: ByteString): Value;
+
+  /**
+   * The maximal size of the ByteString that
+   * keyToBytes can return.
+   */
+  readonly keySize: number;
+
+  /**
+   * The maximal size of the ByeString that
+   * valueToBytes can return.
+   */
+  readonly valueSize: number;
+}
+
+export type NodePointer = VirtualAddress;
+
+export class BTree<Key, Value> {
+  private config: BTreeConfig<Key, Value>;
+  private mockStorage: [Key, Value][] = [];
+  private root: NodePointer | undefined;
+
+  /**
+   * Creates the BTree object that lives in the provided file.
+   * If root is provided, this BTree handles the already-existing
+   * BTree at that location. Otherwise, it starts form an empty BTree.
+   *
+   * The following should hold:
+   * 3 * config.keySize + 3 * config.valueSize <= BLOCK_SIZE
+   */
+  constructor(config: BTreeConfig<Key, Value>, _file: File, root?: NodePointer) {
+    assert(3 * config.keySize + 3 * config.valueSize <= BLOCK_SIZE);
+    this.config = config;
+    this.root = root;
+  }
+
+  /**
+   * Returns the address of the root of the BTree in its file, if not empty.
+   */
+  getRoot(): NodePointer | undefined {
+    return this.root;
+  }
+
+  /**
+   * Inserts a key-value pair in the BTree.
+   * The key can't already be present in the BTree.
+   */
+  insert(key: Key, value: Value): void {
+    if (this.mockStorage.filter((kv) => kv[0] === key).length) throw new Error('key already present');
+    this.mockStorage.push([key, value]);
+    this.mockStorage.sort((a, b) => this.config.compareKeys(a[0], b[0]));
+  }
+
+  /**
+   * Removes the key-value pair having the given key.
+   */
+  remove(key: Key): void {
+    this.mockStorage = this.mockStorage.filter((kv) => kv[0] !== key);
+  }
+
+  /**
+   * Gets the key-value tree having the given key.
+   */
+  get(key: Key): Value | undefined {
+    return this.mockStorage.filter((kv) => kv[0] === key)[0]?.[1];
+  }
+
+  /**
+   * Gets the key-value pair right after the given key.
+   */
+  next(key?: Key): [Key, Value] | undefined {
+    if (!key) return this.mockStorage[0];
+    let pos = -1;
+    for (let i = 0; i < this.mockStorage.length; i++) {
+      if (this.mockStorage[i][0] === key) {
+        pos = i + 1;
+        break;
+      }
+    }
+    return this.mockStorage[pos];
+  }
+}
 
 /*
 
