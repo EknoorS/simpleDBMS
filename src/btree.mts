@@ -181,7 +181,7 @@ function delete_(_tree: Tree, _value: string): Tree {
   throw new Error('Not yet implemented');
 }
 
-export const _unusedForNow = [deleteFromSubtree, insertIntoSubtree];
+export const _unusedForNow = [deleteFromSubtree, insertIntoSubtree, delete_, insert];
 
 // process.nextTick(() => {
 //   let tree: Tree = null;
