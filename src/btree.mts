@@ -1,9 +1,9 @@
 // @author Petar Vitorac
-// @date 2024-11-10
+// @date 
 
 import assert from 'node:assert';
 import { BLOCK_SIZE, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
-import type { File } from './mockfile.mjs';
+import type { File } from './file.mjs';
 
 /**
  * Represents the interface for configuring a BTree.

@@ -1,9 +1,9 @@
 // @author Vladislav Morozov
-// @date 2024-11-8
+// @date 
 
 import { describe, expect, test } from 'vitest';
 import { InMemoryBlockFileMock, type ByteString } from './freeblockfile.mjs';
-import { MockFile } from './mockfile.mjs';
+import { MockFile } from './file.mjs';
 
 describe.each([InMemoryBlockFileMock])('BlockFile', (c) => {
   test('works', async () => {

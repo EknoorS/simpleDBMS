@@ -1,8 +1,8 @@
 // @author Vladislav Morozov
-// @date 2024-11-8
+// @date
 
 import type { Branded } from './utils.mjs';
-import type { File } from './mockfile.mjs';
+import type { File } from './file.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;
@@ -34,7 +34,7 @@ export class InMemoryBlockFileMock {
     await file.truncate(size);
     for (let i = 0; i * BLOCK_SIZE < size; i++) {
       imf.file[i] = Buffer.alloc(BLOCK_SIZE);
-      await file.read(imf.file[i]!, { position: i * BLOCK_SIZE });
+      await file.read(imf.file[i]!, i * BLOCK_SIZE);
     }
     return imf;
   }
