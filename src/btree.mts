@@ -187,7 +187,6 @@ function delete_(_tree: Tree, _value: string): Tree {
 }
 
 export const _unusedForNow = [deleteFromSubtree, insertIntoSubtree, delete_, insert];
->>>>>>> main
 
 import { fileURLToPath } from 'url';
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
