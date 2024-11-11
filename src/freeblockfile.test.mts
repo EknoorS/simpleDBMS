@@ -1,11 +1,24 @@
 // @author Vladislav Morozov
-// @date 2024-11-8
+// @date 2024-11-11
 
 import { describe, expect, test } from 'vitest';
-import { InMemoryBlockFileMock, type ByteString } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, PageTableFile, type ByteString } from './freeblockfile.mjs';
 import { MockFile } from './mockfile.mjs';
 
-describe.each([InMemoryBlockFileMock])('BlockFile', (c) => {
+describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
+  test('block 0 works', async () => {
+    const mockFile = new MockFile();
+    const blockFile = await c.open(mockFile);
+    const test = 'test';
+    await blockFile.write(0, Buffer.from(test) as ByteString);
+    const res1 = await blockFile.read(0, 4);
+    expect(res1.toString()).toEqual(test);
+    await blockFile.commit();
+    // discard blockFile2
+    const blockFile2 = await c.open(mockFile);
+    const res2 = await blockFile2.read(0, 4);
+    expect(res2.toString()).toEqual(test);
+  });
   test('works', async () => {
     const mockFile = new MockFile();
     const blockFile = await c.open(mockFile);
@@ -18,8 +31,8 @@ describe.each([InMemoryBlockFileMock])('BlockFile', (c) => {
     // discard blockFile2
     const blockFile2 = await c.open(mockFile);
     const res2 = await blockFile2.read(a1 + 10, 4);
+    expect(res2.toString()).toEqual(test);
     await blockFile2.free(a1);
     await blockFile2.commit();
-    expect(res2.toString()).toEqual(test);
   });
 });
