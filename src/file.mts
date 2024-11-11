@@ -1,3 +1,6 @@
+// @author Rik Robben
+// @date 11-11-2024
+
 import assert from 'node:assert/strict';
 import * as fsPromises from 'node:fs/promises';
 import random from 'random';

@@ -1,3 +1,6 @@
+// @author Rik Robben
+// @date 11-11-2024
+
 import { describe, it, beforeEach, afterEach, expect } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
