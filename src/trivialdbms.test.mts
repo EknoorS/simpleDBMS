@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { Database } from './trivialdbms.mjs';
-import { MockFile } from './mockfile.mjs';
-import { RealFile } from './file.mjs';
+import { RealFile, MockFile } from './file.mjs';
 
 async function testOneCommit(deepEqual: (x: unknown, y: unknown) => void) {
   const file = new MockFile(512);
