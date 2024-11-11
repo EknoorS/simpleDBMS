@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 2024-11-6
+// @date 2024-11-11
 /**
  * Immutable buffer type
  * To allow an additional non-mutating Buffer function, the string literal name of this function can be added inside Pick<>
