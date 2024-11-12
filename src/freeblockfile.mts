@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-11
+// @date 2024-11-12
 
 import type { Branded } from './utils.mjs';
 import type { File } from './mockfile.mjs';
@@ -13,7 +13,12 @@ export type ByteString = Branded<Buffer, 'replace this'>; // placeholder
 export type VirtualAddress = number;
 type PhysicalAddress = number;
 const OFFSET_MASK = (BLOCK_SIZE - 1) >>> 0;
-const BLOCKID_MASK = (maxAddress - OFFSET_MASK) >>> 0;
+if (OFFSET_MASK + 1 !== BLOCK_SIZE) throw new Error(`Arithmetic error: 32bit overflow!!!`);
+function decomposeAddress(address: number): [blockId: number, offset: number] {
+  const offset = address & OFFSET_MASK;
+  const blockId = (address - offset) / BLOCK_SIZE;
+  return [blockId, offset];
+}
 /**
  * All writing methods must be awaited, reading cannot run in parallel with writing.
  */
@@ -41,7 +46,8 @@ export class InMemoryBlockFileMock {
   }
 
   private translate(address: VirtualAddress): MockPhysicalAddress {
-    return { blockId: (address & BLOCKID_MASK) / BLOCK_SIZE, offset: address & OFFSET_MASK } as MockPhysicalAddress;
+    const [blockId, offset] = decomposeAddress(address);
+    return { blockId: blockId, offset: offset } as MockPhysicalAddress;
   }
 
   private validate(address: VirtualAddress) {
@@ -126,18 +132,13 @@ export class InMemoryBlockFileMock {
   }
 }
 
-const P0MASK = 0b111111111_000000000_000000000_000000000;
-const P1MASK = 0b111111111_000000000_000000000;
-const P2MASK = 0b111111111_000000000;
-const P3MASK = 0b111111111;
-const P0D = 0b1_000000000_000000000_000000000;
-const P1D = 0b1_000000000_000000000;
-const P2D = 0b1_000000000;
+const PAMASK = 0b111111111;
+const PAD = 0b1_000000000;
 const PTE_VALID_MASK = 0b1;
 const PTE_FULL_MASK = 0b10;
 const MAX_VT_CACHE_SIZE = 65536;
 /**
- * Page tables!!!
+ * Page tables.
  * Virtual address : | 11 bits: it's a float, you only get 53 | 5 ignored | 9 page | 9 page | 9 page | 9 page | 12 offset |
  * In total: 281 TB VA space + 0.4% physical for the pages
  *
@@ -197,7 +198,7 @@ export class PageTableFile {
 
   private async dupForW(pBlockId: number, page = false): Promise<number> {
     if (this.writable.has(pBlockId)) throw new Error('Redundant');
-    const pBlockId2 = await this._allocPhysicalBlock();
+    const pBlockId2 = await this.allocPhysicalBlock();
     let pBlock;
     if (page) {
       pBlock = this.vtCache.get(pBlockId);
@@ -227,6 +228,24 @@ export class PageTableFile {
     return pBlock;
   }
 
+  private getPTE(pBlock: Buffer, pA: number) {
+    const pte = pBlock.readDoubleLE(pA * 8);
+    const [pBlockId, offset] = decomposeAddress(pte);
+    const valid = Boolean(offset & PTE_VALID_MASK);
+    return { pte: pte, pBlockId: pBlockId, valid: valid };
+  }
+
+  private decomposeVBlockId(vBlockId: number) {
+    const p3A = vBlockId & PAMASK;
+    let rest = (vBlockId - p3A) / PAD;
+    const p2A = rest & PAMASK;
+    rest = (rest - p2A) / PAD;
+    const p1A = rest & PAMASK;
+    rest = (rest - p1A) / PAD;
+    const p0A = rest & PAMASK;
+    return [p0A, p1A, p2A, p3A];
+  }
+
   /**
    * Translates the address. If the intent is to write / create, copies the data over if necessary
    */
@@ -237,13 +256,8 @@ export class PageTableFile {
     free = false,
   ): Promise<PhysicalAddress> {
     if (create) toWrite = true;
-    const vBlockId = (address & BLOCKID_MASK) / BLOCK_SIZE;
-    const offset = address & OFFSET_MASK;
-    const p0A = (vBlockId & P0MASK) / P0D;
-    const p1A = (vBlockId & P1MASK) / P1D;
-    const p2A = (vBlockId & P2MASK) / P2D;
-    const p3A = vBlockId & P3MASK;
-    const pnA = [p0A, p1A, p2A, p3A];
+    const [vBlockId, offset] = decomposeAddress(address);
+    const pnA = this.decomposeVBlockId(vBlockId);
     if (toWrite && !this.writable.has(this.root)) this.root = await this.dupForW(this.root, true);
     let pBlockId = this.root;
     const initialResPath = [pBlockId, 0, 0, 0, 0];
@@ -256,14 +270,12 @@ export class PageTableFile {
       let updatePTE = false;
       if (!pteValid) {
         if (!create) throw new Error(`Address ${address} is invalid!`);
-        npBlockId = await this._allocPhysicalBlock();
-        const npBlockBuf = Buffer.alloc(BLOCK_SIZE);
-        await this.realFile.writev([npBlockBuf], npBlockId * BLOCK_SIZE);
-        if (i < pnA.length - 1) this.vtCache.set(npBlockId, npBlockBuf);
+        if (i < pnA.length - 1) npBlockId = await this.allocPTBlock();
+        else npBlockId = await this.allocPhysicalBlock(true);
         updatePTE = true;
       } else {
         if (i == pnA.length - 1 && create) throw new Error('Attempted to create over an existing address');
-        npBlockId = (pte & BLOCKID_MASK) / BLOCK_SIZE;
+        npBlockId = decomposeAddress(pte)[0];
         if (free && i == pnA.length - 1) {
           pBlock.writeDoubleLE(0, piA * 8);
           if (!this.writable.has(pBlockId)) throw new Error('Cannot write');
@@ -321,11 +333,18 @@ export class PageTableFile {
     await this._free(pAddress);
   }
 
-  private async _allocPhysicalBlock(fill = false) {
+  private async allocPTBlock() {
+    const buf = Buffer.alloc(BLOCK_SIZE);
+    const pBlockId = await this.allocPhysicalBlock(true, buf);
+    this.vtCache.set(pBlockId, buf);
+    return pBlockId;
+  }
+
+  private async allocPhysicalBlock(fill = false, buf?: Buffer) {
     const size = (await this.realFile.stat()).size;
     if (size & OFFSET_MASK) throw new Error(`Invalid file size ${size}, ${size & OFFSET_MASK} extra bytes.`);
     await this.realFile.truncate(size + BLOCK_SIZE);
-    if (fill) await this.realFile.writev([Buffer.alloc(BLOCK_SIZE)], size);
+    if (fill || buf) await this.realFile.writev([buf ?? Buffer.alloc(BLOCK_SIZE)], size);
     const pBlockId = size / BLOCK_SIZE;
     this.writable.add(pBlockId);
     return pBlockId;
@@ -335,10 +354,10 @@ export class PageTableFile {
     if (lengthInBlocks > 1) throw new Error('Unimplemented');
     for (let pA = 0; pA < BLOCK_SIZE / 8; pA++) {
       const pte = page.readDoubleLE(pA * 8);
-      if (pte & PTE_FULL_MASK) continue;
-      if (depth === 3 && pte & PTE_VALID_MASK) continue;
-      if (depth === 3 || !(pte & PTE_VALID_MASK)) return pA;
-      const nppBlockId = (pte & BLOCKID_MASK) / BLOCK_SIZE;
+      const [nppBlockId, flags] = decomposeAddress(pte);
+      if (flags & PTE_FULL_MASK) continue;
+      if (depth === 3 && flags & PTE_VALID_MASK) continue;
+      if (depth === 3 || !(flags & PTE_VALID_MASK)) return pA;
       const npBlock = await this.getPT(nppBlockId);
       const vBlockIdPart = await this.findPTSlotRec(npBlock, lengthInBlocks, depth + 1);
       return vBlockIdPart + pA * 512 ** (3 - depth);
