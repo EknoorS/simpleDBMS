@@ -11,7 +11,6 @@ if (maxAddress & (maxAddress + 1)) throw new Error(`Max address is not a power o
 export type ByteString = Branded<Buffer, 'replace this'>; // placeholder
 
 export type VirtualAddress = number;
-type PhysicalAddress = number;
 const OFFSET_MASK = (BLOCK_SIZE - 1) >>> 0;
 if (OFFSET_MASK + 1 !== BLOCK_SIZE) throw new Error(`Arithmetic error: 32bit overflow!!!`);
 function decomposeAddress(address: number): [blockId: number, offset: number] {
