@@ -27,39 +27,33 @@ export class Database {
   ) {
 
   }
-
-  // Assignment:
-
-  async createDocument(document_id: string, collection_name: string, key_traversable_value_pairs: Map<string, number | string | boolean>){} 
-  async deleteDocument(document_id: string, collection_name: string){} 
-  async createCursor(collection_name: string, key: string, start_value: boolean  | number | string){}
-  async commit(){}
-
-  // Potential extra:
-  // ILIAS: many of these seem to be quite important in the essential functioning of the system so not very potential I think
-  /**
-  async deleteCollection(name: string){}
-  async changeCollectionName(old_collection_name: string, new_collection_name: string){} 
-  async changeDocumentId(collection_name: string, old_document_id: string, new_document_id: string){}
-  async addField(collection_name: string, document_id: string, key: string, value: boolean | string | number, traversable: boolean){}
-  async deleteField(collection_name: string, document_id: string, key: string){}
-  async changeFieldValue(collection_name: string, document_id: string, key: string, new_value: boolean | string | number, traversable: boolean){}
-  async changeFieldName(collection_name: string, document_id: string, old_key: string, new_key: string){} 
-  async getCollection(name: string){}
-  async getDocument(id: string, collection_name: string){}
-  async getFieldValue(collection_name: string, document_id: string, key: string){} 
-   */
+  // basic functions (to be made async)
+  createDocument(document_id: string, collection_name: string, key_traversable_value_pairs: Map<string, number|string|boolean>):void {} 
+  deleteDocument(document_id: string, collection_name: string):void {} 
+  createCursor(collection_name: string, key: string, start_value: number|string, higher_than_start_value: boolean):Cursor {return new Cursor([], 0)}
+  commit():void {}
+  // other functions (to be made async)
+  deleteCollection(name: string):void {}
+  changeCollectionName(old_collection_name: string, new_collection_name: string):void {} 
+  changeDocumentId(collection_name: string, old_document_id: string, new_document_id: string):void {}
+  addField(collection_name: string, document_id: string, key: string, value: boolean|string|number, traversable: boolean):void {}
+  deleteField(collection_name: string, document_id: string, key: string):void {}
+  changeFieldValue(collection_name: string, document_id: string, key: string, new_value: boolean|string|number, traversable: boolean):void {}
+  changeFieldName(collection_name: string, document_id: string, old_key: string, new_key: string):void {} 
+  getCollection(name: string):Set<Map<string, string|number|boolean>> {return new Set<Map<string, string|number|boolean>>()}
+  getDocument(id: string, collection_name: string):Map<string, string|number|boolean> {return new Map<string, string|number|boolean>()}
+  getFieldValue(collection_name: string, document_id: string, key: string):string|number|boolean {return 0} 
 }
 
 class Cursor {
-  private constructor(
+  constructor(
     private blocksToDo: Array<number>,
     private btreeZeroBlock: number, 
   ){
     //blocksToDo.push(btreeZeroBlock.rootNode)
   }
-  next(){}
-  hasNext(): boolean{return this.blocksToDo.length>0}
+  next():string|number {return 0}
+  hasNext():boolean {return this.blocksToDo.length>0}
 }
 
 /** Questions to be answered
