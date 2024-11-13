@@ -126,7 +126,15 @@ export class Database {
    * @param oldKey field with this name has to exist
    * @param newKey new name of the given field
    */
-  changeFieldName(collectionName: string, documentId: string|number, oldKey: string, newKey: string):void {} 
+  changeSingleFieldName(collectionName: string, documentId: string|number, oldKey: string, newKey: string):void {} 
+    /**
+   * Change name of a all fields with given field name of a given document in a given collection
+   * 
+   * @param collectionName collection with this name has to exist
+   * @param oldKey field with this name has to exist
+   * @param newKey new name of the given field
+   */
+  changeAllFieldNames(collectionName: string, oldKey: string, newKey: string):void {} 
   /**
    * Get a representation of the whole DataBase
    * 
