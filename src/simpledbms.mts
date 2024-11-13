@@ -16,7 +16,6 @@ import type { InMemoryBlockFileMock } from './freeblockfile.mjs';
 export class Database {
   private constructor(
     private file: InMemoryBlockFileMock,
-    private current_cursor: Cursor|undefined //Should this later be expanded to a list of cursors (i.e. can multiple queries be performed at the same time)?
     /** File layout:
      * - zero block 
      * - list of collections
