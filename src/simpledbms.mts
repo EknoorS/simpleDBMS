@@ -130,9 +130,9 @@ export class Database {
   /**
    * Get a representation of the whole DataBase
    * 
-   * @returns a Set (DataBase) of Sets (collections) of Maps (documents) from string (field) to string|number|boolean (value)
+   * @returns a Map (DataBase) from string (collection name) to Sets (collections) of Maps (documents) from string (field) to string|number|boolean (value)
    */
-  getDataBase():Set<Set<Map<string, string|number|boolean>>> {return new Set<Set<Map<string, string|number|boolean>>>()}
+  getDataBase():Map<string, Set<Map<string, string|number|boolean>>> {return new Map<string, Set<Map<string, string|number|boolean>>>()}
   /**
    * Get a representation of a given collection
    * 
