@@ -1,5 +1,5 @@
 // @author Rik Robben
-// @date 11-11-2024
+// @date 2024-11-11
 
 import assert from 'node:assert/strict';
 import * as fsPromises from 'node:fs/promises';
@@ -13,25 +13,72 @@ export interface File {
    * The maximum N such that writes of size N at offsets that are multiples of N are atomic.
    */
   readonly sectorSize: number;
+  /**
+   * Creates file for reading and writing
+   */
   create(): Promise<void>;
+  /**
+   * Opens existing file for reading and writing
+   */
   open(): Promise<void>;
+  /**
+   * Closes file (doesn't sync changes)
+   */
   close(): Promise<void>;
+  /**
+   * Syncs the writes made to the file to memory
+   */
   sync(): Promise<void>;
+  /**
+   * Writes the buffer accordingly to the file (without syncing)
+   *
+   * @param buffer Write buffer that contains the content
+   * @param position Position to write within the file
+   * @param offset Offset to start writing at in the buffer (default: 0)
+   * @param length Amount of bytes to write (default: length of the buffer - offset)
+   */
   write(buffer: Buffer, position: number, offset?: number, length?: number): Promise<void>;
+  /**
+   * Writes all the buffers in buffers vector to the file at position (without syncing)
+   *
+   * @param buffers Vector of buffers to write
+   * @param position Position to write within the file
+   */
   writev(buffers: Buffer[], position: number): Promise<void>;
+  /**
+   * Writes the length bytes of the content of the file starting from position to the buffer starting from offset.
+   *
+   * @param buffer Readbuffer
+   * @param position Position in the file to read
+   * @param offset Offset in the readbuffer to start writing the file content to (default: 0)
+   * @param length Amount of bytes to read from the file (default: buffer length - offset)
+   */
   read(buffer: Buffer, position: number, offset?: number, length?: number): Promise<void>;
+  /**
+   * Increases or decreases file size to length bytes
+   *
+   * @param length New length of the file (in bytes)
+   */
   truncate(length: number): Promise<void>;
+  /**
+   * Returns the size of the file
+   */
   stat(): Promise<{ size: number }>;
 }
 
 /**
- * Implements the File interface using a real file stored at filePath
+ * Implements the File interface using a real file stored at filePath, for documentation about the functions see File interface.
  */
 export class RealFile implements File {
   public readonly sectorSize = 512;
   public readonly filePath: string;
   private fileHandle: fsPromises.FileHandle | null;
 
+  /**
+   * Creates the RealFile instance with given path, doesn't create or open the actual file yet.
+   *
+   * @param filePath Path to the file in the filesystem
+   */
   public constructor(filePath: string) {
     this.filePath = filePath;
     this.fileHandle = null;
@@ -85,7 +132,7 @@ export class RealFile implements File {
 }
 
 /**
- * MockFile that simulates a real file but is stored in memory, can also simulate crashes.
+ * MockFile that simulates a real file but is stored in memory, can also simulate crashes. For documentation about the functions see File interface.
  *
  * Crash simulation works as follows, before syncing the writes of the sectors get written to newSectors Map, upon syncing this map gets cleared
  * and all the latest writes get updated to the sectors Buffer[], when simulating a crash, it goes through all the sectors in newSectors and syncs a
@@ -97,26 +144,40 @@ export class MockFile implements File {
   private sectors: Buffer[] = [];
   // Invariant: for each `[key, value]` in `newSectors`, and for each buffer in `value`, buffer.length === sectorSize
   private newSectors: Map<number, Buffer[]> = new Map();
+  private opened: boolean;
 
+  /**
+   * Creates MockFile instance
+   *
+   * @param sectorSize Sector size to use for the mock file
+   */
   public constructor(sectorSize: number = 512) {
     this.sectorSize = sectorSize;
     this.size = 0;
+    this.opened = false;
   }
 
   public async create() {
+    assert(!this.opened);
+    this.opened = true;
     return Promise.resolve();
   }
 
   public async open() {
+    assert(!this.opened);
+    this.opened = true;
     return Promise.resolve();
   }
 
   public async close() {
+    assert(this.opened);
+    this.opened = false;
     if (this.newSectors.size !== 0) throw new Error("Closed the file without sync'ing first.");
     return Promise.resolve();
   }
 
   public async sync() {
+    assert(this.opened);
     for (const [address, writes] of this.newSectors.entries()) {
       this.sectors[address] = writes.at(-1)!;
     }
@@ -125,6 +186,7 @@ export class MockFile implements File {
   }
 
   private read_sector(sectorOrdinal: number): Buffer {
+    assert(this.opened);
     const i = sectorOrdinal;
     assert(0 <= i && i < this.sectors.length);
     const newSector_i = this.newSectors.get(i);
@@ -132,6 +194,7 @@ export class MockFile implements File {
   }
 
   private write_sector(offsetInSector: number, buffer: Buffer, sectorOrdinal: number) {
+    assert(this.opened);
     assert(buffer.length <= this.sectorSize - offsetInSector);
     if (buffer.length !== this.sectorSize) {
       const sector = Buffer.from(this.read_sector(sectorOrdinal));
@@ -143,10 +206,12 @@ export class MockFile implements File {
   }
 
   public async write(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
+    assert(this.opened);
     await this.writev([buffer.subarray(offset, offset + length)], position);
   }
 
   public async writev(buffers: Buffer[], position: number) {
+    assert(this.opened);
     let buffer = Buffer.concat(buffers);
     if (position + buffer.length > this.size) await this.truncate(position + buffer.length);
     let sectorOrdinal = Math.floor(position / this.sectorSize);
@@ -162,6 +227,7 @@ export class MockFile implements File {
   }
 
   public async read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
+    assert(this.opened);
     assert(0 <= position);
     assert(position + buffer.length <= this.sectors.length * this.sectorSize);
     assert(length + offset <= buffer.length);
@@ -181,6 +247,7 @@ export class MockFile implements File {
   }
 
   public async truncate(length: number) {
+    assert(this.opened);
     const sectorCount = Math.ceil(length / this.sectorSize);
     if (sectorCount < this.sectors.length) {
       this.sectors.length = sectorCount;
@@ -196,6 +263,7 @@ export class MockFile implements File {
   }
 
   public async stat() {
+    assert(this.opened);
     return Promise.resolve({ size: this.size });
   }
 
@@ -203,10 +271,12 @@ export class MockFile implements File {
    * Performs some randomly chosen subset of the pending writes; the others are lost.
    */
   public crash() {
+    assert(this.opened);
     for (const [sectorOrdinal, writes] of this.newSectors) {
       const nbWritesToSave = random.uniformInt(0, writes.length)();
       if (nbWritesToSave > 0) this.sectors[sectorOrdinal] = writes[nbWritesToSave - 1];
     }
     this.newSectors.clear();
+    this.opened = false;
   }
 }

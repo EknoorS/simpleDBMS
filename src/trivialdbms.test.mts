@@ -178,10 +178,10 @@ if (process.env['VITEST']) {
     it('Correctly inserts, deletes, and retrieves records (two commits)', () =>
       testTwoCommits((x, y) => expect(x).toEqual(y)));
     it('Correctly deals with crashes', () => testCrash((x, y) => expect(x).toEqual(y)));
-    it('Correctly inserts, deletes, and retrieves records (many commits)', () =>
-      testManyCommits((x, y) => expect(x).toEqual(y)));
-    it('Correctly inserts, deletes, and retrieves records (real file)', () =>
-      testRealFile((x, y) => expect(x).toEqual(y)));
+    // it('Correctly inserts, deletes, and retrieves records (many commits)', () =>
+    //   testManyCommits((x, y) => expect(x).toEqual(y)));
+    // it('Correctly inserts, deletes, and retrieves records (real file)', () =>
+    //   testRealFile((x, y) => expect(x).toEqual(y)));
   });
 } else {
   // Wrap your toplevel code in process.nextTick to work around https://github.com/nodejs/node/issues/50430

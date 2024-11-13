@@ -1,5 +1,5 @@
 // @author Rik Robben
-// @date 11-11-2024
+// @date 2024-11-11
 
 import { describe, it, beforeEach, afterEach, expect } from 'vitest';
 import * as fs from 'node:fs/promises';
@@ -117,8 +117,13 @@ describe('MockFile', () => {
   it('should close a file with close()', async () => {
     await mockFile.create();
     await mockFile.sync(); // Ensure no pending writes
-    await mockFile.close();
     await expect(mockFile.close()).resolves.not.toThrow();
+  });
+
+  it('should throw when closing closed file close()', async () => {
+    await mockFile.create();
+    await mockFile.close();
+    await expect(mockFile.close()).rejects.toThrow(); // Ensure file is already closed
   });
 
   it('should throw an error if closed without syncing', async () => {
@@ -239,6 +244,9 @@ describe('MockFile crash behavior', () => {
     // After crash, check if sectors contain initial or new data (or a mix)
     const sector1 = Buffer.alloc(sectorSize);
     const sector2 = Buffer.alloc(sectorSize);
+
+    // Reopen file after crash
+    await mockFile.open();
 
     // Read back each sector and check if it matches either the initial or new data
     await mockFile.read(sector1, 0);

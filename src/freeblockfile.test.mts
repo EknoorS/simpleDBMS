@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 11-11-2024
+// @date 2024-11-10
 
 import { describe, expect, test } from 'vitest';
 import { InMemoryBlockFileMock, type ByteString } from './freeblockfile.mjs';
@@ -8,6 +8,7 @@ import { MockFile } from './file.mjs';
 describe.each([InMemoryBlockFileMock])('BlockFile', (c) => {
   test('works', async () => {
     const mockFile = new MockFile();
+    await mockFile.open();
     const blockFile = await c.open(mockFile);
     const a1 = await blockFile.alloc(50);
     const test = 'test';
