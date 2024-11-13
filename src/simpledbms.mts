@@ -49,28 +49,28 @@ export class Database {
   /**
    * Creates a document
    * 
-   * @param document_id unique within the collection
-   * @param collection_name if a collection with this name exists, it is added to that collection. If not, a new collection is made.
-   * @param key_value_pairs the document fields with their values (id excluded)
+   * @param documentId unique within the collection
+   * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
+   * @param keyValuePairs the document fields with their values (id excluded)
    */
-  createDocument(document_id: string|number, collection_name: string, key_value_pairs: Map<[key: string, traversable: boolean], number|string|boolean>):void {} 
+  createDocument(documentId: string|number, collectionName: string, keyValuePairs: Map<[key: string, traversable: boolean], number|string|boolean>):void {} 
   /**
    * Deletes a document
    * 
-   * @param document_id collection has to contain document with this id
-   * @param collection_name collection with this name has to exist
+   * @param documentId collection has to contain document with this id
+   * @param collectionName collection with this name has to exist
    */
-  deleteDocument(document_id: string|number, collection_name: string):void {} 
+  deleteDocument(documentId: string|number, collectionName: string):void {} 
   /**
    * Creates a Cursor object to traverse a certain field of a certain collection
    * 
-   * @param collection_name collection with this name has to exist
+   * @param collectionName collection with this name has to exist
    * @param key collection has to contain key with this name
-   * @param start_value value from which to start traversing
-   * @param higher_than_start_value direction of where to traverse
+   * @param startValue value from which to start traversing
+   * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
    * @returns 
    */
-  createCursor(collection_name: string, key: string, start_value: number|string, higher_than_start_value: boolean):Cursor {return Cursor.create("","")}
+  createCursor(collectionName: string, key: string, startValue: number|string, traversingOrder: boolean):Cursor {return Cursor.create("","")}
   /**
    * Commit the changes made
    */
@@ -80,53 +80,53 @@ export class Database {
   /**
    * Delete a collection
    * 
-   * @param collection_name collection with this name has to exist
+   * @param collectionName collection with this name has to exist
    */
-  deleteCollection(collection_name: string):void {}
+  deleteCollection(collectionName: string):void {}
   /**
    * Change collection name
    * 
-   * @param old_collection_name the collection of which the name has to be changed
-   * @param new_collection_name the new name of the collection
+   * @param oldCollectionName the collection of which the name has to be changed
+   * @param newCollectionName the new name of the collection
    */
-  changeCollectionName(old_collection_name: string, new_collection_name: string):void {} 
+  changeCollectionName(oldCollectionName: string, newCollectionName: string):void {} 
   /**
    * Add a field to a given document in a given collection
    * 
-   * @param collection_name collection with this name has to exist
-   * @param document_id document with this id has to exist
+   * @param collectionName collection with this name has to exist
+   * @param documentId document with this id has to exist
    * @param key key with this name has to not exist in the document
    * @param value value of the new field
    * @param traversable indicate whether the new field is traversable or not
    */
-  addField(collection_name: string, document_id: string|number, key: string, value: boolean|string|number, traversable: boolean):void {}
+  addField(collectionName: string, documentId: string|number, key: string, value: boolean|string|number, traversable: boolean):void {}
   /**
    * Delete a given field of a given document of a given collection
    * 
-   * @param collection_name collection with this name has to exist
-   * @param document_id document with this id has to exist
+   * @param collectionName collection with this name has to exist
+   * @param documentId document with this id has to exist
    * @param key field with this key name has to exist
    */
-  deleteField(collection_name: string, document_id: string|number, key: string):void {}
+  deleteField(collectionName: string, documentId: string|number, key: string):void {}
   /**
    * Change value of a given field of a given document of a given collection
    * 
-   * @param collection_name collection with this name has to exist
-   * @param document_id document with this id has to exist
+   * @param collectionName collection with this name has to exist
+   * @param documentId document with this id has to exist
    * @param key field with this name has to exist
-   * @param new_value new value of the given field
+   * @param newValue new value of the given field
    * @param traversable indicate whether new value of the field is traversable or not
    */
-  changeFieldValue(collection_name: string, document_id: string|number, key: string, new_value: boolean|string|number, traversable: boolean):void {}
+  changeFieldValue(collectionName: string, documentId: string|number, key: string, newValue: boolean|string|number, traversable: boolean):void {}
   /**
    * Change name of a given field of a given document of a given collection
    * 
-   * @param collection_name collection with this name has to exist
-   * @param document_id document with this id has to exist
-   * @param old_key field with this name has to exist
-   * @param new_key new name of the given field
+   * @param collectionName collection with this name has to exist
+   * @param documentId document with this id has to exist
+   * @param oldKey field with this name has to exist
+   * @param newKey new name of the given field
    */
-  changeFieldName(collection_name: string, document_id: string|number, old_key: string, new_key: string):void {} 
+  changeFieldName(collectionName: string, documentId: string|number, oldKey: string, newKey: string):void {} 
   /**
    * Get a representation of the whole DataBase
    * 
@@ -136,27 +136,27 @@ export class Database {
   /**
    * Get a representation of a given collection
    * 
-   * @param collection_name collection with this name has to exist
+   * @param collectionName collection with this name has to exist
    * @returns a Set (collection) of Maps (documents) from string (field) to string|number|boolean (value)
    */
-  getCollection(collection_name: string):Set<Map<string, string|number|boolean>> {return new Set<Map<string, string|number|boolean>>()}
+  getCollection(collectionName: string):Set<Map<string, string|number|boolean>> {return new Set<Map<string, string|number|boolean>>()}
   /**
    * Get a representation of a given document in a given collection
    * 
-   * @param document_id document with this id has to exist
-   * @param collection_name collection with this name has to exist 
+   * @param documentId document with this id has to exist
+   * @param collectionName collection with this name has to exist 
    * @returns a Map (documents) from string (field) to string|number|boolean (value)
    */
-  getDocument(document_id: string|number, collection_name: string):Map<string, string|number|boolean> {return new Map<string, string|number|boolean>()}
+  getDocument(documentId: string|number, collectionName: string):Map<string, string|number|boolean> {return new Map<string, string|number|boolean>()}
   /**
    * Get a value of a given field of a given document in a given collection
    * 
-   * @param collection_name collection with this name has to exist
-   * @param document_id document with this id has to exist 
+   * @param collectionName collection with this name has to exist
+   * @param documentId document with this id has to exist 
    * @param key field with this name has to exist 
    * @returns a string|number|boolean (value)
    */
-  getFieldValue(collection_name: string, document_id: string|number, key: string):string|number|boolean {return 0} 
+  getFieldValue(collectionName: string, documentId: string|number, key: string):string|number|boolean {return 0} 
 }
 
 class Cursor {
@@ -175,11 +175,11 @@ class Cursor {
   /**
    * Creates a Cursor object 
    * 
-   * @param collection_name collection with this name has to exist in the DataBase from where this object is created
+   * @param collectionName collection with this name has to exist in the DataBase from where this object is created
    * @param key field with this name has to exist in the collection 
    * @returns a new Cursor object
    */
-  static create(collection_name:string, key:string):Cursor{return new Cursor([],0)}
+  static create(collectionName:string, key:string):Cursor{return new Cursor([],0)}
   /**
    * Advance the Cursor
    * 
