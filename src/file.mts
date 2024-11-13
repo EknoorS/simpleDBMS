@@ -1,5 +1,5 @@
 // @author Rik Robben
-// @date 2024-11-11
+// @date 2024-11-13
 
 import assert from 'node:assert/strict';
 import * as fsPromises from 'node:fs/promises';
