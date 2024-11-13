@@ -1,63 +1,72 @@
 // author: Ward Van Nuffelen, Ilias Deschuyter
-// date: 2024-11-11
+// date: 2024-11-13
 
 import type { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 //From assignment, we have to be able to:
-//Create or open database file <- Functions from file
-//Insert documents into collection <- Update zero block, add collection zero block and create b-trees for all traversable fields
-//Update and delete documents <- Update b-trees correctly
-//Traverse collections
-  //  Creating a cursor to traverse in order of a given traversable field <- Class constructor, every instance specific to one collection and one traversable field in that collection
-  //  Retrieving document cursor points at <- Return id value to inspect
-  //  Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
+// - Create or open database file <- Functions from file
+// - Insert documents into collection <- Update zero block, add collection zero block and create b-trees for all traversable fields
+// - Update and delete documents <- Update b-trees correctly
+// - Traverse collections:
+  // >> Creating a cursor to traverse in order of a given traversable field <- Class constructor, every instance specific to one collection and one traversable field in that collection
+  // >> Retrieving document cursor points at <- Return id value to inspect
+  // >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
 //Inspect documents <- Find all field values associated with document id?
 
-//Note: I think only one cursor should be active at a time, not a whole bunch
 export class Database {
   private constructor(
-    private file: InMemoryBlockFileMock
+    private file: InMemoryBlockFileMock,
+    private current_cursor: Cursor|undefined //Should this later be expanded to a list of cursors (i.e. can multiple queries be performed at the same time)?
     /** File layout:
-     * Per file:
-     * -> Zero block: Map of key:collection-name and value:collection-zero-block-pointer
-     * Per collection:
-     * -> Collection zero block: Map of key:field-name and value:btree-root-node-pointer
-     * -> All b-tree node blocks with traversable field value keys and document id values in leaf nodes
+     * - zero block 
+     * - list of collections
+     * - collections + btrees
+     * 
+     * with ...
+     * 
+     * ZERO BLOCK:
+     * >> length of list of collections
+     * 
+     * LIST OF COLLECTIONS:
+     * >> pointers to collection zero blocks + collection name
+     * >>>> collection zero block: length of list of documents + length of list of btrees
+     * >>>> list of documents: pointer to document + document id
+     * >>>> list of btrees: pointer to btree zero block + key name
+     * 
+     * COLLECTIONS + BTREES:
+     * >> collection zero block: length of list of documents + length of list of btrees
+     * >> list of documents: pointer to document + document id
+     * >> list of btrees: pointer to btree zero block + key name
      */
   ) {
 
   }
   // basic functions (to be made async)
-  createDocument(document_id: string, collection_name: string, key_traversable_value_pairs: Map<string, number|string|boolean>):void {} 
-  deleteDocument(document_id: string, collection_name: string):void {} 
-  createCursor(collection_name: string, key: string, start_value: number|string, higher_than_start_value: boolean):Cursor {return new Cursor([], 0)}
+  createDocument(document_id: string|number, collection_name: string, key_value_pairs: Map<[key: string, traversable: boolean], number|string|boolean>):void {} 
+  deleteDocument(document_id: string|number, collection_name: string):void {} 
+  createCursor(collection_name: string, key: string, start_value: number|string, higher_than_start_value: boolean):Cursor {return Cursor.create("","")}
   commit():void {}
   // other functions (to be made async)
-  deleteCollection(name: string):void {}
+  deleteCollection(collection_name: string):void {}
   changeCollectionName(old_collection_name: string, new_collection_name: string):void {} 
-  changeDocumentId(collection_name: string, old_document_id: string, new_document_id: string):void {}
-  addField(collection_name: string, document_id: string, key: string, value: boolean|string|number, traversable: boolean):void {}
-  deleteField(collection_name: string, document_id: string, key: string):void {}
-  changeFieldValue(collection_name: string, document_id: string, key: string, new_value: boolean|string|number, traversable: boolean):void {}
-  changeFieldName(collection_name: string, document_id: string, old_key: string, new_key: string):void {} 
-  getCollection(name: string):Set<Map<string, string|number|boolean>> {return new Set<Map<string, string|number|boolean>>()}
-  getDocument(id: string, collection_name: string):Map<string, string|number|boolean> {return new Map<string, string|number|boolean>()}
-  getFieldValue(collection_name: string, document_id: string, key: string):string|number|boolean {return 0} 
+  addField(collection_name: string, document_id: string|number, key: string, value: boolean|string|number, traversable: boolean):void {}
+  deleteField(collection_name: string, document_id: string|number, key: string):void {}
+  changeFieldValue(collection_name: string, document_id: string|number, key: string, new_value: boolean|string|number, traversable: boolean):void {}
+  changeFieldName(collection_name: string, document_id: string|number, old_key: string, new_key: string):void {} 
+  getDataBase():Set<Set<Map<string, string|number|boolean>>> {return new Set<Set<Map<string, string|number|boolean>>>()}
+  getCollection(collection_name: string):Set<Map<string, string|number|boolean>> {return new Set<Map<string, string|number|boolean>>()}
+  getDocument(document_id: string|number, collection_name: string):Map<string, string|number|boolean> {return new Map<string, string|number|boolean>()}
+  getFieldValue(collection_name: string, document_id: string|number, key: string):string|number|boolean {return 0} 
 }
 
 class Cursor {
-  constructor(
+  private constructor(
     private blocksToDo: Array<number>,
     private btreeZeroBlock: number, 
   ){
     //blocksToDo.push(btreeZeroBlock.rootNode)
   }
+  static create(collection_name:string, key:string):Cursor{return new Cursor([],0)}
   next():string|number {return 0}
   hasNext():boolean {return this.blocksToDo.length>0}
 }
-
-/** Questions to be answered
- * - What happens on commit when active cursor's data/objects is changed by the commit? -> CURSOR SHOULD UPDATE TOO
- * - Best way to store all data in the one file using `freeblockfile.mts`? -> SEE FILE LAYOUT
- * 
- */
