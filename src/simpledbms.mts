@@ -60,9 +60,9 @@ export class Database {
   /**
    * Creates a document
    * 
-   * @param documentId unique within the collection
+   * @param document has field "id" which is unique within the collection
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
-   * @param keyValuePairs the document fields with their values (id excluded)
+   * @param keyTraversablePairs has to contain all fields from the document (except for "id")
    */
   createDocument(document: Document, collectionName: string, keyTraversablePairs: Map<string, boolean>):void {} 
   /**
@@ -106,8 +106,7 @@ export class Database {
    * 
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
-   * @param key key with this name has to not exist in the document
-   * @param value value of the new field
+   * @param field field to add to the document with given id of the given collection
    * @param traversable indicate whether the new field is traversable or not
    */
   addField(collectionName: string, documentId: string|number, field: Field, traversable: boolean):void {}

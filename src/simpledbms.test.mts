@@ -81,6 +81,8 @@ describe.each([Database])('Database', (c) => {
     db.deleteCollection("newName")
     expect(db.getCollection("newName")).toBeUndefined();
     expect(db.getDatabase()).toHaveLength(0);
+
+    db.commit();
     //rprex?
   });
 });
