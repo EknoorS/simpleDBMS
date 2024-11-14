@@ -1,7 +1,7 @@
 // author: Ward Van Nuffelen, Ilias Deschuyter
 // date: 2024-11-13
 
-import type { InMemoryBlockFileMock } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -13,20 +13,31 @@ import type { InMemoryBlockFileMock } from './freeblockfile.mjs';
   // >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
 //Inspect documents <- Find all field values associated with document id?
 
+export interface Field {
+  key: string,
+  value: string|boolean|number
+}
+export type Document = Set<Field>;
+export interface Collection {
+  name: string,
+  documents: Set<Document>
+}
+export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
+export const MAXIMUM_LENGTH_FIELD_KEY = 20;
+export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
+
 export class Database {
   /**
    * Creates an instance of the DataBase class
    * 
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
-  private constructor(
-    private file: InMemoryBlockFileMock,
+  constructor(
+    private file: InMemoryBlockFileMock = new InMemoryBlockFileMock(),
     /** File layout:
      * - zero block 
      * - list of collections
      * - collections + btrees
-     * 
-     * with ...
      * 
      * ZERO BLOCK:
      * >> length of list of collections
@@ -53,7 +64,7 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    * @param keyValuePairs the document fields with their values (id excluded)
    */
-  createDocument(documentId: string|number, collectionName: string, keyValuePairs: Map<[key: string, traversable: boolean], number|string|boolean>):void {} 
+  createDocument(document: Document, collectionName: string, keyTraversablePairs: Map<string, boolean>):void {} 
   /**
    * Deletes a document
    * 
@@ -99,7 +110,7 @@ export class Database {
    * @param value value of the new field
    * @param traversable indicate whether the new field is traversable or not
    */
-  addField(collectionName: string, documentId: string|number, key: string, value: boolean|string|number, traversable: boolean):void {}
+  addField(collectionName: string, documentId: string|number, field: Field, traversable: boolean):void {}
   /**
    * Delete a given field of a given document of a given collection
    * 
@@ -140,14 +151,14 @@ export class Database {
    * 
    * @returns a Map (DataBase) from string (collection name) to Sets (collections) of Maps (documents) from string (field) to string|number|boolean (value)
    */
-  getDataBase():Map<string, Set<Map<string, string|number|boolean>>> {return new Map<string, Set<Map<string, string|number|boolean>>>()}
+  getDatabase():Set<Collection> {return new Set<Collection>()}
   /**
    * Get a representation of a given collection
    * 
    * @param collectionName collection with this name has to exist
    * @returns a Set (collection) of Maps (documents) from string (field) to string|number|boolean (value)
    */
-  getCollection(collectionName: string):Set<Map<string, string|number|boolean>> {return new Set<Map<string, string|number|boolean>>()}
+  getCollection(collectionName: string):Collection {const c:Collection = {documents: new Set<Document>, name: ""}; return c;}
   /**
    * Get a representation of a given document in a given collection
    * 
@@ -155,7 +166,7 @@ export class Database {
    * @param collectionName collection with this name has to exist 
    * @returns a Map (documents) from string (field) to string|number|boolean (value)
    */
-  getDocument(documentId: string|number, collectionName: string):Map<string, string|number|boolean> {return new Map<string, string|number|boolean>()}
+  getDocument(documentId: string|number, collectionName: string):Document {return new Set<Field> as Document}
   /**
    * Get a value of a given field of a given document in a given collection
    * 
@@ -164,7 +175,7 @@ export class Database {
    * @param key field with this name has to exist 
    * @returns a string|number|boolean (value)
    */
-  getFieldValue(collectionName: string, documentId: string|number, key: string):string|number|boolean {return 0} 
+  getField(collectionName: string, documentId: string|number, key: string):Field {const f: Field = {key: "", value: ""}; return f;} 
 }
 
 class Cursor {
@@ -191,7 +202,7 @@ class Cursor {
   /**
    * Advance the Cursor
    * 
-   * @returns the value of the current node, and advances the Cursors
+   * @returns the value of the current node, and advances the Cursor to the next node
    */
   advance():string|number {return 0}
   /**
