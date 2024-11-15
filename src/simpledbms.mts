@@ -82,7 +82,12 @@ export class Database {
    * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
    * @returns
    */
-  createCursor(_collectionName: string, _key: string, _startValue: number | string, _traversingOrder: boolean): Cursor {
+  createCursor(
+    _collectionName: string,
+    _key: string,
+    _startValue: number | string | undefined,
+    _traversingOrder: boolean,
+  ): Cursor {
     return new Cursor('', '');
   }
   /**
