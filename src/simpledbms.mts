@@ -1,6 +1,7 @@
-// author: Ward Van Nuffelen, Ilias Deschuyter
-// date: 2024-11-13
+// @author: Ward Van Nuffelen, Ilias Deschuyter
+// @date: 2024-11-13
 
+//import type { BTree } from './btree.mjs';
 import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 //From assignment, we have to be able to:
@@ -15,7 +16,8 @@ import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 export interface Field {
   key: string,
-  value: string|boolean|number
+  value: string|boolean|number,
+  traversable: boolean
 }
 export type Document = Set<Field>;
 export interface Collection {
@@ -62,16 +64,15 @@ export class Database {
    * 
    * @param document has field "id" which is unique within the collection
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
-   * @param keyTraversablePairs has to contain all fields from the document (except for "id")
    */
-  createDocument(document: Document, collectionName: string, keyTraversablePairs: Map<string, boolean>):void {} 
+  async createDocument(_document: Document, _collectionName: string):Promise<void> {await this.file.alloc(1)} 
   /**
    * Deletes a document
    * 
    * @param documentId collection has to contain document with this id
    * @param collectionName collection with this name has to exist
    */
-  deleteDocument(documentId: string|number, collectionName: string):void {} 
+  deleteDocument(_documentId: string|number, _collectionName: string):void {} 
   /**
    * Creates a Cursor object to traverse a certain field of a certain collection
    * 
@@ -81,7 +82,7 @@ export class Database {
    * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
    * @returns 
    */
-  createCursor(collectionName: string, key: string, startValue: number|string, traversingOrder: boolean):Cursor {return Cursor.create("","")}
+  createCursor(_collectionName: string, _key: string, _startValue: number|string, _traversingOrder: boolean):Cursor {return new Cursor("","")}
   /**
    * Commit the changes made
    */
@@ -93,14 +94,15 @@ export class Database {
    * 
    * @param collectionName collection with this name has to exist
    */
-  deleteCollection(collectionName: string):void {}
+  deleteCollection(_collectionName: string):void {}
   /**
-   * Change collection name
+   * Rename collection 
    * 
    * @param oldCollectionName the collection of which the name has to be changed
    * @param newCollectionName the new name of the collection
    */
-  changeCollectionName(oldCollectionName: string, newCollectionName: string):void {} 
+  // low prio
+  renameCollection(_oldCollectionName: string, _newCollectionName: string):void {} 
   /**
    * Add a field to a given document in a given collection
    * 
@@ -109,7 +111,8 @@ export class Database {
    * @param field field to add to the document with given id of the given collection
    * @param traversable indicate whether the new field is traversable or not
    */
-  addField(collectionName: string, documentId: string|number, field: Field, traversable: boolean):void {}
+  // low prio
+  addField(_collectionName: string, _documentId: string|number, _field: Field, _traversable: boolean):void {}
   /**
    * Delete a given field of a given document of a given collection
    * 
@@ -117,7 +120,8 @@ export class Database {
    * @param documentId document with this id has to exist
    * @param key field with this key name has to exist
    */
-  deleteField(collectionName: string, documentId: string|number, key: string):void {}
+  // low prio
+  deleteField(_collectionName: string, _documentId: string|number, _key: string):void {}
   /**
    * Change value of a given field of a given document of a given collection
    * 
@@ -127,24 +131,27 @@ export class Database {
    * @param newValue new value of the given field
    * @param traversable indicate whether new value of the field is traversable or not
    */
-  changeFieldValue(collectionName: string, documentId: string|number, key: string, newValue: boolean|string|number, traversable: boolean):void {}
+  // low prio
+  changeFieldValue(_collectionName: string, _documentId: string|number, _key: string, _newValue: boolean|string|number, _traversable: boolean):void {}
   /**
-   * Change name of a given field of a given document of a given collection
+   * Rename given field of a given document of a given collection
    * 
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
    * @param oldKey field with this name has to exist
    * @param newKey new name of the given field
    */
-  changeSingleFieldName(collectionName: string, documentId: string|number, oldKey: string, newKey: string):void {} 
+  // low prio
+  renameSingleField(_collectionName: string, _documentId: string|number, _oldKey: string, _newKey: string):void {} 
     /**
-   * Change name of a all fields with given field name of a given document in a given collection
+   * Rename all fields with given field name of a given document in a given collection
    * 
    * @param collectionName collection with this name has to exist
    * @param oldKey field with this name has to exist
    * @param newKey new name of the given field
    */
-  changeAllFieldNames(collectionName: string, oldKey: string, newKey: string):void {} 
+  // low prio
+  renameAllFields(_collectionName: string, _oldKey: string, _newKey: string):void {} 
   /**
    * Get a representation of the whole DataBase
    * 
@@ -157,7 +164,7 @@ export class Database {
    * @param collectionName collection with this name has to exist
    * @returns a Set (collection) of Maps (documents) from string (field) to string|number|boolean (value)
    */
-  getCollection(collectionName: string):Collection {const c:Collection = {documents: new Set<Document>, name: ""}; return c;}
+  getCollection(_collectionName: string):Collection {const c:Collection = {documents: new Set<Document>, name: ""}; return c;}
   /**
    * Get a representation of a given document in a given collection
    * 
@@ -165,7 +172,7 @@ export class Database {
    * @param collectionName collection with this name has to exist 
    * @returns a Map (documents) from string (field) to string|number|boolean (value)
    */
-  getDocument(documentId: string|number, collectionName: string):Document {return new Set<Field> as Document}
+  getDocument(_documentId: string|number, _collectionName: string):Document {return new Set<Field> as Document}
   /**
    * Get a value of a given field of a given document in a given collection
    * 
@@ -174,40 +181,33 @@ export class Database {
    * @param key field with this name has to exist 
    * @returns a string|number|boolean (value)
    */
-  getField(collectionName: string, documentId: string|number, key: string):Field {const f: Field = {key: "", value: ""}; return f;} 
+  getField(_collectionName: string, _documentId: string|number, _key: string):Field {const f: Field = {key: "", value: "", traversable: true}; return f;} 
 }
 
 class Cursor {
   /**
    * Creates an instance of the Cursor class
    * 
-   * @param blocksToDo an array of nodes of the BTree that have yet to be explored
-   * @param btreeZeroBlock the zero block of the BTree which is to be traversed
+   * @param collectionName an array of nodes of the BTree that have yet to be explored
+   * @param field the zero block of the BTree which is to be traversed
    */
-  private constructor(
-    private blocksToDo: Array<number>,
-    private btreeZeroBlock: number, 
-  ){
-    //blocksToDo.push(btreeZeroBlock.rootNode)
-  }
+  constructor(
+    private collectionName: string,
+    private fieldName: string,
+    //private btree: BTree<string,?> 
+  ){}
   /**
-   * Creates a Cursor object 
-   * 
-   * @param collectionName collection with this name has to exist in the DataBase from where this object is created
-   * @param key field with this name has to exist in the collection 
-   * @returns a new Cursor object
+   * @returns the Document of the current node to where the Cursor points
    */
-  static create(collectionName:string, key:string):Cursor{return new Cursor([],0)}
+  retrieveDocument(): Document{return new Set<Field>() as Document}
   /**
    * Advance the Cursor
-   * 
-   * @returns the value of the current node, and advances the Cursor to the next node
    */
-  advance():string|number {return 0}
+  advanceCursor():void{this.collectionName.toLowerCase();this.fieldName.toLowerCase()} // dummy assignments
   /**
    * Indicates whether or not the all fields have been traversed or not
    * 
    * @returns true iff all fields have been traversed or not
    */
-  hasNext():boolean {return this.blocksToDo.length>0}
+  hasNext():boolean {return false}
 }
