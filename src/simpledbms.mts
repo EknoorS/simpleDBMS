@@ -2,7 +2,7 @@
 // @date: 2024-11-13
 
 //import type { BTree } from './btree.mjs';
-import { InMemoryBlockFileMock } from './freeblockfile.mjs';
+import { type BlockFile } from './freeblockfile.mjs';
 import type { Collection, Document, Field } from './utils.mjs';
 
 //From assignment, we have to be able to:
@@ -22,7 +22,7 @@ export class Database {
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
   constructor(
-    private file: InMemoryBlockFileMock = new InMemoryBlockFileMock(),
+    private file: BlockFile,
     /** File layout:
      * - zero block
      * - list of collections
