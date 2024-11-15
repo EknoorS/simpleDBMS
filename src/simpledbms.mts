@@ -3,6 +3,7 @@
 
 //import type { BTree } from './btree.mjs';
 import { InMemoryBlockFileMock } from './freeblockfile.mjs';
+import type { Collection, Document, Field } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -13,20 +14,6 @@ import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 // >> Retrieving document cursor points at <- Return id value to inspect
 // >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
 //Inspect documents <- Find all field values associated with document id?
-
-export interface Field {
-  key: string;
-  value: string | boolean | number;
-  traversable: boolean;
-}
-export type Document = Set<Field>;
-export interface Collection {
-  name: string;
-  documents: Set<Document>;
-}
-export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
-export const MAXIMUM_LENGTH_FIELD_KEY = 20;
-export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
 
 export class Database {
   /**
