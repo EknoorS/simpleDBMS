@@ -1,8 +1,10 @@
 // @author Ward Van Nuffelen
-// @date 2024-11-14
+// @date 2024-11-15
 
 import { describe, expect, test } from 'vitest';
-import { Database, type Document, type Field } from './simpledbms.mjs';
+import { Database } from './simpledbms.mjs';
+import { type Document, type Field } from './utils.mjs';
+import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 // these tests are wrong bcs written in 5 minutes
 describe.each([Database])('Database', () => {
@@ -11,7 +13,7 @@ describe.each([Database])('Database', () => {
     const field2: Field = { key: 'size', value: 3980, traversable: true };
     let document = new Set<Field>() as Document;
     document = document.add(field1).add(field2);
-    const db = new Database();
+    const db = new Database(new InMemoryBlockFileMock());
     await db.createDocument(document, 'name');
 
     const d = db.getDatabase();
