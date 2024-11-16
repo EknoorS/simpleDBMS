@@ -3,7 +3,6 @@
 
 //import type { BTree } from './btree.mjs';
 import { type BlockFile } from './freeblockfile.mjs';
-import type { Collection, Document, Field } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -14,6 +13,30 @@ import type { Collection, Document, Field } from './utils.mjs';
 // >> Retrieving document cursor points at <- Return id value to inspect
 // >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
 //Inspect documents <- Find all field values associated with document id?
+
+/**
+ * Interface for fields of documents in a collection of a database
+ * Non-traversable fields have a name starting with "_"
+ */
+export interface Field {
+  name: string;
+  value: string | boolean | number;
+}
+/**
+ * Type for documents of a collection in a database
+ */
+export type Document = Set<Field>;
+/**
+ * Interface for collections of a database
+ */
+export interface Collection {
+  name: string;
+  documents: Set<Document>;
+}
+// type DataBase = Set<Collection>;
+export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
+export const MAXIMUM_LENGTH_FIELD_KEY = 20;
+export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
 
 export class Database {
   /**
@@ -75,7 +98,7 @@ export class Database {
     _startValue: number | string | undefined,
     _traversingOrder: boolean,
   ): Cursor {
-    return new Cursor('', '');
+    return new Cursor();
   }
   /**
    * Commit the changes made
@@ -148,6 +171,14 @@ export class Database {
     return new Set<Collection>();
   }
   /**
+   * Get all the names of all the collections in the DataBase, without their contents
+   *
+   * @returns a set of collection names
+   */
+  getCollectionNames(): Set<string> {
+    return new Set<string>();
+  }
+  /**
    * Get a representation of a given collection
    *
    * @param collectionName collection with this name has to exist
@@ -188,11 +219,7 @@ class Cursor {
    * @param collectionName an array of nodes of the BTree that have yet to be explored
    * @param fieldName the zero block of the BTree which is to be traversed
    */
-  constructor(
-    private collectionName: string,
-    private fieldName: string,
-    //private btree: BTree<string,?>
-  ) {}
+  constructor() {} //private btree: BTree<string,?> // private fieldName: string, // private collectionName: string,
   /**
    * @returns the Document of the current node to where the Cursor points
    */
@@ -202,10 +229,7 @@ class Cursor {
   /**
    * Advance the Cursor
    */
-  advanceCursor(): void {
-    this.collectionName.toLowerCase();
-    this.fieldName.toLowerCase();
-  } // dummy assignments
+  advanceCursor(): void {}
   /**
    * Indicates whether or not the all fields have been traversed or not
    *

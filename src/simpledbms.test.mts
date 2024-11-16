@@ -2,8 +2,7 @@
 // @date 2024-11-16
 
 import { describe, expect, test } from 'vitest';
-import { Database } from './simpledbms.mjs';
-import { type Document, type Field } from './utils.mjs';
+import { Database, type Document, type Field } from './simpledbms.mjs';
 import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 // these tests are wrong bcs written in 5 minutes

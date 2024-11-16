@@ -10,26 +10,3 @@ type Brand<B> = { [__brand]: B };
  * When returning branded type you have to use `as BrandedT`
  */
 export type Branded<T, B> = T & Brand<B>;
-/**
- * Interface for fields of documents in a collection of a database
- * Non-traversable fields have a name starting with "_"
- */
-export interface Field {
-  name: string;
-  value: string | boolean | number;
-}
-/**
- * Type for documents of a collection in a database
- */
-export type Document = Set<Field>;
-/**
- * Interface for collections of a database
- */
-export interface Collection {
-  name: string;
-  documents: Set<Document>;
-}
-// type DataBase = Set<Collection>;
-export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
-export const MAXIMUM_LENGTH_FIELD_KEY = 20;
-export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
