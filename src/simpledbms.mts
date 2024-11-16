@@ -105,7 +105,7 @@ export class Database {
    * @param field field to add to the document with given id of the given collection
    */
   // low prio
-  addField(_collectionName: string, _documentId: string | number , _field: Field): void {}
+  addField(_collectionName: string, _documentId: string | number, _field: Field): void {}
   /**
    * Delete a given field of a given document of a given collection
    *
@@ -176,7 +176,7 @@ export class Database {
    * @returns a field
    */
   getField(_collectionName: string, _documentId: string | number, _fieldName: string): Field {
-    const f: Field = { name: '', value: ''};
+    const f: Field = { name: '', value: '' };
     return f;
   }
 }
