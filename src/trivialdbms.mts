@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { type File } from './mockfile.mjs';
+import { type File } from './file.mjs';
 
 export class Database {
   private constructor(
@@ -16,7 +16,7 @@ export class Database {
   static async open(file: File) {
     await file.open();
     const sector0Data = Buffer.allocUnsafe(8);
-    await file.read(sector0Data, { position: 0 });
+    await file.read(sector0Data, 0);
     const recordsCount = sector0Data.readUInt32LE(0);
     const recordsListPosition = sector0Data.readUInt32LE(4);
     return new Database(file, recordsCount, recordsListPosition);
@@ -39,7 +39,7 @@ export class Database {
   }
   private async getRecordsList() {
     const listBuffer = Buffer.allocUnsafe(this.recordsCount * 8);
-    await this.file.read(listBuffer, { position: this.recordsListPosition });
+    await this.file.read(listBuffer, this.recordsListPosition);
     return listBuffer;
   }
   async getRecords() {
@@ -49,7 +49,7 @@ export class Database {
       const recordSize = listBuffer.readUint32LE(i * 8);
       const recordPosition = listBuffer.readUint32LE(i * 8 + 4);
       const recordBuffer = Buffer.allocUnsafe(recordSize);
-      await this.file.read(recordBuffer, { position: recordPosition });
+      await this.file.read(recordBuffer, recordPosition);
       const recordString = recordBuffer.toString();
       result.push(JSON.parse(recordString));
     }
