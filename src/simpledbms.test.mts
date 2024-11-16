@@ -1,5 +1,5 @@
-// @author Ward Van Nuffelen
-// @date 2024-11-15
+// @author Ward Van Nuffelen, Ilias Deschuyter
+// @date 2024-11-16
 
 import { describe, expect, test } from 'vitest';
 import { Database } from './simpledbms.mjs';
@@ -9,8 +9,8 @@ import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 // these tests are wrong bcs written in 5 minutes
 describe.each([Database])('Database', () => {
   test.skip('works', async () => {
-    const field1: Field = { key: 'id', value: 1, traversable: true };
-    const field2: Field = { key: 'size', value: 3980, traversable: true };
+    const field1: Field = { name: 'id', value: 1 };
+    const field2: Field = { name: 'size', value: 3980 };
     let document = new Set<Field>() as Document;
     document = document.add(field1).add(field2);
     const db = new Database(new InMemoryBlockFileMock());
@@ -37,9 +37,9 @@ describe.each([Database])('Database', () => {
     expect(f).toEqual(field2);
     expect(db.getField('name', 1, 'nonExistingField')).toBeUndefined();
 
-    const fieldA: Field = { key: 'id', value: 2, traversable: true };
-    const fieldB: Field = { key: 'id', value: '3', traversable: true };
-    const fieldC: Field = { key: 'id', value: 1, traversable: false };
+    const fieldA: Field = { name: 'id', value: 2 };
+    const fieldB: Field = { name: 'id', value: '3' };
+    const fieldC: Field = { name: 'id', value: 1 };
     let document2 = new Set<Field>() as Document;
     document2 = document2.add(fieldA).add(field2);
     let document3 = new Set<Field>() as Document;
@@ -51,16 +51,12 @@ describe.each([Database])('Database', () => {
     await db.createDocument(document3, 'name');
     expect(db.createDocument(document4, 'name')).toThrow();
 
-    db.changeFieldValue('newName', 1, 'size', 5, true);
+    db.changeFieldValue('newName', 1, 'size', 5);
     expect(db.getField('newName', 1, 'size').value).toEqual(5);
 
-    db.renameSingleField('name', 1, 'size', 'length');
-    expect(db.getField('name', 1, 'length').value).toEqual(5);
-    expect(db.getField('name', 2, 'length').value).toBeUndefined();
-
-    db.renameAllFields('name', 'size', 'length');
-    expect(db.getField('name', 2, 'length').value).toEqual(10);
-    expect(db.getField('name', '3', 'length').value).toEqual(10);
+    db.renameFields('name', 'size', 'length');
+    expect(db.getField('name', 2, 'length').value).toEqual(3980);
+    expect(db.getField('name', '3', 'length').value).toEqual(3980);
 
     expect(db.createCursor('name', 'length', 0, true)).toBeDefined();
 
@@ -68,8 +64,8 @@ describe.each([Database])('Database', () => {
     expect(db.getField('name', 2, 'length').value).toBeUndefined();
     expect(db.deleteField('name', 2, 'id')).toThrow();
 
-    db.addField('name', 2, field2, false);
-    expect(db.getField('name', 2, 'length').value).toEqual(10);
+    db.addField('name', 2, field2);
+    expect(db.getField('name', 2, 'length').value).toEqual(3980);
 
     db.deleteDocument(2, 'name');
     expect(db.getCollection('name')).not.toContain(document2);

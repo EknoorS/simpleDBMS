@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-15
+// @date: 2024-11-16
 
 //import type { BTree } from './btree.mjs';
 import { type BlockFile } from './freeblockfile.mjs';
@@ -56,7 +56,7 @@ export class Database {
   /**
    * Deletes a document
    *
-   * @param documentId collection has to contain document with this id
+   * @param documentId collection has to contain document with this id value
    * @param collectionName collection with this name has to exist
    */
   deleteDocument(_documentId: string | number, _collectionName: string): void {}
@@ -64,14 +64,14 @@ export class Database {
    * Creates a Cursor object to traverse a certain field of a certain collection
    *
    * @param collectionName collection with this name has to exist
-   * @param key collection has to contain key with this name
+   * @param fieldName collection has to contain key with this name
    * @param startValue value from which to start traversing
    * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
    * @returns
    */
   createCursor(
     _collectionName: string,
-    _key: string,
+    _fieldName: string,
     _startValue: number | string | undefined,
     _traversingOrder: boolean,
   ): Cursor {
@@ -103,59 +103,46 @@ export class Database {
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
    * @param field field to add to the document with given id of the given collection
-   * @param traversable indicate whether the new field is traversable or not
    */
   // low prio
-  addField(_collectionName: string, _documentId: string | number, _field: Field, _traversable: boolean): void {}
+  addField(_collectionName: string, _documentId: string | number , _field: Field): void {}
   /**
    * Delete a given field of a given document of a given collection
    *
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
-   * @param key field with this key name has to exist
+   * @param fieldName field with this key name has to exist
    */
   // low prio
-  deleteField(_collectionName: string, _documentId: string | number, _key: string): void {}
+  deleteField(_collectionName: string, _documentId: string | number, _fieldName: string): void {}
   /**
    * Change value of a given field of a given document of a given collection
    *
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
-   * @param key field with this name has to exist
+   * @param fieldName field with this name has to exist
    * @param newValue new value of the given field
-   * @param traversable indicate whether new value of the field is traversable or not
    */
   // low prio
   changeFieldValue(
     _collectionName: string,
     _documentId: string | number,
-    _key: string,
+    _fieldName: string,
     _newValue: boolean | string | number,
-    _traversable: boolean,
   ): void {}
-  /**
-   * Rename given field of a given document of a given collection
-   *
-   * @param collectionName collection with this name has to exist
-   * @param documentId document with this id has to exist
-   * @param oldKey field with this name has to exist
-   * @param newKey new name of the given field
-   */
-  // low prio
-  renameSingleField(_collectionName: string, _documentId: string | number, _oldKey: string, _newKey: string): void {}
   /**
    * Rename all fields with given field name of a given document in a given collection
    *
    * @param collectionName collection with this name has to exist
-   * @param oldKey field with this name has to exist
-   * @param newKey new name of the given field
+   * @param oldFieldName field with this name has to exist
+   * @param newFieldName new name of the given field
    */
   // low prio
-  renameAllFields(_collectionName: string, _oldKey: string, _newKey: string): void {}
+  renameFields(_collectionName: string, _oldFieldName: string, _newFieldName: string): void {}
   /**
    * Get a representation of the whole DataBase
    *
-   * @returns a Map (DataBase) from string (collection name) to Sets (collections) of Maps (documents) from string (field) to string|number|boolean (value)
+   * @returns a set of collections
    */
   getDatabase(): Set<Collection> {
     return new Set<Collection>();
@@ -164,7 +151,7 @@ export class Database {
    * Get a representation of a given collection
    *
    * @param collectionName collection with this name has to exist
-   * @returns a Set (collection) of Maps (documents) from string (field) to string|number|boolean (value)
+   * @returns a collection
    */
   getCollection(_collectionName: string): Collection {
     const c: Collection = { documents: new Set<Document>(), name: '' };
@@ -175,7 +162,7 @@ export class Database {
    *
    * @param documentId document with this id has to exist
    * @param collectionName collection with this name has to exist
-   * @returns a Map (documents) from string (field) to string|number|boolean (value)
+   * @returns a document
    */
   getDocument(_documentId: string | number, _collectionName: string): Document {
     return new Set<Field>() as Document;
@@ -185,11 +172,11 @@ export class Database {
    *
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
-   * @param key field with this name has to exist
-   * @returns a string|number|boolean (value)
+   * @param fieldName field with this name has to exist
+   * @returns a field
    */
-  getField(_collectionName: string, _documentId: string | number, _key: string): Field {
-    const f: Field = { key: '', value: '', traversable: true };
+  getField(_collectionName: string, _documentId: string | number, _fieldName: string): Field {
+    const f: Field = { name: '', value: ''};
     return f;
   }
 }
@@ -199,7 +186,7 @@ class Cursor {
    * Creates an instance of the Cursor class
    *
    * @param collectionName an array of nodes of the BTree that have yet to be explored
-   * @param field the zero block of the BTree which is to be traversed
+   * @param fieldName the zero block of the BTree which is to be traversed
    */
   constructor(
     private collectionName: string,

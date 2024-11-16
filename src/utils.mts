@@ -1,5 +1,5 @@
-// @author Vladislav Morozov
-// @date 2024-10-21
+// @author Vladislav Morozov, Ward Van Nuffelen, Ilias Deschuyter
+// @date 2024-11-16
 
 declare const __brand: unique symbol;
 type Brand<B> = { [__brand]: B };
@@ -12,11 +12,11 @@ type Brand<B> = { [__brand]: B };
 export type Branded<T, B> = T & Brand<B>;
 /**
  * Interface for fields of documents in a collection of a database
+ * Non-traversable fields have a name starting with "_"
  */
 export interface Field {
-  key: string;
+  name: string;
   value: string | boolean | number;
-  traversable: boolean;
 }
 /**
  * Type for documents of a collection in a database
