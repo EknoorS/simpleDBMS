@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-16
+// @date: 2024-11-17
 
 //import type { BTree } from './btree.mjs';
 import { type BlockFile } from './freeblockfile.mjs';
@@ -98,7 +98,7 @@ export class Database {
     _startValue: number | string | undefined,
     _traversingOrder: boolean,
   ): Cursor {
-    return new Cursor();
+    return new Cursor('', '');
   }
   /**
    * Commit the changes made
@@ -219,7 +219,11 @@ class Cursor {
    * @param collectionName an array of nodes of the BTree that have yet to be explored
    * @param fieldName the zero block of the BTree which is to be traversed
    */
-  constructor() {} //private btree: BTree<string,?> // private fieldName: string, // private collectionName: string,
+  constructor(
+    //private btree: BTree<string,?> ,
+    _fieldName: string,
+    _collectionName: string,
+  ) {}
   /**
    * @returns the Document of the current node to where the Cursor points
    */

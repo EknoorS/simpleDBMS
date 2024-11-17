@@ -1,5 +1,5 @@
-// @author Vladislav Morozov, Ward Van Nuffelen, Ilias Deschuyter
-// @date 2024-11-16
+// @author Vladislav Morozov
+// @date 2024-11-11
 
 declare const __brand: unique symbol;
 type Brand<B> = { [__brand]: B };

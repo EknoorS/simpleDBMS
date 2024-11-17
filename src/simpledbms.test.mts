@@ -5,7 +5,6 @@ import { describe, expect, test } from 'vitest';
 import { Database, type Document, type Field } from './simpledbms.mjs';
 import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
-// these tests are wrong bcs written in 5 minutes
 describe.each([Database])('Database', () => {
   test.skip('works', async () => {
     const field1: Field = { name: 'id', value: 1 };
@@ -78,6 +77,5 @@ describe.each([Database])('Database', () => {
     expect(db.getDatabase()).toHaveLength(0);
 
     db.commit();
-    //rprex?
   });
 });
