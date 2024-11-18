@@ -1,4 +1,4 @@
-import { Database, type Value, type Field, type Document, type Collection } from "./mockdbms.mjs";
+import { Database, type Document, type Collection } from './mockdbms.mjs';
 
 const db: Database = new Database();
 
@@ -23,4 +23,3 @@ export async function groupBy(collectionName: string, fieldName: string): Promis
 export async function insertDocument(document: Document, collectionName: string): Promise<void> {
   await db.createDocument(document, collectionName);
 }
-
