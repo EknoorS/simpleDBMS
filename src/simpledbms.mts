@@ -81,18 +81,29 @@ export class Database {
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
     let hasIdField = false;
+    let uniqueId = true;
+    let docId;
     for (const field of document) {
       if (field.name === 'id') {
         hasIdField = true;
+        docId = field.value;
         break;
       }
     }
-    if (!hasIdField) throw new Error('');
+    if (!hasIdField) throw new Error('no ID field in document');
 
     let uniqueName = true;
-    for (const { name: n, documents: d } of this.mockCollections) {
-      if (n === collectionName) {
-        d.add(document);
+    for (const c of this.mockCollections) {
+      if (c.name === collectionName) {
+        for (const d of c.documents) {
+          for (const field of d) {
+            if (field.name === 'id' && field.value === docId) {
+              uniqueId = false;
+              break;
+            }
+          }
+        }
+        c.documents.add(document);
         uniqueName = false;
         break;
       }
@@ -103,6 +114,7 @@ export class Database {
       const c = { name: collectionName, documents: d };
       this.mockCollections.add(c);
     }
+    if (!uniqueId) throw new Error('Document doenst have unique id');
     return Promise.resolve();
   }
   /**
@@ -192,10 +204,11 @@ export class Database {
     for (const c of this.mockCollections) {
       if (c.name === oldCollectionName) {
         for (const coll of this.mockCollections) {
-          if (coll.name === newCollectionName) goodNewName = false;
+          if (coll.name !== oldCollectionName && coll.name === newCollectionName) goodNewName = false;
+          break;
         }
         if (goodNewName) c.name = newCollectionName;
-        existingName = false;
+        existingName = true;
         break;
       }
     }
@@ -232,7 +245,7 @@ export class Database {
               }
               if (!existingField) {
                 doc.add(field);
-              } else throw new Error('');
+              } else throw new Error('field doesnt exisd');
               break;
             }
           }
@@ -328,7 +341,7 @@ export class Database {
         if (field.name === 'id' && field.value === documentId) return Promise.resolve(d); // /!\ REPRESENTATION EXPOSURE /!\
       }
     }
-    throw new Error('');
+    throw new Error('Document not found');
   }
   /**
    * Get a value of a given field of a given document in a given collection
@@ -343,7 +356,7 @@ export class Database {
     for (const field of doc) {
       if (field.name === fieldName) return Promise.resolve(field); // /!\ REPRESENTATION EXPOSURE /!\
     }
-    throw new Error('');
+    throw new Error('fieldname doesnt exist');
   }
 }
 
