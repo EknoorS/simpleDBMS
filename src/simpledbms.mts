@@ -11,6 +11,9 @@
 // >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
 //Inspect documents <- Find all field values associated with document id?
 
+/**
+ * Type for values of Field objects
+ */
 export type Value = string | boolean | number;
 /**
  * Interface for fields of documents in a collection of a database
@@ -42,27 +45,47 @@ export class Database {
    *
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
-  //private _file: BlockFile,
+  /** File layout:
+   * 1) zero block
+   * 2) btree of collections
+   * 3) collection zero block
+   * 4) btree of documents (sorted on document id with value pointer to addressOfDocument)
+   * 5) index btree
+   * 6) btree(s) of single traversable field
+   * 7) documents
+   *
+   * Zero block:
+   * >> pointer to BTree of Collections
+   *
+   * BTree of Collections:
+   * >> sorted on Collection name
+   * >> with value: pointer Collection zero block
+   *
+   * Collection zero block:
+   * >> stores pointer to BTree of Documents
+   * >> stores pointer to BTree of all traversable Fields ("id" excluded)
+   *
+   * BTree of Documents:
+   * >> sorted on Document "id"
+   * >> with value: pointer to address in file where Document is stored
+   *
+   * Index BTree:
+   * >> = BTree of all traversable Fields ("id" exlcuded)
+   * >> sorted on Field name
+   * >> with value: pointer to BTree of that traversable Field
+   *
+   * BTree(s) of single traversable Field:
+   * >> sorted on Field value concatenated with Document "id" value
+   * >> with value: ???
+   *
+   * Documents
+   * >> worden geaccessed met behulp van BTree of Documents
+   * >> bevatten ALLE Fields (ook non-traversable)
+   */
+
+  //private file: BlockFile,
   private mockCollections: Set<Collection>;
-  constructor /** File layout:
-   * - zero block
-   * - list of collections
-   * - collections + btrees
-   *
-   * ZERO BLOCK:
-   * >> length of list of collections
-   *
-   * LIST OF COLLECTIONS:
-   * >> pointers to collection zero blocks + collection name
-   * >>>> collection zero block: length of list of documents + length of list of btrees
-   * >>>> list of documents: pointer to document + document id
-   * >>>> list of btrees: pointer to btree zero block + key name
-   *
-   * COLLECTIONS + BTREES:
-   * >> collection zero block: length of list of documents + length of list of btrees
-   * >> list of documents: pointer to document + document id
-   * >> list of btrees: pointer to btree zero block + key name
-   */() {
+  constructor() {
     this.mockCollections = new Set<Collection>();
   }
   // basic functions
