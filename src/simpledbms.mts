@@ -1,6 +1,10 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter
 // @date: 2024-11-18
 
+import { BTree, type BTreeConfig } from './btree.mjs';
+import { MockFile } from './file.mjs';
+import type { ByteString } from './freeblockfile.mjs';
+
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
 // - Insert documents into collection <- Update zero block, add collection zero block and create b-trees for all traversable fields
@@ -34,7 +38,6 @@ export interface Collection {
   name: string;
   documents: Set<Document>;
 }
-// type DataBase = Set<Collection>;
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
@@ -90,6 +93,7 @@ export class Database {
   }
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
+    if (collectionName === '') throw new Error('Collection name cannot be empty string');
     const c = { name: collectionName, documents: new Set<Document>() };
     this.mockCollections.add(c);
     return Promise.resolve();
@@ -102,7 +106,6 @@ export class Database {
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
     let hasIdField = false;
-    let uniqueId = true;
     let docId;
     for (const field of document) {
       if (field.name === 'id') {
@@ -113,29 +116,13 @@ export class Database {
     }
     if (!hasIdField) throw new Error('no ID field in document');
 
-    let uniqueName = true;
-    for (const c of this.mockCollections) {
-      if (c.name === collectionName) {
-        for (const d of c.documents) {
-          for (const field of d) {
-            if (field.name === 'id' && field.value === docId) {
-              uniqueId = false;
-              break;
-            }
-          }
-        }
-        c.documents.add(document);
-        uniqueName = false;
-        break;
+    const collection = await this._getCollection(collectionName);
+    for (const document of collection.documents) {
+      for (const field of document) {
+        if (field.name === 'id' && field.value === docId) throw new Error("Document doesn't have unique id");
       }
     }
-    if (uniqueName) {
-      const d = new Set<Document>();
-      d.add(document);
-      const c = { name: collectionName, documents: d };
-      this.mockCollections.add(c);
-    }
-    if (!uniqueId) throw new Error('Document doenst have unique id');
+    collection.documents.add(document);
     return Promise.resolve();
   }
   /**
@@ -144,29 +131,10 @@ export class Database {
    * @param documentId collection has to contain document with this id value
    * @param collectionName collection with this name has to exist
    */
-  public async deleteDocument(documentId: string | number, collectionName: string): Promise<void> {
-    let existingName = false;
-    let existingDoc = false;
-
-    for (const { name: n, documents: d } of this.mockCollections) {
-      if (n === collectionName) {
-        existingName = true;
-        for (const doc of d) {
-          for (const { name: fieldName, value: val } of doc) {
-            if (fieldName === 'id' && val === documentId) {
-              d.delete(doc);
-              existingDoc = true;
-              break;
-            }
-          }
-        }
-        //d.delete()
-        break;
-      }
-    }
-    if (!existingName) throw new Error("Collection with given name doesn't exist");
-    if (!existingDoc) throw new Error("Document with given id doesn't exist");
-
+  public async deleteDocument(documentId: Value, collectionName: string): Promise<void> {
+    const collection = await this._getCollection(collectionName);
+    const document = await this._getDocument(documentId, collectionName);
+    collection.documents.delete(document);
     return Promise.resolve();
   }
   /**
@@ -178,37 +146,62 @@ export class Database {
    * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
    * @returns a Cursor object
    */
-  createCursor(
-    collectionName: string,
-    fieldName: string,
-    _startValue: number | string | undefined,
-    _traversingOrder: boolean,
-  ): Cursor {
-    const field: Field = { name: 'id', value: 1 };
-    return new Cursor(collectionName, fieldName, field);
+  public async createCursor(
+    _collectionName: string,
+    _fieldName: string,
+    startValue: Value,
+    traversingOrder: boolean,
+  ): Promise<Cursor> {
+    const btreeExample = new BTree(
+      new (class implements BTreeConfig<string, string> {
+        compareKeys(key1: string, key2: string): number {
+          return key1.localeCompare(key2);
+        }
+
+        keyToBytes(key: string): ByteString {
+          return Buffer.from(key) as ByteString;
+        }
+
+        valueToBytes(value: string): ByteString {
+          return Buffer.from(value) as ByteString;
+        }
+
+        bytesToKey(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+      })(),
+      new MockFile(),
+    );
+    return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder));
   }
   /**
    * Commit the changes made
    */
-  commit(): void {}
+  public async commit(): Promise<void> {
+    return Promise.resolve();
+  }
 
-  // other functions (to be made async)
+  // other functions
   /**
    * Delete a collection
    *
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
-    let uniqueName = true;
-
+    const names = await this.getCollectionNames();
+    if (!names.has(collectionName)) throw new Error("Collection with given name deosn't exist in the DataBase");
     for (const c of this.mockCollections) {
       if (c.name === collectionName) {
         this.mockCollections.delete(c);
-        uniqueName = false;
         break;
       }
     }
-    if (uniqueName) throw new Error("Collection with given name doesn't exist");
     return Promise.resolve();
   }
   /**
@@ -219,22 +212,10 @@ export class Database {
    */
   // low prio
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
-    let existingName = false;
-    let goodNewName = true;
-
-    for (const c of this.mockCollections) {
-      if (c.name === oldCollectionName) {
-        for (const coll of this.mockCollections) {
-          if (coll.name !== oldCollectionName && coll.name === newCollectionName) goodNewName = false;
-          break;
-        }
-        if (goodNewName) c.name = newCollectionName;
-        existingName = true;
-        break;
-      }
-    }
-    if (!goodNewName) throw new Error("New name isn't unique");
-    if (!existingName) throw new Error("Collection with given name doesn't exist");
+    const names = await this.getCollectionNames();
+    if (names.has(newCollectionName)) throw new Error('Collection with given new name already exists in the DataBase');
+    const collection = await this._getCollection(oldCollectionName);
+    collection.name = newCollectionName;
     return Promise.resolve();
   }
   /**
@@ -245,40 +226,12 @@ export class Database {
    * @param field field to add to the document with given id of the given collection
    */
   // low prio
-  public async addField(collectionName: string, documentId: string | number, field: Field): Promise<void> {
-    let existingName = false;
-    let existingDoc = false;
-    let existingField = false;
-
-    if (field.name === 'id') throw new Error('.');
-    for (const { name: n, documents: d } of this.mockCollections) {
-      if (n === collectionName) {
-        existingName = true;
-        for (const doc of d) {
-          for (const { name: fieldName, value: val } of doc) {
-            if (fieldName === 'id' && val === documentId) {
-              existingDoc = true;
-              for (const { name: fName } of doc) {
-                if (fName === field.name) {
-                  existingField = true;
-                  break;
-                }
-              }
-              if (!existingField) {
-                doc.add(field);
-              } else throw new Error('field doesnt exisd');
-              break;
-            }
-          }
-        }
-        //d.delete()
-        break;
-      }
+  public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
+    const document = await this._getDocument(documentId, collectionName);
+    for (const f of document) {
+      if (f.name === field.name) throw new Error('Field with name already exists in the given document');
     }
-
-    if (!existingName) throw new Error("Collection with given name doesn't exist");
-    if (!existingDoc) throw new Error("Document with given id doesn't exist");
-
+    document.add(field);
     return Promise.resolve();
   }
   /**
@@ -289,7 +242,13 @@ export class Database {
    * @param fieldName field with this key name has to exist
    */
   // low prio
-  deleteField(_collectionName: string, _documentId: string | number, _fieldName: string): void {}
+  public async deleteField(collectionName: string, documentId: Value, fieldName: string): Promise<void> {
+    if (fieldName === 'id') throw new Error('Field "id" cannot be removed');
+    const document = await this._getDocument(documentId, collectionName);
+    const field = await this._getField(collectionName, documentId, fieldName);
+    document.delete(field);
+    return Promise.resolve();
+  }
   /**
    * Change value of a given field of a given document of a given collection
    *
@@ -299,12 +258,16 @@ export class Database {
    * @param newValue new value of the given field
    */
   // low prio
-  changeFieldValue(
-    _collectionName: string,
-    _documentId: string | number,
-    _fieldName: string,
-    _newValue: boolean | string | number,
-  ): void {}
+  public async changeFieldValue(
+    collectionName: string,
+    documentId: Value,
+    fieldName: string,
+    newValue: boolean | string | number,
+  ): Promise<void> {
+    const field = await this._getField(collectionName, documentId, fieldName);
+    field.value = newValue;
+    return Promise.resolve();
+  }
   /**
    * Rename all fields with given field name of a given document in a given collection
    *
@@ -313,14 +276,31 @@ export class Database {
    * @param newFieldName new name of the given field
    */
   // low prio
-  renameFields(_collectionName: string, _oldFieldName: string, _newFieldName: string): void {}
+  public async renameFields(collectionName: string, oldFieldName: string, newFieldName: string): Promise<void> {
+    if (oldFieldName === 'id') throw new Error('Field "id" cannot be renamed');
+    const collection = await this._getCollection(collectionName);
+    for (const doc of collection.documents) {
+      for (const { name: fieldName } of doc) {
+        if (fieldName === newFieldName) throw new Error('Field with new name already exists within the collection');
+      }
+    }
+    for (const doc of collection.documents) {
+      for (const field of doc) {
+        if (field.name === oldFieldName) {
+          field.name = newFieldName;
+          break;
+        }
+      }
+    }
+    return Promise.resolve();
+  }
   /**
    * Get a representation of the whole DataBase
    *
    * @returns a set of collections
    */
   public async getDatabase(): Promise<Set<Collection>> {
-    return Promise.resolve(this.mockCollections); // /!\ REPRESENTATION EXPOSURE /!\
+    return Promise.resolve(new Set(this.mockCollections));
   }
   /**
    * Get all the names of all the collections in the DataBase, without their contents
@@ -343,10 +323,19 @@ export class Database {
   public async getCollection(collectionName: string): Promise<Collection> {
     for (const c of this.mockCollections) {
       if (c.name === collectionName) {
-        return Promise.resolve(c); // /!\ REPRESENTATION EXPOSURE /!\
+        const result: Collection = { name: c.name, documents: new Set(c.documents) };
+        return Promise.resolve(result);
       }
     }
-    throw new Error('');
+    throw new Error('Collection with given name not found');
+  }
+  private async _getCollection(collectionName: string): Promise<Collection> {
+    for (const c of this.mockCollections) {
+      if (c.name === collectionName) {
+        return Promise.resolve(c); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
+      }
+    }
+    throw new Error('Collection with given name not found');
   }
   /**
    * Get a representation of a given document in a given collection
@@ -355,14 +344,24 @@ export class Database {
    * @param collectionName collection with this name has to exist
    * @returns a document
    */
-  public async getDocument(documentId: string | number, collectionName: string): Promise<Document> {
+  public async getDocument(documentId: Value, collectionName: string): Promise<Document> {
     const collection = await this.getCollection(collectionName);
     for (const d of collection.documents) {
       for (const field of d) {
-        if (field.name === 'id' && field.value === documentId) return Promise.resolve(d); // /!\ REPRESENTATION EXPOSURE /!\
+        if (field.name === 'id' && field.value === documentId) return Promise.resolve(new Set(d));
       }
     }
-    throw new Error('Document not found');
+    throw new Error('Document with given Id not found in given Collection');
+  }
+
+  private async _getDocument(documentId: Value, collectionName: string): Promise<Document> {
+    const collection = await this._getCollection(collectionName);
+    for (const d of collection.documents) {
+      for (const field of d) {
+        if (field.name === 'id' && field.value === documentId) return Promise.resolve(d); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
+      }
+    }
+    throw new Error('Document with given Id not found in given Collection');
   }
   /**
    * Get a value of a given field of a given document in a given collection
@@ -370,44 +369,73 @@ export class Database {
    * @param collectionName collection with this name has to exist
    * @param documentId document with this id has to exist
    * @param fieldName field with this name has to exist
-   * @returns a field
+   * @returns a Field
    */
-  public async getField(collectionName: string, documentId: string | number, fieldName: string): Promise<Field> {
+  public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
     const doc = await this.getDocument(documentId, collectionName);
     for (const field of doc) {
-      if (field.name === fieldName) return Promise.resolve(field); // /!\ REPRESENTATION EXPOSURE /!\
+      if (field.name === fieldName) {
+        const result: Field = { name: field.name, value: field.value };
+        return Promise.resolve(result);
+      }
     }
-    throw new Error('fieldname doesnt exist');
+    throw new Error("Field with given name doesn't exist");
+  }
+  private async _getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
+    const doc = await this._getDocument(documentId, collectionName);
+    for (const field of doc) {
+      if (field.name === fieldName) {
+        return Promise.resolve(field); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
+      }
+    }
+    throw new Error("Field with given name doesn't exist");
   }
 }
 
+//https://stackoverflow.com/questions/32494174/can-you-create-nested-classes-in-typescript
 class Cursor {
   /**
    * Creates an instance of the Cursor class
    *
-   * @param collectionName an array of nodes of the BTree that have yet to be explored
    * @param fieldName the zero block of the BTree which is to be traversed
    */
-  //private btree;
-  // private _fieldName: string;
-  // private _collectionName: string;
-  constructor(_fieldName: string, _collectionName: string, _field: Field) {}
+  private btree: BTree<string, Value>;
+  private current: string;
+  private firstTimeRetrieving: boolean;
+  private isDone: boolean;
+  private traversingOrder: boolean; // true == next() ; false == prev()
+  constructor(btree: BTree<string, Value>, startingValue: string, traversingOrder: boolean) {
+    this.btree = btree;
+    this.current = startingValue;
+    this.firstTimeRetrieving = true;
+    this.isDone = false;
+    this.traversingOrder = traversingOrder;
+  }
   /**
-   * @returns the Document of the current node to where the Cursor points
+   * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
-  public async retrieveDocument(): Promise<Document> {
-    return Promise.resolve(new Set<Field>() as Document);
+  public async retrieveDocument(): Promise<Document | undefined> {
+    if (this.firstTimeRetrieving) await this.advanceCursor();
+    if (this.isDone) return Promise.resolve(undefined);
+    //const valueRetrievedFromBTree = this.btree.get(this.current);
+    // gebruik "this.current" (en eventueel "valueRetrievedFromBTree", alhoewel ik denk dat je deze eigenlijk niet nodig hebt)
+    // om het juiste document op te zoeken mbv de daarvoor bestaande btrees
+    throw new Error('Not yet implemented');
   }
   /**
    * Advance the Cursor
+   * @returns true if has a next value, returns false if traversing has ended
    */
-  public async advanceCursor(): Promise<void> {}
-  /**
-   * Indicates whether or not the all fields have been traversed or not
-   *
-   * @returns true iff all fields have been traversed or not
-   */
-  public async hasNext(): Promise<boolean> {
-    return Promise.resolve(false);
+  public async advanceCursor(): Promise<boolean> {
+    let next;
+    if (this.traversingOrder) next = this.btree.next(this.current.toString());
+    else next = this.btree.prev(this.current.toString());
+    if (next === undefined) {
+      this.isDone = true;
+      return Promise.resolve(false);
+    } else {
+      this.current = next[0];
+      return Promise.resolve(true);
+    }
   }
 }
