@@ -1,5 +1,9 @@
 // @author Eknoor Singh
+<<<<<<< HEAD
 // @date 2024-11-10
+=======
+// @date 2024-11-18
+>>>>>>> 3b79a7f (added date and author)
 
 import express from 'express';
 import { fileURLToPath } from 'url';
