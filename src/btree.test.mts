@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { BTree, type BTreeConfig } from './btree.mjs';
-import { MockFile } from './mockfile.mjs';
+import { MockFile } from './file.mjs';
 import type { ByteString } from './freeblockfile.mjs';
 
 describe('BTree', () => {

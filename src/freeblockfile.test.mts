@@ -1,14 +1,16 @@
 // @author Vladislav Morozov
-// @date 2024-11-12
+// @date 2024-11-18
 
 import { describe, expect, test } from 'vitest';
-import { InMemoryBlockFileMock, PageTableFile, type ByteString } from './freeblockfile.mjs';
-import { MockFile } from './mockfile.mjs';
+import { InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
+import { MockFile } from './file.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
   describe(c.name, () => {
     test('block 0 works', async () => {
       const mockFile = new MockFile();
+      await mockFile.open();
       const blockFile = await c.open(mockFile);
       const test = 'test';
       await blockFile.write(0, Buffer.from(test) as ByteString);
@@ -22,6 +24,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
     });
     test('works', async () => {
       const mockFile = new MockFile();
+      await mockFile.open();
       const blockFile = await c.open(mockFile);
       const a1 = await blockFile.alloc(50);
       const test = 'test';
@@ -38,6 +41,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
     });
     test('commit cancelled', async () => {
       const mockFile = new MockFile();
+      await mockFile.open();
       const blockFile = await c.open(mockFile);
       const a1 = await blockFile.alloc(50);
       await blockFile.commit();

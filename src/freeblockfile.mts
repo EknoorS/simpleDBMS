@@ -1,14 +1,13 @@
 // @author Vladislav Morozov
-// @date 2024-11-12
+// @date 2024-11-18
 
-import type { Branded } from './utils.mjs';
-import type { File } from './mockfile.mjs';
+import type { ByteString } from './bytestring.mjs';
+import type { File } from './file.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;
 const maxAddress = Number.MAX_SAFE_INTEGER; // In javascript numbers are double floating, so max 9 petabytes of address space.
 if (maxAddress & (maxAddress + 1)) throw new Error(`Max address is not a power of two -1 (${maxAddress.toString(2)})`);
-export type ByteString = Branded<Buffer, 'replace this'>; // placeholder
 
 export type VirtualAddress = number;
 const OFFSET_MASK = (BLOCK_SIZE - 1) >>> 0;
@@ -39,7 +38,7 @@ export class InMemoryBlockFileMock {
     await file.truncate(size);
     for (let i = 0; i * BLOCK_SIZE < size; i++) {
       imf.file[i] = Buffer.alloc(BLOCK_SIZE);
-      await file.read(imf.file[i]!, { position: i * BLOCK_SIZE });
+      await file.read(imf.file[i]!, i * BLOCK_SIZE);
     }
     return imf;
   }
@@ -94,7 +93,7 @@ export class InMemoryBlockFileMock {
    */
   public async alloc(length?: number): Promise<VirtualAddress> {
     if (length && length > BLOCK_SIZE) throw new Error('Unimplemented');
-    const block = Buffer.alloc(BLOCK_SIZE) as ByteString;
+    const block = Buffer.alloc(BLOCK_SIZE);
     const address = (this.file.push(block) - 1) * BLOCK_SIZE;
     return Promise.resolve(address);
   }
@@ -167,7 +166,7 @@ export class PageTableFile {
     let shouldInit = false;
     if (size) {
       const buf0 = Buffer.allocUnsafe(8);
-      await file.read(buf0, { position: 0 });
+      await file.read(buf0, 0);
       const rootPA = buf0.readDoubleLE(0);
       if (!rootPA) {
         console.error('File is not a database. Overwriting...');
@@ -212,7 +211,7 @@ export class PageTableFile {
       pBlock = await this.getPT(pBlockId);
     } else {
       const buf = Buffer.allocUnsafe(BLOCK_SIZE);
-      await this.realFile.read(buf, { position: pBlockId * BLOCK_SIZE });
+      await this.realFile.read(buf, pBlockId * BLOCK_SIZE);
       pBlock = buf;
     }
     await this.realFile.writev([pBlock], pBlockId2 * BLOCK_SIZE);
@@ -249,7 +248,7 @@ export class PageTableFile {
     let pBlock = this.vtCache.get(pBlockId);
     if (pBlock === undefined) {
       const buf = Buffer.allocUnsafeSlow(BLOCK_SIZE);
-      await this.realFile.read(buf, { position: pBlockId * BLOCK_SIZE });
+      await this.realFile.read(buf, pBlockId * BLOCK_SIZE);
       this.vtCache.set(pBlockId, buf);
       pBlock = buf;
     }
@@ -313,7 +312,7 @@ export class PageTableFile {
     const pAddress = pBlockId * BLOCK_SIZE + offset;
     if (!length) length = BLOCK_SIZE;
     const buf = Buffer.allocUnsafe(length);
-    await this.realFile.read(buf, { position: pAddress });
+    await this.realFile.read(buf, pAddress);
     if (DEBUG) console.log(`Read ${address} (~${vBlockId} -> ${pBlockId}): ${buf.toString('ascii', 0, 30)}`);
     return buf as ByteString;
   }
@@ -545,7 +544,10 @@ export class PageTableFile {
 
     pBlockId = pte.pBlockId;
     const pAddress = pBlockId * BLOCK_SIZE + offset;
-    await this.realFile.writev([buffer.subarray(startInBuffer, startInBuffer + lengthToWrite)], pAddress);
+    await this.realFile.writev(
+      [buffer.subarray(startInBuffer, startInBuffer + lengthToWrite) as Buffer /* nomerge */],
+      pAddress,
+    );
     if (DEBUG)
       console.log(
         `Wrote ${address} (~${vBlockId} x-> ${oldPBlockId} -> ${pBlockId}): ${buffer.subarray(startInBuffer, startInBuffer + lengthToWrite).toString('ascii', 0, 30)}`,

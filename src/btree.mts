@@ -3,7 +3,7 @@
 
 import assert from 'node:assert';
 import { BLOCK_SIZE, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
-import type { File } from './mockfile.mjs';
+import type { File } from './file.mjs';
 
 /**
  * Represents the interface for configuring a BTree.
