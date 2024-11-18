@@ -65,7 +65,12 @@ export class Database {
    */() {
     this.mockCollections = new Set<Collection>();
   }
-  // basic functions (to be made async)
+  // basic functions
+  public async createEmptyCollection(collectionName: string): Promise<void> {
+    const c = { name: collectionName, documents: new Set<Document>() };
+    this.mockCollections.add(c);
+    return Promise.resolve();
+  }
   /**
    * Creates a document
    *
