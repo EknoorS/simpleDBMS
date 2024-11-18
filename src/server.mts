@@ -10,53 +10,49 @@ const port = 3000;
 
 /**
  *  GET REQUEST
- * 
+ *
  * Render the index.html file when on the root page of the webapplication
- * 
+ *
  */
 app.get('/', (_req, res) => {
   res.sendFile('index.html', { root: path.join(__dirname, '../user-interface') }); // Adjust path to locate index.html
-})
-
-
-
+});
 
 /**
  * GET REQUEST
- * 
+ *
  * Handles API call to retrieve all the collection names
- * 
+ *
  */
-app.get('/api/collection-names', (_req,res) => {
-  res.json("Collection-names retrievel yet to implement");
-})
+app.get('/api/collection-names', (_req, res) => {
+  res.json('Collection-names retrievel yet to implement');
+});
 
 /**
  * GET REQUEST
- * 
+ *
  * Handles API call to retrieve all documents from a specific collection
- * 
+ *
  * @param collectionName the name of the collection user wants to retrieve
  */
-app.get('/api/collection/:collectionName', (req,res) =>{
+app.get('/api/collection/:collectionName', (req, res) => {
   res.send(`Collection with name ${req.params.collectionName} retrievel yet to implement`);
-
-})
+});
 
 /**
  * GET REQUEST
- * 
- * Handles API call to retrieve paginated collection-documents 
- * 
+ *
+ * Handles API call to retrieve paginated collection-documents
+ *
  * @param collectionName the name of the collection user wants to retrieve
  * @param fromIndex the starting index of the documents in the collection (inlcusive)
  * @param toIndex the end index of the documents in the collection (inclusive)
  */
-app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req,res) =>{
-  res.send(`Collection with name ${req.params.collectionName} from ${req.params.fromIndex} to ${req.params.fromIndex} retrievel yet to implement`);
-})
-
-
+app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res) => {
+  res.send(
+    `Collection with name ${req.params.collectionName} from ${req.params.fromIndex} to ${req.params.fromIndex} retrievel yet to implement`,
+  );
+});
 
 /*
 app.delete('/api/delete-documents', (req, res) => {
