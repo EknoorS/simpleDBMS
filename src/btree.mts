@@ -2,8 +2,9 @@
 // @date 2024-11-10
 
 import assert from 'node:assert';
-import { type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import { type VirtualAddress } from './freeblockfile.mjs';
 import type { File } from './file.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 /**
  * Represents the interface for configuring a BTree.
