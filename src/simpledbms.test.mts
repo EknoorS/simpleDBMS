@@ -3,21 +3,21 @@
 
 import { describe, expect, test } from 'vitest';
 import { Database, type Document, type Field } from './simpledbms.mjs';
-import { InMemoryBlockFileMock } from './freeblockfile.mjs';
+//import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 describe.each([Database])('Database', () => {
-  test.skip('works', async () => {
+  test.skip('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
     let document = new Set<Field>() as Document;
     document = document.add(field1).add(field2);
-    const db = new Database(new InMemoryBlockFileMock());
+    const db = new Database();
     await db.createDocument(document, 'name');
 
     const d = db.getDatabase();
     expect(d).toHaveLength(1);
 
-    const c = db.getCollection('name');
+    const c = await db.getCollection('name');
     expect(c).toBeDefined();
     expect(c.documents).toHaveLength(1);
     expect(c.documents).toContain(document);
@@ -50,29 +50,35 @@ describe.each([Database])('Database', () => {
     expect(db.createDocument(document4, 'name')).toThrow();
 
     db.changeFieldValue('newName', 1, 'size', 5);
-    expect(db.getField('newName', 1, 'size').value).toEqual(5);
+    const f1 = await db.getField('newName', 1, 'size');
+    expect(f1.value).toEqual(5);
 
     db.renameFields('name', 'size', 'length');
-    expect(db.getField('name', 2, 'length').value).toEqual(3980);
-    expect(db.getField('name', '3', 'length').value).toEqual(3980);
+    const f2 = await db.getField('name', 2, 'length');
+    const f3 = await db.getField('name', '3', 'length');
+    expect(f2.value).toEqual(3980);
+    expect(f3.value).toEqual(3980);
 
     expect(db.createCursor('name', 'length', 0, true)).toBeDefined();
 
     db.deleteField('name', 2, 'length');
-    expect(db.getField('name', 2, 'length').value).toBeUndefined();
+    const f9 = await db.getField('name', 2, 'length');
+    expect(f9.value).toBeUndefined();
     expect(db.deleteField('name', 2, 'id')).toThrow();
 
-    db.addField('name', 2, field2);
-    expect(db.getField('name', 2, 'length').value).toEqual(3980);
+    await db.addField('name', 2, field2);
+    const f4 = await db.getField('name', 2, 'length');
+    expect(f4.value).toEqual(3980);
 
-    db.deleteDocument(2, 'name');
-    expect(db.getCollection('name')).not.toContain(document2);
+    await db.deleteDocument(2, 'name');
+    const collection = await db.getCollection('name');
+    expect(collection).not.toContain(document2);
 
-    db.renameCollection('name', 'newName');
+    await db.renameCollection('name', 'newName');
     expect(db.getCollection('name')).toBeUndefined();
     expect(db.getCollection('newName')).toBeDefined();
 
-    db.deleteCollection('newName');
+    await db.deleteCollection('newName');
     expect(db.getCollection('newName')).toBeUndefined();
     expect(db.getDatabase()).toHaveLength(0);
 
