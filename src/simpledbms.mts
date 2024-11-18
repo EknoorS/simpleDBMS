@@ -392,7 +392,6 @@ export class Database {
   }
 }
 
-//https://stackoverflow.com/questions/32494174/can-you-create-nested-classes-in-typescript
 class Cursor {
   /**
    * Creates an instance of the Cursor class
