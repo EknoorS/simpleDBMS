@@ -178,7 +178,7 @@ export class Database {
       })(),
       new MockFile(),
     );
-    return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder));
+    return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder, this));
   }
   /**
    * Commit the changes made
@@ -397,19 +397,24 @@ class Cursor {
   /**
    * Creates an instance of the Cursor class
    *
-   * @param fieldName the zero block of the BTree which is to be traversed
+   * @param btree the BTree object to traverse
+   * @param startingValue value where traversing has to start
+   * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
+   * @param database the DB object for which the traversing has to be done
    */
   private btree: BTree<string, Value>;
   private current: string;
   private firstTimeRetrieving: boolean;
   private isDone: boolean;
   private traversingOrder: boolean; // true == next() ; false == prev()
-  constructor(btree: BTree<string, Value>, startingValue: string, traversingOrder: boolean) {
+  _database: Database; //make private once linter stops complaining
+  constructor(btree: BTree<string, Value>, startingValue: string, traversingOrder: boolean, database: Database) {
     this.btree = btree;
     this.current = startingValue;
     this.firstTimeRetrieving = true;
     this.isDone = false;
     this.traversingOrder = traversingOrder;
+    this._database = database;
   }
   /**
    * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
