@@ -1,8 +1,8 @@
 // @author Petar Vitorac
-// @date 2024-11-12
+// @date 2024-11-18
 
 import assert from 'node:assert';
-import { BLOCK_SIZE, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 import type { File } from './file.mjs';
 
 /**
@@ -189,6 +189,7 @@ function delete_(_tree: Tree, _value: string): Tree {
 export const _unusedForNow = [deleteFromSubtree, insertIntoSubtree, delete_, insert];
 
 import { fileURLToPath } from 'url';
+import type { ByteString } from './bytestring.mjs';
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.nextTick(() => {
     let tree: Tree = null;

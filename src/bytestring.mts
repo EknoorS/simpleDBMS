@@ -4,6 +4,9 @@
  * Immutable buffer type
  * To allow an additional non-mutating Buffer function, the string literal name of this function can be added inside Pick<>
  */
-export type ByteString = Pick<Buffer, 'readUInt32LE' | 'toString' | 'copy' | 'length'> & {
+export type ByteString = Pick<
+  Buffer,
+  'readUInt32LE' | 'toString' | 'copy' | 'length' | 'readDoubleLE' | 'readInt32LE'
+> & {
   subarray: (start?: number, end?: number) => ByteString;
 };

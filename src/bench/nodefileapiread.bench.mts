@@ -14,7 +14,7 @@ describe.sequential('Node.js file API read', async () => {
     const blk = randomInt(nblocks);
     const buf = Buffer.alloc(BLOCK_SIZE);
     for (let i = 0; i < nInts; i++) {
-      randomInt(BLOCK_SIZE / 8) * 8;
+      randomInt(BLOCK_SIZE / 8);
     }
     await file.read(buf, 0, BLOCK_SIZE, blk * BLOCK_SIZE);
   });
@@ -30,7 +30,7 @@ describe.sequential('Node.js file API read', async () => {
     const blk = randomInt(nblocks);
     const buf = Buffer.alloc(BLOCK_SIZE);
     for (let i = 0; i < nInts; i++) {
-      randomInt(BLOCK_SIZE / 8) * 8;
+      randomInt(BLOCK_SIZE / 8);
     }
     await file.read(buf, 0, BLOCK_SIZE, blk * BLOCK_SIZE);
   });
@@ -38,7 +38,7 @@ describe.sequential('Node.js file API read', async () => {
     const blk = randomInt(nblocks);
     const buf = Buffer.alloc(BLOCK_SIZE);
     for (let i = 0; i < nInts; i++) {
-      randomInt(BLOCK_SIZE / 8) * 8;
+      randomInt(BLOCK_SIZE / 8);
     }
     readSync(fileSync, buf, 0, BLOCK_SIZE, blk * BLOCK_SIZE);
   });
@@ -47,7 +47,7 @@ describe.sequential('Node.js file API read', async () => {
     const blk = randomInt(nblocks / 16);
     const buf = Buffer.alloc(BLOCK_SIZE2);
     for (let i = 0; i < nInts; i++) {
-      randomInt(BLOCK_SIZE2 / 8) * 8;
+      randomInt(BLOCK_SIZE2 / 8);
     }
     await file.read(buf, 0, BLOCK_SIZE2, blk * BLOCK_SIZE2);
   });
@@ -56,7 +56,7 @@ describe.sequential('Node.js file API read', async () => {
     const blk = randomInt(nblocks / 256);
     const buf = Buffer.alloc(BLOCK_SIZE2);
     for (let i = 0; i < nInts; i++) {
-      randomInt(BLOCK_SIZE2 / 8) * 8;
+      randomInt(BLOCK_SIZE2 / 8);
     }
     await file.read(buf, 0, BLOCK_SIZE2, blk * BLOCK_SIZE2);
   });
