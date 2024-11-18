@@ -1,12 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-17
-
-//import type { BTree } from './btree.mjs';
-// import { mock } from 'node:test';
-// import { type BlockFile, type ByteString } from './freeblockfile.mjs';
-// import { BTree, type BTreeConfig } from './btree.mjs';
-// import { MockFile } from './file.mjs';
-// import { get } from 'node:http';
+// @date: 2024-11-18
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
