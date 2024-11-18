@@ -1,6 +1,6 @@
-const express = require('express')
-const path = require('path');
-const { json } = require('stream/consumers');
+
+import express from 'express';
+const path = await import('path');
 const app = express()
 const port = 3000
 
@@ -10,7 +10,7 @@ const port = 3000
  * Render the index.html file when on the root page of the webapplication
  * 
  */
-app.get('/', (req, res) => {
+app.get('/', (_req, res) => {
   res.sendFile('index.html', { root: path.join(__dirname, '../user-interface') }); // Adjust path to locate index.html
 })
 
@@ -20,11 +20,13 @@ app.get('/', (req, res) => {
 /**
  * GET REQUEST
  * 
- * Handles API call to retrieve all collections
+ * Handles API call to retrieve all the collection names
  * 
  */
-app.get('/api/collections', (req,res) =>{
-  res.send("Collections retrievel yet to implement")
+app.get('/api/collection-names', (_req,res) =>{
+
+  res.send("Collection-names retrievel yet to implement")
+  
 })
 
 /**
@@ -53,7 +55,7 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req,res)
 
 
 
-
+/*
 app.delete('/api/delete-documents', (req, res) => {
   const { ids } = req.body;
 
@@ -66,7 +68,7 @@ app.delete('/api/delete-documents', (req, res) => {
   // Respond to the client
   res.json({ message: 'Documents deleted successfully', deletedIds: ids });
 });
-
+*/
 
 /**
  * SETUP WEBPAGE BENEATH
