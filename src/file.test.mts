@@ -1,6 +1,7 @@
-// @author Rik Robben
+// @author ChatGPT [Rik Robben]
 // @date 2024-11-13
 
+// Almost all code from ChatGPT.
 import { describe, it, beforeEach, afterEach, expect } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
