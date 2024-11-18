@@ -24,16 +24,14 @@ describe('BTree', () => {
           return Buffer.from(value) as ByteString;
         }
 
-        bytesToKey(bytes: ByteString): number {
-          return bytes.readInt32LE();
+        bytesToKey(startBuffer: ByteString): [number, number] {
+          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
         }
 
-        bytesToValue(bytes: ByteString): string {
-          return bytes.toString();
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
-
-        valueSize: number = 100;
-        keySize: number = 4;
       })(),
       new MockFile(),
     );
@@ -47,6 +45,9 @@ describe('BTree', () => {
     expect(btree.next(1)).toEqual([5, 'five']);
     expect(btree.next(7)).toEqual([10, 'ten']);
     expect(btree.next(10)).toBeUndefined();
+    expect(btree.prev()).toEqual([10, 'ten']);
+    expect(btree.prev(10)).toEqual([5, 'five']);
+    expect(btree.prev(1)).toBeUndefined();
     btree.remove(5);
     expect(btree.get(5)).toBeUndefined();
   });
@@ -66,16 +67,15 @@ describe('BTree', () => {
           return Buffer.from(value) as ByteString;
         }
 
-        bytesToKey(bytes: ByteString): string {
-          return bytes.toString();
+        bytesToKey(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
 
-        bytesToValue(bytes: ByteString): string {
-          return bytes.toString();
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
-
-        valueSize: number = 100;
-        keySize: number = 100;
       })(),
       new MockFile(),
     );
@@ -89,6 +89,9 @@ describe('BTree', () => {
     expect(btree.next('aa')).toEqual(['bb', 'middle']);
     expect(btree.next('xx')).toEqual(['zz', 'big']);
     expect(btree.next('zz')).toBeUndefined();
+    expect(btree.prev()).toEqual(['zz', 'big']);
+    expect(btree.prev('zz')).toEqual(['bb', 'middle']);
+    expect(btree.prev('aa')).toBeUndefined();
     btree.remove('bb');
     expect(btree.get('bb')).toBeUndefined();
   });
