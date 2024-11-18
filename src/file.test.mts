@@ -17,6 +17,7 @@ describe('RealFile', () => {
 
   afterEach(async () => {
     try {
+      await realFile.close();
       await fs.unlink(tempFilePath); // Clean up the file after each test
     } catch {
       // Ignore if the file doesn't exist
