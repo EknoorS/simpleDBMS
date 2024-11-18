@@ -27,85 +27,52 @@ export interface BTreeConfig<Key, Value> {
   valueToBytes(value: Value): ByteString;
 
   /**
-   * Converts the given ByteString to a key.
+   * Reads the key that starts at the the given startBuffer, and also returns the number of bytes read.
+   *
+   * @startBuffer The start of the Buffer from which the key should be read.
+   * @returns [readKey, numberBytesRead]
    */
-  bytesToKey(bytes: ByteString): Key;
+  bytesToKey(startBuffer: ByteString): [Key, number];
 
   /**
-   * Converts the given ByteString to a value.
+   * Reads the value that starts at the given startBuffer, and also returns the number of bytes read.
+   *
+   * @startBuffer The start of the Buffer from which the value should be read.
+   * @returns [readValue, numberBytesRead]
    */
-  bytesToValue(bytes: ByteString): Value;
-
-  /**
-   * The maximal size of the ByteString that
-   * keyToBytes can return.
-   */
-  readonly keySize: number;
-
-  /**
-   * The maximal size of the ByeString that
-   * valueToBytes can return.
-   */
-  readonly valueSize: number;
+  bytesToValue(startBuffer: ByteString): [Value, number];
 }
 
 export type NodePointer = VirtualAddress;
 
-export class BTree<Key, Value> {
+export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
   private config: BTreeConfig<Key, Value>;
   private mockStorage: [Key, Value][] = [];
   private root: NodePointer | undefined;
 
-  /**
-   * Creates the BTree object that lives in the provided file.
-   * If root is provided, this BTree handles the already-existing
-   * BTree at that location. Otherwise, it starts form an empty BTree.
-   *
-   * The following should hold:
-   * 3 * config.keySize + 3 * config.valueSize <= BLOCK_SIZE
-   */
   constructor(config: BTreeConfig<Key, Value>, _file: File, root?: NodePointer) {
-    assert(3 * config.keySize + 3 * config.valueSize <= BLOCK_SIZE);
     this.config = config;
     this.root = root;
   }
 
-  /**
-   * Returns the address of the root of the BTree in its file, if not empty.
-   */
   getRoot(): NodePointer | undefined {
     return this.root;
   }
 
-  /**
-   * Inserts a key-value pair in the BTree.
-   * The key can't already be present in the BTree.
-   */
   insert(key: Key, value: Value): void {
     if (this.mockStorage.filter((kv) => kv[0] === key).length) throw new Error('key already present');
     this.mockStorage.push([key, value]);
     this.mockStorage.sort((a, b) => this.config.compareKeys(a[0], b[0]));
   }
 
-  /**
-   * Removes the key-value pair having the given key.
-   */
   remove(key: Key): void {
     this.mockStorage = this.mockStorage.filter((kv) => kv[0] !== key);
   }
 
-  /**
-   * Gets the key-value tree having the given key.
-   * If the given key is not present, returns undefined.
-   */
   get(key: Key): Value | undefined {
     return this.mockStorage.filter((kv) => kv[0] === key)[0]?.[1];
   }
 
-  /**
-   * Gets the key-value pair whose key is the smallest key in the btree
-   * that is bigger than the given key.
-   */
   next(key?: Key): [Key, Value] | undefined {
     if (!key) return this.mockStorage[0];
     let pos = -1;
@@ -117,6 +84,63 @@ export class BTree<Key, Value> {
     }
     return this.mockStorage[pos];
   }
+
+  prev(key?: Key): [Key, Value] | undefined {
+    if (!key) return this.mockStorage[this.mockStorage.length - 1];
+    let pos = -1;
+    for (let i = this.mockStorage.length - 1; i >= 0; i--) {
+      if (this.config.compareKeys(this.mockStorage[i][0], key) < 0) {
+        pos = i;
+        break;
+      }
+    }
+    return this.mockStorage[pos];
+  }
+}
+
+export class BTree<Key, Value> extends MockBTree<Key, Value> {}
+
+export abstract class BTreeInterface<Key, Value> {
+  /**
+   * Creates the BTree object that lives in the provided file.
+   * If root is provided, this BTree handles the already-existing
+   * BTree at that location. Otherwise, it starts form an empty BTree.
+   */
+  constructor(_config: BTreeConfig<Key, Value>, _file: File, _root?: NodePointer) {}
+
+  /**
+   * Returns the address of the root of the BTree in its file, if not empty.
+   */
+  abstract getRoot(): NodePointer | undefined;
+
+  /**
+   * Inserts a key-value pair in the BTree.
+   * The key can't already be present in the BTree.
+   */
+  abstract insert(key: Key, value: Value): void;
+
+  /**
+   * Removes the key-value pair having the given key.
+   */
+  abstract remove(key: Key): void;
+
+  /**
+   * Gets the key-value tree having the given key.
+   * If the given key is not present, returns undefined.
+   */
+  abstract get(key: Key): Value | undefined;
+
+  /**
+   * Gets the key-value pair whose key is the smallest key in the btree
+   * that is bigger than the given key.
+   */
+  abstract next(key?: Key): [Key, Value] | undefined;
+
+  /**
+   * Gets the key-value pair whose key is the biggest key in the btree
+   * that is smaller than the given key.
+   */
+  abstract prev(key?: Key): [Key, Value] | undefined;
 }
 
 /*
