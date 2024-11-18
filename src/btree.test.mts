@@ -25,7 +25,7 @@ describe('BTree', () => {
         }
 
         bytesToKey(startBuffer: ByteString): [number, number] {
-          return [startBuffer.subarray(0, 32).readInt32LE(), 32];
+          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
