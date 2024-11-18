@@ -21,6 +21,7 @@ coverage:
   stage: coverage
   script:
     - npm run coverage
+  coverage: '/All files[^\|]*\|[^\|]*\s+([\d\.]+)/'
 
 eslint:
   stage: lint
