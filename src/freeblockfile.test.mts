@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-18
+// @date 2024-11-19
 
 import { describe, expect, test } from 'vitest';
 import { InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -91,7 +91,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await blockFile2.commit();
     });
     test('works with 2000 blocks', async () => {
-      const debug = 0;
+      const debug = -1;
       const l2000: string[] = [];
       for (let i = 0; i < 2000; i++) l2000.push(`${i}`);
       const mockFile = new MockFile();

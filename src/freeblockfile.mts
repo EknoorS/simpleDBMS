@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-18
+// @date 2024-11-19
 
 // TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
@@ -254,8 +254,14 @@ export class PageTableFile {
     pagePBlockId: number,
   ) {
     if (!this.writable.has(pagePBlockId)) {
+      const pte = this.getPTE(parentPage, parentPageA);
       pagePBlockId = await this.dupForW(pagePBlockId, true);
-      await this.updatePTE(parentPage, parentPagePBlockId, parentPageA, pagePBlockId * BLOCK_SIZE + PTE_VALID_MASK);
+      await this.updatePTE(
+        parentPage,
+        parentPagePBlockId,
+        parentPageA,
+        pagePBlockId * BLOCK_SIZE + PTE_VALID_MASK + (pte.full ? PTE_FULL_MASK : 0),
+      );
     }
     return pagePBlockId;
   }
@@ -380,32 +386,32 @@ export class PageTableFile {
 
     const page0 = await this.getPT(p0BlockId);
     const count0 = this.countPTEs(page0);
-    let pte = this.getPTE(page0, p0A);
-    if (!pte.valid)
+    const pte0 = this.getPTE(page0, p0A);
+    if (!pte0.valid)
       throw new Error(`Address ${address} is invalid! (${p0A} <- here, ${p1A}, ${p2A}, ${p3A} + ${offset})`);
 
-    let p1BlockId = pte.pBlockId;
+    let p1BlockId = pte0.pBlockId;
     const page1 = await this.getPT(p1BlockId);
     const count1 = this.countPTEs(page1);
-    pte = this.getPTE(page1, p1A);
-    if (!pte.valid)
+    const pte1 = this.getPTE(page1, p1A);
+    if (!pte1.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A} <- here, ${p2A}, ${p3A} + ${offset})`);
 
-    let p2BlockId = pte.pBlockId;
+    let p2BlockId = pte1.pBlockId;
     const page2 = await this.getPT(p2BlockId);
     const count2 = this.countPTEs(page2);
-    pte = this.getPTE(page2, p2A);
-    if (!pte.valid)
+    const pte2 = this.getPTE(page2, p2A);
+    if (!pte2.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A} <- here, ${p3A} + ${offset})`);
 
-    let p3BlockId = pte.pBlockId;
+    let p3BlockId = pte2.pBlockId;
     const page3 = await this.getPT(p3BlockId);
     const count3 = this.countPTEs(page3);
-    pte = this.getPTE(page3, p3A);
-    if (!pte.valid)
+    const pte3 = this.getPTE(page3, p3A);
+    if (!pte3.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A}, ${p3A} <- here + ${offset})`);
 
-    const pBlockId = pte.pBlockId;
+    const pBlockId = pte3.pBlockId;
     await this._free(pBlockId);
 
     // Actually update the page table
@@ -423,6 +429,9 @@ export class PageTableFile {
         await this._free(p2BlockId);
         await this._free(p3BlockId);
       } else {
+        if (pte0.full) {
+          await this.updatePTE(page0, p0BlockId, p0A, pte0.pBlockId * BLOCK_SIZE + PTE_VALID_MASK);
+        }
         p1BlockId = await this.ensurePageWritable(page0, p0BlockId, p0A, p1BlockId);
         if (count2 + count3 === 2) {
           // Page 2 has to be removed
@@ -430,12 +439,18 @@ export class PageTableFile {
           await this._free(p2BlockId);
           await this._free(p3BlockId);
         } else {
+          if (pte1.full) {
+            await this.updatePTE(page1, p1BlockId, p1A, pte1.pBlockId * BLOCK_SIZE + PTE_VALID_MASK);
+          }
           p2BlockId = await this.ensurePageWritable(page1, p1BlockId, p1A, p2BlockId);
           if (count3 === 1) {
             // Page 3 has to be removed
             await this.updatePTE(page2, p2BlockId, p2A, 0);
             await this._free(p3BlockId);
           } else {
+            if (pte2.full) {
+              await this.updatePTE(page2, p2BlockId, p2A, pte2.pBlockId * BLOCK_SIZE + PTE_VALID_MASK);
+            }
             p3BlockId = await this.ensurePageWritable(page2, p2BlockId, p2A, p3BlockId);
             // Only the block was removed
             await this.updatePTE(page3, p3BlockId, p3A, 0);
@@ -650,7 +665,7 @@ export class PageTableFile {
   }
 
   private async printDiagram(action: string) {
-    console.log(`${action} \x1b[94m${this.root}\x1b[0m`);
+    console.log(`${action} \x1b[94m${this.root}\x1b[0m (size=${this.fileSize / BLOCK_SIZE})`);
     const page0 = await this.getPT(this.root);
     let p0C = this.countPTEs(page0);
     for (let p0A = 0; p0A < ENTRIES_PER_PAGE; p0A++) {
