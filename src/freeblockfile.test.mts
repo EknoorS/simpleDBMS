@@ -112,3 +112,27 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
     });
   });
 });
+
+describe('PageTableFile', () => {
+  test('can be filled fully and then freed fully', async () => {
+    const debug = -1;
+    const l16: string[] = [];
+    for (let i = 0; i < 15; i++) l16.push(`${i}`);
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 16);
+    const a16: number[] = [];
+    for (const s of l16) {
+      const a = await blockFile.alloc(8);
+      await blockFile.write(a, Buffer.from(s) as ByteString);
+      a16.push(a);
+    }
+    await blockFile.commit();
+    for (let i = 0; i < l16.length; i++) {
+      const res1 = await blockFile.read(a16[i], l16[i].length);
+      expect(res1.toString()).toEqual(l16[i]);
+      await blockFile.free(a16[i]);
+    }
+    await blockFile.commit();
+  });
+});
