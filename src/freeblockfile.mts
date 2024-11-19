@@ -150,21 +150,42 @@ export class PageTableFile {
   public debug = 0;
   private vtCache = new Map<number, Buffer>();
   //private oldRoot: number | undefined;
-  private root!: number; // Physical Block Id
+  private root: number; // Physical Block Id
   private writable = new Set<number>(); // set of physical block ids
   private freewritable = new Set<number>(); // set of physical block ids
   private freereadonly = new Set<number>(); // set of physical block ids
-  private fileSize!: number;
-  private realFile!: File;
+  private fileSize: number;
+  private realFile: File;
+
+  private constructor(
+    realFile: File,
+    root: number,
+    fileSize: number,
+    writable: Set<number>,
+    freewritable: Set<number>,
+    freereadonly: Set<number>,
+    debug: number = 0,
+  ) {
+    this.realFile = realFile;
+    this.debug = debug;
+    this.realFile = realFile;
+    this.root = root;
+    this.fileSize = fileSize;
+    this.writable = writable;
+    this.freereadonly = freereadonly;
+    this.freewritable = freewritable;
+  }
 
   /**
    * Open the file.
    */
   public static async open(file: File, debug: number = 0): Promise<PageTableFile> {
     if (debug > 0) console.log('\nOpening...');
-    const ptf = new PageTableFile();
-    ptf.debug = debug;
-    ptf.realFile = file;
+    let fSize: number,
+      root: number,
+      freewritable = new Set<number>(),
+      freereadonly = new Set<number>();
+    const writable = new Set<number>();
     const size = (await file.stat()).size;
     if (size % BLOCK_SIZE)
       throw new Error(
@@ -175,46 +196,44 @@ export class PageTableFile {
       const buf0 = Buffer.allocUnsafe(24);
       await file.read(buf0, 0);
       const rootPA = buf0.readDoubleLE(0);
-      const fSize = buf0.readDoubleLE(8);
-      ptf.fileSize = fSize;
+      fSize = buf0.readDoubleLE(8);
       if (fSize > size) throw new Error(`${fSize - size} bytes lost!!!`);
       else if (fSize < size) console.error(`${size - fSize} extra bytes found. The database was not saved correctly.`);
       const freePtr = buf0.readDoubleLE(16);
-      [ptf.freewritable, ptf.freereadonly] = await ptf.readFreeList(freePtr);
+      [freewritable, freereadonly] = await this.readFreeList(file, freePtr);
       if (!rootPA) {
         console.error('File is not a database. Overwriting...');
         shouldInit = true;
       }
       if (rootPA % BLOCK_SIZE) throw new Error(`Inalid initial block offset. Is this a database file?`);
-      ptf.root = rootPA / BLOCK_SIZE;
+      root = rootPA / BLOCK_SIZE;
       //ptf.oldRoot = ptf.root;
     } else shouldInit = true;
     if (shouldInit) {
       const initialSize = BLOCK_SIZE * (1 /*zero block*/ + 4 /*pages*/ + 1 /*user zero block*/ + 0);
       await file.truncate(initialSize);
-      ptf.fileSize = initialSize;
+      fSize = initialSize;
       const bufToWrite = Buffer.alloc(initialSize);
-      ptf.root = 1;
-      // on commit: bufToWrite.writeDoubleLE(BLOCK_SIZE * ptf.root, 0);
-      ptf.writable.add(1);
+      root = 1;
+      writable.add(1);
       if (debug > 2) console.log(`    Allocated ${1}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZE * 2 + PTE_VALID_MASK, BLOCK_SIZE);
-      ptf.writable.add(2);
+      writable.add(2);
       if (debug > 2) console.log(`    Allocated ${2}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZE * 3 + PTE_VALID_MASK, BLOCK_SIZE * 2);
-      ptf.writable.add(3);
+      writable.add(3);
       if (debug > 2) console.log(`    Allocated ${3}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZE * 4 + PTE_VALID_MASK, BLOCK_SIZE * 3);
-      ptf.writable.add(4);
+      writable.add(4);
       if (debug > 2) console.log(`    Allocated ${4}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZE * 5 + PTE_VALID_MASK, BLOCK_SIZE * 4);
-      ptf.writable.add(5);
+      writable.add(5);
       if (debug > 2) console.log(`    Allocated ${5}`);
       await file.writev([bufToWrite], 0);
       if (debug > 0) console.log(`Allocated ~${0} -> ${5}`);
     }
-    if (debug > 0) console.log(`Opened ${ptf.root}`);
-
+    if (debug > 0) console.log(`Opened ${root!}`);
+    const ptf = new PageTableFile(file, root!, fSize!, writable, freewritable, freereadonly, debug);
     if (debug === -1) await ptf.printDiagram('Opened');
     return ptf;
   }
@@ -741,13 +760,13 @@ export class PageTableFile {
     }
   }
 
-  private async readFreeList(start: number) {
+  private static async readFreeList(realFile: File, start: number) {
     const frees = new Set<number>();
     const starts = new Set<number>();
     while (start) {
       starts.add(start);
       const buf = Buffer.allocUnsafe(BLOCK_SIZE);
-      await this.realFile.read(buf, start * BLOCK_SIZE);
+      await realFile.read(buf, start * BLOCK_SIZE);
       start = buf.readDoubleLE((ENTRIES_PER_PAGE - 1) * 8);
       let read = buf.readDoubleLE(0);
       let j = 0;

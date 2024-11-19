@@ -91,7 +91,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await blockFile2.commit();
     });
     test('works with 2000 blocks', async () => {
-      const debug = -1;
+      const debug = 0;
       const l2000: string[] = [];
       for (let i = 0; i < 2000; i++) l2000.push(`${i}`);
       const mockFile = new MockFile();
