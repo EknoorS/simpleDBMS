@@ -338,7 +338,6 @@ export class PageTableFile {
    * It is not allowed to read after free.
    */
   public async read(address: VirtualAddress, length?: number): Promise<ByteString> {
-    if (this.debug === -1) await this.printDiagram(`${address} r`);
     const [vBlockId, offset] = this.decomposeAddress(address);
     if (length && length + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
     if (!length && offset !== 0)
@@ -452,7 +451,6 @@ export class PageTableFile {
 
     const pBlockId = pte3.pBlockId;
     await this._free(pBlockId);
-    console.log(count0, count1, count2, count3);
     // Actually update the page table
     if (count0 + count1 + count2 + count3 === 4) throw new Error('Somehow managed to free everything');
     else {
@@ -499,7 +497,6 @@ export class PageTableFile {
     }
 
     if (this.debug > 0) console.log(`Freed ~${vBlockId} -> ${pBlockId}`);
-    if (this.debug === -1) await this.printDiagram(`${address} f`);
   }
 
   private async allocPTBlock() {
@@ -672,6 +669,7 @@ export class PageTableFile {
    * Apply all changes made to the file since previous commit.
    */
   public async commit(): Promise<void> {
+    this.freereadonly.forEach((b) => this.vtCache.delete(b));
     const npfl = this.calculateStorageForFreeList(this.freereadonly.size + this.freewritable.size);
     const blocksForFreeList: number[] = [];
     for (let i = 0; i < npfl; i++) {
@@ -704,7 +702,7 @@ export class PageTableFile {
     }
   }
 
-  private async printDiagram(action: string) {
+  public async printDiagram(action: string) {
     console.log(`${action} \x1b[94m${this.root}\x1b[0m (size=${this.fileSize / this.BLOCK_SIZE})`);
     const page0 = await this.getPT(this.root);
     let p0C = this.countPTEs(page0);
@@ -759,7 +757,7 @@ export class PageTableFile {
     }
     let msg = 'Physical blocks: 0 ';
     for (let i = 1; i < this.fileSize / this.BLOCK_SIZE; i++) {
-      msg += `\x1b[3${this.freewritable.has(i) ? '2' : this.freereadonly.has(i) ? '4' : this.vtCache.has(i) ? '1' : '0'}m${i} `;
+      msg += `\x1b[3${this.freewritable.has(i) ? '2' : this.freereadonly.has(i) ? '4' : this.vtCache.has(i) ? '1' : '0'}m\x1b[${this.writable.has(i) ? '3' : '10'}m${i} `;
     }
     console.log(msg + '\x1b[0m\n');
   }

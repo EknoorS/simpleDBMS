@@ -115,23 +115,93 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
 
 describe('PageTableFile', () => {
   test('can be filled fully and then freed fully', async () => {
-    const debug = -1;
-    const l16: string[] = [];
-    for (let i = 0; i < 15; i++) l16.push(`${i}`);
+    const debug = 0;
+    const l15: string[] = [];
+    for (let i = 0; i < 15; i++) l15.push(`${i}`);
     const mockFile = new MockFile();
     await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile, debug, 16);
-    const a16: number[] = [];
-    for (const s of l16) {
+    const blockFile = await PageTableFile.open(mockFile, debug, 16); // 16 => 2 pages per PT => VA max address = 2^4 = 16
+    const a15: number[] = [];
+    for (const s of l15) {
       const a = await blockFile.alloc(8);
       await blockFile.write(a, Buffer.from(s) as ByteString);
-      a16.push(a);
+      a15.push(a);
+    }
+    await expect(() => blockFile.alloc()).rejects.toThrow(); // The VA space is completely full with 0-block + 15 allocated blocks
+    await blockFile.commit();
+    for (let i = 0; i < l15.length; i++) {
+      const res1 = await blockFile.read(a15[i], l15[i].length);
+      expect(res1.toString()).toEqual(l15[i]);
+      await blockFile.free(a15[i]);
     }
     await blockFile.commit();
-    for (let i = 0; i < l16.length; i++) {
-      const res1 = await blockFile.read(a16[i], l16[i].length);
-      expect(res1.toString()).toEqual(l16[i]);
-      await blockFile.free(a16[i]);
+  });
+  test('can be filled fully and then freed fully twice without commit', async () => {
+    const debug: number = 0;
+    const l15: string[] = [];
+    for (let i = 0; i < 15; i++) l15.push(`${i}`);
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 16); // 16 => 2 pages per PT => VA max address = 2^4 = 16
+    let a15: number[] = [];
+    for (const s of l15) {
+      const a = await blockFile.alloc(8);
+      await blockFile.write(a, Buffer.from(s) as ByteString);
+      a15.push(a);
+    }
+    if (debug === -1) await blockFile.printDiagram('After write 1');
+    for (let i = 0; i < l15.length; i++) {
+      const res1 = await blockFile.read(a15[i], l15[i].length);
+      expect(res1.toString()).toEqual(l15[i]);
+      await blockFile.free(a15[i]);
+    }
+    if (debug === -1) await blockFile.printDiagram('After free 1');
+    a15 = [];
+    for (const s of l15) {
+      const a = await blockFile.alloc(8);
+      await blockFile.write(a, Buffer.from(s) as ByteString);
+      a15.push(a);
+    }
+    if (debug === -1) await blockFile.printDiagram('After write 2');
+    for (let i = 0; i < l15.length; i++) {
+      const res1 = await blockFile.read(a15[i], l15[i].length);
+      expect(res1.toString()).toEqual(l15[i]);
+      await blockFile.free(a15[i]);
+    }
+
+    await blockFile.commit();
+    await expect(mockFile.stat()).resolves.toEqual({ size: 6 * 16 });
+  });
+  test('can be filled fully and then freed fully twice', async () => {
+    const debug: number = 0;
+    const l15: string[] = [];
+    for (let i = 0; i < 15; i++) l15.push(`${i}`);
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 16); // 16 => 2 pages per PT => VA max address = 2^4 = 16
+    let a15: number[] = [];
+    for (const s of l15) {
+      const a = await blockFile.alloc(8);
+      await blockFile.write(a, Buffer.from(s) as ByteString);
+      a15.push(a);
+    }
+    await blockFile.commit();
+    for (let i = 0; i < l15.length; i++) {
+      const res1 = await blockFile.read(a15[i], l15[i].length);
+      expect(res1.toString()).toEqual(l15[i]);
+      await blockFile.free(a15[i]);
+    }
+    await blockFile.commit();
+    a15 = [];
+    for (const s of l15) {
+      const a = await blockFile.alloc(8);
+      await blockFile.write(a, Buffer.from(s) as ByteString);
+      a15.push(a);
+    }
+    for (let i = 0; i < l15.length; i++) {
+      const res1 = await blockFile.read(a15[i], l15[i].length);
+      expect(res1.toString()).toEqual(l15[i]);
+      await blockFile.free(a15[i]);
     }
     await blockFile.commit();
   });
