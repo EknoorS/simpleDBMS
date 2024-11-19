@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-18
+// @date: 2024-11-19
 
 import { BTree, type BTreeConfig } from './btree.mjs';
 import { MockFile } from './file.mjs';
@@ -38,6 +38,7 @@ export interface Collection {
   name: string;
   documents: Set<Document>;
 }
+// following values aren't definite, should be discussed
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
@@ -84,15 +85,30 @@ export class Database {
    * Documents
    * >> worden geaccessed met behulp van BTree of Documents
    * >> bevatten ALLE Fields (ook non-traversable)
+   *
+   *
+   *
+   * /!\ ? Q: Do we create BTreeConfig classes for all possible combinations of key- and value-types so that all methods can use these? ? /!\
    */
 
   //private file: BlockFile,
   private mockCollections: Set<Collection>;
   constructor() {
+    // TO DO: initialize file + zero-block (with zero pointer)
     this.mockCollections = new Set<Collection>();
   }
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
+    /** TO DO:
+     * check if no collections exist, if not:
+     * >> create new collection
+     * >> create new collection btree
+     * >> store collection btree pointer in zero block
+     * if at least one collection already exists:
+     * >> check if given collection name is unique (error? if not)
+     * add collection to collection btree
+     * create new collection zero block
+     */
     if (collectionName === '') throw new Error('Collection name cannot be empty string');
     const c = { name: collectionName, documents: new Set<Document>() };
     this.mockCollections.add(c);
@@ -105,6 +121,23 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
+    /** TO DO:
+     * check if given document has "id" field (error? if doesn't exist)
+     * find collection using collection btree (error? if doesn't exist)
+     * follow to collection zero block
+     * check if "id" btree exists, if not:
+     * >> create "id" btree
+     * >> create btrees for all (other) traversable fields
+     * >> add pointers to these btrees in index btree of the collection
+     * if it does exist:
+     * >> check if "id" unique using "id" btree and add to that btree
+     * >> check for each traversable field if a btree already exist, if not:
+     * >>>> create btree for that traversable field
+     * >>>> add pointers to these btrees in index btree of the collection
+     * >> if it does:
+     * >>>> add value to btree
+     * store document somewhere in file
+     */
     let hasIdField = false;
     let docId;
     for (const field of document) {
@@ -132,6 +165,15 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteDocument(documentId: Value, collectionName: string): Promise<void> {
+    /** TO DO:
+     * check if collection with given name exists (error? if doesn't exist)
+     * find collection zero block
+     * find document with given id using "id" btree (error? if doesn't exist)
+     * delete document from "id" field
+     * find document in file
+     * delete values from all traversable field btrees associated with given document
+     * ? if traversable field btree becomes empty after this deletion, delete btree ?
+     */
     const collection = await this._getCollection(collectionName);
     const document = await this._getDocument(documentId, collectionName);
     collection.documents.delete(document);
@@ -152,6 +194,10 @@ export class Database {
     startValue: Value,
     traversingOrder: boolean,
   ): Promise<Cursor> {
+    /** TO DO:
+     * find btree of given traversable field (error? if doesnt exist)
+     * give btree + starting value + order of traversal + database object to Cursor constructor
+     */
     const btreeExample = new BTree(
       new (class implements BTreeConfig<string, string> {
         compareKeys(key1: string, key2: string): number {
@@ -184,6 +230,9 @@ export class Database {
    * Commit the changes made
    */
   public async commit(): Promise<void> {
+    /** TO DO:
+     * ???
+     */
     return Promise.resolve();
   }
 
@@ -194,6 +243,13 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
+    /** TO DO:
+     * find collection zero block in collection btree (error? if doesnt exist)
+     * delete all btrees associated with documents of this collection (free those blocks)
+     * delete all documents of this collection (free those blocks)
+     * free collection zero block
+     * delete entry in collection collection btree
+     */
     const names = await this.getCollectionNames();
     if (!names.has(collectionName)) throw new Error("Collection with given name deosn't exist in the DataBase");
     for (const c of this.mockCollections) {
@@ -212,6 +268,11 @@ export class Database {
    */
   // low prio
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
+    /** TO DO:
+     * check if new collection isnt already taken (error? if not unique)
+     * find collection name in collection btree (error? if doesnt exist)
+     * rename collection
+     */
     const names = await this.getCollectionNames();
     if (names.has(newCollectionName)) throw new Error('Collection with given new name already exists in the DataBase');
     const collection = await this._getCollection(oldCollectionName);
@@ -227,6 +288,22 @@ export class Database {
    */
   // low prio
   public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
+    /** TO DO:
+     * find collection zero block in collection btree (error? if doesnt exist)
+     * find document "id" in "id" btree (error? if doesnt exist)
+     * find document in file
+     * check if document doesnt already have this field (error? if it does)
+     * add field to document
+     * check if field traversable, if not:
+     * >> /
+     * if it is traversable:
+     * >> check in collection index btree if btree of this field already exists, if so:
+     * >>>> add value of this document there
+     * >> if not:
+     * >>>> create new btree
+     * >>>> add btree pointer to index btree
+     * >>>> add value to new btree
+     */
     const document = await this._getDocument(documentId, collectionName);
     for (const f of document) {
       if (f.name === field.name) throw new Error('Field with name already exists in the given document');
@@ -243,6 +320,19 @@ export class Database {
    */
   // low prio
   public async deleteField(collectionName: string, documentId: Value, fieldName: string): Promise<void> {
+    /** TO DO:
+     * find collection zero block in collection btree (error? if doesnt exist)
+     * find document "id" in "id" btree (error? if doesnt exist)
+     * find document in file
+     * check if document has this field (error? if it doesnt)
+     * delete field from document
+     * check if field was traversable, if not:
+     * >> /
+     * if it was traversable:
+     * >> find in collection index btree the btree of this field
+     * >> delete value from the given document
+     * >> ? if this was last value, do we delete this btree and also delete reference in index btree ?
+     */
     if (fieldName === 'id') throw new Error('Field "id" cannot be removed');
     const document = await this._getDocument(documentId, collectionName);
     const field = await this._getField(collectionName, documentId, fieldName);
@@ -264,6 +354,20 @@ export class Database {
     fieldName: string,
     newValue: boolean | string | number,
   ): Promise<void> {
+    /** TO DO:
+     * find collection zero block in collection btree (error? if doesnt exist)
+     * find document "id" in "id" btree (error? if doesnt exist)
+     * find document in file
+     * check if document has this field (error? if it doesnt)
+     * if field of which value needs to be changed == "id":
+     * >> check uniqueness of new value in document "id" btree (error? if not unique)
+     * change field value
+     * check if field traversable, if not:
+     * >> /
+     * if it is traversable:
+     * >> find in collection index btree the reference to btree of this field
+     * >> change value for field there
+     */
     const field = await this._getField(collectionName, documentId, fieldName);
     field.value = newValue;
     return Promise.resolve();
@@ -277,6 +381,19 @@ export class Database {
    */
   // low prio
   public async renameFields(collectionName: string, oldFieldName: string, newFieldName: string): Promise<void> {
+    /** TO DO:
+     * find collection zero block in collection btree (error? if doesnt exist)
+     * find field in index btree, if doesnt exist there (error? if field doesnt exist):
+     * >> ???
+     * if it does:
+     * >> find btree of field which is to be renamed
+     * >> go to all documents and rename this field
+     * >> change field name in index btree
+     *
+     * /!\ Q: what do we do when a non traversable field has to be renamed?
+     * >> go over all document to check whether or not they have this field ==> inefficient
+     * >> for now, change this function to `renameTraversableField`
+     */
     if (oldFieldName === 'id') throw new Error('Field "id" cannot be renamed');
     const collection = await this._getCollection(collectionName);
     for (const doc of collection.documents) {
@@ -300,6 +417,9 @@ export class Database {
    * @returns a set of collections
    */
   public async getDatabase(): Promise<Set<Collection>> {
+    /** TO DO:
+     * use implementation of `getCollection` for every collection in the collection btree
+     */
     return Promise.resolve(new Set(this.mockCollections));
   }
   /**
@@ -308,6 +428,10 @@ export class Database {
    * @returns a set of collection names
    */
   public async getCollectionNames(): Promise<Set<string>> {
+    /** TO DO:
+     * traverse collection btree
+     * put all names in a set
+     */
     const result = new Set<string>();
     for (const { name: n } of this.mockCollections) {
       result.add(n);
@@ -321,6 +445,10 @@ export class Database {
    * @returns a collection
    */
   public async getCollection(collectionName: string): Promise<Collection> {
+    /** TO DO:
+     * check if collection exists using collection btree (error? if doesnt exist)
+     * use implementation of `getDocument` for every document in the collection (use document "id" btree)
+     */
     for (const c of this.mockCollections) {
       if (c.name === collectionName) {
         const result: Collection = { name: c.name, documents: new Set(c.documents) };
@@ -330,6 +458,9 @@ export class Database {
     throw new Error('Collection with given name not found');
   }
   private async _getCollection(collectionName: string): Promise<Collection> {
+    /** TO DO:
+     * will (probably) be deleted with real implementation
+     */
     for (const c of this.mockCollections) {
       if (c.name === collectionName) {
         return Promise.resolve(c); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
@@ -345,6 +476,13 @@ export class Database {
    * @returns a document
    */
   public async getDocument(documentId: Value, collectionName: string): Promise<Document> {
+    /** TO DO:
+     * check if collection exists using collection btree (error? if doesnt)
+     * go to collection zero block
+     * check if document exists using document "id" btree (error? if doesnt)
+     * go to document in file
+     * return document (with right representation)
+     */
     const collection = await this.getCollection(collectionName);
     for (const d of collection.documents) {
       for (const field of d) {
@@ -355,6 +493,9 @@ export class Database {
   }
 
   private async _getDocument(documentId: Value, collectionName: string): Promise<Document> {
+    /** TO DO:
+     * will (probably) be deleted with real implementation
+     */
     const collection = await this._getCollection(collectionName);
     for (const d of collection.documents) {
       for (const field of d) {
@@ -372,6 +513,13 @@ export class Database {
    * @returns a Field
    */
   public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
+    /** TO DO:
+     * use implementation of `getDocument` to get to document
+     * instead of returning document, return right field
+     *
+     * /!\ Q: Do we differentiate between traversable and non-traversable Fields?
+     * >> I.e. is it maybe more efficient to implement this differently for traversable Fields becaue we have access to the BTree where the value is stored?
+     */
     const doc = await this.getDocument(documentId, collectionName);
     for (const field of doc) {
       if (field.name === fieldName) {
@@ -382,6 +530,9 @@ export class Database {
     throw new Error("Field with given name doesn't exist");
   }
   private async _getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
+    /** TO DO:
+     * will (probably) be deleted with real implementation
+     */
     const doc = await this._getDocument(documentId, collectionName);
     for (const field of doc) {
       if (field.name === fieldName) {
@@ -393,6 +544,12 @@ export class Database {
 }
 
 class Cursor {
+  private btree: BTree<string, Value>;
+  private current: string;
+  private firstTimeRetrieving: boolean;
+  private isDone: boolean;
+  private traversingOrder: boolean; // true == next() ; false == prev()
+  _database: Database; //make private once linter stops complaining
   /**
    * Creates an instance of the Cursor class
    *
@@ -401,12 +558,6 @@ class Cursor {
    * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
    * @param database the DB object for which the traversing has to be done
    */
-  private btree: BTree<string, Value>;
-  private current: string;
-  private firstTimeRetrieving: boolean;
-  private isDone: boolean;
-  private traversingOrder: boolean; // true == next() ; false == prev()
-  _database: Database; //make private once linter stops complaining
   constructor(btree: BTree<string, Value>, startingValue: string, traversingOrder: boolean, database: Database) {
     this.btree = btree;
     this.current = startingValue;
@@ -419,6 +570,9 @@ class Cursor {
    * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
   public async retrieveDocument(): Promise<Document | undefined> {
+    /** TO DO:
+     * implement using methods from `Database` class
+     */
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return Promise.resolve(undefined);
     //const valueRetrievedFromBTree = this.btree.get(this.current);
@@ -441,5 +595,11 @@ class Cursor {
       this.current = next[0];
       return Promise.resolve(true);
     }
+  }
+  /**
+   * Inidicates whether or not the Cursor is done traversing or not
+   */
+  public async isDoneTraversing(): Promise<boolean> {
+    return Promise.resolve(this.isDone);
   }
 }
