@@ -1,25 +1,69 @@
-import { Database, type Document, type Collection } from './mockdbms.mjs';
+import { type Document, type Collection, type Field } from './mockdbms.mjs';
 
-const db: Database = new Database();
-
-export async function getCollectionNames(): Promise<Set<string>> {
-  return db.getCollectionNames();
-}
-
-export async function groupBy(collectionName: string, fieldName: string): Promise<Set<Document>> {
-  const collection: Collection = await db.getCollection(collectionName);
-  const documents: Set<Document> = collection.documents;
-  const filteredDocuments: Set<Document> = new Set();
-  for (const document of documents) {
+/**
+ * Creates a new collection containing only the documents which have a certain field defined
+ * @param collection The collection which is to be grouped
+ * @param fieldName The field by which the collection is grouped
+ * @returns The grouped collection as a new Collection object
+ */
+export function groupBy(collection: Collection, fieldName: string): Collection {
+  const filteredCollection: Collection = {
+    name: collection.name,
+    documents: new Set<Document>(),
+  };
+  for (const document of collection.documents) {
     for (const field of document) {
       if (field.name === fieldName) {
-        filteredDocuments.add(document);
+        filteredCollection.documents.add(deepCloneDocument(document));
       }
     }
   }
-  return filteredDocuments;
+  return filteredCollection;
 }
 
-export async function insertDocument(document: Document, collectionName: string): Promise<void> {
-  await db.createDocument(document, collectionName);
+/**
+ * Projects collection onto new collection with only the desired fields
+ * @param collection The original collection which will be projected
+ * @param fieldNames The fields which are to be kept in the projection
+ * @returns The projected collection as a new Collection object
+ */
+export function project(collection: Collection, fieldNames: Set<string>): Collection {
+  const projectedCollection: Collection = deepCloneCollection(collection);
+  for (const document of projectedCollection.documents) {
+    for (const field of document) {
+      if (!fieldNames.has(field.name)) {
+        document.delete(field);
+      }
+    }
+  }
+  return projectedCollection;
+}
+
+/**
+ * Creates a deepclone of a Collection object
+ */
+export function deepCloneCollection(collection: Collection): Collection {
+  const cloneCollection: Collection = { name: collection.name, documents: new Set<Document>() };
+  for (const document of collection.documents) {
+    cloneCollection.documents.add(deepCloneDocument(document));
+  }
+  return cloneCollection;
+}
+
+/**
+ * Creates a deepclone of a Document object
+ */
+export function deepCloneDocument(document: Document): Document {
+  const cloneDocument: Document = new Set<Field>();
+  for (const field of document) {
+    cloneDocument.add(cloneField(field));
+  }
+  return cloneDocument;
+}
+
+/**
+ * Creates a clone of a Field object
+ */
+export function cloneField(field: Field): Field {
+  return { name: field.name, value: field.value };
 }
