@@ -1,3 +1,6 @@
+// @author Mats Vanhamel
+// @date 2024-11-20
+
 import { type Document, type Collection, type Field } from './simpledbms.mjs';
 
 /**
