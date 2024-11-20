@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-19
+// @date 2024-11-20
 
 import { describe, expect, test } from 'vitest';
 import { InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -117,10 +117,10 @@ describe('PageTableFile', () => {
   test('can be filled fully and then freed fully', async () => {
     const debug = 0;
     const l15: string[] = [];
-    for (let i = 0; i < 15; i++) l15.push(`${i}`);
+    for (let i = 0; i < 255; i++) l15.push(`${i}`);
     const mockFile = new MockFile();
     await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile, debug, 16); // 16 => 2 pages per PT => VA max address = 2^4 = 16
+    const blockFile = await PageTableFile.open(mockFile, debug, 32); // 32 => 4 pages per PT => VA max address = 4^4 = 256
     const a15: number[] = [];
     for (const s of l15) {
       const a = await blockFile.alloc(8);
@@ -139,10 +139,10 @@ describe('PageTableFile', () => {
   test('can be filled fully and then freed fully twice without commit', async () => {
     const debug: number = 0;
     const l15: string[] = [];
-    for (let i = 0; i < 15; i++) l15.push(`${i}`);
+    for (let i = 0; i < 255; i++) l15.push(`${i}`);
     const mockFile = new MockFile();
     await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile, debug, 16); // 16 => 2 pages per PT => VA max address = 2^4 = 16
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
     let a15: number[] = [];
     for (const s of l15) {
       const a = await blockFile.alloc(8);
@@ -170,15 +170,15 @@ describe('PageTableFile', () => {
     }
 
     await blockFile.commit();
-    await expect(mockFile.stat()).resolves.toEqual({ size: 6 * 16 });
+    await expect(mockFile.stat()).resolves.toEqual({ size: 6 * 32 });
   });
   test('can be filled fully and then freed fully twice', async () => {
     const debug: number = 0;
     const l15: string[] = [];
-    for (let i = 0; i < 15; i++) l15.push(`${i}`);
+    for (let i = 0; i < 255; i++) l15.push(`${i}`);
     const mockFile = new MockFile();
     await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile, debug, 16); // 16 => 2 pages per PT => VA max address = 2^4 = 16
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
     let a15: number[] = [];
     for (const s of l15) {
       const a = await blockFile.alloc(8);

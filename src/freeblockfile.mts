@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-19
+// @date 2024-11-20
 
 // TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
@@ -132,8 +132,19 @@ export class InMemoryBlockFileMock {
   }
 }
 
+type PhysicalBlockId = number;
+type NumberOfBytes = number;
 const PTE_VALID_MASK = 0b1;
 const PTE_FULL_MASK = 0b10;
+const MAX_VTCACHE_SIZE = 65536;
+/*
+ * Debug modes:
+ * 0 - off
+ * 1 - log calls
+ * 2 - log calls + high-level internals
+ * 3 - log all internals
+ * -1 - print out a diagram of internal state after opening and after commit
+ */
 /**
  * Page tables.
  * Virtual address : | 11 bits: it's a float, you only get 53 | 5 ignored | 9 page | 9 page | 9 page | 9 page | 12 offset |
@@ -145,16 +156,16 @@ const PTE_FULL_MASK = 0b10;
  */
 export class PageTableFile {
   public debug = 0;
-  private vtCache = new Map<number, Buffer>();
+  private vtCache = new Map<PhysicalBlockId, Buffer>();
   //private oldRoot: number | undefined;
-  private root: number; // Physical Block Id
-  private writable = new Set<number>(); // set of physical block ids
-  private freewritable = new Set<number>(); // set of physical block ids
-  private freereadonly = new Set<number>(); // set of physical block ids
-  private fileSize: number;
+  private root: PhysicalBlockId;
+  private writable = new Set<PhysicalBlockId>();
+  private freewritable = new Set<PhysicalBlockId>();
+  private freereadonly = new Set<PhysicalBlockId>();
+  private fileSize: NumberOfBytes;
   private realFile: File;
 
-  private BLOCK_SIZE: number;
+  private BLOCK_SIZE: NumberOfBytes;
   private OFFSET_MASK: number;
   private ENTRIES_PER_PAGE: number;
   private PAD: number;
@@ -162,13 +173,13 @@ export class PageTableFile {
 
   private constructor(
     realFile: File,
-    root: number,
-    fileSize: number,
-    writable: Set<number>,
-    freewritable: Set<number>,
-    freereadonly: Set<number>,
+    root: PhysicalBlockId,
+    fileSize: NumberOfBytes,
+    writable: Set<PhysicalBlockId>,
+    freewritable: Set<PhysicalBlockId>,
+    freereadonly: Set<PhysicalBlockId>,
     debug: number = 0,
-    BLOCK_SIZEow = BLOCK_SIZE,
+    BLOCK_SIZEow: NumberOfBytes = BLOCK_SIZE,
   ) {
     this.realFile = realFile;
     this.debug = debug;
@@ -189,19 +200,23 @@ export class PageTableFile {
   /**
    * Open the file.
    */
-  public static async open(file: File, debug: number = 0, BLOCK_SIZEow: number = BLOCK_SIZE): Promise<PageTableFile> {
-    if (BLOCK_SIZEow & (BLOCK_SIZEow - 1) || BLOCK_SIZEow < 16)
-      throw new Error('BLOCK_SIZEow must be a power of two greater than 8');
+  public static async open(
+    file: File,
+    debug: number = 0,
+    BLOCK_SIZEow: NumberOfBytes = BLOCK_SIZE,
+  ): Promise<PageTableFile> {
+    if (BLOCK_SIZEow & (BLOCK_SIZEow - 1) || BLOCK_SIZEow < 32)
+      throw new Error('BLOCK_SIZEow must be a power of two greater than 16');
     if (debug > 0) console.log('\nOpening...');
-    let fSize: number,
-      root: number,
-      freewritable = new Set<number>(),
-      freereadonly = new Set<number>();
-    const writable = new Set<number>();
+    let fSize: NumberOfBytes,
+      root: PhysicalBlockId,
+      freewritable = new Set<PhysicalBlockId>(),
+      freereadonly = new Set<PhysicalBlockId>();
+    const writable = new Set<PhysicalBlockId>();
     const size = (await file.stat()).size;
     if (size % BLOCK_SIZEow)
       throw new Error(
-        `Inalid file size, must be a multiple of ${BLOCK_SIZEow}, but got ${size % BLOCK_SIZEow} extra bytes`,
+        `Invalid file size, must be a multiple of ${BLOCK_SIZEow}, but got ${size % BLOCK_SIZEow} extra bytes`,
       );
     let shouldInit = false;
     if (size) {
@@ -217,7 +232,7 @@ export class PageTableFile {
         console.error('File is not a database. Overwriting...');
         shouldInit = true;
       }
-      if (rootPA % BLOCK_SIZEow) throw new Error(`Inalid initial block offset. Is this a database file?`);
+      if (rootPA % BLOCK_SIZEow) throw new Error(`Invalid initial block offset. Is this a database file?`);
       root = rootPA / BLOCK_SIZEow;
       //ptf.oldRoot = ptf.root;
     } else shouldInit = true;
@@ -241,7 +256,7 @@ export class PageTableFile {
       bufToWrite.writeDoubleLE(BLOCK_SIZEow * 5 + PTE_VALID_MASK, BLOCK_SIZEow * 4);
       writable.add(5);
       if (debug > 2) console.log(`    Allocated ${5}`);
-      await file.writev([bufToWrite], 0);
+      await file.write(bufToWrite, 0);
       if (debug > 0) console.log(`Allocated ~${0} -> ${5}`);
     }
     if (debug > 0) console.log(`Opened ${root!}`);
@@ -250,34 +265,40 @@ export class PageTableFile {
     return ptf;
   }
 
-  private decomposeAddress(address: number): [blockId: number, offset: number] {
+  private decomposeAddress(address: NumberOfBytes): [blockId: number, offset: NumberOfBytes] {
     const offset = address & this.OFFSET_MASK;
     const blockId = (address - offset) / this.BLOCK_SIZE;
     return [blockId, offset];
   }
 
-  private async dupForW(pBlockId: number, page = false): Promise<number> {
+  private async duplicateForWriting(pBlockId: PhysicalBlockId, isAPage = false): Promise<PhysicalBlockId> {
     if (this.writable.has(pBlockId)) throw new Error('Redundant');
     const pBlockId2 = await this.allocPhysicalBlock(false);
     let pBlock: Buffer;
-    if (page) {
-      pBlock = await this.getPT(pBlockId);
+    if (isAPage) {
+      pBlock = Buffer.from(Uint8Array.prototype.slice.call(await this.getPT(pBlockId)));
+      this.vtCache.set(pBlockId2, pBlock);
     } else {
       const buf = Buffer.allocUnsafe(this.BLOCK_SIZE);
       await this.realFile.read(buf, pBlockId * this.BLOCK_SIZE);
       pBlock = buf;
     }
-    await this.realFile.writev([pBlock], pBlockId2 * this.BLOCK_SIZE);
+    await this.realFile.write(pBlock, pBlockId2 * this.BLOCK_SIZE);
     await this._free(pBlockId);
     if (this.debug > 1) console.log(`  Duped ${pBlockId} -> ${pBlockId2}`);
     return pBlockId2;
   }
 
-  private async updatePTE(parentPage: Buffer, parentPagePBlockId: number, parentPageA: number, newPTE: number) {
+  private async updatePTE(
+    parentPage: Buffer,
+    parentPagePBlockId: PhysicalBlockId,
+    parentPageA: number,
+    newPTE: number,
+  ): Promise<void> {
     const oldPTE = this.getPTE(parentPage, parentPageA);
     if (!this.writable.has(parentPagePBlockId)) throw new Error(`Parent page ${parentPagePBlockId} not writable.`);
     parentPage.writeDoubleLE(newPTE, parentPageA * 8);
-    await this.realFile.writev([parentPage], parentPagePBlockId * this.BLOCK_SIZE);
+    await this.realFile.write(parentPage, parentPagePBlockId * this.BLOCK_SIZE);
     if (this.debug > 1)
       console.log(
         `    Updated ${parentPagePBlockId}:${parentPageA} to ${JSON.stringify(this.getPTE(parentPage, parentPageA))} (was ${JSON.stringify(oldPTE)})`,
@@ -286,13 +307,13 @@ export class PageTableFile {
 
   private async ensurePageWritable(
     parentPage: Buffer,
-    parentPagePBlockId: number,
+    parentPagePBlockId: PhysicalBlockId,
     parentPageA: number,
-    pagePBlockId: number,
-  ) {
+    pagePBlockId: PhysicalBlockId,
+  ): Promise<PhysicalBlockId> {
     if (!this.writable.has(pagePBlockId)) {
       const pte = this.getPTE(parentPage, parentPageA);
-      pagePBlockId = await this.dupForW(pagePBlockId, true);
+      pagePBlockId = await this.duplicateForWriting(pagePBlockId, true);
       await this.updatePTE(
         parentPage,
         parentPagePBlockId,
@@ -303,8 +324,12 @@ export class PageTableFile {
     return pagePBlockId;
   }
 
-  private async getPT(pBlockId: number): Promise<Buffer> {
+  private async getPT(pBlockId: PhysicalBlockId): Promise<Buffer> {
     let pBlock = this.vtCache.get(pBlockId);
+    if (this.vtCache.size >= MAX_VTCACHE_SIZE) {
+      this.vtCache.clear();
+      if (pBlock !== undefined) this.vtCache.set(pBlockId, pBlock);
+    }
     if (pBlock === undefined) {
       const buf = Buffer.allocUnsafeSlow(this.BLOCK_SIZE);
       await this.realFile.read(buf, pBlockId * this.BLOCK_SIZE);
@@ -319,7 +344,7 @@ export class PageTableFile {
     const [pBlockId, offset] = this.decomposeAddress(pte);
     const valid = Boolean(offset & PTE_VALID_MASK);
     const full = Boolean(offset & PTE_FULL_MASK);
-    return { pte: pte, pBlockId: pBlockId, valid: valid, full: full };
+    return { pBlockId: pBlockId, valid: valid, full: full };
   }
 
   private decomposeVBlockId(vBlockId: number) {
@@ -343,32 +368,32 @@ export class PageTableFile {
     if (!length && offset !== 0)
       throw new Error(`Attempted to read whole block @${address} with non-zero offset ${offset}`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
-    let pBlockId = this.root;
+    const p0BlockId = this.root;
 
-    let page = await this.getPT(pBlockId);
-    let pte = this.getPTE(page, p0A);
-    if (!pte.valid)
+    const page0 = await this.getPT(p0BlockId);
+    const pte0 = this.getPTE(page0, p0A);
+    if (!pte0.valid)
       throw new Error(`Address ${address} is invalid! (${p0A} <- here, ${p1A}, ${p2A}, ${p3A} + ${offset})`);
 
-    pBlockId = pte.pBlockId;
-    page = await this.getPT(pBlockId);
-    pte = this.getPTE(page, p1A);
-    if (!pte.valid)
+    const p1BlockId = pte0.pBlockId;
+    const page1 = await this.getPT(p1BlockId);
+    const pte1 = this.getPTE(page1, p1A);
+    if (!pte1.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A} <- here, ${p2A}, ${p3A} + ${offset})`);
 
-    pBlockId = pte.pBlockId;
-    page = await this.getPT(pBlockId);
-    pte = this.getPTE(page, p2A);
-    if (!pte.valid)
+    const p2BlockId = pte1.pBlockId;
+    const page2 = await this.getPT(p2BlockId);
+    const pte2 = this.getPTE(page2, p2A);
+    if (!pte2.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A} <- here, ${p3A} + ${offset})`);
 
-    pBlockId = pte.pBlockId;
-    page = await this.getPT(pBlockId);
-    pte = this.getPTE(page, p3A);
-    if (!pte.valid)
+    const p3BlockId = pte2.pBlockId;
+    const page3 = await this.getPT(p3BlockId);
+    const pte3 = this.getPTE(page3, p3A);
+    if (!pte3.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A}, ${p3A} <- here + ${offset})`);
 
-    pBlockId = pte.pBlockId;
+    const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
     if (!length) length = this.BLOCK_SIZE;
     const buf = Buffer.allocUnsafe(length);
@@ -377,7 +402,7 @@ export class PageTableFile {
     return buf as ByteString;
   }
 
-  private async _free(pBlockId: number): Promise<void> {
+  private async _free(pBlockId: PhysicalBlockId): Promise<void> {
     if (this.writable.has(pBlockId)) {
       if ((pBlockId + 1) * this.BLOCK_SIZE === this.fileSize) {
         this.fileSize -= this.BLOCK_SIZE;
@@ -414,7 +439,7 @@ export class PageTableFile {
   /**
    * Frees the block. Must be called whenever a block will never be accessed again.
    */
-  public async free(address: VirtualAddress, length?: number): Promise<void> {
+  public async free(address: VirtualAddress, length?: NumberOfBytes): Promise<void> {
     const [vBlockId, offset] = this.decomposeAddress(address);
     if (length && length > this.BLOCK_SIZE) throw new Error('Unimplemented');
     if (offset) throw new Error(`Attempted to free @${address} with non-zero offset ${address & OFFSET_MASK}`);
@@ -422,28 +447,28 @@ export class PageTableFile {
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
     let p0BlockId = this.root;
 
-    const page0 = await this.getPT(p0BlockId);
+    let page0 = await this.getPT(p0BlockId);
     const count0 = this.countPTEs(page0);
     const pte0 = this.getPTE(page0, p0A);
     if (!pte0.valid)
       throw new Error(`Address ${address} is invalid! (${p0A} <- here, ${p1A}, ${p2A}, ${p3A} + ${offset})`);
 
     let p1BlockId = pte0.pBlockId;
-    const page1 = await this.getPT(p1BlockId);
+    let page1 = await this.getPT(p1BlockId);
     const count1 = this.countPTEs(page1);
     const pte1 = this.getPTE(page1, p1A);
     if (!pte1.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A} <- here, ${p2A}, ${p3A} + ${offset})`);
 
     let p2BlockId = pte1.pBlockId;
-    const page2 = await this.getPT(p2BlockId);
+    let page2 = await this.getPT(p2BlockId);
     const count2 = this.countPTEs(page2);
     const pte2 = this.getPTE(page2, p2A);
     if (!pte2.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A} <- here, ${p3A} + ${offset})`);
 
     let p3BlockId = pte2.pBlockId;
-    const page3 = await this.getPT(p3BlockId);
+    let page3 = await this.getPT(p3BlockId);
     const count3 = this.countPTEs(page3);
     const pte3 = this.getPTE(page3, p3A);
     if (!pte3.valid)
@@ -456,7 +481,8 @@ export class PageTableFile {
     else {
       // Ensure root writable
       if (!this.writable.has(p0BlockId)) {
-        p0BlockId = await this.dupForW(p0BlockId, true);
+        p0BlockId = await this.duplicateForWriting(p0BlockId, true);
+        page0 = await this.getPT(p0BlockId);
         this.root = p0BlockId;
       }
       if (count1 + count2 + count3 === 3) {
@@ -467,6 +493,7 @@ export class PageTableFile {
         await this._free(p3BlockId);
       } else {
         p1BlockId = await this.ensurePageWritable(page0, p0BlockId, p0A, p1BlockId);
+        page1 = await this.getPT(p1BlockId);
         if (pte0.full) {
           await this.updatePTE(page0, p0BlockId, p0A, p1BlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
         }
@@ -477,6 +504,7 @@ export class PageTableFile {
           await this._free(p3BlockId);
         } else {
           p2BlockId = await this.ensurePageWritable(page1, p1BlockId, p1A, p2BlockId);
+          page2 = await this.getPT(p2BlockId);
           if (pte1.full) {
             await this.updatePTE(page1, p1BlockId, p1A, p2BlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
           }
@@ -486,6 +514,7 @@ export class PageTableFile {
             await this._free(p3BlockId);
           } else {
             p3BlockId = await this.ensurePageWritable(page2, p2BlockId, p2A, p3BlockId);
+            page3 = await this.getPT(p3BlockId);
             if (pte2.full) {
               await this.updatePTE(page2, p2BlockId, p2A, p3BlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
             }
@@ -522,7 +551,7 @@ export class PageTableFile {
       pAddress = size;
       pBlockId = pAddress / this.BLOCK_SIZE;
     }
-    if (fill || buf) await this.realFile.writev([buf ?? Buffer.alloc(this.BLOCK_SIZE)], pAddress);
+    if (fill || buf) await this.realFile.write(buf ?? Buffer.alloc(this.BLOCK_SIZE), pAddress);
     this.writable.add(pBlockId);
     if (this.debug > 2) console.log(`    Allocated ${pBlockId} (${fromFree ? 'reused' : 'new'})`);
     return pBlockId;
@@ -546,7 +575,7 @@ export class PageTableFile {
   /**
    * Allocate a new block or enough consecutive blocks to fit length bytes.
    */
-  public async alloc(length?: number, skipFillingWithZeros = false): Promise<VirtualAddress> {
+  public async alloc(length?: NumberOfBytes, skipFillingWithZeros = false): Promise<VirtualAddress> {
     if (length && length > this.BLOCK_SIZE) throw new Error('Unimplemented');
     const p0Block = await this.getPT(this.root);
     const vBlockId = await this.findPTSlotRec(p0Block);
@@ -554,7 +583,7 @@ export class PageTableFile {
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
     let p0BlockId = this.root;
     if (!this.writable.has(p0BlockId)) {
-      p0BlockId = await this.dupForW(p0BlockId, true);
+      p0BlockId = await this.duplicateForWriting(p0BlockId, true);
       this.root = p0BlockId;
     }
 
@@ -610,55 +639,52 @@ export class PageTableFile {
   public async write(
     address: VirtualAddress,
     buffer: ByteString,
-    startInBuffer: number = 0,
-    lengthToWrite: number = buffer.length - startInBuffer,
+    startInBuffer: NumberOfBytes = 0,
+    lengthToWrite: NumberOfBytes = buffer.length - startInBuffer,
   ): Promise<void> {
     const [vBlockId, offset] = this.decomposeAddress(address);
     if (lengthToWrite + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
-    let pBlockId = this.root;
-    if (!this.writable.has(pBlockId)) {
-      pBlockId = await this.dupForW(pBlockId, true);
-      this.root = pBlockId;
+    let p0BlockId = this.root;
+    if (!this.writable.has(p0BlockId)) {
+      p0BlockId = await this.duplicateForWriting(p0BlockId, true);
+      this.root = p0BlockId;
     }
 
-    let page = await this.getPT(pBlockId);
-    let pte = this.getPTE(page, p0A);
-    if (!pte.valid)
+    const page0 = await this.getPT(p0BlockId);
+    const pte0 = this.getPTE(page0, p0A);
+    if (!pte0.valid)
       throw new Error(`Address ${address} is invalid! (${p0A} <- here, ${p1A}, ${p2A}, ${p3A} + ${offset})`);
-    pte.pBlockId = await this.ensurePageWritable(page, pBlockId, p0A, pte.pBlockId);
+    pte0.pBlockId = await this.ensurePageWritable(page0, p0BlockId, p0A, pte0.pBlockId);
 
-    pBlockId = pte.pBlockId;
-    page = await this.getPT(pBlockId);
-    pte = this.getPTE(page, p1A);
-    if (!pte.valid)
+    const p1BlockId = pte0.pBlockId;
+    const page1 = await this.getPT(p1BlockId);
+    const pte1 = this.getPTE(page1, p1A);
+    if (!pte1.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A} <- here, ${p2A}, ${p3A} + ${offset})`);
-    pte.pBlockId = await this.ensurePageWritable(page, pBlockId, p1A, pte.pBlockId);
+    pte1.pBlockId = await this.ensurePageWritable(page1, p1BlockId, p1A, pte1.pBlockId);
 
-    pBlockId = pte.pBlockId;
-    page = await this.getPT(pBlockId);
-    pte = this.getPTE(page, p2A);
-    if (!pte.valid)
+    const p2BlockId = pte1.pBlockId;
+    const page2 = await this.getPT(p2BlockId);
+    const pte2 = this.getPTE(page2, p2A);
+    if (!pte2.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A} <- here, ${p3A} + ${offset})`);
-    pte.pBlockId = await this.ensurePageWritable(page, pBlockId, p2A, pte.pBlockId);
+    pte2.pBlockId = await this.ensurePageWritable(page2, p2BlockId, p2A, pte2.pBlockId);
 
-    pBlockId = pte.pBlockId;
-    page = await this.getPT(pBlockId);
-    pte = this.getPTE(page, p3A);
-    if (!pte.valid)
+    const p3BlockId = pte2.pBlockId;
+    const page3 = await this.getPT(p3BlockId);
+    const pte3 = this.getPTE(page3, p3A);
+    if (!pte3.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A}, ${p3A} <- here + ${offset})`);
-    const oldPBlockId = pte.pBlockId;
-    if (!this.writable.has(pte.pBlockId)) {
-      pte.pBlockId = await this.dupForW(pte.pBlockId, false);
-      await this.updatePTE(page, pBlockId, p3A, pte.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
+    const oldPBlockId = pte3.pBlockId;
+    if (!this.writable.has(pte3.pBlockId)) {
+      pte3.pBlockId = await this.duplicateForWriting(pte3.pBlockId, false);
+      await this.updatePTE(page3, p3BlockId, p3A, pte3.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
     }
 
-    pBlockId = pte.pBlockId;
+    const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
-    await this.realFile.writev(
-      [buffer.subarray(startInBuffer, startInBuffer + lengthToWrite) as Buffer /* nomerge */],
-      pAddress,
-    );
+    await this.realFile.write(buffer.subarray(startInBuffer, startInBuffer + lengthToWrite) as Buffer, pAddress);
     if (this.debug > 0)
       console.log(
         `Wrote ${address} (~${vBlockId} x-> ${oldPBlockId} -> ${pBlockId}): ${buffer.subarray(startInBuffer, startInBuffer + lengthToWrite).toString('ascii', 0, 30)}`,
@@ -693,7 +719,7 @@ export class PageTableFile {
     buf.writeDoubleLE(this.fileSize, 8);
     buf.writeDoubleLE(blocksForFreeList[0] ?? 0, 16);
     await this.realFile.sync();
-    await this.realFile.writev([buf], 0);
+    await this.realFile.write(buf, 0);
     await this.realFile.sync();
     await this.realFile.truncate(this.fileSize);
     if (this.debug > 0) console.log(`Commited ${this.root}`);
@@ -766,7 +792,7 @@ export class PageTableFile {
     return Math.ceil(n / this.ENTRIES_PER_PAGE - 1);
   }
 
-  private async writeFreeList(fl: number[], blocks: number[]) {
+  private async writeFreeList(fl: PhysicalBlockId[], blocks: PhysicalBlockId[]) {
     for (let i = 0; i < blocks.length; i++) {
       const buf = Buffer.alloc(this.BLOCK_SIZE);
       const nb = blocks[i + 1] ?? 0;
@@ -779,7 +805,12 @@ export class PageTableFile {
     }
   }
 
-  private static async readFreeList(realFile: File, start: number, BLOCK_SIZE: number, ENTRIES_PER_PAGE: number) {
+  private static async readFreeList(
+    realFile: File,
+    start: PhysicalBlockId,
+    BLOCK_SIZE: NumberOfBytes,
+    ENTRIES_PER_PAGE: number,
+  ) {
     const frees = new Set<number>();
     const starts = new Set<number>();
     while (start) {
