@@ -31,9 +31,8 @@ export class InMemoryBlockFileMock {
   /**
    * Open the file.
    */
-  public static async open(file?: File): Promise<InMemoryBlockFileMock> {
+  public static async open(file: File): Promise<InMemoryBlockFileMock> {
     const imf = new InMemoryBlockFileMock();
-    if (!file) return imf;
     imf.realFile = file;
     const size = Math.ceil((await file.stat()).size / BLOCK_SIZE) * BLOCK_SIZE;
     if (!size) return imf;
@@ -136,7 +135,6 @@ type PhysicalBlockId = number;
 type NumberOfBytes = number;
 const PTE_VALID_MASK = 0b1;
 const PTE_FULL_MASK = 0b10;
-const MAX_VTCACHE_SIZE = 65536;
 /*
  * Debug modes:
  * 0 - off
@@ -170,6 +168,7 @@ export class PageTableFile {
   private ENTRIES_PER_PAGE: number;
   private PAD: number;
   private PAMASK: number;
+  private MAX_VTCACHE_SIZE: number;
 
   private constructor(
     realFile: File,
@@ -180,6 +179,7 @@ export class PageTableFile {
     freereadonly: Set<PhysicalBlockId>,
     debug: number = 0,
     BLOCK_SIZEow: NumberOfBytes = BLOCK_SIZE,
+    MAX_VTCACHE_SIZE: number,
   ) {
     this.realFile = realFile;
     this.debug = debug;
@@ -195,6 +195,7 @@ export class PageTableFile {
     this.ENTRIES_PER_PAGE = BLOCK_SIZEow / 8;
     this.PAD = BLOCK_SIZEow / 8;
     this.PAMASK = BLOCK_SIZEow / 8 - 1;
+    this.MAX_VTCACHE_SIZE = MAX_VTCACHE_SIZE;
   }
 
   /**
@@ -204,9 +205,11 @@ export class PageTableFile {
     file: File,
     debug: number = 0,
     BLOCK_SIZEow: NumberOfBytes = BLOCK_SIZE,
+    MAX_VTCACHE_SIZE = 65536,
   ): Promise<PageTableFile> {
     if (BLOCK_SIZEow & (BLOCK_SIZEow - 1) || BLOCK_SIZEow < 32)
       throw new Error('BLOCK_SIZEow must be a power of two greater than 16');
+    /* c8 ignore next */
     if (debug > 0) console.log('\nOpening...');
     let fSize: NumberOfBytes,
       root: PhysicalBlockId,
@@ -243,24 +246,42 @@ export class PageTableFile {
       const bufToWrite = Buffer.alloc(initialSize);
       root = 1;
       writable.add(1);
+      /* c8 ignore next */
       if (debug > 2) console.log(`    Allocated ${1}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZEow * 2 + PTE_VALID_MASK, BLOCK_SIZEow);
       writable.add(2);
+      /* c8 ignore next */
       if (debug > 2) console.log(`    Allocated ${2}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZEow * 3 + PTE_VALID_MASK, BLOCK_SIZEow * 2);
       writable.add(3);
+      /* c8 ignore next */
       if (debug > 2) console.log(`    Allocated ${3}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZEow * 4 + PTE_VALID_MASK, BLOCK_SIZEow * 3);
       writable.add(4);
+      /* c8 ignore next */
       if (debug > 2) console.log(`    Allocated ${4}`);
       bufToWrite.writeDoubleLE(BLOCK_SIZEow * 5 + PTE_VALID_MASK, BLOCK_SIZEow * 4);
       writable.add(5);
+      /* c8 ignore next */
       if (debug > 2) console.log(`    Allocated ${5}`);
       await file.write(bufToWrite, 0);
+      /* c8 ignore next */
       if (debug > 0) console.log(`Allocated ~${0} -> ${5}`);
     }
+    /* c8 ignore next */
     if (debug > 0) console.log(`Opened ${root!}`);
-    const ptf = new PageTableFile(file, root!, fSize!, writable, freewritable, freereadonly, debug, BLOCK_SIZEow);
+    const ptf = new PageTableFile(
+      file,
+      root!,
+      fSize!,
+      writable,
+      freewritable,
+      freereadonly,
+      debug,
+      BLOCK_SIZEow,
+      MAX_VTCACHE_SIZE,
+    );
+    /* c8 ignore next */
     if (debug === -1) await ptf.printDiagram('Opened');
     return ptf;
   }
@@ -285,6 +306,7 @@ export class PageTableFile {
     }
     await this.realFile.write(pBlock, pBlockId2 * this.BLOCK_SIZE);
     await this._free(pBlockId);
+    /* c8 ignore next */
     if (this.debug > 1) console.log(`  Duped ${pBlockId} -> ${pBlockId2}`);
     return pBlockId2;
   }
@@ -299,6 +321,7 @@ export class PageTableFile {
     if (!this.writable.has(parentPagePBlockId)) throw new Error(`Parent page ${parentPagePBlockId} not writable.`);
     parentPage.writeDoubleLE(newPTE, parentPageA * 8);
     await this.realFile.write(parentPage, parentPagePBlockId * this.BLOCK_SIZE);
+    /* c8 ignore next 4 */
     if (this.debug > 1)
       console.log(
         `    Updated ${parentPagePBlockId}:${parentPageA} to ${JSON.stringify(this.getPTE(parentPage, parentPageA))} (was ${JSON.stringify(oldPTE)})`,
@@ -326,7 +349,7 @@ export class PageTableFile {
 
   private async getPT(pBlockId: PhysicalBlockId): Promise<Buffer> {
     let pBlock = this.vtCache.get(pBlockId);
-    if (this.vtCache.size >= MAX_VTCACHE_SIZE) {
+    if (this.vtCache.size >= this.MAX_VTCACHE_SIZE) {
       this.vtCache.clear();
       if (pBlock !== undefined) this.vtCache.set(pBlockId, pBlock);
     }
@@ -398,6 +421,7 @@ export class PageTableFile {
     if (!length) length = this.BLOCK_SIZE;
     const buf = Buffer.allocUnsafe(length);
     await this.realFile.read(buf, pAddress);
+    /* c8 ignore next */
     if (this.debug > 0) console.log(`Read ${address} (~${vBlockId} -> ${pBlockId}): ${buf.toString('ascii', 0, 30)}`);
     return buf as ByteString;
   }
@@ -416,6 +440,7 @@ export class PageTableFile {
       this.writable.delete(pBlockId);
       this.vtCache.delete(pBlockId);
     } else this.freereadonly.add(pBlockId);
+    /* c8 ignore next */
     if (this.debug > 2) console.log(`    Freed ${pBlockId}`);
     return Promise.resolve();
   }
@@ -525,6 +550,7 @@ export class PageTableFile {
       }
     }
 
+    /* c8 ignore next */
     if (this.debug > 0) console.log(`Freed ~${vBlockId} -> ${pBlockId}`);
   }
 
@@ -553,6 +579,7 @@ export class PageTableFile {
     }
     if (fill || buf) await this.realFile.write(buf ?? Buffer.alloc(this.BLOCK_SIZE), pAddress);
     this.writable.add(pBlockId);
+    /* c8 ignore next */
     if (this.debug > 2) console.log(`    Allocated ${pBlockId} (${fromFree ? 'reused' : 'new'})`);
     return pBlockId;
   }
@@ -627,6 +654,7 @@ export class PageTableFile {
       }
     }
 
+    /* c8 ignore next 2 */
     if (this.debug > 0)
       console.log(`Allocated ~${vBlockId} -> ${pte3.pBlockId} ${skipFillingWithZeros ? '(filled with garbage)' : ''}`);
     return vBlockId * this.BLOCK_SIZE;
@@ -685,6 +713,7 @@ export class PageTableFile {
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
     await this.realFile.write(buffer.subarray(startInBuffer, startInBuffer + lengthToWrite) as Buffer, pAddress);
+    /* c8 ignore next 4 */
     if (this.debug > 0)
       console.log(
         `Wrote ${address} (~${vBlockId} x-> ${oldPBlockId} -> ${pBlockId}): ${buffer.subarray(startInBuffer, startInBuffer + lengthToWrite).toString('ascii', 0, 30)}`,
@@ -722,12 +751,15 @@ export class PageTableFile {
     await this.realFile.write(buf, 0);
     await this.realFile.sync();
     await this.realFile.truncate(this.fileSize);
+    /* c8 ignore next */
     if (this.debug > 0) console.log(`Commited ${this.root}`);
+    /* c8 ignore next 3 */
     if (this.debug === -1) {
       await this.printDiagram('Commited');
     }
   }
 
+  /* c8 ignore start */
   public async printDiagram(action: string) {
     console.log(`${action} \x1b[94m${this.root}\x1b[0m (size=${this.fileSize / this.BLOCK_SIZE})`);
     const page0 = await this.getPT(this.root);
@@ -787,6 +819,7 @@ export class PageTableFile {
     }
     console.log(msg + '\x1b[0m\n');
   }
+  /* c8 ignore stop */
 
   private calculateStorageForFreeList(n: number) {
     return Math.ceil(n / this.ENTRIES_PER_PAGE - 1);
