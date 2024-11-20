@@ -1,4 +1,4 @@
-import { type Document, type Collection, type Field } from './mockdbms.mjs';
+import { type Document, type Collection, type Field } from './simpledbms.mjs';
 
 /**
  * Creates a new collection containing only the documents which have a certain field defined

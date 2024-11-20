@@ -3,7 +3,7 @@
 
 import { it, expect, describe } from 'vitest';
 import * as servermodules from './servermodules.mjs';
-import { type Collection, type Document, type Field } from './mockdbms.mjs';
+import { type Collection, type Document, type Field } from './simpledbms.mjs';
 
 describe('test server functionalities', () => {
   const document1: Document = new Set([
