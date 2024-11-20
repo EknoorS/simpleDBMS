@@ -1,17 +1,12 @@
-// @author: Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-19
+// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
+// @date: 2024-11-20
 
-import { BTree, type BTreeConfig } from './btree.mjs';
-import { MockFile } from './file.mjs';
-import type { ByteString } from './freeblockfile.mjs';
-
-//import type { BTree } from './btree.mjs';
 // import { mock } from 'node:test';
 import { InMemoryBlockFileMock, type BlockFile, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
 import { type File } from './file.mjs';
-// import { BTree, type BTreeConfig } from './btree.mjs';
-// import { MockFile } from './file.mjs';
-// import { get } from 'node:http';
+
+import { BTree, MockBTree, type BTreeConfig, type NodePointer } from './btree.mjs';
+import { MockFile } from './file.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -51,22 +46,37 @@ export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
 
+class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
+  compareKeys(key1: string, key2: string): number {
+    return key2.localeCompare(key1);
+  }
+  keyToBytes(key: string): ByteString {
+    return Buffer.from(key) as ByteString;
+  }
+  valueToBytes(value: NodePointer): ByteString {
+    const b = Buffer.allocUnsafe(8);
+    b.writeDoubleLE(value);
+    return b as ByteString;
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  bytesToValue(startBuffer: ByteString): [number, number] {
+    return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
+  }
+}
+
 export class Database {
   /**
    * Creates an instance of the DataBase class
    *
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
-<<<<<<< HEAD
   private _file: BlockFile;
   private collectionsBTreeAddress: VirtualAddress;
   private mockCollections: Set<Collection> = new Set<Collection>(); // Delete this in non mock final version
   // private mockCollections: Set<Collection>;
-  private constructor /** File layout:
-   * - zero block
-   * - list of collections
-   * - collections + btrees
-=======
   /** File layout:
    * 1) zero block
    * 2) btree of collections
@@ -82,7 +92,6 @@ export class Database {
    * BTree of Collections:
    * >> sorted on Collection name
    * >> with value: pointer Collection zero block
->>>>>>> 5fced2269ed67134bd8a365024fada0603f36153
    *
    * Collection zero block:
    * >> stores pointer to BTree of Documents
@@ -92,32 +101,15 @@ export class Database {
    * >> sorted on Document "id"
    * >> with value: pointer to address in file where Document is stored
    *
-<<<<<<< HEAD
-   * COLLECTIONS + BTREES:
-   * >> collection zero block: length of list of documents + length of list of btrees
-   * >> list of documents: pointer to document + document id
-   * >> list of btrees: pointer to btree zero block + key name
-   */(file: BlockFile, collectionsBTreeAddress: VirtualAddress) {
-    this._file = file;
-
-    this.collectionsBTreeAddress = collectionsBTreeAddress;
-  }
-
-  /**
-   * Opens a file stored database, the file is expected to be formatted accordingly, i.e. created with Database.create()
-   *
-   * @param file A File instance in which the database is stored
-   * @returns The Database object
-   */
-  public static async open(file: File): Promise<Database> {
-    let blockFile = await InMemoryBlockFileMock.open(file);
-    let collectionsBTreeAddress = (await blockFile.read(0, 8)).readDoubleLE(0);
-    return Promise.resolve(new Database(blockFile, collectionsBTreeAddress));
-=======
    * Index BTree:
    * >> = BTree of all traversable Fields ("id" exlcuded)
    * >> sorted on Field name
    * >> with value: pointer to BTree of that traversable Field
+   *
+   * COLLECTIONS + BTREES:
+   * >> collection zero block: length of list of documents + length of list of btrees
+   * >> list of documents: pointer to document + document id
+   * >> list of btrees: pointer to btree zero block + key name
    *
    * BTree(s) of single traversable Field:
    * >> sorted on Field value concatenated with Document "id" value
@@ -133,20 +125,40 @@ export class Database {
    */
 
   //private file: BlockFile,
-  private mockCollections: Set<Collection>;
-  constructor() {
-    // TO DO: initialize file + zero-block (with zero pointer)
-    this.mockCollections = new Set<Collection>();
->>>>>>> 5fced2269ed67134bd8a365024fada0603f36153
+  private constructor(file: BlockFile, collectionsBTreeAddress: VirtualAddress) {
+    this._file = file;
+
+    this.collectionsBTreeAddress = collectionsBTreeAddress;
   }
 
   /**
-   * This functions creates an empty database in the empty file.
+   * Opens a file stored database, the file is expected to be formatted accordingly, i.e. created with Database.create()
+   *
+   * @param file A File instance in which the database is stored
+   * @returns The Database object
+   */
+  public static async open(file: File): Promise<Database> {
+    const blockFile = await InMemoryBlockFileMock.open(file);
+    const collectionsBTreeAddress = (await blockFile.read(0, 8)).readDoubleLE(0);
+    return Promise.resolve(new Database(blockFile, collectionsBTreeAddress));
+  }
+
+  /**
+   * This functions initializes an empty database in the empty file.
    *
    * @param file Empty file in which to create the Database
    */
   public static async create(file: File): Promise<Database> {
-    let blockFile = await InMemoryBlockFileMock.open(file);
+    const blockFile = await InMemoryBlockFileMock.open(file);
+    // create the BTree of collections
+    const collectionBTreeConfig = new CollectionBTreeConfig();
+    const collectionsBTree = new MockBTree(new CollectionBTreeConfig(), file);
+
+    // write the address of the BTree at address 0 of the file
+    const collectionsBTreeAddress = collectionBTreeConfig.valueToBytes(collectionsBTree.getRoot()!);
+    await blockFile.write(0, collectionsBTreeAddress);
+
+    return Promise.resolve(new Database(blockFile, collectionsBTree.getRoot()!));
   }
 
   // basic functions (to be made async)
