@@ -3,7 +3,8 @@
 
 //import type { BTree } from './btree.mjs';
 // import { mock } from 'node:test';
-// import { type BlockFile, type ByteString } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, type BlockFile, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import { type File } from './file.mjs';
 // import { BTree, type BTreeConfig } from './btree.mjs';
 // import { MockFile } from './file.mjs';
 // import { get } from 'node:http';
@@ -49,9 +50,10 @@ export class Database {
    *
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
-  //private _file: BlockFile,
-  private mockCollections: Set<Collection>;
-  constructor /** File layout:
+  private _file: BlockFile;
+  private collectionsBTreeAddress: VirtualAddress;
+  // private mockCollections: Set<Collection>;
+  private constructor /** File layout:
    * - zero block
    * - list of collections
    * - collections + btrees
@@ -69,9 +71,25 @@ export class Database {
    * >> collection zero block: length of list of documents + length of list of btrees
    * >> list of documents: pointer to document + document id
    * >> list of btrees: pointer to btree zero block + key name
-   */() {
-    this.mockCollections = new Set<Collection>();
+   */(file: BlockFile, collectionsBTreeAddress: VirtualAddress) {
+    this._file = file;
+
+    this.collectionsBTreeAddress = collectionsBTreeAddress;
   }
+
+  /**
+   * Opens a file stored database
+   *
+   * @param file A BlockFile instance in which the database is stored
+   * @returns The Database object
+   */
+  public static async open(file: BlockFile): Promise<Database> {
+    let collectionsBTreeAddress = (await file.read(0, 8)).readDoubleLE(0);
+    return Promise.resolve(new Database(file, collectionsBTreeAddress));
+  }
+
+  public async close(): Promise<void> {}
+
   // basic functions (to be made async)
   /**
    * Creates a document
@@ -295,9 +313,8 @@ export class Database {
    */
   public async getCollectionNames(): Promise<Set<string>> {
     const result = new Set<string>();
-    for (const { name: n } of this.mockCollections) {
-      result.add(n);
-    }
+    // get the collections BTree
+
     return Promise.resolve(result);
   }
   /**

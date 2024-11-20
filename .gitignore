@@ -13,3 +13,5 @@ testdb
 tsconfig.tsbuildinfo
 
 .vscode/
+
+merge-branch.sh
