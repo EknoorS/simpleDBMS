@@ -1,6 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter
 // @date: 2024-11-18
-// @date: 2024-11-17
 
 //import type { BTree } from './btree.mjs';
 // import { mock } from 'node:test';
@@ -53,6 +52,7 @@ export class Database {
    */
   private _file: BlockFile;
   private collectionsBTreeAddress: VirtualAddress;
+  private mockCollections: Set<Collection> = new Set<Collection>(); // Delete this in non mock final version
   // private mockCollections: Set<Collection>;
   private constructor /** File layout:
    * - zero block
@@ -79,17 +79,25 @@ export class Database {
   }
 
   /**
-   * Opens a file stored database
+   * Opens a file stored database, the file is expected to be formatted accordingly, i.e. created with Database.create()
    *
-   * @param file A BlockFile instance in which the database is stored
+   * @param file A File instance in which the database is stored
    * @returns The Database object
    */
-  public static async open(file: BlockFile): Promise<Database> {
-    let collectionsBTreeAddress = (await file.read(0, 8)).readDoubleLE(0);
-    return Promise.resolve(new Database(file, collectionsBTreeAddress));
+  public static async open(file: File): Promise<Database> {
+    let blockFile = await InMemoryBlockFileMock.open(file);
+    let collectionsBTreeAddress = (await blockFile.read(0, 8)).readDoubleLE(0);
+    return Promise.resolve(new Database(blockFile, collectionsBTreeAddress));
   }
 
-  public async close(): Promise<void> {}
+  /**
+   * This functions creates an empty database in the empty file.
+   *
+   * @param file Empty file in which to create the Database
+   */
+  public static async create(file: File): Promise<Database> {
+    let blockFile = await InMemoryBlockFileMock.open(file);
+  }
 
   // basic functions (to be made async)
   // basic functions
