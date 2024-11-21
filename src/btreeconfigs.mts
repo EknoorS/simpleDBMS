@@ -1,3 +1,6 @@
+// @author: Rik Robben
+// @date: 2024-11-21
+
 import type { BTreeConfig, NodePointer } from './btree.mjs';
 import type { ByteString } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
