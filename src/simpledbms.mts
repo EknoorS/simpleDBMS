@@ -2,12 +2,14 @@
 // @date: 2024-11-20
 
 // import { mock } from 'node:test';
-import { InMemoryBlockFileMock, type BlockFile, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, type BlockFile, type ByteString } from './freeblockfile.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree, type BTreeConfig, type NodePointer } from './btree.mjs';
+import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
+import { CollectionBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
+import { pointerToBytes } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -47,35 +49,13 @@ export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
 
-class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
-  compareKeys(key1: string, key2: string): number {
-    return key2.localeCompare(key1);
-  }
-  keyToBytes(key: string): ByteString {
-    return Buffer.from(key) as ByteString;
-  }
-  valueToBytes(value: NodePointer): ByteString {
-    const b = Buffer.allocUnsafe(8);
-    b.writeDoubleLE(value);
-    return b as ByteString;
-  }
-  bytesToKey(startBuffer: ByteString): [string, number] {
-    const nullByteIndex = startBuffer.indexOf(0);
-    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-  }
-  bytesToValue(startBuffer: ByteString): [number, number] {
-    return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
-  }
-}
-
 export class Database {
   /**
    * Creates an instance of the DataBase class
    *
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
-  private _file: BlockFile;
-  private collectionsBTreeAddress: VirtualAddress;
+  private file: BlockFile;
   private mockCollections: Set<Collection> = new Set<Collection>(); // Delete this in non mock final version
   // private mockCollections: Set<Collection>;
   /** File layout:
@@ -126,10 +106,8 @@ export class Database {
    */
 
   //private file: BlockFile,
-  private constructor(file: BlockFile, collectionsBTreeAddress: VirtualAddress) {
-    this._file = file;
-
-    this.collectionsBTreeAddress = collectionsBTreeAddress;
+  private constructor(file: BlockFile) {
+    this.file = file;
   }
 
   /**
@@ -140,8 +118,7 @@ export class Database {
    */
   public static async open(file: File): Promise<Database> {
     const blockFile = await InMemoryBlockFileMock.open(file);
-    const collectionsBTreeAddress = (await blockFile.read(0, 8)).readDoubleLE(0);
-    return Promise.resolve(new Database(blockFile, collectionsBTreeAddress));
+    return new Database(blockFile);
   }
 
   /**
@@ -152,22 +129,20 @@ export class Database {
   public static async create(file: File): Promise<Database> {
     const blockFile = await InMemoryBlockFileMock.open(file);
     // create the BTree of collections
-    const collectionBTreeConfig = new CollectionBTreeConfig();
     const collectionsBTree = new MockBTree(new CollectionBTreeConfig(), file);
 
     // write the address of the BTree at address 0 of the file
-    const collectionsBTreeAddress = collectionBTreeConfig.valueToBytes(collectionsBTree.getRoot()!);
+    const collectionsBTreeAddress = pointerToBytes(collectionsBTree.getRoot()!);
     await blockFile.write(0, collectionsBTreeAddress);
 
-    return Promise.resolve(new Database(blockFile, collectionsBTree.getRoot()!));
+    return new Database(blockFile);
   }
 
   // basic functions (to be made async)
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
     // to get rid of build error, remove later
-    assert(this._file !== undefined || this.collectionsBTreeAddress === undefined);
-    assert(this.collectionsBTreeAddress !== undefined || this.collectionsBTreeAddress === undefined);
+    assert(this.file !== undefined);
     /** TO DO:
      * check if no collections exist, if not:
      * >> create new collection

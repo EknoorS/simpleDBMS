@@ -6,27 +6,6 @@ import { Database, type Document, type Field } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
 
 describe.each([Database])('Database: minimal requirements', () => {
-  test('create a database', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.create(dbFile);
-    expect(await database.getCollectionNames()).toHaveLength(0);
-  });
-  test('open an existing database', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.create(dbFile);
-    await database.createEmptyCollection('testCollection');
-    expect(await database.getCollectionNames()).toHaveLength(1);
-    await dbFile.close();
-    // simulating closing and later reopening the file
-    await dbFile.open();
-
-    // readd these lines when mockCollections variable is no longer used
-    // const newDatabase = await Database.open(dbFile);
-    // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
-    // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
-  });
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
@@ -109,6 +88,27 @@ describe.each([Database])('Database: minimal requirements', () => {
   });
 });
 describe.each([Database])('Database: use cases', () => {
+  test('create a database', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.create(dbFile);
+    expect(await database.getCollectionNames()).toHaveLength(0);
+  });
+  test('open an existing database', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.create(dbFile);
+    await database.createEmptyCollection('testCollection');
+    expect(await database.getCollectionNames()).toHaveLength(1);
+    await dbFile.close();
+    // simulating closing and later reopening the file
+    await dbFile.open();
+
+    // readd these lines when mockCollections variable is no longer used
+    // const newDatabase = await Database.open(dbFile);
+    // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
+    // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
+  });
   test('create empyt collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
