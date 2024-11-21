@@ -1,5 +1,5 @@
-// @author Ward Van Nuffelen, Ilias Deschuyter
-// @date 2024-11-16
+// @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
+// @date 2024-11-21
 
 import { describe, expect, test } from 'vitest';
 import { Database, type Document, type Field } from './simpledbms.mjs';
