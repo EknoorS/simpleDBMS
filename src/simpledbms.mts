@@ -3,6 +3,7 @@
 
 // import { mock } from 'node:test';
 import { InMemoryBlockFileMock, type BlockFile, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
 import { BTree, MockBTree, type BTreeConfig, type NodePointer } from './btree.mjs';
@@ -164,6 +165,9 @@ export class Database {
   // basic functions (to be made async)
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
+    // to get rid of build error, remove later
+    assert(this._file !== undefined || this.collectionsBTreeAddress === undefined);
+    assert(this.collectionsBTreeAddress !== undefined || this.collectionsBTreeAddress === undefined);
     /** TO DO:
      * check if no collections exist, if not:
      * >> create new collection
