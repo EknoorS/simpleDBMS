@@ -498,8 +498,9 @@ export class Database {
      * put all names in a set
      */
     const result = new Set<string>();
-    // get the collections BTree
-
+    for (const { name: n } of this.mockCollections) {
+      result.add(n);
+    }
     return Promise.resolve(result);
   }
   /**
