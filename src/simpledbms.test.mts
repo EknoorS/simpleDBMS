@@ -6,35 +6,58 @@ import { Database, type Document, type Field } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
 
 describe.each([Database])('Database: minimal requirements', () => {
+  test('create a database', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.create(dbFile);
+    expect(await database.getCollectionNames()).toHaveLength(0);
+  });
+  test('open an existing database', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.create(dbFile);
+    await database.createEmptyCollection('testCollection');
+    expect(await database.getCollectionNames()).toHaveLength(1);
+    await dbFile.close();
+    // simulating closing and later reopening the file
+    await dbFile.open();
+
+    // readd these lines when mockCollections variable is no longer used
+    // const newDatabase = await Database.open(dbFile);
+    // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
+    // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
+  });
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
     let document = new Set<Field>() as Document;
     document = document.add(field1).add(field2);
-    const db = await Database.create(new MockFile());
-    await db.createEmptyCollection('name');
-    await db.createDocument(document, 'name');
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.create(dbFile);
+    await database.createEmptyCollection('name');
+    await database.createDocument(document, 'name');
 
-    const d = await db.getDatabase();
+    const d = await database.getDatabase();
     expect(d).toHaveLength(1);
 
-    const c = await db.getCollection('name');
+    const c = await database.getCollection('name');
     expect(c).toBeDefined();
     expect(c.documents).toHaveLength(1);
     expect(c.documents).toContain(document);
     expect(c.name).toEqual('name');
-    await expect(db.getCollection('nonExistingCollection')).rejects.toThrowError();
+    await expect(database.getCollection('nonExistingCollection')).rejects.toThrowError();
 
-    const doc = await db.getDocument(1, 'name');
+    const doc = await database.getDocument(1, 'name');
     expect(doc).toBeDefined();
     expect(doc).toContain(field1);
     expect(doc).toContain(field2);
-    await expect(db.getDocument(2, 'name')).rejects.toThrowError();
+    await expect(database.getDocument(2, 'name')).rejects.toThrowError();
 
-    const f = await db.getField('name', 1, 'size');
+    const f = await database.getField('name', 1, 'size');
     expect(f).toBeDefined();
     expect(f).toEqual(field2);
-    await expect(db.getField('name', 1, 'nonExistingField')).rejects.toThrowError();
+    await expect(database.getField('name', 1, 'nonExistingField')).rejects.toThrowError();
 
     const fieldA: Field = { name: 'id', value: 2 };
     const fieldB: Field = { name: 'id', value: '3' };
@@ -46,43 +69,43 @@ describe.each([Database])('Database: minimal requirements', () => {
     let document4 = new Set<Field>() as Document;
     document4 = document4.add(fieldC).add(field2);
 
-    await db.createDocument(document2, 'name');
-    await db.createDocument(document3, 'name');
-    await expect(db.createDocument(document4, 'name')).rejects.toThrowError(); // Field with id "1" already exists
+    await database.createDocument(document2, 'name');
+    await database.createDocument(document3, 'name');
+    await expect(database.createDocument(document4, 'name')).rejects.toThrowError(); // Field with id "1" already exists
 
-    await db.changeFieldValue('name', 1, 'size', 5);
-    const f1 = await db.getField('name', 1, 'size');
+    await database.changeFieldValue('name', 1, 'size', 5);
+    const f1 = await database.getField('name', 1, 'size');
     expect(f1.value).toEqual(5);
 
-    await db.renameFields('name', 'size', 'length');
-    const f2 = await db.getField('name', 2, 'length');
-    const f3 = await db.getField('name', '3', 'length');
+    await database.renameFields('name', 'size', 'length');
+    const f2 = await database.getField('name', 2, 'length');
+    const f3 = await database.getField('name', '3', 'length');
     expect(f2.value).toEqual(5);
     expect(f3.value).toEqual(5);
 
-    expect(db.createCursor('name', 'length', 0, true)).toBeDefined();
+    expect(database.createCursor('name', 'length', 0, true)).toBeDefined();
 
-    await db.deleteField('name', 2, 'length');
-    await expect(db.getField('name', 2, 'size')).rejects.toThrowError();
-    await expect(db.deleteField('name', 2, 'id')).rejects.toThrowError();
+    await database.deleteField('name', 2, 'length');
+    await expect(database.getField('name', 2, 'size')).rejects.toThrowError();
+    await expect(database.deleteField('name', 2, 'id')).rejects.toThrowError();
 
-    await db.addField('name', 2, field2);
-    const f4 = await db.getField('name', 2, 'length');
+    await database.addField('name', 2, field2);
+    const f4 = await database.getField('name', 2, 'length');
     expect(f4.value).toEqual(5);
 
-    await db.deleteDocument(2, 'name');
-    const collection = await db.getCollection('name');
+    await database.deleteDocument(2, 'name');
+    const collection = await database.getCollection('name');
     expect(collection).not.toContain(document2);
 
-    await db.renameCollection('name', 'newName');
-    await expect(db.getCollection('name')).rejects.toThrowError();
-    expect(await db.getCollection('newName')).toBeDefined();
+    await database.renameCollection('name', 'newName');
+    await expect(database.getCollection('name')).rejects.toThrowError();
+    expect(await database.getCollection('newName')).toBeDefined();
 
-    await db.deleteCollection('newName');
-    await expect(db.getCollection('newName')).rejects.toThrowError();
-    expect(await db.getDatabase()).toHaveLength(0);
+    await database.deleteCollection('newName');
+    await expect(database.getCollection('newName')).rejects.toThrowError();
+    expect(await database.getDatabase()).toHaveLength(0);
 
-    await db.commit();
+    await database.commit();
   });
 });
 describe.each([Database])('Database: use cases', () => {
