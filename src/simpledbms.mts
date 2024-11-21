@@ -420,8 +420,11 @@ export class Database {
     /** TO DO:
      * use implementation of `getCollection` for every collection in the collection btree
      */
-    return Promise.resolve(new Set(this.mockCollections));
+    const result = new Set<Collection>();
+    this.mockCollections.forEach((c) => result.add(this.deepCloneCollection(c)));
+    return Promise.resolve(result);
   }
+
   /**
    * Get all the names of all the collections in the DataBase, without their contents
    *
@@ -452,7 +455,7 @@ export class Database {
     for (const c of this.mockCollections) {
       if (c.name === collectionName) {
         const result: Collection = { name: c.name, documents: new Set(c.documents) };
-        return Promise.resolve(result);
+        return Promise.resolve(this.deepCloneCollection(result));
       }
     }
     throw new Error('Collection with given name not found');
@@ -486,7 +489,8 @@ export class Database {
     const collection = await this.getCollection(collectionName);
     for (const d of collection.documents) {
       for (const field of d) {
-        if (field.name === 'id' && field.value === documentId) return Promise.resolve(new Set(d));
+        if (field.name === 'id' && field.value === documentId)
+          return Promise.resolve(new Set(this.deepCloneDocument(d)));
       }
     }
     throw new Error('Document with given Id not found in given Collection');
@@ -523,8 +527,7 @@ export class Database {
     const doc = await this.getDocument(documentId, collectionName);
     for (const field of doc) {
       if (field.name === fieldName) {
-        const result: Field = { name: field.name, value: field.value };
-        return Promise.resolve(result);
+        return Promise.resolve({ name: field.name, value: field.value });
       }
     }
     throw new Error("Field with given name doesn't exist");
@@ -540,6 +543,35 @@ export class Database {
       }
     }
     throw new Error("Field with given name doesn't exist");
+  }
+
+  /**
+   * Creates a deepclone of a Collection object
+   */
+  private deepCloneCollection(collection: Collection): Collection {
+    const cloneCollection: Collection = { name: collection.name, documents: new Set<Document>() };
+    for (const document of collection.documents) {
+      cloneCollection.documents.add(this.deepCloneDocument(document));
+    }
+    return cloneCollection;
+  }
+
+  /**
+   * Creates a deepclone of a Document object
+   */
+  private deepCloneDocument(document: Document): Document {
+    const cloneDocument: Document = new Set<Field>();
+    for (const field of document) {
+      cloneDocument.add(this.cloneField(field));
+    }
+    return cloneDocument;
+  }
+
+  /**
+   * Creates a clone of a Field object
+   */
+  private cloneField(field: Field): Field {
+    return { name: field.name, value: field.value };
   }
 }
 
