@@ -3,7 +3,7 @@
 
 import { BTree, type BTreeConfig } from './btree.mjs';
 import { MockFile } from './file.mjs';
-import type { ByteString } from './freeblockfile.mjs';
+import type { BlockFile, ByteString } from './freeblockfile.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -91,10 +91,10 @@ export class Database {
    * /!\ ? Q: Do we create BTreeConfig classes for all possible combinations of key- and value-types so that all methods can use these? ? /!\
    */
 
-  //private file: BlockFile,
+  private file: MockFile;
   private mockCollections: Set<Collection>;
   constructor() {
-    // TO DO: initialize file + zero-block (with zero pointer)
+    this.file = new MockFile();
     this.mockCollections = new Set<Collection>();
   }
   // basic functions
@@ -198,8 +198,10 @@ export class Database {
      * find btree of given traversable field (error? if doesnt exist)
      * give btree + starting value + order of traversal + database object to Cursor constructor
      */
+    const a1: number = 0;
+    // replace by right config
     const btreeExample = new BTree(
-      new (class implements BTreeConfig<string, string> {
+      new (class implements BTreeConfig<string, number> {
         compareKeys(key1: string, key2: string): number {
           return key1.localeCompare(key2);
         }
@@ -208,8 +210,10 @@ export class Database {
           return Buffer.from(key) as ByteString;
         }
 
-        valueToBytes(value: string): ByteString {
-          return Buffer.from(value) as ByteString;
+        valueToBytes(key: number): ByteString {
+          const b = Buffer.allocUnsafe(4);
+          b.writeInt32LE(key);
+          return b as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [string, number] {
@@ -217,13 +221,14 @@ export class Database {
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
 
-        bytesToValue(startBuffer: ByteString): [string, number] {
-          const nullByteIndex = startBuffer.indexOf(0);
-          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        bytesToValue(startBuffer: ByteString): [number, number] {
+          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
         }
       })(),
-      new MockFile(),
+      this.file,
+      a1,
     );
+
     return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder, this));
   }
   /**
@@ -411,6 +416,12 @@ export class Database {
     }
     return Promise.resolve();
   }
+  public async getDataAtAddress(address: number): Promise<ByteString> {
+    const buff = new Buffer(1);
+    await this.file.read(buff, address);
+    return buff as ByteString;
+  }
+
   /**
    * Get a representation of the whole DataBase
    *
@@ -576,7 +587,7 @@ export class Database {
 }
 
 class Cursor {
-  private btree: BTree<string, Value>;
+  private btree: BTree<string, number>;
   private current: string;
   private firstTimeRetrieving: boolean;
   private isDone: boolean;
@@ -590,7 +601,7 @@ class Cursor {
    * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
    * @param database the DB object for which the traversing has to be done
    */
-  constructor(btree: BTree<string, Value>, startingValue: string, traversingOrder: boolean, database: Database) {
+  constructor(btree: BTree<string, number>, startingValue: string, traversingOrder: boolean, database: Database) {
     this.btree = btree;
     this.current = startingValue;
     this.firstTimeRetrieving = true;
@@ -607,7 +618,10 @@ class Cursor {
      */
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return Promise.resolve(undefined);
-    //const valueRetrievedFromBTree = this.btree.get(this.current);
+    const valueRetrievedFromBTree = this.btree.get(this.current);
+    if (!valueRetrievedFromBTree) throw new Error('Value undefined');
+    //const data = this._database.getDataAtAddress(valueRetrievedFromBTree);
+
     // gebruik "this.current" (en eventueel "valueRetrievedFromBTree", alhoewel ik denk dat je deze eigenlijk niet nodig hebt)
     // om het juiste document op te zoeken mbv de daarvoor bestaande btrees
     throw new Error('Not yet implemented');
