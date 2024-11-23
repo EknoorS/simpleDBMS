@@ -1,44 +1,44 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2024-11-23
+// @date: 2024-11-24
 
-// import { mock } from 'node:test';
 import { InMemoryBlockFileMock, type BlockFile, type ByteString } from './freeblockfile.mjs';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree } from './btree.mjs';
+import { BTree, MockBTree, type NodePointer } from './btree.mjs';
 import { CollectionBTreeConfig, DocumentBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
-import { promiseHooks } from 'node:v8';
-
-//From assignment, we have to be able to:
-// - Create or open database file <- Functions from file
-// - Insert documents into collection <- Update zero block, add collection zero block and create b-trees for all traversable fields
-// - Update and delete documents <- Update b-trees correctly
-// - Traverse collections:
-// >> Creating a cursor to traverse in order of a given traversable field <- Class constructor, every instance specific to one collection and one traversable field in that collection
-// >> Retrieving document cursor points at <- Return id value to inspect
-// >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
-//Inspect documents <- Find all field values associated with document id?
 
 /**
  * Type for values of Field objects
  */
 export type Value = string | boolean | number;
 /**
- * Interface for fields of documents in a collection of a database
- * Non-traversable fields have a name starting with "_"
+ * Interface for key of Field BTrees
+ */
+export interface FieldBTreeKey {
+  value: Value;
+  id: Value;
+}
+export interface IndexBTreeValue {
+  pointer: NodePointer;
+  type: Value;
+}
+/**
+ * Interface for Fields
+ * Non-traversable Fields have a name starting with "_".
+ * If name doesn't start with "_", it is assumed the Field is traversable
  */
 export interface Field {
   name: string;
   value: Value;
 }
 /**
- * Type for documents of a collection in a database
+ * Type for Documents
  */
 export type Document = Set<Field>;
 /**
- * Interface for collections of a database
+ * Interface for Collections
  */
 export interface Collection {
   name: string;
@@ -49,6 +49,7 @@ export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
 export const LENGTH_LIST_LENGTH_VALUE = 20;
+// This value isn't correct, but the constant is used in functions. It should be corrected.
 const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
@@ -59,55 +60,6 @@ export class Database {
    */
   private file: BlockFile;
   private mockCollections: Set<Collection> = new Set<Collection>(); // Delete this in non mock final version
-  // private mockCollections: Set<Collection>;
-  /** File layout:
-   * 1) zero block
-   * 2) btree of collections
-   * 3) collection zero block
-   * 4) btree of documents (sorted on document id with value pointer to addressOfDocument)
-   * 5) index btree
-   * 6) btree(s) of single traversable field
-   * 7) documents
-   *
-   * Zero block:
-   * >> pointer to BTree of Collections
-   *
-   * BTree of Collections:
-   * >> sorted on Collection name
-   * >> with value: pointer Collection zero block
-   *
-   * Collection zero block:
-   * >> stores pointer to BTree of Documents
-   * >> stores pointer to BTree of all traversable Fields ("id" excluded)
-   *
-   * BTree of Documents:
-   * >> sorted on Document "id"
-   * >> with value: pointer to address in file where Document is stored
-   *
-   * Index BTree:
-   * >> = BTree of all traversable Fields ("id" exlcuded)
-   * >> sorted on Field name
-   * >> with value: pointer to BTree of that traversable Field
-   *
-   * COLLECTIONS + BTREES:
-   * >> collection zero block: length of list of documents + length of list of btrees
-   * >> list of documents: pointer to document + document id
-   * >> list of btrees: pointer to btree zero block + key name
-   *
-   * BTree(s) of single traversable Field:
-   * >> sorted on Field value concatenated with Document "id" value
-   * >> with value: ???
-   *
-   * Documents
-   * >> worden geaccessed met behulp van BTree of Documents
-   * >> bevatten ALLE Fields (ook non-traversable)
-   *
-   *
-   *
-   * /!\ ? Q: Do we create BTreeConfig classes for all possible combinations of key- and value-types so that all methods can use these? ? /!\
-   */
-
-  //private file: BlockFile,
   private constructor(file: BlockFile) {
     this.file = file;
   }
@@ -140,14 +92,13 @@ export class Database {
     return new Database(blockFile);
   }
 
-  // basic functions (to be made async)
   // basic functions
   /**
-   * Helper function to create empty collections in the database
+   * Create empty collections in the database
    *
    * @param collectionName Name of the to be created empty collection
    */
-  private async createEmptyCollection(collectionName: string): Promise<void> {
+  public async createEmptyCollection(collectionName: string): Promise<void> {
     // Validate collection name
     if (!collectionName || collectionName.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
       throw new Error(
@@ -372,36 +323,28 @@ export class Database {
    */
   // low prio
   public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
-    /** TO DO:
-     * find collection zero block in collection btree (error? if doesnt exist)
-     * find document "id" in "id" btree (error? if doesnt exist)
-     * find document in file
-     * check if document doesnt already have this field (error? if it does)
-     * add field to document
-     * check if field traversable, if not:
-     * >> /
-     * if it is traversable:
-     * >> check in collection index btree if btree of this field already exists, if so:
-     * >>>> add value of this document there
-     * >> if not:
-     * >>>> create new btree
-     * >>>> add btree pointer to index btree
-     * >>>> add value to new btree
-     */
+    // Find zero block of the Collection with given name
+    if (field.name === 'id')
+      throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+
+    // Find document with given id in BTree of all documents
     const documentBTreeRoot = collectionZeroBlockData.subarray(undefined, VIRTUAL_ADDRESS_LENGTH);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = documentsBTree.get(documentId);
     if (!documentAddressInFile)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
     // TO DO: add field to document in file
+    //throw new Error(`Given Field "${field.name}" already exists in Document with id "${id}", value: "${oldValue}"`)
+
+    // Find/Create Field BTree
     if (field.name.startsWith('_')) return;
-    // TO DO: cast this type to NodePointer
+    // TO DO: cast this type to NodePointer + implement correct (read correctly from collectionZeroBlock)
     const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
     let fieldBTreeRoot = indexBTree.get(field.name);
@@ -426,49 +369,45 @@ export class Database {
    */
   // low prio
   public async deleteField(collectionName: string, documentId: Value, fieldName: string): Promise<void> {
-    /** TO DO:
-     * find collection zero block in collection btree (error? if doesnt exist)
-     * find document "id" in "id" btree (error? if doesnt exist)
-     * find document in file
-     * check if document has this field (error? if it doesnt)
-     * delete field from document
-     * check if field was traversable, if not:
-     * >> /
-     * if it was traversable:
-     * >> find in collection index btree the btree of this field
-     * >> delete value from the given document
-     * >> ? if this was last value, do we delete this btree and also delete reference in index btree ?
-     */
-
+    // Find zero block of the Collection with given name
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+
+    // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
+    // TO DO: cast this type to NodePointer
+    let indexBTreeRoot, fieldBTreeRoot;
+    let indexBTree;
+    if (!fieldName.startsWith('_')) {
+      indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+      indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+      fieldBTreeRoot = indexBTree.get(fieldName);
+      if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    }
+
+    // Find document with given id in BTree of all documents
     const documentBTreeRoot = collectionZeroBlockData.subarray(undefined, VIRTUAL_ADDRESS_LENGTH);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = documentsBTree.get(documentId);
     if (!documentAddressInFile)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
     // TO DO: delete field from document in file & get value of the field (to use in fieldBTree later)
+    //throw new Error(`Given Field "${field.name}" doesn't exist in Document with id "${id}", value: "${oldValue}"`)
     const fieldValue: Value = 0;
 
+    // Delete Field from BTree of Field (if the Field is traversable)
     if (fieldName.startsWith('_')) return;
-    // TO DO: cast this type to NodePointer
-    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
-    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
-    const fieldBTreeRoot = indexBTree.get(fieldName);
-    if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    // TO DO: do all the remaining code in this if-block correctly
+    // TO DO: do all the remaining code correctly
     const idToBytes: ByteString = documentId as ByteString;
     const valueToBytes = fieldValue as ByteString;
     const fieldBTreeEntry: ByteString;
     fieldBTreeEntry.write(idToBytes);
     fieldBTreeEntry.write(valueToBytes);
     fieldBTree.remove(fieldBTreeEntry);
-
     return;
   }
   /**
@@ -486,26 +425,28 @@ export class Database {
     fieldName: string,
     newValue: boolean | string | number,
   ): Promise<void> {
-    /** TO DO:
-     * find collection zero block in collection btree (error? if doesnt exist)
-     * find document "id" in "id" btree (error? if doesnt exist)
-     * find document in file
-     * check if document has this field (error? if it doesnt)
-     * if field of which value needs to be changed == "id":
-     * >> check uniqueness of new value in document "id" btree (error? if not unique)
-     * change field value
-     * check if field traversable, if not:
-     * >> /
-     * if it is traversable:
-     * >> find in collection index btree the reference to btree of this field
-     * >> change value for field there
-     */
+    if (fieldName === 'id')
+      throw new Error(`Value of Field "id" cannot be changed (if later implemented, uniqueness has to be checked)`);
+    // Find zero block of the Collection with given name
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+
+    // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
+    // TO DO: cast this type to NodePointer
+    let indexBTreeRoot, fieldBTreeRoot;
+    let indexBTree;
+    if (!fieldName.startsWith('_')) {
+      indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+      indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+      fieldBTreeRoot = indexBTree.get(fieldName);
+      if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    }
+
+    // Find document with given id in BTree of all documents
     const documentBTreeRoot = collectionZeroBlockData.subarray(undefined, VIRTUAL_ADDRESS_LENGTH);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = documentsBTree.get(documentId);
@@ -515,11 +456,6 @@ export class Database {
     const fieldValue: Value = 0;
 
     if (fieldName.startsWith('_')) return;
-    // TO DO: cast this type to NodePointer
-    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
-    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
-    const fieldBTreeRoot = indexBTree.get(fieldName);
-    if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     // TO DO: do all the remaining code in this if-block correctly
     const idToBytes: ByteString = documentId as ByteString;
@@ -531,7 +467,6 @@ export class Database {
 
     fieldBTreeEntry.write(newValue);
     fieldBTree.insert(fieldBTreeEntry, documentAddressInFile);
-
     return;
   }
   /**
@@ -547,26 +482,20 @@ export class Database {
     oldFieldName: string,
     newFieldName: string,
   ): Promise<void> {
-    /** TO DO:
-     * find collection zero block in collection btree (error? if doesnt exist)
-     * find field in index btree, if doesnt exist there (error? if field doesnt exist):
-     * >> ???
-     * if it does:
-     * >> find btree of field which is to be renamed
-     * >> go to all documents and rename this field
-     * >> change field name in index btree
-     *
-     * /!\ Q: what do we do when a non traversable field has to be renamed?
-     * >> go over all document to check whether or not they have this field ==> inefficient
-     * >> for now, change this function to `renameTraversableField`
-     */
-    if (oldFieldName.startsWith('_')) return;
+    if (oldFieldName.startsWith('_')) throw new Error(`Given Field is a non-traversable Field`);
+    if (oldFieldName === 'id')
+      throw new Error(`Value of Field "id" cannot be changed (if later implemented, uniqueness has to be checked)`);
+    if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
+
+    // Find zero block of the Collection with given name
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+
+    // Find IndexBTree and change name of Field there.
     // TO DO: cast this type to NodePointer
     const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
@@ -574,6 +503,8 @@ export class Database {
     if (!fieldBTreeRoot) throw new Error(`Field with name "${oldFieldName}" doesn't exist`);
     indexBTree.remove(oldFieldName);
     indexBTree.insert(newFieldName, fieldBTreeRoot);
+
+    // Change name in all Documents
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     let dataFromBtree = fieldBTree.next()!;
     while (dataFromBtree) {
@@ -584,7 +515,6 @@ export class Database {
       if (!tmp) break;
       dataFromBtree = tmp;
     }
-
     return;
   }
   /**
