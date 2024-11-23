@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2024-11-21
+// @date: 2024-11-23
 
 // import { mock } from 'node:test';
 import { InMemoryBlockFileMock, type BlockFile, type ByteString } from './freeblockfile.mjs';
@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
 import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
-import { CollectionBTreeConfig } from './btreeconfigs.mjs';
+import { CollectionBTreeConfig, DocumentBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
-import { pointerToBytes } from './utils.mjs';
+import { bytesToPointer, pointerToBytes } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -48,6 +48,7 @@ export interface Collection {
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
+export const MAXIMUM_LENGTH_LIST_LENGTH_VALUE = 20;
 
 export class Database {
   /**
@@ -140,23 +141,52 @@ export class Database {
 
   // basic functions (to be made async)
   // basic functions
+  /**
+   * Helper function to create empty collections in the database
+   *
+   * @param collectionName Name of the to be created empty collection
+   */
   public async createEmptyCollection(collectionName: string): Promise<void> {
-    // to get rid of build error, remove later
-    assert(this.file !== undefined);
-    /** TO DO:
-     * check if no collections exist, if not:
-     * >> create new collection
-     * >> create new collection btree
-     * >> store collection btree pointer in zero block
-     * if at least one collection already exists:
-     * >> check if given collection name is unique (error? if not)
-     * add collection to collection btree
-     * create new collection zero block
-     */
-    if (collectionName === '') throw new Error('Collection name cannot be empty string');
-    const c = { name: collectionName, documents: new Set<Document>() };
-    this.mockCollections.add(c);
-    return Promise.resolve();
+    // Validate collection name
+    if (!collectionName || collectionName.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
+      throw new Error(
+        `Invalid collection name. Must be non-empty and less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters.`,
+      );
+    }
+    // Read root pointer of the collections BTree from the zero block
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    // Load BTree of collections
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    // Check if collection with same name already exists
+    if (collectionsBTree.get(collectionName) !== undefined) {
+      throw new Error('Collection with this name already exists.');
+    }
+    // Create a new zero block for the collection
+    const collectionZeroBlockAddress = await this.file.alloc();
+    collectionsBTree.insert(collectionName, collectionZeroBlockAddress);
+
+    // /!\ The following has been inspired by the create function, very much not certain about this:
+
+    // Create documents b-tree for this collection
+    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
+    // Create index b-tree for this collection
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
+
+    // Layout in collectionZeroBlockAddress is:
+    // documentBTreeRoot (8 bytes), indexBTreeRoot(8 bytes), documentListAddress (8 bytes), fieldListAddress (8 bytes),
+    // documentListLength (MAXIMUM_LENGTH_LIST_LENGTH_VALUE bytes), fieldListLength (MAXIMUM_LENGTH_LIST_LENGTH_VALUE bytes)
+
+    const documentBTreeRoot = pointerToBytes(documentsBTree.getRoot()!);
+    await this.file.write(collectionZeroBlockAddress, documentBTreeRoot);
+    const indexBTreeRoot = pointerToBytes(indexBTree.getRoot()!);
+    await this.file.write(collectionZeroBlockAddress, indexBTreeRoot);
+    const documentListAddress = await this.file.alloc();
+    const documentListAddressByteString = pointerToBytes(documentListAddress);
+    await this.file.write(collectionZeroBlockAddress, documentListAddressByteString);
+    const fieldListAddress = await this.file.alloc();
+    const fieldListAddressByteString = pointerToBytes(fieldListAddress);
+    await this.file.write(collectionZeroBlockAddress, fieldListAddressByteString);
   }
   /**
    * Creates a document

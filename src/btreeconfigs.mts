@@ -1,13 +1,51 @@
-// @author: Rik Robben
-// @date: 2024-11-21
+// @author: Rik Robben, Ilias Deschuyter
+// @date: 2024-11-23
 
 import type { BTreeConfig, NodePointer } from './btree.mjs';
 import type { ByteString } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
+import type { Value } from './simpledbms.mjs';
+import { error } from 'node:console';
 
 export class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
   compareKeys(key1: string, key2: string): number {
     return key2.localeCompare(key1);
+  }
+  keyToBytes(key: string): ByteString {
+    return Buffer.from(key) as ByteString;
+  }
+  valueToBytes(value: NodePointer): ByteString {
+    return pointerToBytes(value);
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  bytesToValue(startBuffer: ByteString): [NodePointer, number] {
+    return [bytesToPointer(startBuffer), 8];
+  }
+}
+
+export class IndexBTreeConfig extends CollectionBTreeConfig {}
+
+//TO BE IMPLEMENTED: keyToBytes and BytesToKey
+export class DocumentBTreeConfig implements BTreeConfig<Value, NodePointer> {
+  compareKeys(key1: Value, key2: Value): number {
+    if (typeof key1 === 'string' && typeof key2 === 'string') {
+      return key2.localeCompare(key1);
+    } else if (typeof key1 === 'number' && typeof key2 === 'number') {
+      return key2 - key1;
+    } else if (typeof key1 === 'boolean' && typeof key2 === 'boolean') {
+      if (key1 === false && key2 === true) {
+        return 1;
+      } else if (key1 === true && key2 === false) {
+        return -1;
+      } else {
+        return 0;
+      }
+    } else {
+      throw new Error('Non-comparable keys.');
+    }
   }
   keyToBytes(key: string): ByteString {
     return Buffer.from(key) as ByteString;
