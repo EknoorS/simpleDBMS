@@ -87,7 +87,7 @@ export class InMemoryBlockFileMock {
    */
   public async alloc(length?: number): Promise<VirtualAddress> {
     if (length && length > BLOCK_SIZE) throw new Error('Unimplemented');
-    const block = Buffer.alloc(BLOCK_SIZE) as ByteString;
+    const block = Buffer.alloc(BLOCK_SIZE);
     const address = (this.file.push(block) - 1) * BLOCK_SIZE;
     return Promise.resolve(address);
   }
