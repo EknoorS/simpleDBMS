@@ -2,7 +2,7 @@
 // @date 2024-10-21
 
 import type { NodePointer } from './btree.mjs';
-import type { ByteString } from './freeblockfile.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 declare const __brand: unique symbol;
 type Brand<B> = { [__brand]: B };

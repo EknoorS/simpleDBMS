@@ -1,8 +1,8 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-21
 
-// import { mock } from 'node:test';
-import { InMemoryBlockFileMock, type BlockFile, type ByteString } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, type BlockFile } from './freeblockfile.mjs';
+import { type ByteString } from './bytestring.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 

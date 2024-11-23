@@ -109,7 +109,7 @@ describe.each([Database])('Database: use cases', () => {
     // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
     // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
   });
-  test('create empyt collection', async () => {
+  test('create empty collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.create(dbFile);
