@@ -1,13 +1,12 @@
-// @author: Rik Robben, Ilias Deschuyter
-// @date: 2024-11-23
+// @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
+// @date: 2024-11-24
 
 import type { BTreeConfig, NodePointer } from './btree.mjs';
-import type { ByteString } from './freeblockfile.mjs';
+import type { ByteString, VirtualAddress } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
-import type { Value } from './simpledbms.mjs';
-//import { error } from 'node:console';
+import type { FieldBTreeKey, IndexBTreeValue, Value } from './simpledbms.mjs';
 
-export class FieldBTreeConfig implements BTreeConfig<string, Value> {
+export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
     return key1.localeCompare(key2);
   }
@@ -48,7 +47,24 @@ export class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
   }
 }
 
-export class IndexBTreeConfig extends CollectionBTreeConfig {}
+export class IndexBTreeConfig implements BTreeConfig<string, IndexBTreeValue> {
+  compareKeys(key1: string, key2: string): number {
+    return key2.localeCompare(key1);
+  }
+  keyToBytes(key: string): ByteString {
+    return Buffer.from(key) as ByteString;
+  }
+  valueToBytes(value: NodePointer): ByteString {
+    return pointerToBytes(value);
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  bytesToValue(startBuffer: ByteString): [NodePointer, number] {
+    return [bytesToPointer(startBuffer), 8];
+  }
+}
 
 //TO BE IMPLEMENTED: keyToBytes and BytesToKey
 export class DocumentBTreeConfig implements BTreeConfig<Value, NodePointer> {
