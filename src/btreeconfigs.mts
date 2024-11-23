@@ -12,7 +12,6 @@ export class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
   }
   keyToBytes(key: string): ByteString {
     const bufferNull = Buffer.from([0x00]);
-    Buffer.concat([Buffer.from(key), bufferNull]);
     return Buffer.concat([Buffer.from(key), bufferNull]) as ByteString;
   }
   valueToBytes(value: NodePointer): ByteString {
