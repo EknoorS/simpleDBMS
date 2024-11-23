@@ -9,6 +9,7 @@ import { BTree, MockBTree } from './btree.mjs';
 import { CollectionBTreeConfig, DocumentBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
+import { promiseHooks } from 'node:v8';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -47,7 +48,7 @@ export interface Collection {
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
-export const MAXIMUM_LENGTH_LIST_LENGTH_VALUE = 20;
+export const LENGTH_LIST_LENGTH_VALUE = 20;
 const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
@@ -146,7 +147,7 @@ export class Database {
    *
    * @param collectionName Name of the to be created empty collection
    */
-  public async createEmptyCollection(collectionName: string): Promise<void> {
+  private async createEmptyCollection(collectionName: string): Promise<void> {
     // Validate collection name
     if (!collectionName || collectionName.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
       throw new Error(
@@ -154,7 +155,7 @@ export class Database {
       );
     }
     // Read root pointer of the collections BTree from the zero block
-    const zeroBlock = await this.file.read(0, 8);
+    const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
@@ -174,8 +175,9 @@ export class Database {
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
 
     // Layout in collectionZeroBlockAddress is:
-    // documentBTreeRoot (8 bytes), indexBTreeRoot(8 bytes), documentListAddress (8 bytes), fieldListAddress (8 bytes),
-    // documentListLength (MAXIMUM_LENGTH_LIST_LENGTH_VALUE bytes), fieldListLength (MAXIMUM_LENGTH_LIST_LENGTH_VALUE bytes)
+    // documentBTreeRoot (VIRTUAL_ADDRESS_LENGTH bytes), indexBTreeRoot(VIRTUAL_ADDRESS_LENGTH bytes),
+    // documentListAddress (VIRTUAL_ADDRESS_LENGTH bytes), fieldListAddress (VIRTUAL_ADDRESS_LENGTH bytes),
+    // documentListLength (LENGTH_LIST_LENGTH_VALUE bytes), fieldListLength (LENGTH_LIST_LENGTH_VALUE bytes)
 
     const documentBTreeRoot = pointerToBytes(documentsBTree.getRoot()!);
     await this.file.write(collectionZeroBlockAddress, documentBTreeRoot);
@@ -190,6 +192,8 @@ export class Database {
     const fieldListAddress = await this.file.alloc();
     const fieldListAddressByteString = pointerToBytes(fieldListAddress);
     await this.file.write(collectionZeroBlockAddress, fieldListAddressByteString);
+
+    return;
   }
   /**
    * Creates a document
@@ -302,15 +306,42 @@ export class Database {
      * free collection zero block
      * delete entry in collection collection btree
      */
-    const names = await this.getCollectionNames();
-    if (!names.has(collectionName)) throw new Error("Collection with given name deosn't exist in the DataBase");
-    for (const c of this.mockCollections) {
-      if (c.name === collectionName) {
-        this.mockCollections.delete(c);
-        break;
-      }
+    // Read root pointer of the collections BTree from the zero block
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    // Load BTree of collections
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    // Check if collection with name exists
+    if (collectionZeroBlockAddress === undefined) {
+      throw new Error("Collection with this name doesn't exist.");
     }
-    return Promise.resolve();
+    // Get collection zero block data
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress);
+    const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
+    const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
+    const documentListAddress = collectionZeroBlockData.readUIntLE(
+      2 * VIRTUAL_ADDRESS_LENGTH,
+      3 * VIRTUAL_ADDRESS_LENGTH,
+    );
+    const fieldListAddress = collectionZeroBlockData.readUIntLE(3 * VIRTUAL_ADDRESS_LENGTH, 4 * VIRTUAL_ADDRESS_LENGTH);
+    const documentListLength = collectionZeroBlockData.readUIntLE(
+      4 * VIRTUAL_ADDRESS_LENGTH,
+      4 * VIRTUAL_ADDRESS_LENGTH + LENGTH_LIST_LENGTH_VALUE,
+    );
+    const fieldListLength = collectionZeroBlockData.readUIntLE(
+      4 * VIRTUAL_ADDRESS_LENGTH + LENGTH_LIST_LENGTH_VALUE,
+      4 * VIRTUAL_ADDRESS_LENGTH + 2 * LENGTH_LIST_LENGTH_VALUE,
+    );
+    // Free all space taken up by the collection
+
+    // /!\ TO BE IMPLEMENTED: DELETE documentBTree EN indexBTree
+
+    await this.file.free(documentListAddress, documentListLength);
+    await this.file.free(fieldListAddress, fieldListLength);
+    await this.file.free(collectionZeroBlockAddress);
+    collectionsBTree.remove(collectionName);
+    return;
   }
   /**
    * Rename collection
@@ -320,16 +351,25 @@ export class Database {
    */
   // low prio
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
-    /** TO DO:
-     * check if new collection isnt already taken (error? if not unique)
-     * find collection name in collection btree (error? if doesnt exist)
-     * rename collection
-     */
-    const names = await this.getCollectionNames();
-    if (names.has(newCollectionName)) throw new Error('Collection with given new name already exists in the DataBase');
-    const collection = await this._getCollection(oldCollectionName);
-    collection.name = newCollectionName;
-    return Promise.resolve();
+    // Validate collection name
+    if (!newCollectionName || newCollectionName.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
+      throw new Error(
+        `Invalid new collection name. Must be non-empty and less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters.`,
+      );
+    }
+    // Read root pointer of the collections BTree from the zero block
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    // Load BTree of collections
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    // Check if collection with same name already exists, if not change collection name
+    if (collectionsBTree.get(newCollectionName) !== undefined) {
+      throw new Error('Collection with this new name already exists.');
+    }
+    const collectionZeroBlockAddress = collectionsBTree.get(oldCollectionName);
+    collectionsBTree.remove(oldCollectionName);
+    collectionsBTree.insert(newCollectionName, collectionZeroBlockAddress!);
+    return;
   }
   /**
    * Add a field to a given document in a given collection
