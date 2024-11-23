@@ -7,9 +7,10 @@ import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
 import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
-import { CollectionBTreeConfig, DocumentBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
+import { CollectionBTreeConfig, DocumentBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
+import { aD } from 'vitest/dist/chunks/reporters.C4ZHgdxQ.js';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -49,6 +50,7 @@ export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
 export const MAXIMUM_LENGTH_LIST_LENGTH_VALUE = 20;
+const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
   /**
@@ -179,11 +181,14 @@ export class Database {
 
     const documentBTreeRoot = pointerToBytes(documentsBTree.getRoot()!);
     await this.file.write(collectionZeroBlockAddress, documentBTreeRoot);
+
     const indexBTreeRoot = pointerToBytes(indexBTree.getRoot()!);
     await this.file.write(collectionZeroBlockAddress, indexBTreeRoot);
+
     const documentListAddress = await this.file.alloc();
     const documentListAddressByteString = pointerToBytes(documentListAddress);
     await this.file.write(collectionZeroBlockAddress, documentListAddressByteString);
+
     const fieldListAddress = await this.file.alloc();
     const fieldListAddressByteString = pointerToBytes(fieldListAddress);
     await this.file.write(collectionZeroBlockAddress, fieldListAddressByteString);
@@ -272,32 +277,7 @@ export class Database {
      * find btree of given traversable field (error? if doesnt exist)
      * give btree + starting value + order of traversal + database object to Cursor constructor
      */
-    const btreeExample = new BTree(
-      new (class implements BTreeConfig<string, string> {
-        compareKeys(key1: string, key2: string): number {
-          return key1.localeCompare(key2);
-        }
-
-        keyToBytes(key: string): ByteString {
-          return Buffer.from(key) as ByteString;
-        }
-
-        valueToBytes(value: string): ByteString {
-          return Buffer.from(value) as ByteString;
-        }
-
-        bytesToKey(startBuffer: ByteString): [string, number] {
-          const nullByteIndex = startBuffer.indexOf(0);
-          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-        }
-
-        bytesToValue(startBuffer: ByteString): [string, number] {
-          const nullByteIndex = startBuffer.indexOf(0);
-          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-        }
-      })(),
-      new MockFile(),
-    );
+    const btreeExample = new BTree(new FieldBTreeConfig(), new MockFile());
     return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder, this));
   }
   /**
@@ -378,12 +358,34 @@ export class Database {
      * >>>> add btree pointer to index btree
      * >>>> add value to new btree
      */
-    const document = await this._getDocument(documentId, collectionName);
-    for (const f of document) {
-      if (f.name === field.name) throw new Error('Field with name already exists in the given document');
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+    const documentBTreeRoot = collectionZeroBlockData.subarray(undefined, VIRTUAL_ADDRESS_LENGTH);
+    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const documentAddressInFile = documentsBTree.get(documentId);
+    if (!documentAddressInFile)
+      throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    // TO DO: add field to document in file
+    if (field.name.startsWith('_')) return;
+    // TO DO: cast this type to NodePointer
+    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+    let fieldBTreeRoot = indexBTree.get(field.name);
+    if (!fieldBTreeRoot) {
+      const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+      fieldBTree.insert(field.name, field.value);
+    } else {
+      const fieldBTree = new BTree(new FieldBTreeConfig(), this.file);
+      fieldBTreeRoot = fieldBTree.getRoot();
+      if (!fieldBTreeRoot) throw new Error(`I don't understand why this value is undefined`);
+      fieldBTree.insert(field.name, field.value);
+      indexBTree.insert(field.name, fieldBTreeRoot);
     }
-    document.add(field);
-    return Promise.resolve();
+    return;
   }
   /**
    * Delete a given field of a given document of a given collection
@@ -407,11 +409,37 @@ export class Database {
      * >> delete value from the given document
      * >> ? if this was last value, do we delete this btree and also delete reference in index btree ?
      */
-    if (fieldName === 'id') throw new Error('Field "id" cannot be removed');
-    const document = await this._getDocument(documentId, collectionName);
-    const field = await this._getField(collectionName, documentId, fieldName);
-    document.delete(field);
-    return Promise.resolve();
+
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+    const documentBTreeRoot = collectionZeroBlockData.subarray(undefined, VIRTUAL_ADDRESS_LENGTH);
+    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const documentAddressInFile = documentsBTree.get(documentId);
+    if (!documentAddressInFile)
+      throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    // TO DO: delete field from document in file & get value of the field (to use in fieldBTree later)
+    const fieldValue: Value = 0;
+
+    if (fieldName.startsWith('_')) return;
+    // TO DO: cast this type to NodePointer
+    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+    const fieldBTreeRoot = indexBTree.get(fieldName);
+    if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist`);
+    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    // TO DO: do all the remaining code in this if-block correctly
+    const idToBytes: ByteString = documentId as ByteString;
+    const valueToBytes = fieldValue as ByteString;
+    const fieldBTreeEntry: ByteString;
+    fieldBTreeEntry.write(idToBytes);
+    fieldBTreeEntry.write(valueToBytes);
+    fieldBTree.remove(fieldBTreeEntry);
+
+    return;
   }
   /**
    * Change value of a given field of a given document of a given collection
@@ -442,9 +470,39 @@ export class Database {
      * >> find in collection index btree the reference to btree of this field
      * >> change value for field there
      */
-    const field = await this._getField(collectionName, documentId, fieldName);
-    field.value = newValue;
-    return Promise.resolve();
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+    const documentBTreeRoot = collectionZeroBlockData.subarray(undefined, VIRTUAL_ADDRESS_LENGTH);
+    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const documentAddressInFile = documentsBTree.get(documentId);
+    if (!documentAddressInFile)
+      throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    // TO DO: change field in document in file & get original value of the field (to use in fieldBTree later)
+    const fieldValue: Value = 0;
+
+    if (fieldName.startsWith('_')) return;
+    // TO DO: cast this type to NodePointer
+    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+    const fieldBTreeRoot = indexBTree.get(fieldName);
+    if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist`);
+    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    // TO DO: do all the remaining code in this if-block correctly
+    const idToBytes: ByteString = documentId as ByteString;
+    const valueToBytes = fieldValue as ByteString;
+    const fieldBTreeEntry: ByteString;
+    fieldBTreeEntry.write(valueToBytes);
+    fieldBTreeEntry.write(idToBytes);
+    fieldBTree.remove(fieldBTreeEntry);
+
+    fieldBTreeEntry.write(newValue);
+    fieldBTree.insert(fieldBTreeEntry, documentAddressInFile);
+
+    return;
   }
   /**
    * Rename all fields with given field name of a given document in a given collection
@@ -454,7 +512,11 @@ export class Database {
    * @param newFieldName new name of the given field
    */
   // low prio
-  public async renameFields(collectionName: string, oldFieldName: string, newFieldName: string): Promise<void> {
+  public async renameTraversableFields(
+    collectionName: string,
+    oldFieldName: string,
+    newFieldName: string,
+  ): Promise<void> {
     /** TO DO:
      * find collection zero block in collection btree (error? if doesnt exist)
      * find field in index btree, if doesnt exist there (error? if field doesnt exist):
@@ -468,22 +530,32 @@ export class Database {
      * >> go over all document to check whether or not they have this field ==> inefficient
      * >> for now, change this function to `renameTraversableField`
      */
-    if (oldFieldName === 'id') throw new Error('Field "id" cannot be renamed');
-    const collection = await this._getCollection(collectionName);
-    for (const doc of collection.documents) {
-      for (const { name: fieldName } of doc) {
-        if (fieldName === newFieldName) throw new Error('Field with new name already exists within the collection');
-      }
+    if (oldFieldName.startsWith('_')) return;
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+    // TO DO: cast this type to NodePointer
+    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+    const fieldBTreeRoot = indexBTree.get(oldFieldName);
+    if (!fieldBTreeRoot) throw new Error(`Field with name "${oldFieldName}" doesn't exist`);
+    indexBTree.remove(oldFieldName);
+    indexBTree.insert(newFieldName, fieldBTreeRoot);
+    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    let dataFromBtree = fieldBTree.next()!;
+    while (dataFromBtree) {
+      const addressOfDocument = dataFromBtree[1];
+      const currentKey = dataFromBtree[0];
+      // TO DO: add code that changes name of field in document with given address
+      const tmp = fieldBTree.next(currentKey);
+      if (!tmp) break;
+      dataFromBtree = tmp;
     }
-    for (const doc of collection.documents) {
-      for (const field of doc) {
-        if (field.name === oldFieldName) {
-          field.name = newFieldName;
-          break;
-        }
-      }
-    }
-    return Promise.resolve();
+
+    return;
   }
   /**
    * Get a representation of the whole DataBase
