@@ -5,7 +5,29 @@ import type { BTreeConfig, NodePointer } from './btree.mjs';
 import type { ByteString } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
 import type { Value } from './simpledbms.mjs';
-import { error } from 'node:console';
+//import { error } from 'node:console';
+
+export class FieldBTreeConfig implements BTreeConfig<string, Value> {
+  compareKeys(key1: string, key2: string): number {
+    return key1.localeCompare(key2);
+  }
+  keyToBytes(key: string): ByteString {
+    return Buffer.from(key) as ByteString;
+  }
+  // TO DO: implement this correctly
+  valueToBytes(value: string): ByteString {
+    return Buffer.from(value) as ByteString;
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  // TO DO: implement this correctly
+  bytesToValue(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+}
 
 export class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
   compareKeys(key1: string, key2: string): number {
