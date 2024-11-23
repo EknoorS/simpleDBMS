@@ -299,13 +299,6 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
-    /** TO DO:
-     * find collection zero block in collection btree (error? if doesnt exist)
-     * delete all btrees associated with documents of this collection (free those blocks)
-     * delete all documents of this collection (free those blocks)
-     * free collection zero block
-     * delete entry in collection collection btree
-     */
     // Read root pointer of the collections BTree from the zero block
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
@@ -349,7 +342,6 @@ export class Database {
    * @param oldCollectionName the collection of which the name has to be changed
    * @param newCollectionName the new name of the collection
    */
-  // low prio
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
     // Validate collection name
     if (!newCollectionName || newCollectionName.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
