@@ -3,14 +3,12 @@
 
 // import { mock } from 'node:test';
 import { InMemoryBlockFileMock, type BlockFile, type ByteString } from './freeblockfile.mjs';
-import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
+import { BTree, MockBTree } from './btree.mjs';
 import { CollectionBTreeConfig, DocumentBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
-import { aD } from 'vitest/dist/chunks/reporters.C4ZHgdxQ.js';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
