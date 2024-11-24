@@ -103,17 +103,9 @@ export class Database {
    * /!\ ? Q: Do we create BTreeConfig classes for all possible combinations of key- and value-types so that all methods can use these? ? /!\
    */
 
-<<<<<<< HEAD
-  private file: MockFile;
-  private mockCollections: Set<Collection>;
-  constructor() {
-    this.file = new MockFile();
-    this.mockCollections = new Set<Collection>();
-=======
   //private file: BlockFile,
   private constructor(file: BlockFile) {
     this.file = file;
->>>>>>> feature/simpledbms/main
   }
 
   /**
