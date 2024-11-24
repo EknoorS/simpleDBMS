@@ -1,9 +1,15 @@
-// @author: Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-19
+// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
+// @date: 2024-11-21
 
-import { BTree, type BTreeConfig } from './btree.mjs';
+import { InMemoryBlockFileMock, type BlockFile } from './freeblockfile.mjs';
+import { type ByteString } from './bytestring.mjs';
+import assert from 'node:assert/strict';
+import { type File } from './file.mjs';
+
+import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
+import { CollectionBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
-import type { ByteString } from './freeblockfile.mjs';
+import { pointerToBytes } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -49,6 +55,9 @@ export class Database {
    *
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
+  private file: BlockFile;
+  private mockCollections: Set<Collection> = new Set<Collection>(); // Delete this in non mock final version
+  // private mockCollections: Set<Collection>;
   /** File layout:
    * 1) zero block
    * 2) btree of collections
@@ -78,6 +87,11 @@ export class Database {
    * >> sorted on Field name
    * >> with value: pointer to BTree of that traversable Field
    *
+   * COLLECTIONS + BTREES:
+   * >> collection zero block: length of list of documents + length of list of btrees
+   * >> list of documents: pointer to document + document id
+   * >> list of btrees: pointer to btree zero block + key name
+   *
    * BTree(s) of single traversable Field:
    * >> sorted on Field value concatenated with Document "id" value
    * >> with value: ???
@@ -92,13 +106,43 @@ export class Database {
    */
 
   //private file: BlockFile,
-  private mockCollections: Set<Collection>;
-  constructor() {
-    // TO DO: initialize file + zero-block (with zero pointer)
-    this.mockCollections = new Set<Collection>();
+  private constructor(file: BlockFile) {
+    this.file = file;
   }
+
+  /**
+   * Opens a file stored database, the file is expected to be formatted accordingly, i.e. created with Database.create()
+   *
+   * @param file A File instance in which the database is stored
+   * @returns The Database object
+   */
+  public static async open(file: File): Promise<Database> {
+    const blockFile = await InMemoryBlockFileMock.open(file);
+    return new Database(blockFile);
+  }
+
+  /**
+   * This functions initializes an empty database in the empty file.
+   *
+   * @param file Empty file in which to create the Database
+   */
+  public static async create(file: File): Promise<Database> {
+    const blockFile = await InMemoryBlockFileMock.open(file);
+    // create the BTree of collections
+    const collectionsBTree = new MockBTree(new CollectionBTreeConfig(), file);
+
+    // write the address of the BTree at address 0 of the file
+    const collectionsBTreeAddress = pointerToBytes(collectionsBTree.getRoot()!);
+    await blockFile.write(0, collectionsBTreeAddress);
+
+    return new Database(blockFile);
+  }
+
+  // basic functions (to be made async)
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
+    // to get rid of build error, remove later
+    assert(this.file !== undefined);
     /** TO DO:
      * check if no collections exist, if not:
      * >> create new collection
