@@ -1,7 +1,13 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-24
 
-import { InMemoryBlockFileMock, type BlockFile, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
+import {
+  BLOCK_SIZE,
+  InMemoryBlockFileMock,
+  type BlockFile,
+  type ByteString,
+  type VirtualAddress,
+} from './freeblockfile.mjs';
 import { type File } from './file.mjs';
 
 import { BTree, MockBTree, type NodePointer } from './btree.mjs';
@@ -51,7 +57,7 @@ export interface Collection {
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
-export const LENGTH_LIST_LENGTH_VALUE = 20;
+export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE;
 // This value isn't correct, but the constant is used in functions. It should be corrected.
 const VIRTUAL_ADDRESS_LENGTH = 8;
 
@@ -173,6 +179,9 @@ export class Database {
     // Store document and update document b-tree
     const documentBlockAddress = await this.file.alloc();
     const serializedDocument = JSON.stringify(Array.from(document));
+    if (serializedDocument.length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
+      throw new Error('Document exceeds maximum allowed size.');
+    }
     await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
     documentBTree.insert(docId, documentBlockAddress);
     // Handle traversable fields
@@ -210,19 +219,42 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteDocument(documentId: Value, collectionName: string): Promise<void> {
-    /** TO DO:
-     * check if collection with given name exists (error? if doesn't exist)
-     * find collection zero block
-     * find document with given id using "id" btree (error? if doesn't exist)
-     * find document in file using pointer from "id" btree and free block
-     * delete values from all traversable field btrees associated with given document
-     * ? if traversable field btree becomes empty after this deletion, delete btree ?
-     * delete document from "id" btree
-     */
-    const collection = await this._getCollection(collectionName);
-    const document = await this._getDocument(documentId, collectionName);
-    collection.documents.delete(document);
-    return Promise.resolve();
+    // Locate collection
+    const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) {
+      throw new Error(`Collection "${collectionName}" does not exist.`);
+    }
+    // Locate document in DocumentBTree
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, 2 * VIRTUAL_ADDRESS_LENGTH);
+    const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
+    const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
+    const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentBlockAddress = documentBTree.get(documentId);
+    if (!documentBlockAddress) {
+      throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
+    }
+    // Load document
+    const serializedDocument = await this.file.read(documentBlockAddress);
+    const document: Document = new Set(JSON.parse(serializedDocument.toString()));
+    // Remove references in Field BTrees
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    for (const field of document) {
+      if (!field.name.startsWith('_')) {
+        const fieldBTreeData = indexBTree.get(field.name);
+        const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeData.pointer); // ERROR because File still has to change to BlockFile in BTree.mts
+        fieldBTree.remove(field.name);
+
+        // /!\ Optionally, free Field BTree if empty
+      }
+    }
+    // Remove document from document tree
+    documentBTree.remove(documentId);
+    // Free document block
+    await this.file.free(documentBlockAddress);
+    return;
   }
   /**
    * Creates a Cursor object to traverse a certain field of a certain collection
