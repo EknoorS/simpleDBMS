@@ -20,6 +20,9 @@ export interface FieldBTreeKey {
   value: Value;
   id: Value;
 }
+/**
+ * Interface for value of Index BTrees
+ */
 export interface IndexBTreeValue {
   pointer: NodePointer;
   type: Value;
@@ -126,23 +129,13 @@ export class Database {
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
 
     // Layout in collectionZeroBlockAddress is:
-    // documentBTreeRoot (VIRTUAL_ADDRESS_LENGTH bytes), indexBTreeRoot(VIRTUAL_ADDRESS_LENGTH bytes),
-    // documentListAddress (VIRTUAL_ADDRESS_LENGTH bytes), fieldListAddress (VIRTUAL_ADDRESS_LENGTH bytes),
-    // documentListLength (LENGTH_LIST_LENGTH_VALUE bytes), fieldListLength (LENGTH_LIST_LENGTH_VALUE bytes)
+    // documentBTreeRoot (VIRTUAL_ADDRESS_LENGTH bytes), indexBTreeRoot(VIRTUAL_ADDRESS_LENGTH bytes)
 
     const documentBTreeRoot = pointerToBytes(documentsBTree.getRoot()!);
     await this.file.write(collectionZeroBlockAddress, documentBTreeRoot);
 
     const indexBTreeRoot = pointerToBytes(indexBTree.getRoot()!);
     await this.file.write(collectionZeroBlockAddress, indexBTreeRoot);
-
-    const documentListAddress = await this.file.alloc();
-    const documentListAddressByteString = pointerToBytes(documentListAddress);
-    await this.file.write(collectionZeroBlockAddress, documentListAddressByteString);
-
-    const fieldListAddress = await this.file.alloc();
-    const fieldListAddressByteString = pointerToBytes(fieldListAddress);
-    await this.file.write(collectionZeroBlockAddress, fieldListAddressByteString);
 
     return;
   }
@@ -157,18 +150,13 @@ export class Database {
      * check if given document has "id" field (error? if doesn't exist)
      * find collection using collection btree (error? if doesn't exist)
      * follow to collection zero block
-     * check if "id" btree exists, if not:
-     * >> create "id" btree
-     * >> create btrees for all (other) traversable fields
+     * check if "id" unique using "id" document btree and save document in a block, add id and pointer to block to that btree
+     *
+     * check for each traversable field if a btree already exist, if not:
+     * >> create btree for that traversable field
      * >> add pointers to these btrees in index btree of the collection
-     * if it does exist:
-     * >> check if "id" unique using "id" btree and add to that btree
-     * >> check for each traversable field if a btree already exist, if not:
-     * >>>> create btree for that traversable field
-     * >>>> add pointers to these btrees in index btree of the collection
-     * >> if it does:
-     * >>>> add value to btree
-     * store document somewhere in file
+     * add value to btree
+     *
      */
     let hasIdField = false;
     let docId;
@@ -264,25 +252,10 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress);
     const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
     const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
-    const documentListAddress = collectionZeroBlockData.readUIntLE(
-      2 * VIRTUAL_ADDRESS_LENGTH,
-      3 * VIRTUAL_ADDRESS_LENGTH,
-    );
-    const fieldListAddress = collectionZeroBlockData.readUIntLE(3 * VIRTUAL_ADDRESS_LENGTH, 4 * VIRTUAL_ADDRESS_LENGTH);
-    const documentListLength = collectionZeroBlockData.readUIntLE(
-      4 * VIRTUAL_ADDRESS_LENGTH,
-      4 * VIRTUAL_ADDRESS_LENGTH + LENGTH_LIST_LENGTH_VALUE,
-    );
-    const fieldListLength = collectionZeroBlockData.readUIntLE(
-      4 * VIRTUAL_ADDRESS_LENGTH + LENGTH_LIST_LENGTH_VALUE,
-      4 * VIRTUAL_ADDRESS_LENGTH + 2 * LENGTH_LIST_LENGTH_VALUE,
-    );
     // Free all space taken up by the collection
 
-    // /!\ TO BE IMPLEMENTED: DELETE documentBTree EN indexBTree
+    // /!\ TO BE IMPLEMENTED: DELETE documentBTree AND all documents AND indexBTree
 
-    await this.file.free(documentListAddress, documentListLength);
-    await this.file.free(fieldListAddress, fieldListLength);
     await this.file.free(collectionZeroBlockAddress);
     collectionsBTree.remove(collectionName);
     return;
