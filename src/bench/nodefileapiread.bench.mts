@@ -3,7 +3,9 @@ import { open } from 'node:fs/promises';
 import { bench, describe, expect } from 'vitest';
 import { BLOCK_SIZE } from '../freeblockfile.mjs';
 import { openSync, readSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 describe.sequential('Node.js file API read', async () => {
+  execSync('head -c 1M </dev/urandom >./assets/test/random1M.bin');
   const file = await open('./assets/test/random1M.bin');
   const fileSync = openSync('./assets/test/random1M.bin', 'r');
   const size = (await file.stat()).size;

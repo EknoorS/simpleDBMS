@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-20
+// @date 2024-11-24
 
 // TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
@@ -21,7 +21,7 @@ function decomposeAddress(address: number): [blockId: number, offset: number] {
 /**
  * All writing methods must be awaited, reading cannot run in parallel with writing.
  */
-export type BlockFile = InMemoryBlockFileMock | PageTableFile;
+export type BlockFile = typeof InMemoryBlockFileMock | typeof PageTableFile;
 
 type MockPhysicalAddress = { blockId: number; offset: number };
 export class InMemoryBlockFileMock {
@@ -129,6 +129,12 @@ export class InMemoryBlockFileMock {
       0,
     );
   }
+
+  /* c8 ignore next 4 */
+  public async printDiagram(action: string) {
+    console.log(`${action}: Length: ${this.file.length} blocks`);
+    return Promise.resolve();
+  }
 }
 
 type PhysicalBlockId = number;
@@ -144,6 +150,8 @@ const PTE_FULL_MASK = 0b10;
  * -1 - print out a diagram of internal state after opening and after commit
  */
 /**
+ * Public: constructor.open, read, write, alloc, free, commit; (debug, printDiagram)
+ *
  * Page tables.
  * Virtual address : | 11 bits: it's a float, you only get 53 | 5 ignored | 9 page | 9 page | 9 page | 9 page | 12 offset |
  * In total: 281 TB VA space + 0.4% physical for the pages
@@ -154,13 +162,16 @@ const PTE_FULL_MASK = 0b10;
  */
 export class PageTableFile {
   public debug = 0;
+  /**
+   * Cache of pages read from disk; Filled on read, pages are only evicted after commit, or if a writable page was freed.
+   */
   private vtCache = new Map<PhysicalBlockId, Buffer>();
-  //private oldRoot: number | undefined;
+  //private oldRoot: number | undefined; - May be needed to compute if something is writable if not using the set.
   private root: PhysicalBlockId;
-  private writable = new Set<PhysicalBlockId>();
-  private freewritable = new Set<PhysicalBlockId>();
-  private freereadonly = new Set<PhysicalBlockId>();
-  private fileSize: NumberOfBytes;
+  private writable = new Set<PhysicalBlockId>(); // Blocks that were allocated after last commit
+  private freewritable = new Set<PhysicalBlockId>(); // Blocks that are also free in the last commit
+  private freereadonly = new Set<PhysicalBlockId>(); // Blocks that are not free in the last commit
+  private fileSize: NumberOfBytes; // What the file size should be if commited now (generating freelist changes this, so not really)
   private realFile: File;
 
   private BLOCK_SIZE: NumberOfBytes;
@@ -204,22 +215,22 @@ export class PageTableFile {
   public static async open(
     file: File,
     debug: number = 0,
-    BLOCK_SIZEow: NumberOfBytes = BLOCK_SIZE,
+    BLOCK_SIZEoverwriteInBytes: number = BLOCK_SIZE,
     MAX_VTCACHE_SIZE = 65536,
   ): Promise<PageTableFile> {
-    if (BLOCK_SIZEow & (BLOCK_SIZEow - 1) || BLOCK_SIZEow < 32)
+    if (BLOCK_SIZEoverwriteInBytes & (BLOCK_SIZEoverwriteInBytes - 1) || BLOCK_SIZEoverwriteInBytes < 32)
       throw new Error('BLOCK_SIZEow must be a power of two greater than 16');
     /* c8 ignore next */
     if (debug > 0) console.log('\nOpening...');
-    let fSize: NumberOfBytes,
-      root: PhysicalBlockId,
+    let fSize: NumberOfBytes = BLOCK_SIZEoverwriteInBytes, // zero block
+      root: PhysicalBlockId = 0,
       freewritable = new Set<PhysicalBlockId>(),
       freereadonly = new Set<PhysicalBlockId>();
     const writable = new Set<PhysicalBlockId>();
     const size = (await file.stat()).size;
-    if (size % BLOCK_SIZEow)
+    if (size % BLOCK_SIZEoverwriteInBytes)
       throw new Error(
-        `Invalid file size, must be a multiple of ${BLOCK_SIZEow}, but got ${size % BLOCK_SIZEow} extra bytes`,
+        `Invalid file size, must be a multiple of ${BLOCK_SIZEoverwriteInBytes}, but got ${size % BLOCK_SIZEoverwriteInBytes} extra bytes`,
       );
     let shouldInit = false;
     if (size) {
@@ -230,57 +241,38 @@ export class PageTableFile {
       if (fSize > size) throw new Error(`${fSize - size} bytes lost!!!`);
       else if (fSize < size) console.error(`${size - fSize} extra bytes found. The database was not saved correctly.`);
       const freePtr = buf0.readDoubleLE(16);
-      [freewritable, freereadonly] = await this.readFreeList(file, freePtr, BLOCK_SIZEow, BLOCK_SIZEow / 8);
+      [freewritable, freereadonly] = await this.readFreeList(
+        file,
+        freePtr,
+        BLOCK_SIZEoverwriteInBytes,
+        BLOCK_SIZEoverwriteInBytes / 8,
+      );
       if (!rootPA) {
         console.error('File is not a database. Overwriting...');
         shouldInit = true;
       }
-      if (rootPA % BLOCK_SIZEow) throw new Error(`Invalid initial block offset. Is this a database file?`);
-      root = rootPA / BLOCK_SIZEow;
+      if (rootPA % BLOCK_SIZEoverwriteInBytes)
+        throw new Error(`Invalid initial block offset. Is this a database file?`);
+      root = rootPA / BLOCK_SIZEoverwriteInBytes;
       //ptf.oldRoot = ptf.root;
     } else shouldInit = true;
-    if (shouldInit) {
-      const initialSize = BLOCK_SIZEow * (1 /*zero block*/ + 4 /*pages*/ + 1 /*user zero block*/ + 0);
-      await file.truncate(initialSize);
-      fSize = initialSize;
-      const bufToWrite = Buffer.alloc(initialSize);
-      root = 1;
-      writable.add(1);
-      /* c8 ignore next */
-      if (debug > 2) console.log(`    Allocated ${1}`);
-      bufToWrite.writeDoubleLE(BLOCK_SIZEow * 2 + PTE_VALID_MASK, BLOCK_SIZEow);
-      writable.add(2);
-      /* c8 ignore next */
-      if (debug > 2) console.log(`    Allocated ${2}`);
-      bufToWrite.writeDoubleLE(BLOCK_SIZEow * 3 + PTE_VALID_MASK, BLOCK_SIZEow * 2);
-      writable.add(3);
-      /* c8 ignore next */
-      if (debug > 2) console.log(`    Allocated ${3}`);
-      bufToWrite.writeDoubleLE(BLOCK_SIZEow * 4 + PTE_VALID_MASK, BLOCK_SIZEow * 3);
-      writable.add(4);
-      /* c8 ignore next */
-      if (debug > 2) console.log(`    Allocated ${4}`);
-      bufToWrite.writeDoubleLE(BLOCK_SIZEow * 5 + PTE_VALID_MASK, BLOCK_SIZEow * 4);
-      writable.add(5);
-      /* c8 ignore next */
-      if (debug > 2) console.log(`    Allocated ${5}`);
-      await file.write(bufToWrite, 0);
-      /* c8 ignore next */
-      if (debug > 0) console.log(`Allocated ~${0} -> ${5}`);
-    }
-    /* c8 ignore next */
-    if (debug > 0) console.log(`Opened ${root!}`);
     const ptf = new PageTableFile(
       file,
-      root!,
-      fSize!,
+      root,
+      fSize,
       writable,
       freewritable,
       freereadonly,
       debug,
-      BLOCK_SIZEow,
+      BLOCK_SIZEoverwriteInBytes,
       MAX_VTCACHE_SIZE,
     );
+    if (shouldInit) {
+      await file.truncate(fSize);
+      if ((await ptf.alloc()) !== 0) throw new Error('Failed to allocate root');
+    }
+    /* c8 ignore next */
+    if (debug > 0) console.log(`Opened ${root}`);
     /* c8 ignore next */
     if (debug === -1) await ptf.printDiagram('Opened');
     return ptf;
@@ -385,10 +377,10 @@ export class PageTableFile {
    * Returns the block at address, or a continuous chunk from address with specified length, which must be in one block. 0 block always exists.
    * It is not allowed to read after free.
    */
-  public async read(address: VirtualAddress, length?: number): Promise<ByteString> {
+  public async read(address: VirtualAddress, lengthInBytes?: number): Promise<ByteString> {
     const [vBlockId, offset] = this.decomposeAddress(address);
-    if (length && length + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
-    if (!length && offset !== 0)
+    if (lengthInBytes && lengthInBytes + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
+    if (!lengthInBytes && offset !== 0)
       throw new Error(`Attempted to read whole block @${address} with non-zero offset ${offset}`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
     const p0BlockId = this.root;
@@ -418,8 +410,8 @@ export class PageTableFile {
 
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
-    if (!length) length = this.BLOCK_SIZE;
-    const buf = Buffer.allocUnsafe(length);
+    if (!lengthInBytes) lengthInBytes = this.BLOCK_SIZE;
+    const buf = Buffer.allocUnsafe(lengthInBytes);
     await this.realFile.read(buf, pAddress);
     /* c8 ignore next */
     if (this.debug > 0) console.log(`Read ${address} (~${vBlockId} -> ${pBlockId}): ${buf.toString('ascii', 0, 30)}`);
@@ -464,9 +456,9 @@ export class PageTableFile {
   /**
    * Frees the block. Must be called whenever a block will never be accessed again.
    */
-  public async free(address: VirtualAddress, length?: NumberOfBytes): Promise<void> {
+  public async free(address: VirtualAddress, lengthInBytes?: number): Promise<void> {
     const [vBlockId, offset] = this.decomposeAddress(address);
-    if (length && length > this.BLOCK_SIZE) throw new Error('Unimplemented');
+    if (lengthInBytes && lengthInBytes > this.BLOCK_SIZE) throw new Error('Unimplemented');
     if (offset) throw new Error(`Attempted to free @${address} with non-zero offset ${address & OFFSET_MASK}`);
     if (vBlockId === 0) throw new Error('Cannot free the 0th block');
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
@@ -602,8 +594,9 @@ export class PageTableFile {
   /**
    * Allocate a new block or enough consecutive blocks to fit length bytes.
    */
-  public async alloc(length?: NumberOfBytes, skipFillingWithZeros = false): Promise<VirtualAddress> {
-    if (length && length > this.BLOCK_SIZE) throw new Error('Unimplemented');
+  public async alloc(lengthinBytes?: number, skipFillingWithZeros = false): Promise<VirtualAddress> {
+    if (lengthinBytes && lengthinBytes > this.BLOCK_SIZE) throw new Error('Unimplemented');
+    if (this.root === 0) this.root = await this.allocPTBlock();
     const p0Block = await this.getPT(this.root);
     const vBlockId = await this.findPTSlotRec(p0Block);
 
@@ -667,11 +660,11 @@ export class PageTableFile {
   public async write(
     address: VirtualAddress,
     buffer: ByteString,
-    startInBuffer: NumberOfBytes = 0,
-    lengthToWrite: NumberOfBytes = buffer.length - startInBuffer,
+    startInBufferInBytes: number = 0,
+    lengthToWriteInBytes: number = buffer.length - startInBufferInBytes,
   ): Promise<void> {
     const [vBlockId, offset] = this.decomposeAddress(address);
-    if (lengthToWrite + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
+    if (lengthToWriteInBytes + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
     let p0BlockId = this.root;
     if (!this.writable.has(p0BlockId)) {
@@ -712,11 +705,14 @@ export class PageTableFile {
 
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
-    await this.realFile.write(buffer.subarray(startInBuffer, startInBuffer + lengthToWrite) as Buffer, pAddress);
+    await this.realFile.write(
+      buffer.subarray(startInBufferInBytes, startInBufferInBytes + lengthToWriteInBytes) as Buffer,
+      pAddress,
+    );
     /* c8 ignore next 4 */
     if (this.debug > 0)
       console.log(
-        `Wrote ${address} (~${vBlockId} x-> ${oldPBlockId} -> ${pBlockId}): ${buffer.subarray(startInBuffer, startInBuffer + lengthToWrite).toString('ascii', 0, 30)}`,
+        `Wrote ${address} (~${vBlockId} x-> ${oldPBlockId} -> ${pBlockId}): ${buffer.subarray(startInBufferInBytes, startInBufferInBytes + lengthToWriteInBytes).toString('ascii', 0, 30)}`,
       );
   }
 
@@ -815,7 +811,7 @@ export class PageTableFile {
     }
     let msg = 'Physical blocks: 0 ';
     for (let i = 1; i < this.fileSize / this.BLOCK_SIZE; i++) {
-      msg += `\x1b[3${this.freewritable.has(i) ? '2' : this.freereadonly.has(i) ? '4' : this.vtCache.has(i) ? '1' : '0'}m\x1b[${this.writable.has(i) ? '3' : '10'}m${i} `;
+      msg += `\x1b[${this.writable.has(i) ? '3' : '0'}m\x1b[3${this.freewritable.has(i) ? '2' : this.freereadonly.has(i) ? '4' : this.vtCache.has(i) ? '1' : '0'}m${i}\x1b[0m `;
     }
     console.log(msg + '\x1b[0m\n');
   }

@@ -1,14 +1,15 @@
 // @author Vladislav Morozov
-// @date 2024-11-20
+// @date 2024-11-24
 
 import { describe, expect, test } from 'vitest';
-import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
+import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile, type BlockFile } from './freeblockfile.mjs';
 import { MockFile } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 
-describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
+describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c: BlockFile) => {
   describe(c.name, () => {
-    test('block 0 works', async () => {
+    // Read Write Commit Alloc Free
+    test('block 0 rwc', async () => {
       const debug = 0;
       const mockFile = new MockFile();
       await mockFile.open();
@@ -24,7 +25,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       const res2 = await blockFile2.read(0, 4);
       expect(res2.toString()).toEqual(test);
     });
-    test('works', async () => {
+    test('basic operatins work (rwcaf)', async () => {
       const debug = 0;
       const mockFile = new MockFile();
       await mockFile.open();
@@ -42,7 +43,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await blockFile2.free(a1);
       await blockFile2.commit();
     });
-    test('commit cancelled', async () => {
+    test('commit can be cancelled (rwac)', async () => {
       const debug = 0;
       const mockFile = new MockFile();
       await mockFile.open();
@@ -60,7 +61,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await blockFile2.free(a1);
       await blockFile2.commit();
     });
-    test('works for a few repeated things', async () => {
+    test('works for repeated awrf / awcrf', async () => {
       const debug = 0;
       const mockFile = new MockFile();
       await mockFile.open();
@@ -91,7 +92,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       expect(res6.toString()).toEqual(test);
       await blockFile2.commit();
     });
-    test('works with 2000 blocks', async () => {
+    test('works with 2000 blocks (awrf, c)', async () => {
       const debug = 0;
       const l2000: string[] = [];
       for (let i = 0; i < 2000; i++) l2000.push(`${i}`);
@@ -137,7 +138,8 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await expect(() => blockFile2.free(a1)).rejects.toThrow();
       await blockFile2.commit();
     });
-    test('unimplemented', async () => {
+    test('unimplemented as of current implementation', async () => {
+      // Operations on multiple blocks / across block boudaries are not allowed
       const mockFile = new MockFile();
       await mockFile.open();
       const blockFile = await c.open(mockFile, 0);
@@ -154,21 +156,21 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
 });
 
 describe('PageTableFile', () => {
-  test('can be filled fully and then freed fully', async () => {
+  test('can be filled fully and then freed fully (no commit)', async () => {
     const debug = 0;
     const l15: string[] = [];
     for (let i = 0; i < 255; i++) l15.push(`${i}`);
     const mockFile = new MockFile();
     await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile, debug, 32); // 32 => 4 pages per PT => VA max address = 4^4 = 256
+    const blockFile = await PageTableFile.open(mockFile, debug, 32); // 32 => 4 pages per PT => VA space = 4^4 = 256 blocks
     const a15: number[] = [];
     for (const s of l15) {
       const a = await blockFile.alloc(8);
       await blockFile.write(a, Buffer.from(s) as ByteString);
       a15.push(a);
     }
-    await expect(() => blockFile.alloc()).rejects.toThrow(); // The VA space is completely full with 0-block + 15 allocated blocks
-    await blockFile.commit();
+    await expect(() => blockFile.alloc()).rejects.toThrow(); // The VA space is completely full with 0-block + 255 allocated blocks
+    //await blockFile.commit();
     for (let i = 0; i < l15.length; i++) {
       const res1 = await blockFile.read(a15[i], l15[i].length);
       expect(res1.toString()).toEqual(l15[i]);
@@ -212,7 +214,7 @@ describe('PageTableFile', () => {
     await blockFile.commit();
     await expect(mockFile.stat()).resolves.toEqual({ size: 6 * 32 });
   });
-  test('can be filled fully and then freed fully twice without cache', async () => {
+  test('can be filled fully and then freed fully twice with commits without cache', async () => {
     const debug: number = 0;
     const l15: string[] = [];
     for (let i = 0; i < 255; i++) l15.push(`${i}`);
@@ -267,12 +269,12 @@ describe('PageTableFile', () => {
     const mockFile = new MockFile();
     await mockFile.open();
     const blockFile = await PageTableFile.open(mockFile, 0, 32);
-    await expect(() => blockFile.read(1)).rejects.toThrow();
-    await expect(() => blockFile.read((0 * 64 + 0 * 16 + 0 * 4 + 1) * 32)).rejects.toThrow();
+    await expect(() => blockFile.read(1)).rejects.toThrow(); // offset
+    await expect(() => blockFile.read((0 * 64 + 0 * 16 + 0 * 4 + 1) * 32)).rejects.toThrow(); // wrong address
     await expect(() => blockFile.read((0 * 64 + 0 * 16 + 1 * 4 + 0) * 32)).rejects.toThrow();
     await expect(() => blockFile.read((0 * 64 + 1 * 16 + 0 * 4 + 0) * 32)).rejects.toThrow();
     await expect(() => blockFile.read((1 * 64 + 0 * 16 + 0 * 4 + 0) * 32)).rejects.toThrow();
-    await expect(() => blockFile.free(0)).rejects.toThrow();
+    await expect(() => blockFile.free(0)).rejects.toThrow(); // zero block
     await expect(() => blockFile.free((0 * 64 + 0 * 16 + 0 * 4 + 1) * 32)).rejects.toThrow();
     await expect(() => blockFile.free((0 * 64 + 0 * 16 + 1 * 4 + 0) * 32)).rejects.toThrow();
     await expect(() => blockFile.free((0 * 64 + 1 * 16 + 0 * 4 + 0) * 32)).rejects.toThrow();
