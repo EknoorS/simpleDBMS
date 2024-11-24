@@ -1,7 +1,7 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-24
 
-import { InMemoryBlockFileMock, type BlockFile, type ByteString } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, type BlockFile, type ByteString, type VirtualAddress } from './freeblockfile.mjs';
 import { type File } from './file.mjs';
 
 import { BTree, MockBTree, type NodePointer } from './btree.mjs';
@@ -146,37 +146,62 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    /** TO DO:
-     * check if given document has "id" field (error? if doesn't exist)
-     * find collection using collection btree (error? if doesn't exist)
-     * follow to collection zero block
-     * check if "id" unique using "id" document btree and save document in a block, add id and pointer to block to that btree
-     *
-     * check for each traversable field if a btree already exist, if not:
-     * >> create btree for that traversable field
-     * >> add pointers to these btrees in index btree of the collection
-     * add value to btree
-     *
-     */
-    let hasIdField = false;
-    let docId;
+    // Validate id field exists
+    const idField = Array.from(document).find((field) => field.name === 'id');
+    if (!idField) {
+      throw new Error('Document must contain an "id" field.');
+    }
+    // Locate collection
+    const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) {
+      throw new Error(`Collection "${collectionName}" does not exist.`);
+    }
+    // Access collection's data
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, 2 * VIRTUAL_ADDRESS_LENGTH);
+    const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
+    const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
+    const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    // Check if document id is unique
+    const docId = idField.value;
+    if (documentBTree.get(docId)) {
+      throw new Error(`A document with the ID "${docId}" already exists in the collection "${collectionName}".`);
+    }
+    // Store document and update document b-tree
+    const documentBlockAddress = await this.file.alloc();
+    const serializedDocument = JSON.stringify(Array.from(document));
+    await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
+    documentBTree.insert(docId, documentBlockAddress);
+    // Handle traversable fields
     for (const field of document) {
-      if (field.name === 'id') {
-        hasIdField = true;
-        docId = field.value;
-        break;
+      if (!field.name.startsWith('_')) {
+        const fieldBTreeAddress = indexBTree.get(field.name);
+        let fieldBTree: BTree<FieldBTreeKey, VirtualAddress>;
+        // Check if field already exists
+        if (!fieldBTreeAddress) {
+          fieldBTree = new BTree(new FieldBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
+          const indexBTreeValue: IndexBTreeValue = {
+            pointer: fieldBTree.getRoot()!,
+            type: typeof field.value,
+          };
+          indexBTree.insert(field.name, indexBTreeValue);
+        } else {
+          // Check if value of field matches
+          if (typeof field.value !== fieldBTreeAddress.type) {
+            throw new Error('Field value has the wrong type!');
+          }
+          fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+        }
+        // Add field value and document pointer to Field BTree
+        const fieldKey: FieldBTreeKey = { value: field.value, id: docId };
+        const fieldValue: VirtualAddress = documentBlockAddress;
+        fieldBTree.insert(fieldKey, fieldValue);
       }
     }
-    if (!hasIdField) throw new Error('no ID field in document');
-
-    const collection = await this._getCollection(collectionName);
-    for (const document of collection.documents) {
-      for (const field of document) {
-        if (field.name === 'id' && field.value === docId) throw new Error("Document doesn't have unique id");
-      }
-    }
-    collection.documents.add(document);
-    return Promise.resolve();
+    return;
   }
   /**
    * Deletes a document
@@ -189,10 +214,10 @@ export class Database {
      * check if collection with given name exists (error? if doesn't exist)
      * find collection zero block
      * find document with given id using "id" btree (error? if doesn't exist)
-     * delete document from "id" field
-     * find document in file
+     * find document in file using pointer from "id" btree and free block
      * delete values from all traversable field btrees associated with given document
      * ? if traversable field btree becomes empty after this deletion, delete btree ?
+     * delete document from "id" btree
      */
     const collection = await this._getCollection(collectionName);
     const document = await this._getDocument(documentId, collectionName);
