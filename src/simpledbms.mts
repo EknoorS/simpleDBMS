@@ -1,13 +1,13 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-21
 
-import { InMemoryBlockFileMock, type BlockFile, ByteString } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, type BlockFile, ByteString, type VirtualAddress } from './freeblockfile.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
-import { CollectionBTreeConfig } from './btreeconfigs.mjs';
-import { MockFile } from './file.mjs';
+import { BTree, MockBTree, type NodePointer } from './btree.mjs';
+import { CollectionBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
+import { bytesToPointer } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -24,9 +24,28 @@ import { MockFile } from './file.mjs';
  */
 export type Value = string | boolean | number;
 /**
+ * Interface for key of Field BTrees
+ */
+export interface FieldBTreeKey {
+  value: Value;
+  id: Value;
+}
+/**
+ * Interface for value of Index BTrees
+ */
+export interface IndexBTreeValue {
+  pointer: NodePointer;
+  type: Value;
+}
+export interface FieldBTreeKey {
+  value: Value;
+  id: Value;
+}
+/**
  * Interface for fields of documents in a collection of a database
  * Non-traversable fields have a name starting with "_"
  */
+
 export interface Field {
   name: string;
   value: Value;
@@ -231,47 +250,33 @@ export class Database {
    * @returns a Cursor object
    */
   public async createCursor(
-    _collectionName: string,
-    _fieldName: string,
-    startValue: Value,
-    traversingOrder: boolean,
+    collectionName: string,
+    fieldName: string,
+    startValue?: Value,
+    traversingOrder?: boolean,
   ): Promise<Cursor> {
-    /** TO DO:
-     * find btree of given traversable field (error? if doesnt exist)
-     * give btree + starting value + order of traversal + database object to Cursor constructor
-     */
-    const a1: number = 0;
-    // replace by right config
-    const btreeExample = new BTree(
-      new (class implements BTreeConfig<string, number> {
-        compareKeys(key1: string, key2: string): number {
-          return key1.localeCompare(key2);
-        }
+    if (fieldName.startsWith('_')) throw new Error(`Cursor objects van only be made of traversable Fields`);
 
-        keyToBytes(key: string): ByteString {
-          return Buffer.from(key) as ByteString;
-        }
+    // Find zero block of the Collection with given name
+    const zeroBlock = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
+    if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
-        valueToBytes(key: number): ByteString {
-          const b = Buffer.allocUnsafe(4);
-          b.writeInt32LE(key);
-          return b as ByteString;
-        }
+    // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
+    // TO DO: cast this type to NodePointer
+    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+    const fieldBTreeRoot = indexBTree.get(fieldName);
+    if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, indexBTreeRoot);
 
-        bytesToKey(startBuffer: ByteString): [string, number] {
-          const nullByteIndex = startBuffer.indexOf(0);
-          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-        }
-
-        bytesToValue(startBuffer: ByteString): [number, number] {
-          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
-        }
-      })(),
-      this.file,
-      a1,
-    );
-
-    return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder, this));
+    if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true));
+    if (traversingOrder === undefined)
+      return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, startValue));
+    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, startValue, traversingOrder));
   }
   /**
    * Commit the changes made
@@ -629,12 +634,13 @@ export class Database {
 }
 
 class Cursor {
-  private btree: BTree<string, number>;
-  private current: string;
+  private collectionName: string;
+  private btree: BTree<FieldBTreeKey, VirtualAddress>;
+  private current?: FieldBTreeKey;
   private firstTimeRetrieving: boolean;
   private isDone: boolean;
   private traversingOrder: boolean; // true == next() ; false == prev()
-  _database: Database; //make private once linter stops complaining
+  private database: Database; //make private once linter stops complaining
   /**
    * Creates an instance of the Cursor class
    *
@@ -643,13 +649,20 @@ class Cursor {
    * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
    * @param database the DB object for which the traversing has to be done
    */
-  constructor(btree: BTree<string, number>, startingValue: string, traversingOrder: boolean, database: Database) {
+  constructor(
+    collectionName: string,
+    btree: BTree<FieldBTreeKey, VirtualAddress>,
+    database: Database,
+    traversingOrder: boolean,
+    startingValue?: FieldBTreeKey,
+  ) {
+    this.collectionName = collectionName;
     this.btree = btree;
     this.current = startingValue;
     this.firstTimeRetrieving = true;
     this.isDone = false;
     this.traversingOrder = traversingOrder;
-    this._database = database;
+    this.database = database;
   }
   /**
    * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
@@ -658,15 +671,14 @@ class Cursor {
     /** TO DO:
      * implement using methods from `Database` class
      */
+    if (this.isDone) return Promise.resolve(undefined);
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return Promise.resolve(undefined);
+    if (!this.current) throw new Error("I don't understand why this.current still is undefined");
     const valueRetrievedFromBTree = this.btree.get(this.current);
     if (!valueRetrievedFromBTree) throw new Error('Value undefined');
-    //const data = this._database.getDataAtAddress(valueRetrievedFromBTree);
-
-    // gebruik "this.current" (en eventueel "valueRetrievedFromBTree", alhoewel ik denk dat je deze eigenlijk niet nodig hebt)
-    // om het juiste document op te zoeken mbv de daarvoor bestaande btrees
-    throw new Error('Not yet implemented');
+    const documentId = this.current.id;
+    return await this.database.getDocument(documentId, this.collectionName);
   }
   /**
    * Advance the Cursor
@@ -674,8 +686,13 @@ class Cursor {
    */
   public async advanceCursor(): Promise<boolean> {
     let next;
-    if (this.traversingOrder) next = this.btree.next(this.current.toString());
-    else next = this.btree.prev(this.current.toString());
+    if (this.traversingOrder) {
+      if (this.current === undefined) next = this.btree.next();
+      else next = this.btree.next(this.current.toString());
+    } else {
+      if (this.current === undefined) next = this.btree.prev();
+      else next = this.btree.prev(this.current.toString());
+    }
     if (next === undefined) {
       this.isDone = true;
       return Promise.resolve(false);
@@ -687,7 +704,7 @@ class Cursor {
   /**
    * Inidicates whether or not the Cursor is done traversing or not
    */
-  public async isDoneTraversing(): Promise<boolean> {
-    return Promise.resolve(this.isDone);
+  public isDoneTraversing(): boolean {
+    return this.isDone;
   }
 }
