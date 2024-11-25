@@ -3,12 +3,15 @@
 
 import { describe, expect, test } from 'vitest';
 import { BTree, type BTreeConfig } from './btree.mjs';
-import { BLOCK_SIZE, InMemoryBlockFileMock } from './freeblockfile.mjs';
+import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
+import { MockFile } from './file.mjs';
 
 describe('BTree', () => {
   test('works with default config for number keys', async () => {
-    const file = await InMemoryBlockFileMock.open();
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
@@ -60,7 +63,9 @@ describe('BTree', () => {
   });
 
   test('works with default config for string keys', async () => {
-    const file = await InMemoryBlockFileMock.open();
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
 
     const btree = new BTree(
@@ -112,7 +117,9 @@ describe('BTree', () => {
   });
 
   test('tree structure on a complex example', async () => {
-    const file = await InMemoryBlockFileMock.open();
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
@@ -271,7 +278,9 @@ describe('BTree', () => {
   });
 
   test('works on randomly generated large example', async () => {
-    const file = await InMemoryBlockFileMock.open();
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {

@@ -278,12 +278,12 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
 
   private addressToBytes(node: Node): ByteString {
     const b = Buffer.alloc(8);
-    b.writeBigInt64LE(BigInt(node));
+    b.writeDoubleLE(node);
     return b as ByteString;
   }
 
   private bytesToAddress(startBuffer: ByteString): [Node, number] {
-    return [Number(startBuffer.subarray(0, 8).readBigInt64LE()), 8];
+    return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
   }
 
   /*
@@ -326,9 +326,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     for (let i = 0; i < nK; i++) {
       let bytesRead: number;
       [resultP[i], bytesRead] = this.config.bytesToValue(nodeBuffer);
-      nodeBuffer = nodeBuffer.subarray(bytesRead) as ByteString;
+      nodeBuffer = nodeBuffer.subarray(bytesRead);
       [resultK[i], bytesRead] = this.config.bytesToKey(nodeBuffer);
-      nodeBuffer = nodeBuffer.subarray(bytesRead) as ByteString;
+      nodeBuffer = nodeBuffer.subarray(bytesRead);
     }
     return [resultP, resultK, this.bytesToAddress(nodeBuffer)[0]];
   }
@@ -345,9 +345,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     for (let i = 0; i < nK; i++) {
       let bytesRead: number;
       [resultP[i], bytesRead] = this.bytesToAddress(nodeBuffer);
-      nodeBuffer = nodeBuffer.subarray(bytesRead) as ByteString;
+      nodeBuffer = nodeBuffer.subarray(bytesRead);
       [resultK[i], bytesRead] = this.config.bytesToKey(nodeBuffer);
-      nodeBuffer = nodeBuffer.subarray(bytesRead) as ByteString;
+      nodeBuffer = nodeBuffer.subarray(bytesRead);
     }
     [resultP[nK]] = this.bytesToAddress(nodeBuffer);
     return [resultP, resultK];
@@ -375,7 +375,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     }
 
     toWrite[2 * p.length + 1] = this.addressToBytes(next);
-    await this.file.write(targetNode, Buffer.concat(toWrite) as ByteString);
+    await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
 
   /**
@@ -396,7 +396,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
       toWrite[2 * i + 2] = this.config.keyToBytes(k[i]);
     }
 
-    await this.file.write(targetNode, Buffer.concat(toWrite) as ByteString);
+    await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
 
   /* FINDING */

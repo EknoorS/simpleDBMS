@@ -4,7 +4,6 @@
 // TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
 import type { File } from './file.mjs';
-import type { ByteString } from './bytestring.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;
@@ -20,7 +19,7 @@ function decomposeAddress(address: number): [blockId: number, offset: number] {
 /**
  * All writing methods must be awaited, reading cannot run in parallel with writing.
  */
-export type BlockFile = typeof InMemoryBlockFileMock | typeof PageTableFile;
+export type BlockFile = InMemoryBlockFileMock | PageTableFile;
 
 type MockPhysicalAddress = { blockId: number; offset: number };
 export class InMemoryBlockFileMock {
