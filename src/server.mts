@@ -16,7 +16,7 @@ const db : Database = new Database();
  *
  */
 app.get('/', (_req, res) => {
-  res.sendFile('index.html', { root: path.join(__dirname, '../user-interface') }); // Adjust path to locate index.html
+  res.sendFile('index.html', { root: path.join(__dirname, '../src/user-interface') }); // Adjust path to locate index.html
 });
 
 /**
@@ -26,7 +26,7 @@ app.get('/', (_req, res) => {
  *
  */
 app.get('/api/collection-names', (_req, res) => {
-  res.json('Collection-names retrievel yet to implement');
+  res.json('whatd');
 });
 
 /**
@@ -122,5 +122,7 @@ app.listen(port, () => {
 });
 const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
 const __dirname = path.dirname(__filename); // get the name of the directory
-app.use(express.static(path.resolve(__dirname, '../user-interface')));
+
+app.use(express.static(path.join(__dirname, '../build/user-interface')));
+app.use(express.static(path.resolve(__dirname, 'user-interface')));
 app.use(express.json());
