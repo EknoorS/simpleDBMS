@@ -25,7 +25,7 @@ app.get('/', (_req, res) => {
  *
  */
 app.get('/api/collection-names', (_req, res) => {
-  res.json();
+  res.json("whatd");
 });
 
 /**
@@ -79,6 +79,6 @@ const __filename = fileURLToPath(import.meta.url); // get the resolved path to t
 const __dirname = path.dirname(__filename); // get the name of the directory
 
 
-app.use(express.static(path.join(__dirname, 'build')));
+app.use(express.static(path.join(__dirname, '../build/user-interface')));
 app.use(express.static(path.resolve(__dirname, 'user-interface')));
 app.use(express.json());
