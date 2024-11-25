@@ -1,19 +1,23 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-24
 
-import {
-  BLOCK_SIZE,
-  InMemoryBlockFileMock,
-  type BlockFile,
-  type ByteString,
-  type VirtualAddress,
-} from './freeblockfile.mjs';
-import { type File } from './file.mjs';
-
-import { BTree, MockBTree, type NodePointer } from './btree.mjs';
+import { BLOCK_SIZE, InMemoryBlockFileMock, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
+import { BTree, MockBTree } from './btree.mjs';
 import { CollectionBTreeConfig, DocumentBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
+import { type ByteString } from './bytestring.mjs';
+import { type File } from './file.mjs';
+
+//From assignment, we have to be able to:
+// - Create or open database file <- Functions from file
+// - Insert documents into collection <- Update zero block, add collection zero block and create b-trees for all traversable fields
+// - Update and delete documents <- Update b-trees correctly
+// - Traverse collections:
+// >> Creating a cursor to traverse in order of a given traversable field <- Class constructor, every instance specific to one collection and one traversable field in that collection
+// >> Retrieving document cursor points at <- Return id value to inspect
+// >> Moving the cursor to the next document <- Iterate over keys of b-tree leaf nodes
+//Inspect documents <- Find all field values associated with document id?
 
 /**
  * Type for values of Field objects
@@ -30,7 +34,7 @@ export interface FieldBTreeKey {
  * Interface for value of Index BTrees
  */
 export interface IndexBTreeValue {
-  pointer: NodePointer;
+  pointer: VirtualAddress;
   type: Value;
 }
 /**
@@ -84,23 +88,7 @@ export class Database {
     return new Database(blockFile);
   }
 
-  /**
-   * This functions initializes an empty database in the empty file.
-   *
-   * @param file Empty file in which to create the Database
-   */
-  public static async create(file: File): Promise<Database> {
-    const blockFile = await InMemoryBlockFileMock.open(file);
-    // create the BTree of collections
-    const collectionsBTree = new MockBTree(new CollectionBTreeConfig(), file);
-
-    // write the address of the BTree at address 0 of the file
-    const collectionsBTreeAddress = pointerToBytes(collectionsBTree.getRoot()!);
-    await blockFile.write(0, collectionsBTreeAddress);
-
-    return new Database(blockFile);
-  }
-
+  // basic functions (to be made async)
   // basic functions
   /**
    * Create empty collections in the database
@@ -118,7 +106,7 @@ export class Database {
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
-    const collectionsBTree = new BTree<string, NodePointer>(
+    const collectionsBTree = new BTree<string, VirtualAddress>(
       new CollectionBTreeConfig(),
       this.file,
       collectionsBTreeAddress,
@@ -134,7 +122,7 @@ export class Database {
     // /!\ The following has been inspired by the create function, very much not certain about this:
 
     // Create documents b-tree for this collection
-    const documentsBTree = new BTree<Value, NodePointer>(new DocumentBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentsBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
     // Create index b-tree for this collection
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
 
@@ -164,7 +152,7 @@ export class Database {
     // Locate collection
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
-    const collectionsBTree = new BTree<string, NodePointer>(
+    const collectionsBTree = new BTree<string, VirtualAddress>(
       new CollectionBTreeConfig(),
       this.file,
       collectionsBTreeAddress,
@@ -177,7 +165,7 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, 2 * VIRTUAL_ADDRESS_LENGTH);
     const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
     const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
-    const documentBTree = new BTree<Value, NodePointer>(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
     const indexBTree = new BTree<string, IndexBTreeValue>(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
     // Check if document id is unique
     const docId = idField.value;
@@ -230,7 +218,7 @@ export class Database {
     // Locate collection
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
-    const collectionsBTree = new BTree<string, NodePointer>(
+    const collectionsBTree = new BTree<string, VirtualAddress>(
       new CollectionBTreeConfig(),
       this.file,
       collectionsBTreeAddress,
@@ -243,7 +231,7 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, 2 * VIRTUAL_ADDRESS_LENGTH);
     const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
     const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
-    const documentBTree = new BTree<Value, NodePointer>(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
     const documentBlockAddress = documentBTree.get(documentId);
     if (!documentBlockAddress) {
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
@@ -302,7 +290,34 @@ export class Database {
      * find btree of given traversable field (error? if doesnt exist)
      * give btree + starting value + order of traversal + database object to Cursor constructor
      */
-    const btreeExample = new BTree(new FieldBTreeConfig(), new MockFile());
+    const address = await this.file.alloc();
+    const btreeExample = new BTree(
+      new (class implements BTreeConfig<string, string> {
+        compareKeys(key1: string, key2: string): number {
+          return key1.localeCompare(key2);
+        }
+
+        keyToBytes(key: string): ByteString {
+          return Buffer.from(key) as ByteString;
+        }
+
+        valueToBytes(value: string): ByteString {
+          return Buffer.from(value) as ByteString;
+        }
+
+        bytesToKey(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+      })(),
+      this.file,
+      address,
+    );
     return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder, this));
   }
   /**
@@ -326,7 +341,7 @@ export class Database {
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
-    const collectionsBTree = new BTree<string, NodePointer>(
+    const collectionsBTree = new BTree<string, VirtualAddress>(
       new CollectionBTreeConfig(),
       this.file,
       collectionsBTreeAddress,
@@ -365,7 +380,7 @@ export class Database {
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
-    const collectionsBTree = new BTree<string, NodePointer>(
+    const collectionsBTree = new BTree<string, VirtualAddress>(
       new CollectionBTreeConfig(),
       this.file,
       collectionsBTreeAddress,
@@ -409,7 +424,7 @@ export class Database {
 
     // Find/Create Field BTree
     if (field.name.startsWith('_')) return;
-    // TO DO: cast this type to NodePointer + implement correct (read correctly from collectionZeroBlock)
+    // TO DO: cast this type to VirtualAddress + implement correct (read correctly from collectionZeroBlock)
     const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
     let fieldBTreeRoot = indexBTree.get(field.name);
@@ -443,7 +458,7 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
     // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
-    // TO DO: cast this type to NodePointer
+    // TO DO: cast this type to VirtualAddress
     let indexBTreeRoot, fieldBTreeRoot;
     let indexBTree;
     if (!fieldName.startsWith('_')) {
@@ -501,7 +516,7 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
     // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
-    // TO DO: cast this type to NodePointer
+    // TO DO: cast this type to VirtualAddress
     let indexBTreeRoot, fieldBTreeRoot;
     let indexBTree;
     if (!fieldName.startsWith('_')) {
@@ -561,7 +576,7 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
     // Find IndexBTree and change name of Field there.
-    // TO DO: cast this type to NodePointer
+    // TO DO: cast this type to VirtualAddress
     const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = indexBTree.get(oldFieldName);
@@ -757,8 +772,8 @@ class Cursor {
    */
   public async advanceCursor(): Promise<boolean> {
     let next;
-    if (this.traversingOrder) next = this.btree.next(this.current.toString());
-    else next = this.btree.prev(this.current.toString());
+    if (this.traversingOrder) next = await this.btree.next(this.current.toString());
+    else next = await this.btree.prev(this.current.toString());
     if (next === undefined) {
       this.isDone = true;
       return Promise.resolve(false);

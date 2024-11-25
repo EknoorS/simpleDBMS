@@ -1,13 +1,18 @@
 // @author Petar Vitorac
-// @date 2024-11-10
+// @date 2024-11-24
 
 import { describe, expect, test } from 'vitest';
 import { BTree, type BTreeConfig } from './btree.mjs';
+import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
+import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
-import type { ByteString } from './freeblockfile.mjs';
 
 describe('BTree', () => {
-  test('works with default config for number keys', () => {
+  test('works with default config for number keys', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
@@ -21,7 +26,7 @@ describe('BTree', () => {
         }
 
         valueToBytes(value: string): ByteString {
-          return Buffer.from(value) as ByteString;
+          return Buffer.from(value + '\u0000') as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [number, number] {
@@ -33,26 +38,36 @@ describe('BTree', () => {
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
       })(),
-      new MockFile(),
+      file,
+      btreeLocation,
     );
-    expect(btree.get(5)).toBeUndefined();
-    btree.insert(5, 'five');
-    expect(btree.get(5)).toEqual('five');
-    expect(() => btree.insert(5, 'different')).toThrowError();
-    btree.insert(10, 'ten');
-    btree.insert(1, 'one');
-    expect(btree.next()).toEqual([1, 'one']);
-    expect(btree.next(1)).toEqual([5, 'five']);
-    expect(btree.next(7)).toEqual([10, 'ten']);
-    expect(btree.next(10)).toBeUndefined();
-    expect(btree.prev()).toEqual([10, 'ten']);
-    expect(btree.prev(10)).toEqual([5, 'five']);
-    expect(btree.prev(1)).toBeUndefined();
-    btree.remove(5);
-    expect(btree.get(5)).toBeUndefined();
+    expect(await btree.get(5)).toBeUndefined();
+    await btree.insert(5, 'five');
+    expect(await btree.get(5)).toEqual('five');
+    await expect(btree.insert(5, 'different')).rejects.toThrowError();
+    await btree.insert(10, 'ten');
+    await btree.insert(1, 'one');
+    const nextBegin = (await btree.next())!;
+    expect(nextBegin.slice(0, 2)).toEqual([1, 'one']);
+    const nextA = (await btree.next(1))!;
+    expect(nextA.slice(0, 2)).toEqual([5, 'five']);
+    const nextWithHintA = await btree.next(1, nextBegin[2]);
+    expect(nextA).toEqual(nextWithHintA);
+    expect((await btree.next(8))!.slice(0, 2)).toEqual([10, 'ten']);
+    expect(await btree.next(10)).toBeUndefined();
+    expect((await btree.prev())!.splice(0, 2)).toEqual([10, 'ten']);
+    expect((await btree.prev(10))!.splice(0, 2)).toEqual([5, 'five']);
+    expect(await btree.prev(1)).toBeUndefined();
+    await btree.remove(5);
+    expect(await btree.get(5)).toBeUndefined();
   });
 
-  test('works with default config for string keys', () => {
+  test('works with default config for string keys', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+
     const btree = new BTree(
       new (class implements BTreeConfig<string, string> {
         compareKeys(key1: string, key2: string): number {
@@ -60,11 +75,11 @@ describe('BTree', () => {
         }
 
         keyToBytes(key: string): ByteString {
-          return Buffer.from(key) as ByteString;
+          return Buffer.from(key + '\u0000') as ByteString;
         }
 
         valueToBytes(value: string): ByteString {
-          return Buffer.from(value) as ByteString;
+          return Buffer.from(value + '\u0000') as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [string, number] {
@@ -77,22 +92,290 @@ describe('BTree', () => {
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
       })(),
-      new MockFile(),
+      file,
+      btreeLocation,
     );
-    expect(btree.get('bb')).toBeUndefined();
-    btree.insert('bb', 'middle');
-    expect(btree.get('bb')).toEqual('middle');
-    expect(() => btree.insert('bb', 'different')).toThrowError();
-    btree.insert('zz', 'big');
-    btree.insert('aa', 'small');
-    expect(btree.next()).toEqual(['aa', 'small']);
-    expect(btree.next('aa')).toEqual(['bb', 'middle']);
-    expect(btree.next('xx')).toEqual(['zz', 'big']);
-    expect(btree.next('zz')).toBeUndefined();
-    expect(btree.prev()).toEqual(['zz', 'big']);
-    expect(btree.prev('zz')).toEqual(['bb', 'middle']);
-    expect(btree.prev('aa')).toBeUndefined();
-    btree.remove('bb');
-    expect(btree.get('bb')).toBeUndefined();
+    expect(await btree.get('bb')).toBeUndefined();
+    await btree.insert('bb', 'middle');
+    expect(await btree.get('bb')).toEqual('middle');
+    await expect(btree.insert('bb', 'different')).rejects.toThrowError();
+    await btree.insert('zz', 'big');
+    await btree.insert('aa', 'small');
+    const nextBegin = (await btree.next())!;
+    expect(nextBegin.slice(0, 2)).toEqual(['aa', 'small']);
+    const nextA = (await btree.next('aa'))!;
+    expect(nextA.slice(0, 2)).toEqual(['bb', 'middle']);
+    const nextWithHintA = await btree.next('aa', nextBegin[2]);
+    expect(nextA).toEqual(nextWithHintA);
+    expect((await btree.next('xx'))!.slice(0, 2)).toEqual(['zz', 'big']);
+    expect(await btree.next('zz')).toBeUndefined();
+    expect((await btree.prev())!.splice(0, 2)).toEqual(['zz', 'big']);
+    expect((await btree.prev('zz'))!.splice(0, 2)).toEqual(['bb', 'middle']);
+    expect(await btree.prev('aa')).toBeUndefined();
+    await btree.remove('bb');
+    expect(await btree.get('bb')).toBeUndefined();
+  });
+
+  test('tree structure on a complex example', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+    const btree = new BTree(
+      new (class implements BTreeConfig<number, string> {
+        compareKeys(key1: number, key2: number): number {
+          return key1 - key2;
+        }
+
+        keyToBytes(key: number): ByteString {
+          const b = Buffer.allocUnsafe(4);
+          b.writeInt32LE(key);
+          return b as ByteString;
+        }
+
+        valueToBytes(value: string): ByteString {
+          return Buffer.from(value + '\u0000') as ByteString;
+        }
+
+        bytesToKey(startBuffer: ByteString): [number, number] {
+          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
+        }
+
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+      })(),
+      file,
+      btreeLocation,
+    );
+
+    await btree.insert(5, 'five');
+    await btree.insert(50, 'fifty');
+    await btree.insert(6, 'six');
+    await btree.insert(7, 'seven');
+    await btree.insert(10, 'ten');
+    await btree.insert(20, 'twenty');
+    await btree.insert(2, 'two');
+    await btree.insert(3, 'two');
+    await btree.insert(8, 'eight');
+    await btree.insert(4, 'four');
+
+    const expectedInitial = `
+▁▁▁▁▁▁▁▁▁▁
+          ▁▁▁▁▁▁▁▁▁▁
+                    20,50
+          20
+                    10
+          10
+                    7,8
+          ▔▔▔▔▔▔▔▔▔▔
+7
+          ▁▁▁▁▁▁▁▁▁▁
+                    6
+          6
+                    4,5
+          ▔▔▔▔▔▔▔▔▔▔
+4
+          ▁▁▁▁▁▁▁▁▁▁
+                    3
+          3
+                    2
+          ▔▔▔▔▔▔▔▔▔▔
+▔▔▔▔▔▔▔▔▔▔`;
+    expect((await btree.visualize()).trim()).toEqual(expectedInitial.trim());
+
+    await btree.remove(7);
+    await btree.remove(10);
+    const expected1 = `
+▁▁▁▁▁▁▁▁▁▁
+          ▁▁▁▁▁▁▁▁▁▁
+                    50
+          50
+                    20
+          20
+                    8
+          ▔▔▔▔▔▔▔▔▔▔
+8
+          ▁▁▁▁▁▁▁▁▁▁
+                    6
+          6
+                    4,5
+          ▔▔▔▔▔▔▔▔▔▔
+4
+          ▁▁▁▁▁▁▁▁▁▁
+                    3
+          3
+                    2
+          ▔▔▔▔▔▔▔▔▔▔
+▔▔▔▔▔▔▔▔▔▔`;
+    expect((await btree.visualize()).trim()).toEqual(expected1.trim()); // illustrates redistribution
+
+    await btree.remove(6);
+    await btree.remove(4);
+    const expected2 = `
+▁▁▁▁▁▁▁▁▁▁
+          ▁▁▁▁▁▁▁▁▁▁
+                    50
+          50
+                    20
+          ▔▔▔▔▔▔▔▔▔▔
+20
+          ▁▁▁▁▁▁▁▁▁▁
+                    8
+          8
+                    5
+          ▔▔▔▔▔▔▔▔▔▔
+5
+          ▁▁▁▁▁▁▁▁▁▁
+                    3
+          3
+                    2
+          ▔▔▔▔▔▔▔▔▔▔
+▔▔▔▔▔▔▔▔▔▔`;
+    expect((await btree.visualize()).trim()).toEqual(expected2.trim()); // illustrates redistribution across internal nodes
+
+    await btree.remove(2);
+    const expected3 = `
+▁▁▁▁▁▁▁▁▁▁
+          ▁▁▁▁▁▁▁▁▁▁
+                    50
+          50
+                    20
+          ▔▔▔▔▔▔▔▔▔▔
+20
+          ▁▁▁▁▁▁▁▁▁▁
+                    8
+          8
+                    5
+          5
+                    3
+          ▔▔▔▔▔▔▔▔▔▔
+▔▔▔▔▔▔▔▔▔▔`;
+    expect((await btree.visualize()).trim()).toEqual(expected3.trim()); // illustrates merging
+
+    await btree.remove(5);
+    await btree.remove(8);
+    const expected4 = `
+▁▁▁▁▁▁▁▁▁▁
+          50
+50
+          20
+20
+          3
+▔▔▔▔▔▔▔▔▔▔`;
+    expect((await btree.visualize()).trim()).toEqual(expected4.trim()); // illustrates root replacement
+
+    await btree.remove(3);
+    await btree.remove(20);
+    await btree.remove(50);
+    await btree.insert(1000, 'thousand');
+    const expected5 = `
+▁▁▁▁▁▁▁▁▁▁
+1000
+▔▔▔▔▔▔▔▔▔▔`;
+    expect((await btree.visualize()).trim()).toEqual(expected5.trim()); // illustrates completely emptying tree
+  });
+
+  test('works on randomly generated large example', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+    const btree = new BTree(
+      new (class implements BTreeConfig<number, string> {
+        compareKeys(key1: number, key2: number): number {
+          return key1 - key2;
+        }
+
+        keyToBytes(key: number): ByteString {
+          const b = Buffer.allocUnsafe(4);
+          b.writeInt32LE(key);
+          return b as ByteString;
+        }
+
+        valueToBytes(value: string): ByteString {
+          return Buffer.from(value + '\u0000') as ByteString;
+        }
+
+        bytesToKey(startBuffer: ByteString): [number, number] {
+          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
+        }
+
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+      })(),
+      file,
+      btreeLocation,
+    );
+
+    // generate 1000 random keys
+    const nKeys = 1000;
+    const uniqueKeysSet = new Set<number>();
+    while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
+    const uniqueKeys = Array.from(uniqueKeysSet);
+
+    // insert them in btree
+    for (const key of uniqueKeys) {
+      await btree.insert(key, 'text' + key.toString());
+    }
+
+    // iterate over all elements
+    const readFromBtree: number[] = [];
+    let result = await btree.next();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.next(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a - b));
+
+    // iterate in reverse order over all elements
+    readFromBtree.splice(0, readFromBtree.length);
+    result = await btree.prev();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.prev(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b - a));
+
+    // test get
+    let getCount = 0;
+    while (getCount++ < 100) {
+      const idx = Math.floor(Math.random() * nKeys);
+      expect(await btree.get(uniqueKeys[idx])).toEqual('text' + uniqueKeys[idx].toString());
+    }
+
+    // shuffle keys
+    for (let i = uniqueKeys.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)); // Generate a random index
+      [uniqueKeys[i], uniqueKeys[j]] = [uniqueKeys[j], uniqueKeys[i]]; // Swap elements
+    }
+
+    // remove ~80% of keys
+    const remainingUniqueKeys: number[] = [];
+    for (const key of uniqueKeys) {
+      if (Math.random() > 0.2) await btree.remove(key);
+      else remainingUniqueKeys.push(key);
+    }
+
+    // iterate over all elements
+    readFromBtree.splice(0, readFromBtree.length);
+    result = await btree.next();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.next(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(remainingUniqueKeys.sort((a, b) => a - b));
   });
 });
