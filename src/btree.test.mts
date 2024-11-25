@@ -1,10 +1,10 @@
 // @author Petar Vitorac
-// @date 2024-11-10
+// @date 2024-11-18
 
 import { describe, expect, test } from 'vitest';
 import { BTree, type BTreeConfig } from './btree.mjs';
 import { MockFile } from './file.mjs';
-import type { ByteString } from './freeblockfile.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 describe('BTree', () => {
   test('works with default config for number keys', () => {
