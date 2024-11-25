@@ -65,6 +65,7 @@ export interface Collection {
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
+const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
   /**
@@ -258,25 +259,30 @@ export class Database {
     if (fieldName.startsWith('_')) throw new Error(`Cursor objects van only be made of traversable Fields`);
 
     // Find zero block of the Collection with given name
-    const zeroBlock = await this.file.read(0, 8);
+    const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
-    const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
-    if (!collectionZeroBlockAddress) throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    const collectionZeroBlockAddress = bytesToPointer(collectionsBTree.get(collectionName));
+    if (collectionZeroBlockAddress === undefined)
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
     // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
     // TO DO: cast this type to NodePointer
-    const indexBTreeRoot = collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2);
+    const indexBTreeRoot = bytesToPointer(
+      collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
+    );
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
+    if (indexBTree === undefined) throw new Error("I don't understand why this is undefined");
     const fieldBTreeRoot = indexBTree.get(fieldName);
-    if (!fieldBTreeRoot) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, indexBTreeRoot);
+    const BTreeStartEntry = { value: startValue, id: undefined };
 
     if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true));
     if (traversingOrder === undefined)
-      return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, startValue));
-    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, startValue, traversingOrder));
+      return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, BTreeStartEntry));
+    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, BTreeStartEntry, traversingOrder));
   }
   /**
    * Commit the changes made
@@ -462,11 +468,6 @@ export class Database {
       }
     }
     return Promise.resolve();
-  }
-  public async getDataAtAddress(address: number): Promise<ByteString> {
-    const buff = new Buffer(1);
-    await this.file.read(buff, address);
-    return buff as ByteString;
   }
 
   /**
@@ -675,8 +676,7 @@ class Cursor {
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return Promise.resolve(undefined);
     if (!this.current) throw new Error("I don't understand why this.current still is undefined");
-    const valueRetrievedFromBTree = this.btree.get(this.current);
-    if (!valueRetrievedFromBTree) throw new Error('Value undefined');
+    if (!this.btree.get(this.current)) throw new Error('Value undefined');
     const documentId = this.current.id;
     return await this.database.getDocument(documentId, this.collectionName);
   }
@@ -688,10 +688,12 @@ class Cursor {
     let next;
     if (this.traversingOrder) {
       if (this.current === undefined) next = this.btree.next();
-      else next = this.btree.next(this.current.toString());
+      else if (this.current.value === undefined) throw new Error('Value is undefined');
+      else if (this.current.id === undefined) throw new Error('Not yet implemented');
+      else next = this.btree.next(this.current);
     } else {
       if (this.current === undefined) next = this.btree.prev();
-      else next = this.btree.prev(this.current.toString());
+      else next = this.btree.prev(this.current);
     }
     if (next === undefined) {
       this.isDone = true;
