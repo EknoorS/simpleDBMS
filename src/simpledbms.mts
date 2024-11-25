@@ -1,7 +1,7 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-21
 
-import { InMemoryBlockFileMock, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
+import { PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { type File } from './file.mjs';
 import { BTree } from './btree.mjs';
 import { CollectionBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
@@ -123,7 +123,7 @@ export class Database {
    * @returns The Database object
    */
   public static async open(file: File): Promise<Database> {
-    const blockFile = await InMemoryBlockFileMock.open(file);
+    const blockFile = await PageTableFile.open(file);
     return new Database(blockFile);
   }
 
