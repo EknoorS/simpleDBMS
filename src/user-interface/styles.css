@@ -1,88 +1,86 @@
 /* General styles */
 body {
-    margin: 0;
-    font-family: Arial, sans-serif;
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
+  margin: 0;
+  font-family: Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
 }
 
 /* Navbar styles */
 .navbar {
-    background-color: #007BFF;
-    color: white;
-    padding: 1rem;
-    text-align: center;
-    font-size: 1.5rem;
+  background-color: #007bff;
+  color: white;
+  padding: 1rem;
+  text-align: center;
+  font-size: 1.5rem;
 }
 
 /* Main layout */
 .main-container {
-    display: flex;
-    flex: 1;
+  display: flex;
+  flex: 1;
 }
 
 /* Sidebar styles */
 .sidebar {
-    width: 20%;
-    background-color: #f0f0f0;
-    padding: 1rem;
-    border-right: 1px solid #ddd;
+  width: 20%;
+  background-color: #f0f0f0;
+  padding: 1rem;
+  border-right: 1px solid #ddd;
 }
 
 .collections-section h3,
 .filters-section h3 {
-    margin-top: 0;
+  margin-top: 0;
 }
 
 button {
-    margin: 0.2rem 0;
-    padding: 0.5rem;
-    width: 100%;
-    background-color: #e0e0e0;
-    border: 1px solid #ccc;
-    cursor: pointer;
+  margin: 0.2rem 0;
+  padding: 0.5rem;
+  width: 100%;
+  background-color: #e0e0e0;
+  border: 1px solid #ccc;
+  cursor: pointer;
 }
 
 button:hover {
-    background-color: #ddd;
+  background-color: #ddd;
 }
 
 label {
-    display: block;
-    margin: 0.5rem 0;
+  display: block;
+  margin: 0.5rem 0;
 }
 
 /* Middle section styles */
 .middle-section {
-    flex: 1;
-    padding: 1rem;
+  flex: 1;
+  padding: 1rem;
 }
 
 /* Document header styles */
 .document-header {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-    font-weight: bold;
-    border-bottom: 1px solid #ccc;
-    padding: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  font-weight: bold;
+  border-bottom: 1px solid #ccc;
+  padding: 10px 0;
 }
 
 .document {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-    padding: 5px 0;
-    border-bottom: 1px solid #eee;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  padding: 5px 0;
+  border-bottom: 1px solid #eee;
 }
 
 .field {
-    text-align: left;
-    padding: 5px;
+  text-align: left;
+  padding: 5px;
 }
 
 .fields-section label {
-    display: block;
-    margin-bottom: 5px;
+  display: block;
+  margin-bottom: 5px;
 }
-
-
