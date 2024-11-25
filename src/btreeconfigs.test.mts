@@ -10,8 +10,8 @@ describe('CollectionBTreeConfig', () => {
 
   describe('compareKeys', () => {
     it('should compare keys in reverse lexicographical order', () => {
-      expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
-      expect(btreeConfig.compareKeys('a', 'b')).toBeLessThan(0);
+      expect(btreeConfig.compareKeys('b', 'a')).toBeLessThan(0);
+      expect(btreeConfig.compareKeys('a', 'b')).toBeGreaterThan(0);
       expect(btreeConfig.compareKeys('a', 'a')).toBe(0);
     });
   });
@@ -23,7 +23,7 @@ describe('CollectionBTreeConfig', () => {
       const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
 
       expect(Buffer.isBuffer(bytes)).toBe(true);
-      expect(deserializedKey).toBe(key);
+      expect(deserializedKey).toEqual(key);
       expect(length).toBe(key.length + 1); // +1 for the null byte
     });
   });

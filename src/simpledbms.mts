@@ -29,13 +29,6 @@ export interface FieldBTreeKey {
   id: Value;
 }
 /**
- * Interface for value of Index BTrees
- */
-export interface IndexBTreeValue {
-  pointer: VirtualAddress;
-  type: Value;
-}
-/**
  * Interface for fields of documents in a collection of a database
  * Non-traversable fields have a name starting with "_"
  */

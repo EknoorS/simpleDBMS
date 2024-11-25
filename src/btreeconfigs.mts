@@ -33,7 +33,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
 
       if (typeof value === 'string') {
         typeBytes[0] = 0;
-        valueBytes = Buffer.from(value);
+        const bufferNull = Buffer.from([0x00]);
+        valueBytes = Buffer.concat([Buffer.from(value), bufferNull]);
       } else if (typeof value === 'number') {
         typeBytes[0] = 1;
         valueBytes = Buffer.alloc(8);
@@ -79,7 +80,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     let valueEnd;
     if (valueType === 0) {
       // String type: find the length of the string
-      valueEnd = byteString.indexOf(0, 1) === -1 ? byteString.length : byteString.indexOf(0, 1);
+      valueEnd = byteString.indexOf(0);
+      if (valueEnd < 0) throw new Error('something is wrong');
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
       valueEnd = 9;
@@ -106,7 +108,8 @@ export class CollectionBTreeConfig implements BTreeConfig<string, VirtualAddress
     return key2.localeCompare(key1);
   }
   keyToBytes(key: string): ByteString {
-    return Buffer.from(key) as ByteString;
+    const bufferNull = Buffer.from([0x00]);
+    return Buffer.concat([Buffer.from(key), bufferNull]);
   }
   valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);
