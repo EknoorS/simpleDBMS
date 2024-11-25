@@ -168,6 +168,11 @@ type Node = VirtualAddress;
 type NodeRepresentation<Key> = (Key | NodeRepresentation<Key>)[];
 
 export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
+  /**
+   * @param config BTreeConfig for this BTree
+   * @param file The file where the btree is stored
+   * @param location Where in the file the pointer to the root node should be stored.
+   */
   constructor(
     private config: BTreeConfig<Key, Value>,
     private file: BlockFile,
@@ -202,7 +207,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     if (!key) {
       // searching first value
       if (keys.length) return [keys[0], values[0], keys.length > 1 ? leafNode : nextNode];
-      else return undefined; // emtpy tree
+      else return undefined; // empty tree
     }
     const idx = keys.findIndex((x) => this.config.compareKeys(key, x) < 0);
     if (idx === -1) {
@@ -290,7 +295,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
    */
 
   private async isLeaf(node: Node): Promise<boolean> {
-    return ((await this.file.read(node, 1))[0] & 1) === 0;
+    return (await this.file.read(node, 1))[0] === 0;
   }
 
   private async numberOfKeys(node: Node): Promise<number> {
@@ -397,34 +402,36 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
   /* FINDING */
 
   /**
-   * @param reverseIteration Set to true if calling from the context of prev.
    * @returns The leaf node where the given key should exist.
+   * @param reverseIteration Set to true if calling from the context of prev. If true, will return the leaf node where the previous key should exist instead.
    */
   private async findLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0]); // find smallest/biggest value
+    if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
     for (let i = 0; i < k.length; i++) {
-      if (
-        this.config.compareKeys(k[i], key) <= 0 - Number(reverseIteration) &&
-        this.config.compareKeys(key, k[i + 1]) < 0 + Number(reverseIteration)
-      )
-        return await this.findLeaf(p[i + 1], key);
+      if (reverseIteration) {
+        if (this.config.compareKeys(k[i], key) < 0 && this.config.compareKeys(key, k[i + 1]) <= 0)
+          return await this.findLeaf(p[i + 1], key, true);
+      } else {
+        if (this.config.compareKeys(k[i], key) <= 0 && this.config.compareKeys(key, k[i + 1]) < 0)
+          return await this.findLeaf(p[i + 1], key);
+      }
     }
-    return await this.findLeaf(
-      this.config.compareKeys(key, k[0]) < 0 + Number(reverseIteration) ? p[0] : p[p.length - 1],
-      key,
-    );
+    if (reverseIteration) {
+      return await this.findLeaf(this.config.compareKeys(key, k[0]) <= 0 ? p[0] : p[p.length - 1], key, true);
+    } else {
+      return await this.findLeaf(this.config.compareKeys(key, k[0]) < 0 ? p[0] : p[p.length - 1], key);
+    }
   }
 
   /**
-   * @param reverseIteration Set to true if calling from the context of prev.
    * @returns The succession of nodes to the leaf where the given key should exist.
    */
-  private async findPathToLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node[]> {
+  private async findPathToLeaf(node: Node, key?: Key): Promise<Node[]> {
     if (await this.isLeaf(node)) return [node];
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return [node].concat(await this.findPathToLeaf(p[reverseIteration ? p.length - 1 : 0])); // find biggest/smallest value
+    if (!key) return [node].concat(await this.findPathToLeaf(p[0])); // find smallest value
     for (let i = 0; i < k.length - 1; i++) {
       if (this.config.compareKeys(k[i], key) <= 0 && this.config.compareKeys(key, k[i + 1]) < 0)
         return [node].concat(await this.findPathToLeaf(p[i + 1], key));
@@ -829,7 +836,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     const [p] = await this.internalGetContents(parentNode);
     const idxTarget = p.indexOf(targetNode);
 
-    let leftSibling = idxTarget - 1 >= 0 && p.at(idxTarget - 1);
+    let leftSibling = idxTarget - 1 >= 0 ? p.at(idxTarget - 1) : undefined;
     let numKeysLeft = 0;
     if (leftSibling) {
       numKeysLeft = await this.numberOfKeys(leftSibling);
@@ -843,7 +850,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
       if (numKeysRight < 2 || numKeysLeft >= numKeysRight) rightSibling = undefined;
     }
 
-    return leftSibling || rightSibling;
+    return rightSibling || leftSibling;
   }
 
   /**

@@ -303,13 +303,14 @@ describe('BTree', () => {
     );
 
     // generate 1000 random keys
+    const nKeys = 1000;
     const uniqueKeysSet = new Set<number>();
-    while (uniqueKeysSet.size < 1000) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
+    while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
     const uniqueKeys = Array.from(uniqueKeysSet);
 
     // insert them in btree
     for (const key of uniqueKeys) {
-      await btree.insert(key, 'text');
+      await btree.insert(key, 'text' + key.toString());
     }
 
     // iterate over all elements
@@ -323,6 +324,25 @@ describe('BTree', () => {
 
     // expect result to match
     expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a - b));
+
+    // iterate in reverse order over all elements
+    readFromBtree.splice(0, readFromBtree.length);
+    result = await btree.prev();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.prev(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b - a));
+
+    // test get
+    let getCount = 0;
+    while (getCount++ < 100) {
+      const idx = Math.floor(Math.random() * nKeys);
+      expect(await btree.get(uniqueKeys[idx])).toEqual('text' + uniqueKeys[idx].toString());
+    }
 
     // shuffle keys
     for (let i = uniqueKeys.length - 1; i > 0; i--) {
