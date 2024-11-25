@@ -242,7 +242,7 @@ describe('MockFile crash behavior', () => {
 
     // Simulate a crash before sync
     mockFile.crash();
-    await mockFile.sync();
+    await expect(() => mockFile.sync()).rejects.toThrow();
 
     // After crash, check if sectors contain initial or new data (or a mix)
     const sector1 = Buffer.alloc(sectorSize);
