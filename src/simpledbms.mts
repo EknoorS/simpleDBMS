@@ -118,7 +118,11 @@ export class Database {
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
-    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionsBTree = new BTree<string, NodePointer>(
+      new CollectionBTreeConfig(),
+      this.file,
+      collectionsBTreeAddress,
+    ); // ERROR because File still has to change to BlockFile in BTree.mts
     // Check if collection with same name already exists
     if (collectionsBTree.get(collectionName) !== undefined) {
       throw new Error('Collection with this name already exists.');
@@ -130,7 +134,7 @@ export class Database {
     // /!\ The following has been inspired by the create function, very much not certain about this:
 
     // Create documents b-tree for this collection
-    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentsBTree = new BTree<Value, NodePointer>(new DocumentBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
     // Create index b-tree for this collection
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
 
@@ -160,7 +164,11 @@ export class Database {
     // Locate collection
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
-    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionsBTree = new BTree<string, NodePointer>(
+      new CollectionBTreeConfig(),
+      this.file,
+      collectionsBTreeAddress,
+    ); // ERROR because File still has to change to BlockFile in BTree.mts
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     if (!collectionZeroBlockAddress) {
       throw new Error(`Collection "${collectionName}" does not exist.`);
@@ -169,8 +177,8 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, 2 * VIRTUAL_ADDRESS_LENGTH);
     const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
     const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
-    const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
-    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentBTree = new BTree<Value, NodePointer>(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const indexBTree = new BTree<string, IndexBTreeValue>(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
     // Check if document id is unique
     const docId = idField.value;
     if (documentBTree.get(docId)) {
@@ -191,7 +199,7 @@ export class Database {
         let fieldBTree: BTree<FieldBTreeKey, VirtualAddress>;
         // Check if field already exists
         if (!fieldBTreeAddress) {
-          fieldBTree = new BTree(new FieldBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
+          fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file); // ERROR because File still has to change to BlockFile in BTree.mts
           const indexBTreeValue: IndexBTreeValue = {
             pointer: fieldBTree.getRoot()!,
             type: typeof field.value,
@@ -202,7 +210,7 @@ export class Database {
           if (typeof field.value !== fieldBTreeAddress.type) {
             throw new Error('Field value has the wrong type!');
           }
-          fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+          fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file, fieldBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
         }
         // Add field value and document pointer to Field BTree
         const fieldKey: FieldBTreeKey = { value: field.value, id: docId };
@@ -222,7 +230,11 @@ export class Database {
     // Locate collection
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
-    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionsBTree = new BTree<string, NodePointer>(
+      new CollectionBTreeConfig(),
+      this.file,
+      collectionsBTreeAddress,
+    ); // ERROR because File still has to change to BlockFile in BTree.mts
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     if (!collectionZeroBlockAddress) {
       throw new Error(`Collection "${collectionName}" does not exist.`);
@@ -231,7 +243,7 @@ export class Database {
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, 2 * VIRTUAL_ADDRESS_LENGTH);
     const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
     const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
-    const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const documentBTree = new BTree<Value, NodePointer>(new DocumentBTreeConfig(), this.file, documentBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
     const documentBlockAddress = documentBTree.get(documentId);
     if (!documentBlockAddress) {
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
@@ -240,12 +252,27 @@ export class Database {
     const serializedDocument = await this.file.read(documentBlockAddress);
     const document: Document = new Set(JSON.parse(serializedDocument.toString()) as Field[]);
     // Remove references in Field BTrees
-    const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    const indexBTree = new BTree<string, IndexBTreeValue>(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
+    let idValue: Value;
+    for (const field of document) {
+      if (field.name === 'id') {
+        idValue = field.value;
+        break;
+      }
+    }
     for (const field of document) {
       if (!field.name.startsWith('_')) {
-        const fieldBTreeData = indexBTree.get(field.name);
-        const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeData.pointer); // ERROR because File still has to change to BlockFile in BTree.mts
-        fieldBTree.remove(field.name);
+        const fieldBTreeData = indexBTree.get(field.name) as IndexBTreeValue;
+        const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(
+          new FieldBTreeConfig(),
+          this.file,
+          fieldBTreeData.pointer,
+        ); // ERROR because File still has to change to BlockFile in BTree.mts
+        const key: FieldBTreeKey = {
+          id: idValue!,
+          value: field.value,
+        };
+        fieldBTree.remove(key);
 
         // /!\ Optionally, free Field BTree if empty
       }
@@ -299,7 +326,11 @@ export class Database {
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
-    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionsBTree = new BTree<string, NodePointer>(
+      new CollectionBTreeConfig(),
+      this.file,
+      collectionsBTreeAddress,
+    ); // ERROR because File still has to change to BlockFile in BTree.mts
     const collectionZeroBlockAddress = collectionsBTree.get(collectionName);
     // Check if collection with name exists
     if (collectionZeroBlockAddress === undefined) {
@@ -334,7 +365,11 @@ export class Database {
     const zeroBlock = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     // Load BTree of collections
-    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionsBTree = new BTree<string, NodePointer>(
+      new CollectionBTreeConfig(),
+      this.file,
+      collectionsBTreeAddress,
+    ); // ERROR because File still has to change to BlockFile in BTree.mts
     // Check if collection with same name already exists, if not change collection name
     if (collectionsBTree.get(newCollectionName) !== undefined) {
       throw new Error('Collection with this new name already exists.');
