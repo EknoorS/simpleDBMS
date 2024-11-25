@@ -1,7 +1,6 @@
 // @author Vladislav Morozov
 // @date 2024-11-25
 
-import type { Branded } from './utils.mjs';
 import type { File } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 

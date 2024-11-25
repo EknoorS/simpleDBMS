@@ -6,10 +6,7 @@ import { type ByteString } from './bytestring.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
-import { CollectionBTreeConfig } from './btreeconfigs.mjs';
-import { MockFile } from './file.mjs';
-import { pointerToBytes } from './utils.mjs';
+import { BTree, type BTreeConfig } from './btree.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -121,23 +118,6 @@ export class Database {
     return new Database(blockFile);
   }
 
-  /**
-   * This functions initializes an empty database in the empty file.
-   *
-   * @param file Empty file in which to create the Database
-   */
-  public static async create(file: File): Promise<Database> {
-    const blockFile = await InMemoryBlockFileMock.open(file);
-    // create the BTree of collections
-    const collectionsBTree = new MockBTree(new CollectionBTreeConfig(), file);
-
-    // write the address of the BTree at address 0 of the file
-    const collectionsBTreeAddress = pointerToBytes(collectionsBTree.getRoot()!);
-    await blockFile.write(0, collectionsBTreeAddress);
-
-    return new Database(blockFile);
-  }
-
   // basic functions (to be made async)
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
@@ -242,6 +222,7 @@ export class Database {
      * find btree of given traversable field (error? if doesnt exist)
      * give btree + starting value + order of traversal + database object to Cursor constructor
      */
+    const address = await this.file.alloc();
     const btreeExample = new BTree(
       new (class implements BTreeConfig<string, string> {
         compareKeys(key1: string, key2: string): number {
@@ -266,7 +247,8 @@ export class Database {
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
       })(),
-      new MockFile(),
+      this.file,
+      address,
     );
     return Promise.resolve(new Cursor(btreeExample, startValue.toString(), traversingOrder, this));
   }
@@ -630,8 +612,8 @@ class Cursor {
    */
   public async advanceCursor(): Promise<boolean> {
     let next;
-    if (this.traversingOrder) next = this.btree.next(this.current.toString());
-    else next = this.btree.prev(this.current.toString());
+    if (this.traversingOrder) next = await this.btree.next(this.current.toString());
+    else next = await this.btree.prev(this.current.toString());
     if (next === undefined) {
       this.isDone = true;
       return Promise.resolve(false);
