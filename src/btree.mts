@@ -2,7 +2,7 @@
 // @date 2024-11-10
 
 import assert from 'node:assert';
-import { type VirtualAddress } from './freeblockfile.mjs';
+import { type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import type { File } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 
@@ -51,7 +51,7 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
   private mockStorage: [Key, Value][] = [];
   private root: NodePointer | undefined;
 
-  constructor(config: BTreeConfig<Key, Value>, _file: File, root?: NodePointer) {
+  constructor(config: BTreeConfig<Key, Value>, _file: BlockFile, root?: NodePointer) {
     this.config = config;
     this.root = root;
   }
@@ -107,7 +107,7 @@ export abstract class BTreeInterface<Key, Value> {
    * If root is provided, this BTree handles the already-existing
    * BTree at that location. Otherwise, it starts form an empty BTree.
    */
-  constructor(_config: BTreeConfig<Key, Value>, _file: File, _root?: NodePointer) {}
+  constructor(_config: BTreeConfig<Key, Value>, _file: BlockFile, _root?: NodePointer) {}
 
   /**
    * Returns the address of the root of the BTree in its file, if not empty.

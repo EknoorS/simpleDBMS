@@ -1,10 +1,9 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-21
 
-import { InMemoryBlockFileMock, type BlockFile, ByteString, type VirtualAddress } from './freeblockfile.mjs';
-import assert from 'node:assert/strict';
+import { InMemoryBlockFileMock, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { type File } from './file.mjs';
-
+import { type ByteString } from './bytestring.mjs';
 import { BTree, MockBTree, type NodePointer } from './btree.mjs';
 import { CollectionBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { bytesToPointer } from './utils.mjs';
@@ -36,10 +35,6 @@ export interface FieldBTreeKey {
 export interface IndexBTreeValue {
   pointer: NodePointer;
   type: Value;
-}
-export interface FieldBTreeKey {
-  value: Value;
-  id: Value;
 }
 /**
  * Interface for fields of documents in a collection of a database
@@ -676,7 +671,7 @@ class Cursor {
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return Promise.resolve(undefined);
     if (!this.current) throw new Error("I don't understand why this.current still is undefined");
-    if (!this.btree.get(this.current)) throw new Error('Value undefined');
+    if (!(await this.btree.get(this.current))) throw new Error('Value undefined');
     const documentId = this.current.id;
     return await this.database.getDocument(documentId, this.collectionName);
   }
@@ -685,10 +680,10 @@ class Cursor {
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(): Promise<boolean> {
-    let next;
+    let next = undefined;
     if (this.traversingOrder) {
       if (this.current === undefined) next = this.btree.next();
-      else if (this.current.value === undefined) throw new Error('Value is undefined');
+      else if (this.current.value === undefined) throw new Error(`Shouldn't be undefined`);
       else if (this.current.id === undefined) throw new Error('Not yet implemented');
       else next = this.btree.next(this.current);
     } else {
@@ -699,8 +694,10 @@ class Cursor {
       this.isDone = true;
       return Promise.resolve(false);
     } else {
+      //if (next[0] === undefined) throw new Error(`This shouldn't be undefined`);
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       this.current = next[0];
-      return Promise.resolve(true);
+      return true;
     }
   }
   /**

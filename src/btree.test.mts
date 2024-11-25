@@ -5,9 +5,10 @@ import { describe, expect, test } from 'vitest';
 import { BTree, type BTreeConfig } from './btree.mjs';
 import { MockFile } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
+import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 
 describe('BTree', () => {
-  test('works with default config for number keys', () => {
+  test('works with default config for number keys', async () => {
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
@@ -33,7 +34,7 @@ describe('BTree', () => {
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
       })(),
-      new MockFile(),
+      await InMemoryBlockFileMock.open(new MockFile()),
     );
     expect(btree.get(5)).toBeUndefined();
     btree.insert(5, 'five');
@@ -52,7 +53,7 @@ describe('BTree', () => {
     expect(btree.get(5)).toBeUndefined();
   });
 
-  test('works with default config for string keys', () => {
+  test('works with default config for string keys', async () => {
     const btree = new BTree(
       new (class implements BTreeConfig<string, string> {
         compareKeys(key1: string, key2: string): number {
@@ -77,7 +78,7 @@ describe('BTree', () => {
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
       })(),
-      new MockFile(),
+      await InMemoryBlockFileMock.open(new MockFile()),
     );
     expect(btree.get('bb')).toBeUndefined();
     btree.insert('bb', 'middle');
