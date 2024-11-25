@@ -282,12 +282,13 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
   }
 
   /*
-   * Node metadata
+   * NODE METADATA
    *
    * First byte: 0 if leaf, 1 if interior
    * Second byte: number of keys that follow
    * From 3rd byte: data
    */
+
   private async isLeaf(node: Node): Promise<boolean> {
     return ((await this.file.read(node, 1))[0] & 1) === 0;
   }
@@ -296,7 +297,21 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return (await this.file.read(node, 2))[1];
   }
 
-  /* Get contents */
+  /* GETTING CONTENTS
+   *
+   * Leaf node: repeating (Value, Key), followed with pointer to the next leaf
+   * Internal node:  Succession of child pointer and key, starting and ending with child pointer.
+   *
+   * The array of values/pointer is often referred to as p.
+   * The array of keys is often referred to as k.
+   *
+   * For more information: see https://en.wikipedia.org/wiki/B%2B_tree
+   */
+
+  /**
+   * @param
+   * @returns [values, keys, pointer to the next leaf] (values and keys are the same length)
+   */
   private async leafGetContents(node: Node): Promise<[Value[], Key[], Node]> {
     const nK = await this.numberOfKeys(node);
     if (nK === 0) return [[], [], 0]; // empty root
@@ -313,6 +328,10 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [resultP, resultK, this.bytesToAddress(nodeBuffer)[0]];
   }
 
+  /**
+   * @param node An internal node
+   * @returns [pointers to children, keys] (pointers has one more element than keys)
+   */
   private async internalGetContents(node: Node): Promise<[Node[], Key[]]> {
     const nK = await this.numberOfKeys(node);
     const resultP = new Array<Node>(nK + 1);
@@ -329,7 +348,14 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [resultP, resultK];
   }
 
-  /* Write contents */
+  /* WRITING CONTENTS */
+
+  /**
+   * @param targetNode Leaf node to write to.
+   * @param p Values (should be the same length as k).
+   * @param k Keys (should be the same length as p).
+   * @param next Pointer to the next leaf.
+   */
   private async leafWriteContents(targetNode: Node, p: Value[], k: Key[], next: Node) {
     const toWrite = new Array<ByteString>(2 * p.length + 2);
 
@@ -347,6 +373,11 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.file.write(targetNode, Buffer.concat(toWrite) as ByteString);
   }
 
+  /**
+   * @param targetNode Internal node to write to.
+   * @param p Pointers to child nodes (should be the same length as k).
+   * @param k Keys (should be the same length as p).
+   */
   private async internalWriteContents(targetNode: Node, p: Node[], k: Key[]) {
     const toWrite = new Array<ByteString>(2 * p.length + 1);
 
@@ -363,7 +394,12 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.file.write(targetNode, Buffer.concat(toWrite) as ByteString);
   }
 
-  /* Finding */
+  /* FINDING */
+
+  /**
+   * @param reverseIteration Set to true if calling from the context of prev.
+   * @returns The leaf node where the given key should exist.
+   */
   private async findLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
@@ -381,6 +417,10 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     );
   }
 
+  /**
+   * @param reverseIteration Set to true if calling from the context of prev.
+   * @returns The succession of nodes to the leaf where the given key should exist.
+   */
   private async findPathToLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node[]> {
     if (await this.isLeaf(node)) return [node];
     const [p, k] = await this.internalGetContents(node);
@@ -394,7 +434,15 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     );
   }
 
-  /* Inserting */
+  /* INSERTING */
+
+  /**
+   * Insert a key-value pair in a leaf, and make necessary updates to the ancestors.
+   *
+   * @param pathToTarget The succession of nodes that leads to the leaf (including the leaf).
+   * @param key The key that should be inserted.
+   * @param value The value that should be inserted.
+   */
   private async leafInsert(pathToTarget: Node[], key: Key, value: Value) {
     const targetNode = pathToTarget.pop()!;
     const numElementsInTarget = await this.numberOfKeys(targetNode);
@@ -405,6 +453,13 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.internalInsert(pathToTarget, minKeyInNewNode, newNode);
   }
 
+  /**
+   * Insert a key-pointer pair in an internal node, and make necessary updates to the ancestors.
+   *
+   * @param pathToTarget The succession of nodes that leads to the internal node (including the internal node).
+   * @param key The key that should be inserted.
+   * @param childNode The pointer to the child that should be inserted.
+   */
   private async internalInsert(pathToTarget: Node[], key: Key, childNode: Node) {
     const targetNode = pathToTarget.pop();
     if (!targetNode) {
@@ -423,16 +478,27 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.internalInsert(pathToTarget, minKeyInNewNode, newNode);
   }
 
+  /**
+   * Insert a key-value pair in a leaf, given that the node is not full.
+   */
   private async leafInsertNonFull(targetNode: Node, key: Key, value: Value) {
     const [p, k, n] = await this.leafGetContentsWithNew(targetNode, key, value);
     await this.leafWriteContents(targetNode, p, k, n);
   }
 
+  /**
+   * Insert a key-pointer pair in an internal node, given that the node is not full.
+   */
   private async internalInsertNonFull(targetNode: Node, key: Key, childNode: Node) {
     const [p, k] = await this.internalGetContentsWithNew(targetNode, key, childNode);
     await this.internalWriteContents(targetNode, p, k);
   }
 
+  /**
+   * Insert a key-value pair in a leaf and split it into 2 leaves.
+   *
+   * @returns The newly created leaf node.
+   */
   private async leafInsertAndSplit(node: Node, key: Key, value: Value): Promise<[Node, Key]> {
     const [p, k, n] = await this.leafGetContentsWithNew(node, key, value);
     const newNode = await this.file.alloc(BLOCK_SIZE);
@@ -442,6 +508,11 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [newNode, k[halfWay]];
   }
 
+  /**
+   * Insert a key-pointer pair in an internal node and split the node in 2 nodes.
+   *
+   * @returns The newly created internal node.
+   */
   private async internalInsertAndSplit(node: Node, key: Key, childNode: Node): Promise<[Node, Key]> {
     const [p, k] = await this.internalGetContentsWithNew(node, key, childNode);
     const newNode = await this.file.alloc(BLOCK_SIZE);
@@ -451,6 +522,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [newNode, k[halfWay]];
   }
 
+  /**
+   * @returns The contents of a leaf, with a new key-value pair inserted in the correct place (without writing back).
+   */
   private async leafGetContentsWithNew(targetNode: Node, key: Key, value: Value): Promise<[Value[], Key[], Node]> {
     const [p, k, n] = await this.leafGetContents(targetNode);
     // find position where key fits, insert content in same pos
@@ -462,6 +536,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [p, k, n];
   }
 
+  /**
+   * @returns The contents of an internal node, with a new key-pointer pair inserted in the correct place (without writing back).
+   */
   private async internalGetContentsWithNew(targetNode: Node, key: Key, childNode: Node): Promise<[Node[], Key[]]> {
     const [p, k] = await this.internalGetContents(targetNode);
     // find position where key fits, insert node in pos+1
@@ -472,7 +549,14 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [p, k];
   }
 
-  /* Removing */
+  /* REMOVING */
+
+  /**
+   * Remove a key-value pair from a leaf, and make necessary updates to the ancestors.
+   *
+   * @param pathToTarget The succession of nodes that leads to the leaf (including the leaf).
+   * @param key The key that should be removed.
+   */
   private async leafRemove(pathToTarget: Node[], key: Key) {
     const targetNode = pathToTarget.pop()!;
     const next = await this.next(key, targetNode);
@@ -500,6 +584,12 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.internalRemove(pathToTarget, deletedNode);
   }
 
+  /**
+   * Remove a key-pointer pair from an internal node, and make necessary updates to the ancestors.
+   *
+   * @param pathToTarget The succession of nodes that leads to the inernal node (including the internal node).
+   * @param childToRemove The pointer that should be removed.
+   */
   private async internalRemove(pathToTarget: Node[], childToRemove: Node) {
     const targetNode = pathToTarget.pop()!;
     const numElementsInTarget = await this.numberOfKeys(targetNode);
@@ -522,16 +612,31 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.internalRemove(pathToTarget, deletedNode);
   }
 
+  /**
+   * Remove a key-value pair from an leaf node, given that it is at least half-full.
+   *
+   * @param key The key that should be removed.
+   */
   private async leafRemoveHalfFull(targetNode: Node, key: Key) {
     const [p, k, n] = await this.leafGetContentsWithoutRemoved(targetNode, key);
     await this.leafWriteContents(targetNode, p, k, n);
   }
 
+  /**
+   * Remove a key-pointer pair from an internal node, given that it is at least half-full.
+   *
+   * @param childToRemove The pointer that should be removed.
+   */
   private async internalRemoveHalfFull(targetNode: Node, childToRemove: Node) {
     const [p, k] = await this.internalGetContentsWithoutRemoved(targetNode, childToRemove);
     await this.internalWriteContents(targetNode, p, k);
   }
 
+  /**
+   * Remove a key-pointer pair from the root, given that the root will become empty after this removal, and replace the root.
+   *
+   * @param childToRemove The pointer that should be removed
+   */
   private async rootRemoveEmpty(childToRemove: Node) {
     const oldRoot = await this.getRootNode();
     const [p] = await this.internalGetContentsWithoutRemoved(oldRoot, childToRemove);
@@ -540,6 +645,15 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.file.write(this.location, this.addressToBytes(newRoot));
   }
 
+  /**
+   * Remove a key-value pair from a leaf, and redistribute contents from a neighboring leaf
+   * so that all nodes are at least half-full.
+   *
+   * @param targetNode The node from which the key-value pair should be removed.
+   * @param keyToRemove The key that should be removed.
+   * @param parentNode The parent of targetNode.
+   * @param giverNode The neighboring leaf that is giving contents to targetNode (its parent should also be parentNode).
+   */
   private async leafRemoveAndRedistribute(targetNode: Node, keyToRemove: Key, parentNode: Node, giverNode: Node) {
     const [p, k, next] = await this.leafGetContents(targetNode);
     const idxToRemove = k.findIndex((x) => this.config.compareKeys(x, keyToRemove) === 0);
@@ -569,6 +683,15 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.internalWriteContents(parentNode, parentP, parentK);
   }
 
+  /**
+   * Remove a key-pointer pair from an internal node, and redistribute contents from a neighboring node
+   * so that all nodes are at least half-full.
+   *
+   * @param targetNode The node from which the key-pointer pair should be removed.
+   * @param childToRemove The pointer that should be removed.
+   * @param parentNode The parent of targetNode.
+   * @param giverNode The neighboring node that is giving contents to targetNode (its parent should also be parentNode).
+   */
   private async internalRemoveAndRedistribute(
     targetNode: Node,
     childToRemove: Node,
@@ -603,6 +726,15 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     await this.internalWriteContents(parentNode, parentP, parentK);
   }
 
+  /**
+   * Remove a key-value pair from a leaf node, and merge contents with a neighboring node.
+   * One of the nodes gets deleted, the other has all the contents.
+   *
+   * @param nodeToRemoveFrom The node from which the key-pointer pair should be removed.
+   * @param otherNode The neighboring node that is the partner in the merge (it should be a sibling of nodeToRemoveFrom)
+   * @param keyToRemove The key to remove.
+   * @returns The deleted leaf.
+   */
   private async leafRemoveAndMerge(nodeToRemoveFrom: Node, otherNode: Node, keyToRemove: Key): Promise<Node> {
     const [pRem, kRem, nRem] = await this.leafGetContentsWithoutRemoved(nodeToRemoveFrom, keyToRemove);
     const [pOther, kOther, nOther] = await this.leafGetContents(otherNode);
@@ -616,6 +748,16 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return deleted;
   }
 
+  /**
+   * Remove a key-pointer pair from an internal node, and merge contents with a neighboring node.
+   * One of the nodes gets deleted, the other has all the contents.
+   *
+   * @param nodeToRemoveFrom The node from which the key-pointer pair should be removed.
+   * @param otherNode The neighboring node that is the partner in the merge (it should be a sibling of nodeToRemoveFrom)
+   * @param parentNode The parent node of nodeToRemoveFrom and otherNode
+   * @param childToRemove The pointer to remove.
+   * @returns The deleted leaf.
+   */
   private async internalRemoveAndMerge(
     nodeToRemoveFrom: Node,
     otherNode: Node,
@@ -637,6 +779,11 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return deleted;
   }
 
+  /**
+   * @returns The contents of a leaf, without a key-value pair (without writing back).
+   *
+   * @param key The key of the key-value pair that shouldn't appear in the result.
+   */
   private async leafGetContentsWithoutRemoved(targetNode: Node, key: Key): Promise<[Value[], Key[], Node]> {
     const [p, k, n] = await this.leafGetContents(targetNode);
     const idx = k.findIndex((x) => this.config.compareKeys(x, key) === 0);
@@ -646,6 +793,11 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [p, k, n];
   }
 
+  /**
+   * @returns The contents of an internal node, without a key-pointer pair (without writing back).
+   *
+   * @param childToRemove The pointer of the key-pointer pair that shouldn't appear in the result.
+   */
   private async internalGetContentsWithoutRemoved(targetNode: Node, childToRemove: Node): Promise<[Node[], Key[]]> {
     const [p, k] = await this.internalGetContents(targetNode);
     const idx = p.indexOf(childToRemove);
@@ -654,6 +806,11 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return [p, k];
   }
 
+  /**
+   * Replace the mention of oldKey by newKey in the given succession of nodes (and write back).
+   *
+   * @param pathToTarget The path to the leaf node (excluding the leaf node itself)
+   */
   private async replaceKeyInPath(pathToTarget: Node[], oldKey: Key, newKey: Key) {
     for (const node of pathToTarget.toReversed()) {
       const [p, k] = await this.internalGetContents(node);
@@ -665,6 +822,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     }
   }
 
+  /**
+   * @returns The sibling node that can give contents to targetNode, if any.
+   */
   private async redistributionSource(targetNode: Node, parentNode: Node): Promise<Node | undefined> {
     const [p] = await this.internalGetContents(parentNode);
     const idxTarget = p.indexOf(targetNode);
@@ -686,6 +846,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return leftSibling || rightSibling;
   }
 
+  /**
+   * @returns The sibling node that can merge with targetNode
+   */
   private async mergeCompanion(targetNode: Node, parentNode: Node): Promise<Node> {
     const [p] = await this.internalGetContents(parentNode);
     const idxTarget = p.indexOf(targetNode);
