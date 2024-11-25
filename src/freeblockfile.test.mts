@@ -2,8 +2,9 @@
 // @date 2024-11-10
 
 import { describe, expect, test } from 'vitest';
-import { InMemoryBlockFileMock, type ByteString } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock } from './freeblockfile.mjs';
 import { MockFile } from './file.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 describe.each([InMemoryBlockFileMock])('BlockFile', (c) => {
   test('works', async () => {
