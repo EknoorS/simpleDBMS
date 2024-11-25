@@ -54,6 +54,17 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res
   );
 });
 
+/**
+ * GET REQUEST
+ *
+ * Handles API call to insert document into collection
+ *
+ * @param collectionName the name of the collection user wants to retrieve
+ */
+app.get('/api/insert/:collectionName', (req, res) => {
+  res.send(`Collection with name ${req.params.collectionName} insertion yet to be implemented.`);
+});
+
 /*
 app.delete('/api/delete-documents', (req, res) => {
   const { ids } = req.body;
