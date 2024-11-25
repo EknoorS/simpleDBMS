@@ -57,7 +57,7 @@ export interface Collection {
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_KEY = 20;
 export const MAXIMUM_LENGTH_FIELD_VALUE = 100;
-export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE;
+export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 // This value isn't correct, but the constant is used in functions. It should be corrected.
 const VIRTUAL_ADDRESS_LENGTH = 8;
 
@@ -238,7 +238,7 @@ export class Database {
     }
     // Load document
     const serializedDocument = await this.file.read(documentBlockAddress);
-    const document: Document = new Set(JSON.parse(serializedDocument.toString()));
+    const document: Document = new Set(JSON.parse(serializedDocument.toString()) as Field[]);
     // Remove references in Field BTrees
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot); // ERROR because File still has to change to BlockFile in BTree.mts
     for (const field of document) {
