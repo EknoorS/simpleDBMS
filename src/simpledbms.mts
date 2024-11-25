@@ -1,15 +1,15 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-21
 
-import { InMemoryBlockFileMock, type BlockFile } from './freeblockfile.mjs';
+import { InMemoryBlockFileMock, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { type ByteString } from './bytestring.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree, type BTreeConfig } from './btree.mjs';
+import { BTree, MockBTree, type BTreeConfig, type NodePointer } from './btree.mjs';
 import { CollectionBTreeConfig } from './btreeconfigs.mjs';
 import { MockFile } from './file.mjs';
-import { pointerToBytes } from './utils.mjs';
+import { bytesToPointer, pointerToBytes } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -466,22 +466,30 @@ export class Database {
      */
     return Promise.resolve(new Set(this.mockCollections));
   }
+
+  private async getBTreeCollections(): Promise<BTree<string, NodePointer>> {
+    const locationBytes = await this.file.read(0, 8);
+    const collectionsBTreeAddress = bytesToPointer(locationBytes);
+    return new MockBTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+  }
+
   /**
    * Get all the names of all the collections in the DataBase, without their contents
    *
    * @returns a set of collection names
    */
   public async getCollectionNames(): Promise<Set<string>> {
-    /** TO DO:
-     * traverse collection btree
-     * put all names in a set
-     */
     const result = new Set<string>();
-    for (const { name: n } of this.mockCollections) {
-      result.add(n);
+    const collectionsBTree = await this.getBTreeCollections();
+    let collectionKeyValue = collectionsBTree.next();
+    while (collectionKeyValue !== undefined) {
+      result.add(collectionKeyValue[0]);
+      collectionKeyValue = collectionsBTree.next(collectionKeyValue[0]);
     }
+
     return Promise.resolve(result);
   }
+
   /**
    * Get a representation of a given collection
    *
@@ -499,7 +507,18 @@ export class Database {
         return Promise.resolve(result);
       }
     }
-    throw new Error('Collection with given name not found');
+
+    const collectionsBTree = await this.getBTreeCollections();
+    const collectionZeroBlock = collectionsBTree.get(collectionName);
+    if (collectionZeroBlock === undefined) {
+      throw new Error('Collection with given name not found');
+    }
+
+    // get the address of BTree of Documents
+    const locationBytes = await this.file.read(collectionZeroBlock + 8, collectionZeroBlock + 16);
+    const documentsBTreeAddress = bytesToPointer(locationBytes);
+
+    // throw new Error('Collection with given name not found');
   }
   private async _getCollection(collectionName: string): Promise<Collection> {
     /** TO DO:
