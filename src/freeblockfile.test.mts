@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-24
+// @date 2024-11-25
 
 import { describe, expect, test } from 'vitest';
 import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -212,7 +212,7 @@ describe('PageTableFile', () => {
     }
 
     await blockFile.commit();
-    await expect(mockFile.stat()).resolves.toEqual({ size: 6 * 32 });
+    await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 });
   });
   test('can be filled fully and then freed fully twice with commits without cache', async () => {
     const debug: number = 0;

@@ -157,6 +157,7 @@ const PTE_FULL_MASK = 0b10;
  * PTE flags: | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | full | valid |
  * full - there is no free virtual address accessible from that part of the page table
  *
+ * Each 512 physical blocks, there is a backref block which stores virtual addresses of physical blocks / pages and random data for free blocks.
  */
 export class PageTableFile {
   public debug = 0;
@@ -164,6 +165,10 @@ export class PageTableFile {
    * Cache of pages read from disk; Filled on read, pages are only evicted after commit, or if a writable page was freed.
    */
   private vtCache = new Map<PhysicalBlockId, Buffer>();
+  /**
+   * RW cache of backref blocks, as constantly updating them is very inefficient.
+   */
+  private brCache = new Map<PhysicalBlockId, Buffer>();
   //private oldRoot: number | undefined; - May be needed to compute if something is writable if not using the set.
   private root: PhysicalBlockId;
   private writable = new Set<PhysicalBlockId>(); // Blocks that were allocated after last commit
@@ -220,7 +225,7 @@ export class PageTableFile {
       throw new Error('BLOCK_SIZEow must be a power of two greater than 16');
     /* c8 ignore next */
     if (debug > 0) console.log('\nOpening...');
-    let fSize: NumberOfBytes = BLOCK_SIZEoverwriteInBytes, // zero block
+    let fSize: NumberOfBytes = BLOCK_SIZEoverwriteInBytes * 2, // zero block + backref block
       root: PhysicalBlockId = 0,
       freewritable = new Set<PhysicalBlockId>(),
       freereadonly = new Set<PhysicalBlockId>();
@@ -418,12 +423,18 @@ export class PageTableFile {
 
   private async _free(pBlockId: PhysicalBlockId): Promise<void> {
     if (this.writable.has(pBlockId)) {
-      if ((pBlockId + 1) * this.BLOCK_SIZE === this.fileSize) {
-        this.fileSize -= this.BLOCK_SIZE;
+      if (
+        (pBlockId + 1) * this.BLOCK_SIZE === this.fileSize ||
+        (pBlockId % this.ENTRIES_PER_PAGE === 0 && (pBlockId + 2) * this.BLOCK_SIZE === this.fileSize) // can discard a backref block
+      ) {
+        this.fileSize = pBlockId * this.BLOCK_SIZE;
         let npBlockId = pBlockId - 1;
-        while (this.freewritable.has(npBlockId)) {
+        while (
+          this.freewritable.has(npBlockId) ||
+          (npBlockId % this.ENTRIES_PER_PAGE === 1 && this.freewritable.has(npBlockId - 1)) // can discard a backref block
+        ) {
           this.freewritable.delete(npBlockId);
-          this.fileSize -= this.BLOCK_SIZE;
+          this.fileSize = npBlockId * this.BLOCK_SIZE;
           npBlockId--;
         }
       } else this.freewritable.add(pBlockId);
@@ -562,13 +573,19 @@ export class PageTableFile {
       pAddress = pBlockId * this.BLOCK_SIZE;
     } else {
       const size = this.fileSize;
-      this.fileSize = size + this.BLOCK_SIZE;
-      await this.realFile.truncate(this.fileSize);
+      let extraSize = this.BLOCK_SIZE;
+      if ((size / this.BLOCK_SIZE) % this.ENTRIES_PER_PAGE === 0) extraSize = 2 * this.BLOCK_SIZE; // new backref block
+      this.fileSize = size + extraSize;
+      await this.realFile.truncate(size + extraSize);
       pAddress = size;
       pBlockId = pAddress / this.BLOCK_SIZE;
     }
     if (fill || buf) await this.realFile.write(buf ?? Buffer.alloc(this.BLOCK_SIZE), pAddress);
+    // TODO put VA into backref; free it; print it
     this.writable.add(pBlockId);
+    const backrefPBlockId = pBlockId - (pBlockId % this.ENTRIES_PER_PAGE) + 1;
+    const brBuf = Buffer.alloc(8);
+    await this.realFile.write(brBuf, backrefPBlockId * BLOCK_SIZE + (pBlockId % this.ENTRIES_PER_PAGE) * 8);
     /* c8 ignore next */
     if (this.debug > 2) console.log(`    Allocated ${pBlockId} (${fromFree ? 'reused' : 'new'})`);
     return pBlockId;
@@ -809,7 +826,7 @@ export class PageTableFile {
     }
     let msg = 'Physical blocks: 0 ';
     for (let i = 1; i < this.fileSize / this.BLOCK_SIZE; i++) {
-      msg += `\x1b[${this.writable.has(i) ? '3' : '0'}m\x1b[3${this.freewritable.has(i) ? '2' : this.freereadonly.has(i) ? '4' : this.vtCache.has(i) ? '1' : '0'}m${i}\x1b[0m `;
+      msg += `\x1b[${this.writable.has(i) ? '3' : i % this.ENTRIES_PER_PAGE === 1 ? '9' : '0'}m\x1b[3${this.freewritable.has(i) ? '2' : this.freereadonly.has(i) ? '4' : this.vtCache.has(i) ? '1' : '0'}m${i}\x1b[0m `;
     }
     console.log(msg + '\x1b[0m\n');
   }
