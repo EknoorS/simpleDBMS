@@ -270,7 +270,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     let result = this.bytesToAddress(await this.file.read(this.location, 8))[0];
     if (result === 0) {
       // no root node
-      result = await this.file.alloc(BLOCK_SIZE);
+      result = await this.file.alloc();
       await this.file.write(this.location, this.addressToBytes(result));
     }
     return result;
@@ -471,7 +471,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     const targetNode = pathToTarget.pop();
     if (!targetNode) {
       // Splitting root
-      const newRoot = await this.file.alloc(BLOCK_SIZE);
+      const newRoot = await this.file.alloc();
       await this.internalWriteContents(newRoot, [await this.getRootNode(), childNode], [key]);
       await this.file.write(this.location, this.addressToBytes(newRoot));
       return;
@@ -508,7 +508,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
    */
   private async leafInsertAndSplit(node: Node, key: Key, value: Value): Promise<[Node, Key]> {
     const [p, k, n] = await this.leafGetContentsWithNew(node, key, value);
-    const newNode = await this.file.alloc(BLOCK_SIZE);
+    const newNode = await this.file.alloc();
     const halfWay = Math.floor(k.length / 2);
     await this.leafWriteContents(node, p.slice(0, halfWay), k.slice(0, halfWay), newNode);
     await this.leafWriteContents(newNode, p.slice(halfWay, p.length), k.slice(halfWay, k.length), n);
@@ -522,7 +522,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
    */
   private async internalInsertAndSplit(node: Node, key: Key, childNode: Node): Promise<[Node, Key]> {
     const [p, k] = await this.internalGetContentsWithNew(node, key, childNode);
-    const newNode = await this.file.alloc(BLOCK_SIZE);
+    const newNode = await this.file.alloc();
     const halfWay = Math.floor(k.length / 2);
     await this.internalWriteContents(node, p.slice(0, halfWay + 1), k.slice(0, halfWay));
     await this.internalWriteContents(newNode, p.slice(halfWay + 1, p.length), k.slice(halfWay + 1, k.length));
@@ -587,7 +587,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     const mergeWith = await this.mergeCompanion(targetNode, parentNode);
     const deletedNode = await this.leafRemoveAndMerge(targetNode, mergeWith, key);
     if (next) await this.replaceKeyInPath(pathToTarget, key, next[0]); // fix keys in path
-    await this.file.free(deletedNode, BLOCK_SIZE);
+    await this.file.free(deletedNode);
     await this.internalRemove(pathToTarget, deletedNode);
   }
 
@@ -615,7 +615,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     // if fails, merge + call delete on parent
     const mergeWith = await this.mergeCompanion(targetNode, parentNode);
     const deletedNode = await this.internalRemoveAndMerge(targetNode, mergeWith, parentNode, childToRemove);
-    await this.file.free(deletedNode, BLOCK_SIZE);
+    await this.file.free(deletedNode);
     await this.internalRemove(pathToTarget, deletedNode);
   }
 
@@ -648,7 +648,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     const oldRoot = await this.getRootNode();
     const [p] = await this.internalGetContentsWithoutRemoved(oldRoot, childToRemove);
     const newRoot = p[0];
-    await this.file.free(oldRoot, BLOCK_SIZE);
+    await this.file.free(oldRoot);
     await this.file.write(this.location, this.addressToBytes(newRoot));
   }
 
