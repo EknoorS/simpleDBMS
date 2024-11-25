@@ -1,14 +1,32 @@
 // @author Eknoor Singh
-// @date 2024-11-18
+// @date 2024-11-25
 
 import express from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Database, Document, Field} from './simpledbms.mjs';
+import { Database, type Document, type Collection} from './simpledbms.mjs';
+import { getCollectionNames } from './servermodules.mjs';
+
 
 const app = express();
 const port = 3000;
 const db : Database = new Database();
+
+const cityDoc1: Document = new Set([
+  { name: 'id', value: 'Paris' },
+  { name: 'Population', value: 1000000 },
+  { name: 'Is_capital', value: true },
+]);
+const cityDoc2: Document = new Set([
+  { name: 'id', value: 'New-York' },
+  { name: 'Population', value: 1896187 },
+  { name: 'Is_capital', value: false },
+  { name: 'Park', value: 'Central Park' },
+]);
+
+db.createEmptyCollection("Cities");
+db.createDocument(cityDoc1,"Cities");
+db.createDocument(cityDoc2,"Cities");
 /**
  *  GET REQUEST
  *
@@ -25,8 +43,10 @@ app.get('/', (_req, res) => {
  * Handles API call to retrieve all the collection names
  *
  */
-app.get('/api/collection-names', (_req, res) => {
-  res.json('whatd');
+app.get('/api/collection-names', async (_req, res) => {
+  console.log(await db.getCollectionNames());
+  let abc = await db.getCollectionNames()
+  res.send(abc);
 });
 
 /**
@@ -37,7 +57,12 @@ app.get('/api/collection-names', (_req, res) => {
  * @param collectionName the name of the collection user wants to retrieve
  */
 app.get('/api/collection/:collectionName', (req, res) => {
-  res.send(`Collection with name ${req.params.collectionName} retrievel yet to implement`);
+  try {res.json(db.getCollection(req.params.collectionName))}
+  catch (error) {
+    res.status(400).json({ error: error });
+   }
+    
+
 });
 
 /**
@@ -55,13 +80,30 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res
   );
 });
 
+
+
+
+/**
+ * GET REQUEST
+ *
+ * Handles API call to create new collection
+ *
+ * @param collectionName the name of the collection user wants to create
+ */
+app.get('/api/new-collection/:collectionName', (req, res) => {
+  db.createEmptyCollection(req.params.collectionName);
+  res.json(getCollectionNames());
+});
+
+
+
 /**
  * GET REQUEST
  *
  * Handles API call to insert document into collection
  *
  * @param collectionName the name of the collection user wants to insert in
- *
+ */
 app.get('/api/insert/:collectionName', (req, res) => {
   const requestBody = req.body;
   const collectionName = req.params.collectionName;
@@ -92,9 +134,9 @@ app.get('/api/insert/:collectionName', (req, res) => {
       fields: Array.from(fieldSet), // Convert Set to Array for response
     });
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    res.status(400).json({ error: error });
   }
-});*/
+});
 
 
 
