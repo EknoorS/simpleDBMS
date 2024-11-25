@@ -1,30 +1,30 @@
 // @author Mats Vanhamel
-// @date 2024-11-20
+// @date 2024-11-25
 
 import { it, expect, describe } from 'vitest';
 import * as servermodules from './servermodules.mjs';
 import { type Collection, type Document, type Field } from './simpledbms.mjs';
 
 describe('test server functionalities', () => {
-  const document1: Document = new Set([
+  const cityDoc1: Document = new Set([
     { name: 'id', value: 'Paris' },
     { name: 'Population', value: 1000000 },
     { name: 'Is_capital', value: true },
   ]);
-  const document2: Document = new Set([
+  const cityDoc2: Document = new Set([
     { name: 'id', value: 'New-York' },
     { name: 'Population', value: 1896187 },
     { name: 'Is_capital', value: false },
     { name: 'Park', value: 'Central Park' },
   ]);
-  const collection: Collection = { name: 'Cities', documents: new Set<Document>([document1, document2]) };
+  const collection: Collection = { name: 'Cities', documents: new Set<Document>([cityDoc1, cityDoc2]) };
 
   it('grouping', () => {
     const groupedCollection: Collection = servermodules.groupBy(collection, 'Park');
 
     expect(groupedCollection.name).toBe('Cities');
     expect(groupedCollection.documents).toHaveLength(1);
-    expect(collectionContainsDocument(groupedCollection, document2)).toBeTruthy();
+    expect(collectionContainsDocument(groupedCollection, cityDoc2)).toBeTruthy();
   });
 
   it('projecting', () => {
@@ -66,6 +66,101 @@ describe('test server functionalities', () => {
           { name: 'Park', value: 'Central Park' },
         ]),
       ),
+    ).toBeTruthy();
+  });
+
+  it('joining', async () => {
+    const personDoc1: Document = new Set([
+      { name: 'name', value: 'Alice' },
+      { name: 'id', value: 1 },
+      { name: 'age', value: 30 },
+    ]);
+    const personDoc2: Document = new Set([
+      { name: 'name', value: 'Bob' },
+      { name: 'id', value: 2 },
+      { name: 'age', value: 45 },
+    ]);
+    const personDoc3: Document = new Set([
+      { name: 'name', value: 'Charlie' },
+      { name: 'id', value: 3 },
+      { name: 'age', value: 50 },
+    ]);
+    const salaryDoc1: Document = new Set([
+      { name: 'salary', value: 1000 },
+      { name: 'id', value: 1 },
+    ]);
+    const salaryDoc2: Document = new Set([
+      { name: 'salary', value: 500 },
+      { name: 'id', value: 2 },
+    ]);
+    const salaryDoc3: Document = new Set([
+      { name: 'salary', value: 2000 },
+      { name: 'id', value: 4 },
+    ]);
+    const randomDoc: Document = new Set([
+      { name: 'city', value: 'Paris' },
+      { name: 'population', value: 100000 },
+    ]);
+
+    expect(
+      documentsEqual(
+        servermodules.joinDocuments(personDoc1, salaryDoc1),
+        new Set([
+          { name: 'name', value: 'Alice' },
+          { name: 'id', value: 1 },
+          { name: 'age', value: 30 },
+          { name: 'salary', value: 1000 },
+        ]),
+      ),
+    ).toBeTruthy();
+
+    expect(servermodules.joinDocuments(personDoc1, salaryDoc2)).toHaveLength(0);
+
+    expect(
+      documentsEqual(
+        servermodules.joinDocuments(personDoc1, randomDoc),
+        new Set([
+          { name: 'name', value: 'Alice' },
+          { name: 'id', value: 1 },
+          { name: 'age', value: 30 },
+          { name: 'city', value: 'Paris' },
+          { name: 'population', value: 100000 },
+        ]),
+      ),
+    ).toBeTruthy();
+
+    const personCollection: Collection = {
+      name: 'people',
+      documents: new Set<Document>([personDoc1, personDoc2, personDoc3]),
+    };
+    const salaryCollection: Collection = {
+      name: 'salaries',
+      documents: new Set<Document>([salaryDoc1, salaryDoc2, salaryDoc3]),
+    };
+
+    const personJoinSalary: Collection = await servermodules.naturalJoinCursors(
+      new servermodules.DummyCursor(Array.from(personCollection.documents), '', true),
+      new servermodules.DummyCursor(Array.from(salaryCollection.documents), '', true),
+    );
+
+    expect(
+      collectionsEqual(personJoinSalary, {
+        name: 'joinedCollection',
+        documents: new Set<Document>([
+          new Set([
+            { name: 'name', value: 'Alice' },
+            { name: 'id', value: 1 },
+            { name: 'age', value: 30 },
+            { name: 'salary', value: 1000 },
+          ]),
+          new Set([
+            { name: 'name', value: 'Bob' },
+            { name: 'id', value: 2 },
+            { name: 'age', value: 45 },
+            { name: 'salary', value: 500 },
+          ]),
+        ]),
+      }),
     ).toBeTruthy();
   });
 
@@ -138,4 +233,19 @@ function collectionContainsDocument(collection: Collection, document: Document):
     }
   }
   return false;
+}
+
+function collectionsEqual(collection1: Collection, collection2: Collection): boolean {
+  if (collection1.name !== collection2.name) {
+    return false;
+  }
+  if (collection1.documents.size !== collection2.documents.size) {
+    return false;
+  }
+  for (const doc of collection1.documents) {
+    if (!collectionContainsDocument(collection2, doc)) {
+      return false;
+    }
+  }
+  return true;
 }
