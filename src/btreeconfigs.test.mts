@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { CollectionBTreeConfig } from './btreeconfigs.mjs';
-import type { NodePointer } from './btree.mjs';
+import type { VirtualAddress } from './freeblockfile.mjs';
 
 describe('CollectionBTreeConfig', () => {
   const btreeConfig = new CollectionBTreeConfig();
@@ -31,7 +31,7 @@ describe('CollectionBTreeConfig', () => {
   describe('valueToBytes and bytesToValue', () => {
     it('should serialize and deserialize a value (NodePointer) correctly', () => {
       // Mock NodePointer as a number
-      const value: NodePointer = 12345;
+      const value: VirtualAddress = 12345;
       const bytes = btreeConfig.valueToBytes(value);
       const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
 
