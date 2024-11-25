@@ -1,5 +1,5 @@
 // @author Petar Vitorac
-// @date 2024-11-10
+// @date 2024-11-18
 
 import { describe, expect, test } from 'vitest';
 import { BTree, type BTreeConfig } from './btree.mjs';
