@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import * as fsPromises from 'node:fs/promises';
 import random from 'random';
+import type { ByteString } from './bytestring.mjs';
 
 /**
  * Minimal File interface to work with files, based on the fsPromises.fileHandle interface.
@@ -37,14 +38,14 @@ export interface File {
    * @param offset Offset to start writing at in the buffer (default: 0)
    * @param length Amount of bytes to write (default: length of the buffer - offset)
    */
-  write(buffer: Buffer, position: number, offset?: number, length?: number): Promise<void>;
+  write(buffer: ByteString | Buffer, position: number, offset?: number, length?: number): Promise<void>;
   /**
    * Writes all the buffers in buffers vector to the file at position (without syncing)
    *
    * @param buffers Vector of buffers to write
    * @param position Position to write within the file
    */
-  writev(buffers: Buffer[], position: number): Promise<void>;
+  writev(buffers: (ByteString | Buffer)[], position: number): Promise<void>;
   /**
    * Writes the length bytes of the content of the file starting from position to the buffer starting from offset.
    *
@@ -105,14 +106,19 @@ export class RealFile implements File {
     await this.fileHandle.sync();
   }
 
-  public async write(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
+  public async write(
+    buffer: Buffer | ByteString,
+    position: number,
+    offset: number = 0,
+    length: number = buffer.length - offset,
+  ) {
     assert(this.fileHandle !== null);
-    await this.fileHandle.write(buffer, offset, length, position);
+    await this.fileHandle.write(buffer as Buffer, offset, length, position);
   }
 
-  public async writev(buffers: Buffer[], position: number) {
+  public async writev(buffers: (Buffer | ByteString)[], position: number) {
     assert(this.fileHandle !== null);
-    await this.fileHandle.writev(buffers, position);
+    await this.fileHandle.writev(buffers as Buffer[], position);
   }
 
   public async read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
@@ -141,10 +147,12 @@ export class RealFile implements File {
 export class MockFile implements File {
   public readonly sectorSize: number;
   private size: number;
-  private sectors: Buffer[] = [];
+  private sectors: ByteString[] = [];
   // Invariant: for each `[key, value]` in `newSectors`, and for each buffer in `value`, buffer.length === sectorSize
-  private newSectors: Map<number, Buffer[]> = new Map();
+  private newSectors: Map<number, ByteString[]> = new Map();
   private opened: boolean;
+  private crashOnSync: boolean = false;
+  private crashOnWriteChance: number = 0;
 
   /**
    * Creates MockFile instance
@@ -178,6 +186,9 @@ export class MockFile implements File {
 
   public async sync() {
     assert(this.opened);
+    if (this.crashOnSync) {
+      this.performCrash();
+    }
     for (const [address, writes] of this.newSectors.entries()) {
       this.sectors[address] = writes.at(-1)!;
     }
@@ -185,7 +196,7 @@ export class MockFile implements File {
     return Promise.resolve();
   }
 
-  private read_sector(sectorOrdinal: number): Buffer {
+  private read_sector(sectorOrdinal: number): ByteString {
     assert(this.opened);
     const i = sectorOrdinal;
     assert(0 <= i && i < this.sectors.length);
@@ -193,26 +204,34 @@ export class MockFile implements File {
     return newSector_i ? newSector_i.at(-1)! : this.sectors[i];
   }
 
-  private write_sector(offsetInSector: number, buffer: Buffer, sectorOrdinal: number) {
+  private write_sector(offsetInSector: number, buffer: ByteString, sectorOrdinal: number) {
     assert(this.opened);
     assert(buffer.length <= this.sectorSize - offsetInSector);
     if (buffer.length !== this.sectorSize) {
-      const sector = Buffer.from(this.read_sector(sectorOrdinal));
+      const sector = Buffer.from(this.read_sector(sectorOrdinal) as Buffer);
       buffer.copy(sector, offsetInSector);
       buffer = sector;
-    } else buffer = Buffer.from(buffer);
+    } else buffer = Buffer.from(buffer as Buffer);
     if (!this.newSectors.has(sectorOrdinal)) this.newSectors.set(sectorOrdinal, []);
     this.newSectors.get(sectorOrdinal)!.push(buffer);
   }
 
-  public async write(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
+  public async write(
+    buffer: ByteString | Buffer,
+    position: number,
+    offset: number = 0,
+    length: number = buffer.length - offset,
+  ) {
     assert(this.opened);
     await this.writev([buffer.subarray(offset, offset + length)], position);
   }
 
-  public async writev(buffers: Buffer[], position: number) {
+  public async writev(buffers: (ByteString | Buffer)[], position: number) {
     assert(this.opened);
-    let buffer = Buffer.concat(buffers);
+    if (Math.random() < this.crashOnWriteChance) {
+      this.performCrash();
+    }
+    let buffer = Buffer.concat(buffers as Buffer[]);
     if (position + buffer.length > this.size) await this.truncate(position + buffer.length);
     let sectorOrdinal = Math.floor(position / this.sectorSize);
     let offsetInSector = position - sectorOrdinal * this.sectorSize;
@@ -270,7 +289,7 @@ export class MockFile implements File {
   /**
    * Performs some randomly chosen subset of the pending writes; the others are lost.
    */
-  public crash() {
+  private performCrash() {
     assert(this.opened);
     for (const [sectorOrdinal, writes] of this.newSectors) {
       const nbWritesToSave = random.uniformInt(0, writes.length)();
@@ -278,5 +297,16 @@ export class MockFile implements File {
     }
     this.newSectors.clear();
     this.opened = false;
+    throw new Error('Crashed');
+  }
+
+  /**
+   * Performs some randomly chosen subset of the pending writes; the others are lost.
+   */
+  public crash(crashOnWriteChance?: number) {
+    if (crashOnWriteChance !== undefined) {
+      this.crashOnWriteChance = crashOnWriteChance;
+    }
+    this.crashOnSync = true;
   }
 }
