@@ -4,10 +4,11 @@
 import express from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import { Database, Document, Field} from './simpledbms.mjs';
 
 const app = express();
 const port = 3000;
-
+const db : Database = new Database();
 /**
  *  GET REQUEST
  *
@@ -59,11 +60,44 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res
  *
  * Handles API call to insert document into collection
  *
- * @param collectionName the name of the collection user wants to retrieve
- */
+ * @param collectionName the name of the collection user wants to insert in
+ *
 app.get('/api/insert/:collectionName', (req, res) => {
-  res.send(`Collection with name ${req.params.collectionName} insertion yet to be implemented.`);
-});
+  const requestBody = req.body;
+  const collectionName = req.params.collectionName;
+
+  // Ensure requestBody is an array of fields
+  if (!Array.isArray(requestBody)) {
+    return res.status(400).json({ error: 'Request body must be an array of fields' });
+  }
+
+  // Create a Set to store Field objects
+  const fieldSet = new Set<Field>();
+
+  try {
+    // Populate the Set with fields
+    requestBody.forEach((item) => {
+      if (item.name && item.value !== undefined) {
+        const field: Field = { name: item.name, value: item.value };
+        fieldSet.add(field);
+      } else {
+        throw new Error('Invalid field format');
+      }
+    });
+    // insert the document 
+    db.createDocument(fieldSet, collectionName);
+    // send information to client
+    res.status(200).json({
+      message: 'Fields added to the set successfully',
+      fields: Array.from(fieldSet), // Convert Set to Array for response
+    });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});*/
+
+
+
 
 /*
 app.delete('/api/delete-documents', (req, res) => {
@@ -84,7 +118,7 @@ app.delete('/api/delete-documents', (req, res) => {
  */
 
 app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`);
+  console.log(`Server running on http://localhost:${port}`);
 });
 const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
 const __dirname = path.dirname(__filename); // get the name of the directory
