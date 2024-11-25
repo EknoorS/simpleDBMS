@@ -7,6 +7,7 @@ import type { VirtualAddress } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
 import type { FieldBTreeKey, Value } from './simpledbms.mjs';
 
+// this virtualaddress is empty, it is never used
 export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddress> {
   // convention: string > number > boolean
   compareKeys(key1: FieldBTreeKey, key2: FieldBTreeKey): number {
@@ -53,9 +54,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     return Buffer.concat([valueBuffer, idBuffer]) as ByteString;
   }
 
-  valueToBytes(value: number): ByteString {
-    const result = Buffer.alloc(8);
-    result.writeBigInt64BE(BigInt(value));
+  valueToBytes(_value: VirtualAddress): ByteString {
+    const result = Buffer.alloc(0);
     return result as ByteString;
   }
 
@@ -98,8 +98,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
   }
 
-  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer), 8];
+  bytesToValue(_startBuffer: ByteString): [VirtualAddress, number] {
+    return [0, 0];
   }
 }
 

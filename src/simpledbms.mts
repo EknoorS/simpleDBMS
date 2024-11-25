@@ -28,6 +28,7 @@ export interface FieldBTreeKey {
   value: Value;
   id: Value;
 }
+
 /**
  * Interface for fields of documents in a collection of a database
  * Non-traversable fields have a name starting with "_"
@@ -223,36 +224,31 @@ export class Database {
   public async createCursor(
     collectionName: string,
     fieldName: string,
-    startValue?: Value,
+    startValue?: FieldBTreeKey,
     traversingOrder?: boolean,
   ): Promise<Cursor> {
     if (fieldName.startsWith('_')) throw new Error(`Cursor objects van only be made of traversable Fields`);
 
     // Find zero block of the Collection with given name
-    const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
-    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
-    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, 0);
     const collectionZeroBlockAddress = (await collectionsBTree.get(collectionName))!;
     if (collectionZeroBlockAddress === undefined)
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
     // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
-    // TO DO: cast this type to VirtualAddress
     const indexBTreeRoot = bytesToPointer(
       collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
     );
     const indexBTree = new BTree(new IndexBTreeConfig(), this.file, indexBTreeRoot);
-    if (indexBTree === undefined) throw new Error("I don't understand why this is undefined");
     const fieldBTreeRoot = indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, indexBTreeRoot);
 
     if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true));
-    const BTreeStartEntry = { value: startValue, id: false };
     if (traversingOrder === undefined)
-      return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, BTreeStartEntry));
-    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder, BTreeStartEntry));
+      return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, startValue));
+    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue));
   }
   /**
    * Commit the changes made
@@ -610,6 +606,7 @@ class Cursor {
   private current?: FieldBTreeKey;
   private firstTimeRetrieving: boolean;
   private isDone: boolean;
+  private hint: number | undefined;
   private traversingOrder: boolean; // true == next() ; false == prev()
   private database: Database; //make private once linter stops complaining
   /**
@@ -634,19 +631,18 @@ class Cursor {
     this.isDone = false;
     this.traversingOrder = traversingOrder;
     this.database = database;
+    this.hint = undefined;
   }
   /**
    * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
   public async retrieveDocument(): Promise<Document | undefined> {
-    /** TO DO:
-     * implement using methods from `Database` class
-     */
-    if (this.isDone) return Promise.resolve(undefined);
+    // make function "getDataAtAddress"
+    if (this.isDone) return undefined;
     if (this.firstTimeRetrieving) await this.advanceCursor();
-    if (this.isDone) return Promise.resolve(undefined);
-    if (!this.current) throw new Error("I don't understand why this.current still is undefined");
-    if (!(await this.btree.get(this.current))) throw new Error('Value undefined');
+    if (this.isDone) return undefined;
+    if (this.current === undefined) throw new Error("I don't understand why this.current still is undefined");
+    if ((await this.btree.get(this.current)) === undefined) throw new Error('Value undefined');
     const documentId = this.current.id;
     return await this.database.getDocument(documentId, this.collectionName);
   }
@@ -657,20 +653,16 @@ class Cursor {
   public async advanceCursor(): Promise<boolean> {
     let next = undefined;
     if (this.traversingOrder) {
-      if (this.current === undefined) next = await this.btree.next();
-      else if (this.current.value === undefined) throw new Error(`Shouldn't be undefined`);
-      else if (this.current.id === undefined) throw new Error('Not yet implemented');
-      else next = await this.btree.next(this.current);
+      next = await this.btree.next(this.current, this.hint);
     } else {
-      if (this.current === undefined) next = await this.btree.prev();
-      else next = await this.btree.prev(this.current);
+      next = await this.btree.prev(this.current, this.hint);
     }
     if (next === undefined) {
       this.isDone = true;
-      return Promise.resolve(false);
+      return false;
     } else {
-      //if (next[0] === undefined) throw new Error(`This shouldn't be undefined`);
       this.current = next[0];
+      this.hint = next[2];
       return true;
     }
   }
