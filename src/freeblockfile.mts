@@ -1,14 +1,13 @@
 // @author Vladislav Morozov
 // @date 2024-11-10
 
-import type { Branded } from './utils.mjs';
 import type { File } from './file.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;
 const maxAddress = Number.MAX_SAFE_INTEGER; // In javascript numbers are double floating, so max 9 petabytes of address space.
 if (maxAddress & (maxAddress + 1)) throw new Error(`Max address is not a power of two -1 (${maxAddress.toString(2)})`);
-export type ByteString = Branded<Buffer, 'replace this'>; // placeholder
 
 export type VirtualAddress = number;
 const OFFSET_MASK = (BLOCK_SIZE - 1) >>> 0;
@@ -88,7 +87,7 @@ export class InMemoryBlockFileMock {
    */
   public async alloc(length?: number): Promise<VirtualAddress> {
     if (length && length > BLOCK_SIZE) throw new Error('Unimplemented');
-    const block = Buffer.alloc(BLOCK_SIZE) as ByteString;
+    const block = Buffer.alloc(BLOCK_SIZE);
     const address = (this.file.push(block) - 1) * BLOCK_SIZE;
     return Promise.resolve(address);
   }
