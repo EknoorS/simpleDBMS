@@ -1,7 +1,6 @@
 // @author Vladislav Morozov
 // @date 2024-11-25
 
-import type { Branded } from './utils.mjs';
 import type { File } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 
@@ -19,7 +18,7 @@ function decomposeAddress(address: number): [blockId: number, offset: number] {
 /**
  * All writing methods must be awaited, reading cannot run in parallel with writing.
  */
-export type BlockFile = typeof InMemoryBlockFileMock | typeof PageTableFile;
+export type BlockFile = InMemoryBlockFileMock | PageTableFile;
 
 type MockPhysicalAddress = { blockId: number; offset: number };
 export class InMemoryBlockFileMock {

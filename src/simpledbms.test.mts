@@ -13,7 +13,7 @@ describe.each([Database])('Database: minimal requirements', () => {
     document = document.add(field1).add(field2);
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     await database.createDocument(document, 'name');
 
@@ -91,13 +91,13 @@ describe.each([Database])('Database: use cases', () => {
   test('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     expect(await database.getCollectionNames()).toHaveLength(0);
   });
   test('open an existing database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('testCollection');
     expect(await database.getCollectionNames()).toHaveLength(1);
     await dbFile.close();
@@ -112,7 +112,7 @@ describe.each([Database])('Database: use cases', () => {
   test('create empty collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     expect(await database.getCollectionNames()).toContain('name');
     expect((await database.getCollection('name')).documents.size).toEqual(0);
@@ -120,7 +120,7 @@ describe.each([Database])('Database: use cases', () => {
   test('add document to collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -132,7 +132,7 @@ describe.each([Database])('Database: use cases', () => {
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: true };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -146,7 +146,7 @@ describe.each([Database])('Database: use cases', () => {
   test('create Cursor object of given traversable field in given collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -159,7 +159,7 @@ describe.each([Database])('Database: use cases', () => {
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -176,7 +176,7 @@ describe.each([Database])('Database: use cases', () => {
   test('delete collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     expect(await database.getCollectionNames()).toContain('name');
     await database.deleteCollection('name');
@@ -185,7 +185,7 @@ describe.each([Database])('Database: use cases', () => {
   test('rename collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     expect(await database.getCollectionNames()).toContain('name');
     await database.renameCollection('name', 'newName');
@@ -195,7 +195,7 @@ describe.each([Database])('Database: use cases', () => {
   test('add field to given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -210,7 +210,7 @@ describe.each([Database])('Database: use cases', () => {
   test('delete field of given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -227,7 +227,7 @@ describe.each([Database])('Database: use cases', () => {
   test('change field value of given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -242,7 +242,7 @@ describe.each([Database])('Database: use cases', () => {
   test('rename fields in a given collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -257,7 +257,7 @@ describe.each([Database])('Database: use cases', () => {
   test('get database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -269,7 +269,7 @@ describe.each([Database])('Database: use cases', () => {
   test('get names of all collections', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -281,7 +281,7 @@ describe.each([Database])('Database: use cases', () => {
   test('get certain collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -294,7 +294,7 @@ describe.each([Database])('Database: use cases', () => {
   test('get certain document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };
@@ -306,7 +306,7 @@ describe.each([Database])('Database: use cases', () => {
   test('get certain field', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
-    const database = await Database.create(dbFile);
+    const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     const fieldId = { name: 'id', value: 1 };
     const fieldPopulation = { name: 'population', value: 'thousand' };

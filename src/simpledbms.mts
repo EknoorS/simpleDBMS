@@ -3,8 +3,7 @@
 
 import { InMemoryBlockFileMock, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { type File } from './file.mjs';
-import { type ByteString } from './bytestring.mjs';
-import { BTree, MockBTree, type NodePointer } from './btree.mjs';
+import { BTree } from './btree.mjs';
 import { CollectionBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { bytesToPointer } from './utils.mjs';
 
@@ -33,7 +32,7 @@ export interface FieldBTreeKey {
  * Interface for value of Index BTrees
  */
 export interface IndexBTreeValue {
-  pointer: NodePointer;
+  pointer: VirtualAddress;
   type: Value;
 }
 /**
@@ -134,28 +133,11 @@ export class Database {
     return new Database(blockFile);
   }
 
-  /**
-   * This functions initializes an empty database in the empty file.
-   *
-   * @param file Empty file in which to create the Database
-   */
-  public static async create(file: File): Promise<Database> {
-    const blockFile = await InMemoryBlockFileMock.open(file);
-    // create the BTree of collections
-    const collectionsBTree = new MockBTree(new CollectionBTreeConfig(), file);
-
-    // write the address of the BTree at address 0 of the file
-    const collectionsBTreeAddress = pointerToBytes(collectionsBTree.getRoot()!);
-    await blockFile.write(0, collectionsBTreeAddress);
-
-    return new Database(blockFile);
-  }
-
   // basic functions (to be made async)
   // basic functions
   public async createEmptyCollection(collectionName: string): Promise<void> {
     // to get rid of build error, remove later
-    assert(this.file !== undefined);
+    if (this.file === undefined) throw new Error('File is undefined, should not be possible');
     /** TO DO:
      * check if no collections exist, if not:
      * >> create new collection
@@ -257,13 +239,13 @@ export class Database {
     const zeroBlock = await this.file.read(0, VIRTUAL_ADDRESS_LENGTH);
     const collectionsBTreeAddress = bytesToPointer(zeroBlock);
     const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
-    const collectionZeroBlockAddress = bytesToPointer(collectionsBTree.get(collectionName));
+    const collectionZeroBlockAddress = (await collectionsBTree.get(collectionName))!;
     if (collectionZeroBlockAddress === undefined)
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
     // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
-    // TO DO: cast this type to NodePointer
+    // TO DO: cast this type to VirtualAddress
     const indexBTreeRoot = bytesToPointer(
       collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
     );
@@ -272,12 +254,12 @@ export class Database {
     const fieldBTreeRoot = indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, indexBTreeRoot);
-    const BTreeStartEntry = { value: startValue, id: undefined };
 
     if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true));
+    const BTreeStartEntry = { value: startValue, id: false };
     if (traversingOrder === undefined)
       return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, BTreeStartEntry));
-    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, BTreeStartEntry, traversingOrder));
+    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder, BTreeStartEntry));
   }
   /**
    * Commit the changes made
@@ -682,20 +664,19 @@ class Cursor {
   public async advanceCursor(): Promise<boolean> {
     let next = undefined;
     if (this.traversingOrder) {
-      if (this.current === undefined) next = this.btree.next();
+      if (this.current === undefined) next = await this.btree.next();
       else if (this.current.value === undefined) throw new Error(`Shouldn't be undefined`);
       else if (this.current.id === undefined) throw new Error('Not yet implemented');
-      else next = this.btree.next(this.current);
+      else next = await this.btree.next(this.current);
     } else {
-      if (this.current === undefined) next = this.btree.prev();
-      else next = this.btree.prev(this.current);
+      if (this.current === undefined) next = await this.btree.prev();
+      else next = await this.btree.prev(this.current);
     }
     if (next === undefined) {
       this.isDone = true;
       return Promise.resolve(false);
     } else {
       //if (next[0] === undefined) throw new Error(`This shouldn't be undefined`);
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       this.current = next[0];
       return true;
     }

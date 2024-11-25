@@ -1,11 +1,11 @@
 // @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
 // @date: 2024-11-24
 
-import type { BTreeConfig, NodePointer } from './btree.mjs';
+import type { BTreeConfig } from './btree.mjs';
+import type { ByteString } from './bytestring.mjs';
 import type { VirtualAddress } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
 import type { FieldBTreeKey, Value } from './simpledbms.mjs';
-import type { ByteString } from './bytestring.mjs';
 
 export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddress> {
   // convention: string > number > boolean
@@ -96,51 +96,51 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
   }
 
-  bytesToValue(startBuffer: ByteString): [NodePointer, number] {
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
     return [bytesToPointer(startBuffer), 8];
   }
 }
 
-export class CollectionBTreeConfig implements BTreeConfig<string, NodePointer> {
+export class CollectionBTreeConfig implements BTreeConfig<string, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
     return key2.localeCompare(key1);
   }
   keyToBytes(key: string): ByteString {
     return Buffer.from(key) as ByteString;
   }
-  valueToBytes(value: NodePointer): ByteString {
+  valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);
   }
   bytesToKey(startBuffer: ByteString): [string, number] {
     const nullByteIndex = startBuffer.indexOf(0);
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
-  bytesToValue(startBuffer: ByteString): [NodePointer, number] {
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
     return [bytesToPointer(startBuffer), 8];
   }
 }
 
-export class IndexBTreeConfig implements BTreeConfig<string, NodePointer> {
+export class IndexBTreeConfig implements BTreeConfig<string, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
     return key2.localeCompare(key1);
   }
   keyToBytes(key: string): ByteString {
     return Buffer.from(key) as ByteString;
   }
-  valueToBytes(value: NodePointer): ByteString {
+  valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);
   }
   bytesToKey(startBuffer: ByteString): [string, number] {
     const nullByteIndex = startBuffer.indexOf(0);
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
-  bytesToValue(startBuffer: ByteString): [NodePointer, number] {
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
     return [bytesToPointer(startBuffer), 8];
   }
 }
 
 //TO BE IMPLEMENTED: keyToBytes and BytesToKey
-export class DocumentBTreeConfig implements BTreeConfig<Value, NodePointer> {
+export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
   compareKeys(key1: Value, key2: Value): number {
     if (typeof key1 === 'string' && typeof key2 === 'string') {
       return key2.localeCompare(key1);
@@ -161,14 +161,14 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, NodePointer> {
   keyToBytes(key: string): ByteString {
     return Buffer.from(key) as ByteString;
   }
-  valueToBytes(value: NodePointer): ByteString {
+  valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);
   }
   bytesToKey(startBuffer: ByteString): [string, number] {
     const nullByteIndex = startBuffer.indexOf(0);
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
-  bytesToValue(startBuffer: ByteString): [NodePointer, number] {
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
     return [bytesToPointer(startBuffer), 8];
   }
 }
