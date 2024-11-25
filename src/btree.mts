@@ -102,10 +102,13 @@ export interface BTreeInterface<Key, Value> {
 export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
   private mockStorage: [Key, Value][] = [];
 
-  constructor(config: BTreeConfig<Key, Value>, _file: File, root?: NodePointer) {
-    this.config = config;
-    this.root = root;
-  }
+  constructor(
+    private config: BTreeConfig<Key, Value>,
+    _file: BlockFile,
+    private location: VirtualAddress,
+  ) {}
+
+  async init(): Promise<void> {}
 
   getLocation(): VirtualAddress {
     return this.location;

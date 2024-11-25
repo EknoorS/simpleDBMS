@@ -1,15 +1,14 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2024-11-21
+// @date: 2024-11-25
 
 import { InMemoryBlockFileMock, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { type ByteString } from './bytestring.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, MockBTree, type BTreeConfig, type NodePointer } from './btree.mjs';
-import { CollectionBTreeConfig } from './btreeconfigs.mjs';
-import { MockFile } from './file.mjs';
-import { bytesToPointer, pointerToBytes } from './utils.mjs';
+import { BTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
+import { CollectionBTreeConfig, DocumentBTreeConfig } from './btreeconfigs.mjs';
+import { bytesToPointer } from './utils.mjs';
 
 //From assignment, we have to be able to:
 // - Create or open database file <- Functions from file
@@ -25,6 +24,18 @@ import { bytesToPointer, pointerToBytes } from './utils.mjs';
  * Type for values of Field objects
  */
 export type Value = string | boolean | number;
+export interface FieldBTreeKey {
+  value: Value;
+  id: Value;
+}
+/**
+ * Interface for collections of a database
+ */
+export interface Collection {
+  name: string;
+  documents: Set<Document>;
+}
+
 /**
  * Interface for fields of documents in a collection of a database
  * Non-traversable fields have a name starting with "_"
@@ -446,16 +457,17 @@ export class Database {
    * @returns a set of collections
    */
   public async getDatabase(): Promise<Set<Collection>> {
-    /** TO DO:
-     * use implementation of `getCollection` for every collection in the collection btree
-     */
-    return Promise.resolve(new Set(this.mockCollections));
+    const result = new Set<Collection>();
+    for (const collectionName in await this.getCollectionNames()) {
+      result.add(await this.getCollection(collectionName));
+    }
+    return Promise.resolve(result);
   }
 
-  private async getBTreeCollections(): Promise<BTree<string, NodePointer>> {
+  private async getBTreeCollections(): Promise<BTree<string, VirtualAddress>> {
     const locationBytes = await this.file.read(0, 8);
     const collectionsBTreeAddress = bytesToPointer(locationBytes);
-    return new MockBTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    return new TwoThreeBTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
   }
 
   /**
@@ -466,13 +478,42 @@ export class Database {
   public async getCollectionNames(): Promise<Set<string>> {
     const result = new Set<string>();
     const collectionsBTree = await this.getBTreeCollections();
-    let collectionKeyValue = collectionsBTree.next();
+    let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
-      collectionKeyValue = collectionsBTree.next(collectionKeyValue[0]);
+      collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0]);
     }
 
     return Promise.resolve(result);
+  }
+
+  /**
+   *
+   * @param documentAddress Address of the document, has to be block aligned with current implementation
+   */
+  private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
+    const result: Document = new Set<Field>();
+    const sector = (await this.file.read(documentAddress)).toString();
+    const doc = JSON.parse(sector);
+    for (let key in doc) {
+      const field = { name: key, value: doc[key] as Value } as Field;
+      result.add(field);
+    }
+    return Promise.resolve(result);
+  }
+
+  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress>> {
+    const collectionsBTree = await this.getBTreeCollections();
+    const collectionZeroBlock = await collectionsBTree.get(collectionName);
+    if (collectionZeroBlock === undefined) {
+      throw new Error('Collection with given name not found');
+    }
+
+    // get the address of BTree of Documents
+    const locationBytes = await this.file.read(collectionZeroBlock + 8, collectionZeroBlock + 16);
+    const documentsBTreeAddress = bytesToPointer(locationBytes);
+    const documentBTree = new TwoThreeBTree(new DocumentBTreeConfig(), this.file, documentsBTreeAddress);
+    return Promise.resolve(documentBTree);
   }
 
   /**
@@ -486,35 +527,15 @@ export class Database {
      * check if collection exists using collection btree (error? if doesnt exist)
      * use implementation of `getDocument` for every document in the collection (use document "id" btree)
      */
-    for (const c of this.mockCollections) {
-      if (c.name === collectionName) {
-        const result: Collection = { name: c.name, documents: new Set(c.documents) };
-        return Promise.resolve(result);
-      }
+    const collection: Collection = { name: collectionName, documents: new Set<Document>() };
+    const documentBTree = await this.getDocumentBTree(collectionName);
+    let documentKeyValue = await documentBTree.next();
+    while (documentKeyValue !== undefined) {
+      collection.documents.add(await this.addressToDocument(documentKeyValue[1]));
+      documentKeyValue = await documentBTree.next(documentKeyValue[0]);
     }
 
-    const collectionsBTree = await this.getBTreeCollections();
-    const collectionZeroBlock = collectionsBTree.get(collectionName);
-    if (collectionZeroBlock === undefined) {
-      throw new Error('Collection with given name not found');
-    }
-
-    // get the address of BTree of Documents
-    const locationBytes = await this.file.read(collectionZeroBlock + 8, collectionZeroBlock + 16);
-    const documentsBTreeAddress = bytesToPointer(locationBytes);
-
-    // throw new Error('Collection with given name not found');
-  }
-  private async _getCollection(collectionName: string): Promise<Collection> {
-    /** TO DO:
-     * will (probably) be deleted with real implementation
-     */
-    for (const c of this.mockCollections) {
-      if (c.name === collectionName) {
-        return Promise.resolve(c); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
-      }
-    }
-    throw new Error('Collection with given name not found');
+    return Promise.resolve(collection);
   }
   /**
    * Get a representation of a given document in a given collection
@@ -524,34 +545,15 @@ export class Database {
    * @returns a document
    */
   public async getDocument(documentId: Value, collectionName: string): Promise<Document> {
-    /** TO DO:
-     * check if collection exists using collection btree (error? if doesnt)
-     * go to collection zero block
-     * check if document exists using document "id" btree (error? if doesnt)
-     * go to document in file
-     * return document (with right representation)
-     */
-    const collection = await this.getCollection(collectionName);
-    for (const d of collection.documents) {
-      for (const field of d) {
-        if (field.name === 'id' && field.value === documentId) return Promise.resolve(new Set(d));
-      }
+    const documentBTree = await this.getDocumentBTree(collectionName);
+    const documentKeyValue = await documentBTree.get(documentId);
+    if (documentKeyValue === undefined) {
+      throw new Error('Document with given Id not found in given Collection');
     }
-    throw new Error('Document with given Id not found in given Collection');
+    const document = await this.addressToDocument(documentKeyValue);
+    return Promise.resolve(document);
   }
 
-  private async _getDocument(documentId: Value, collectionName: string): Promise<Document> {
-    /** TO DO:
-     * will (probably) be deleted with real implementation
-     */
-    const collection = await this._getCollection(collectionName);
-    for (const d of collection.documents) {
-      for (const field of d) {
-        if (field.name === 'id' && field.value === documentId) return Promise.resolve(d); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
-      }
-    }
-    throw new Error('Document with given Id not found in given Collection');
-  }
   /**
    * Get a value of a given field of a given document in a given collection
    *
@@ -567,6 +569,7 @@ export class Database {
      *
      * /!\ Q: Do we differentiate between traversable and non-traversable Fields?
      * >> I.e. is it maybe more efficient to implement this differently for traversable Fields becaue we have access to the BTree where the value is stored?
+     * >>>> I think this is fine, the amount of memory accesses is the same anyways.
      */
     const doc = await this.getDocument(documentId, collectionName);
     for (const field of doc) {
@@ -577,6 +580,7 @@ export class Database {
     }
     throw new Error("Field with given name doesn't exist");
   }
+
   private async _getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
     /** TO DO:
      * will (probably) be deleted with real implementation
@@ -588,6 +592,30 @@ export class Database {
       }
     }
     throw new Error("Field with given name doesn't exist");
+  }
+  private async _getCollection(collectionName: string): Promise<Collection> {
+    /** TO DO:
+     * will (probably) be deleted with real implementation
+     */
+    for (const c of this.mockCollections) {
+      if (c.name === collectionName) {
+        return Promise.resolve(c); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
+      }
+    }
+    throw new Error('Collection with given name not found');
+  }
+
+  private async _getDocument(documentId: Value, collectionName: string): Promise<Document> {
+    /** TO DO:
+     * will (probably) be deleted with real implementation
+     */
+    const collection = await this._getCollection(collectionName);
+    for (const d of collection.documents) {
+      for (const field of d) {
+        if (field.name === 'id' && field.value === documentId) return Promise.resolve(d); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
+      }
+    }
+    throw new Error();
   }
 }
 
