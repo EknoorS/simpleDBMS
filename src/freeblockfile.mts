@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-24
+// @date 2024-11-25
 
 // TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
@@ -7,8 +7,6 @@ import type { File } from './file.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;
-const maxAddress = Number.MAX_SAFE_INTEGER; // In javascript numbers are double floating, so max 9 petabytes of address space.
-if (maxAddress & (maxAddress + 1)) throw new Error(`Max address is not a power of two -1 (${maxAddress.toString(2)})`);
 
 export type VirtualAddress = number;
 const OFFSET_MASK = (BLOCK_SIZE - 1) >>> 0;
