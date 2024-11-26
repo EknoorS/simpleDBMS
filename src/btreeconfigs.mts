@@ -57,11 +57,6 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     const parseBuffer = (buffer: ByteString): Value => {
       const type = buffer[0]; // The first byte indicates the type
       const valueBytes = buffer.subarray(1); // The rest contains the value
-
-      console.log(buffer);
-      console.log(type);
-      console.log(valueBytes);
-      console.log(`====`);
       if (type === 0) {
         return valueBytes.toString(); // String type
       } else if (type === 1) {
@@ -90,11 +85,6 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     }
     const valueBuffer = byteString.subarray(0, valueEnd);
     const idBuffer = byteString.subarray(valueEnd + 1);
-    console.log(byteString);
-    console.log(valueBuffer);
-    console.log(idBuffer);
-    console.log(`=======`);
-    console.log(`=======`);
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
   }
 
@@ -109,8 +99,11 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
     return key2.localeCompare(key1);
   }
   keyToBytes(key: string): ByteString {
+    console.log(key);
+    console.log('--------------');
     const bufferNull = Buffer.from([0x00]);
-    return Buffer.concat([Buffer.from(key), bufferNull]);
+    const bufferString = Buffer.from(key);
+    return Buffer.concat([bufferString, bufferNull]);
   }
   valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);

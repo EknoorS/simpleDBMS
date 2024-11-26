@@ -62,7 +62,7 @@ describe.each([Database])('Database: minimal requirements', () => {
     expect(f2.value).toEqual(5);
     expect(f3.value).toEqual(5);
 
-    expect(database.createCursor('name', 'length', 0, true)).toBeDefined();
+    expect(database.createCursor('name', 'length', { value: 0, id: false }, true)).toBeDefined();
 
     await database.deleteField('name', 2, 'length');
     await expect(database.getField('name', 2, 'size')).rejects.toThrowError();
@@ -153,7 +153,7 @@ describe.each([Database])('Database: use cases', () => {
     const document = new Set<Field>() as Document;
     document.add(fieldId).add(fieldPopulation);
     await database.createDocument(document, 'name');
-    const cursor = await database.createCursor('name', 'population', 10000, false);
+    const cursor = await database.createCursor('name', 'population', { value: 10000, id: false }, false);
     expect(cursor).toBeDefined();
   });
   test('delete document from collection', async () => {
@@ -308,10 +308,12 @@ describe.each([Database])('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
+    const fieldId: Field = { name: 'id', value: 1 };
+    const fieldPopulation: Field = { name: 'population', value: 'thousand' };
     const document = new Set<Field>() as Document;
     document.add(fieldId).add(fieldPopulation);
+    console.log('\n');
+    console.log('==>', document);
     await database.createDocument(document, 'name');
     expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
     expect((await database.getCollection('name')).documents.size).toEqual(1);
