@@ -101,6 +101,7 @@ describe.each([Database])('Database: use cases', () => {
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('testCollection');
     expect(await database.getCollectionNames()).toHaveLength(1);
+    await dbFile.sync();
     await dbFile.close();
     // simulating closing and later reopening the file
     await dbFile.open();
