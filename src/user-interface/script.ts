@@ -77,44 +77,57 @@ function populateDocuments(
   visibleFields: string[],
 ): void {
   const documentList = document.getElementById('document-list') as HTMLElement;
-
   documentList.innerHTML = '';
   documents.forEach((doc) => {
-    const div = document.createElement('div');
-    div.className = 'document';
-    visibleFields.forEach((field) => {
-      div.innerHTML += '<span class="field-value">' + doc.get(field) + '</span>';
-    });
-    const buttonsDiv = document.createElement('div');
-
-    const editDoc = document.createElement('button');
-    editDoc.classList.add('small-button');
-    const editImg = document.createElement('img');
-    editImg.setAttribute('src','images/modify.png')
-    editImg.setAttribute('id','edit-icon')
-    editDoc.appendChild(editImg)
-    editDoc.addEventListener('click', () => {
-      openPopup()
-      populateEditDocument(doc);
-    })
-    buttonsDiv.appendChild(editDoc)
-    buttonsDiv.classList.add('document-button-container')
-
-    const deleteDoc = document.createElement('button');
-    deleteDoc.classList.add('small-button');
-    const deleteImg = document.createElement('img');
-    deleteImg.setAttribute('src','images/delete.png')
-    deleteImg.setAttribute('id','delete-icon')
-    deleteDoc.appendChild(deleteImg)
-    deleteDoc.addEventListener('click', () => {
-      //eknoor function to delete document
-      console.log(doc);
-    })
-    buttonsDiv.appendChild(deleteDoc)
-
-    div.appendChild(buttonsDiv);
-    documentList.appendChild(div);
+    populateDocument(documentList, doc, visibleFields);  
   });
+}
+
+function populateDocument(
+  documentList: HTMLElement,
+  doc: Map<string,string|number|boolean>,
+  visibleFields: string[]
+): void {
+  const div = document.createElement('div');
+  div.className = 'document';
+  visibleFields.forEach((field) => {
+    if (typeof doc.get(field) === 'undefined') {
+      div.innerHTML += '<span class="field-value" id="field-value-' + field + '"></span>';
+    } 
+    else {
+      div.innerHTML += '<span class="field-value" id="field-value-' + field + '">' + doc.get(field) + '</span>';
+    }
+  });
+  const buttonsDiv = document.createElement('div');
+
+  const editDoc = document.createElement('button');
+  editDoc.classList.add('small-button');
+  const editImg = document.createElement('img');
+  editImg.setAttribute('src','images/modify.png')
+  editImg.setAttribute('id','edit-icon')
+  editDoc.appendChild(editImg)
+  editDoc.addEventListener('click', () => {
+    openPopup()
+    populateEditDocument(doc, div);
+  })
+  buttonsDiv.appendChild(editDoc)
+  buttonsDiv.classList.add('document-button-container')
+
+  const deleteDoc = document.createElement('button');
+  deleteDoc.classList.add('small-button');
+  const deleteImg = document.createElement('img');
+  deleteImg.setAttribute('src','images/delete.png')
+  deleteImg.setAttribute('id','delete-icon')
+  deleteDoc.appendChild(deleteImg)
+  deleteDoc.addEventListener('click', () => {
+    //eknoor function to delete document
+    documentList.removeChild(div);
+    console.log(doc);
+  })
+  buttonsDiv.appendChild(deleteDoc)
+
+  div.appendChild(buttonsDiv);
+  documentList.appendChild(div);
 }
 
 function populateAddCollection(): void {
@@ -144,7 +157,10 @@ function populateAddCollection(): void {
   popupBody.appendChild(makeCollectionButton);
 }
 
-function populateEditDocument(doc: Map<string,string|number|boolean>) {
+function populateEditDocument(
+  doc: Map<string,string|number|boolean>,
+  docDiv: HTMLDivElement,
+): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -166,11 +182,12 @@ function populateEditDocument(doc: Map<string,string|number|boolean>) {
   })
 
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
-  applyChangesButton.textContent = 'Apply Changes'
+  applyChangesButton.textContent = 'Ok'
   applyChangesButton.addEventListener('click', () => {
     const newDoc = getNewFieldValues(doc);
     //eknoor function to change document
     console.log(newDoc);
+    updateDocumentFields(docDiv,newDoc);
     closePopup();
   })
   popupBody.appendChild(applyChangesButton);
@@ -268,6 +285,20 @@ function closePopup() {
   overlay.classList.add('hidden')
 }
 
+function updateDocumentFields(
+  docDiv: HTMLDivElement,
+  newDoc: Map<string, string|number|boolean>
+): void {
+  Array.from(docDiv.getElementsByClassName('field-value')).forEach(span => {
+    let key = span.getAttribute('id');
+    if (key) {
+      key = key.slice(12,key.length);
+      const newValue = newDoc.get(key);
+      if (typeof newValue !== 'undefined') span.textContent = newValue.toString()
+    }
+  })
+}
+
 /**
  * TODO: documentation
  *  */
@@ -288,7 +319,7 @@ async function main() {
   doc1.set('id', 'New York');
   doc1.set('Population', 8419000);
   doc1.set('Country', 'USA');
-  doc1.set('Is Capital', false);
+  //doc1.set('Is Capital', false);
   const doc2 = new Map<string, string | number | boolean>();
   doc2.set('id', 'Tokyo');
   doc2.set('Population', 13929000);
