@@ -7,8 +7,6 @@ import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig } from './btreeco
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import { constants } from 'buffer';
-
 /**
  * Type for values of Field objects
  */
@@ -157,17 +155,16 @@ export class Database {
    */
   public async deleteDocument(documentId: Value, collectionName: string): Promise<void> {
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
-    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-    const documentBlockAddress = await documentBTree.get(documentId);
-    if (!documentBlockAddress) {
-      throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
-    }
-    // Load document
-    const serializedDocument = await this.file.read(documentBlockAddress);
-    await this.file.free(documentBlockAddress);
-    const document: Document = new Set(JSON.parse(serializedDocument.toString()) as Field[]);
-    // Remove references in Field BTrees
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
+    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const documentAddressInFile = await documentBTree.get(documentId);
+    const document = await this.deleteDocumentFromAddress(
+      documentBTree,
+      documentId,
+      collectionName,
+      documentAddressInFile,
+    );
+    // Remove references in Field BTrees
     let idValue: Value;
     for (const field of document) {
       if (field.name === 'id') {
@@ -181,12 +178,26 @@ export class Database {
         const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file, fieldBTreeData);
         const key: FieldBTreeKey = { id: idValue!, value: field.value };
         await fieldBTree.remove(key);
-
-        // /!\ Optionally, free Field BTree if empty
       }
     }
-    await documentBTree.remove(documentId);
     return;
+  }
+
+  private async deleteDocumentFromAddress(
+    documentBTree: BTree<Value, VirtualAddress>,
+    documentId: Value,
+    collectionName: string,
+    documentAddressInFile?: VirtualAddress,
+  ): Promise<Document> {
+    if (documentAddressInFile === undefined) {
+      throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
+    }
+    // Load document
+    const serializedDocument = await this.file.read(documentAddressInFile);
+    await this.file.free(documentAddressInFile);
+    const document: Document = new Set(JSON.parse(serializedDocument.toString()) as Field[]);
+    await documentBTree.remove(documentId);
+    return document;
   }
 
   /**
@@ -256,32 +267,62 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
-    // Read root pointer of the collections BTree from the zero block
-    const zeroBlock = await this.file.read(0, 8);
-    const collectionsBTreeAddress = bytesToPointer(zeroBlock);
-    // Load BTree of collections
-    const collectionsBTree = new BTree<string, VirtualAddress>(
-      new StringVAConfig(),
-      this.file,
-      collectionsBTreeAddress,
-    ); // ERROR because File still has to change to BlockFile in BTree.mts
+    const collectionsBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, 0);
     const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
-    // Check if collection with name exists
-    if (collectionZeroBlockAddress === undefined) {
-      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
-    }
-    // Get collection zero block data
-    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress);
+    if (collectionZeroBlockAddress === undefined)
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
     const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
     const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
-    // Free all space taken up by the collection
+    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
 
-    // /!\ TO BE IMPLEMENTED: DELETE documentBTree AND all documents AND indexBTree
-
+    let retrievedFromDocumentBTree = await documentBTree.next();
+    while (retrievedFromDocumentBTree !== undefined) {
+      const currentId = retrievedFromDocumentBTree[0];
+      const currentAddress = retrievedFromDocumentBTree[1];
+      const hint = retrievedFromDocumentBTree[2];
+      await this.deleteDocumentFromAddress(documentBTree, currentId, collectionName, currentAddress);
+      retrievedFromDocumentBTree = await documentBTree.next(currentId, hint);
+    }
+    const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
+    let retrievedFromIndexBTree = await indexBTree.next();
+    while (retrievedFromIndexBTree !== undefined) {
+      const currentName = retrievedFromIndexBTree[0];
+      const currentAddress = retrievedFromIndexBTree[1];
+      const hint = retrievedFromIndexBTree[2];
+      await this.deleteFieldBTree(currentAddress);
+      retrievedFromIndexBTree = await indexBTree.next(currentName, hint);
+    }
+    await this.deleteIndexBTree(indexBTreeRoot);
     await this.file.free(collectionZeroBlockAddress);
     await collectionsBTree.remove(collectionName);
     return;
   }
+
+  private async deleteFieldBTree(root: VirtualAddress) {
+    const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file, root);
+    let retrievedFromBTree = await fieldBTree.next();
+    while (retrievedFromBTree !== undefined) {
+      const currentToRemove = retrievedFromBTree[0];
+      await fieldBTree.remove(currentToRemove);
+      const hint = retrievedFromBTree[2];
+      retrievedFromBTree = await fieldBTree.next(currentToRemove, hint);
+    }
+    await this.file.free(root);
+  }
+
+  private async deleteIndexBTree(root: VirtualAddress) {
+    const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, root);
+    let retrievedFromBTree = await indexBTree.next();
+    while (retrievedFromBTree !== undefined) {
+      const currentToRemove = retrievedFromBTree[0];
+      await indexBTree.remove(currentToRemove);
+      const hint = retrievedFromBTree[2];
+      retrievedFromBTree = await indexBTree.next(currentToRemove, hint);
+    }
+    await this.file.free(root);
+  }
+
   /**
    * Rename collection
    *
