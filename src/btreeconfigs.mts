@@ -99,8 +99,6 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
     return key2.localeCompare(key1);
   }
   keyToBytes(key: string): ByteString {
-    console.log(key);
-    console.log('--------------');
     const bufferNull = Buffer.from([0x00]);
     const bufferString = Buffer.from(key);
     return Buffer.concat([bufferString, bufferNull]);

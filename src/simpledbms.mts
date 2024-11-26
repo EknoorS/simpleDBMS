@@ -124,13 +124,10 @@ export class Database {
       if (field.name === undefined) throw new Error('HOW CAN THIS BE UNDEFINED');
       if (field.value === undefined) throw new Error('HOW CAN THIS BE UNDEFINED');
       if (!field.name.startsWith('_')) {
-        console.log(field);
         let fieldBTreeAddress = await indexBTree.get(field.name);
         // Check if field already exists
         if (fieldBTreeAddress === undefined) {
           fieldBTreeAddress = await this.file.alloc();
-          console.log(field.name);
-          console.log('======================');
           await indexBTree.insert(field.name, fieldBTreeAddress);
         }
         const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(

@@ -312,8 +312,7 @@ describe.each([Database])('Database: use cases', () => {
     const fieldPopulation: Field = { name: 'population', value: 'thousand' };
     const document = new Set<Field>() as Document;
     document.add(fieldId).add(fieldPopulation);
-    console.log('\n');
-    console.log('==>', document);
+
     await database.createDocument(document, 'name');
     expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
     expect((await database.getCollection('name')).documents.size).toEqual(1);
