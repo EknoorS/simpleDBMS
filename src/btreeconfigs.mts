@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
-// @date: 2024-11-24
+// @date: 2024-11-26
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
@@ -57,6 +57,11 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     const parseBuffer = (buffer: ByteString): Value => {
       const type = buffer[0]; // The first byte indicates the type
       const valueBytes = buffer.subarray(1); // The rest contains the value
+
+      console.log(buffer);
+      console.log(type);
+      console.log(valueBytes);
+      console.log(`====`);
       if (type === 0) {
         return valueBytes.toString(); // String type
       } else if (type === 1) {
@@ -72,7 +77,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     let valueEnd;
     if (valueType === 0) {
       // String type: find the length of the string
-      valueEnd = byteString.indexOf(0);
+      valueEnd = byteString.subarray(1).indexOf(0) + 1;
       if (valueEnd < 0) throw new Error('something is wrong');
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
@@ -84,7 +89,12 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
       throw new Error(`Unknown type for value: ${valueType}`);
     }
     const valueBuffer = byteString.subarray(0, valueEnd);
-    const idBuffer = byteString.subarray(valueEnd);
+    const idBuffer = byteString.subarray(valueEnd + 1);
+    console.log(byteString);
+    console.log(valueBuffer);
+    console.log(idBuffer);
+    console.log(`=======`);
+    console.log(`=======`);
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
   }
 
@@ -93,7 +103,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
   }
 }
 
-export class CollectionBTreeConfig implements BTreeConfig<string, VirtualAddress> {
+// This config is used for the CollectionBTree and the IndexBTree
+export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
     return key2.localeCompare(key1);
   }
@@ -113,27 +124,6 @@ export class CollectionBTreeConfig implements BTreeConfig<string, VirtualAddress
   }
 }
 
-export class IndexBTreeConfig implements BTreeConfig<string, VirtualAddress> {
-  compareKeys(key1: string, key2: string): number {
-    return key2.localeCompare(key1);
-  }
-  keyToBytes(key: string): ByteString {
-    const bufferNull = Buffer.from([0x00]);
-    return Buffer.concat([Buffer.from(key), bufferNull]);
-  }
-  valueToBytes(value: VirtualAddress): ByteString {
-    return pointerToBytes(value);
-  }
-  bytesToKey(startBuffer: ByteString): [string, number] {
-    const nullByteIndex = startBuffer.indexOf(0);
-    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-  }
-  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer), VIRTUAL_ADDRESS_LENGTH];
-  }
-}
-
-//TO BE IMPLEMENTED: keyToBytes and BytesToKey
 export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
   compareKeys(key1: Value, key2: Value): number {
     const compareIds = (id1: Value, id2: Value): number => {
@@ -185,7 +175,7 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     let valueEnd;
     if (valueType === 0) {
       // String type: find the length of the string
-      valueEnd = byteString.indexOf(0);
+      valueEnd = byteString.subarray(1).indexOf(0) + 1;
       if (valueEnd < 0) throw new Error('something is wrong');
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
