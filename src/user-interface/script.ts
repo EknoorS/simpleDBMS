@@ -88,10 +88,45 @@ function populateDocuments(
   });
 }
 
-/*function populateAddCollection(popupWindow: HTMLElement): void {
-  popupWindow.innerHTML = '' + popupWindow.innerHTML;
-  return;
-}*/
+function populateAddCollection(): void {
+  const popupHeader = document.getElementById('popup-header') as HTMLDivElement;
+  popupHeader.innerHTML = '';
+  //add title
+  const title = document.createElement('h4');
+  title.textContent = 'Add New Collection';
+  popupHeader.appendChild(title);
+  //add close button
+  const closePopupButton = document.createElement('button') as HTMLInputElement;
+  closePopupButton.textContent = 'x'
+  closePopupButton.classList.add('close-button')
+  closePopupButton.addEventListener('click', closePopup);
+  popupHeader.appendChild(closePopupButton);
+
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+  const collectionNameDiv = document.createElement('div');
+  collectionNameDiv.classList.add('collection-name');
+  const labelName = document.createElement('label');
+  labelName.textContent = 'Name:'
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.placeholder = 'enter collection name' 
+  nameInput.setAttribute('id','collection-name-input-box')
+  collectionNameDiv.appendChild(labelName)
+  collectionNameDiv.appendChild(nameInput)
+  popupBody.appendChild(collectionNameDiv);
+
+  const makeCollectionButton = document.createElement('button');
+  makeCollectionButton.textContent = 'Make Collection'
+  makeCollectionButton.addEventListener('click', () => {
+    const colName = nameInput.value;
+    // eknoor function to make collection
+    console.log(colName);
+    closePopup();
+  })
+  popupBody.appendChild(makeCollectionButton);
+
+}
 
 /**
  * TO DO: documentation
@@ -129,6 +164,18 @@ function handleCollectionClick(
     populateFields(fields);
     updateView(docs, visibleFields);
   }
+}
+
+function openPopup() {
+  const overlay = document.getElementById("overlay") as HTMLDivElement;
+  overlay.classList.remove('hidden')
+  overlay.classList.add('visible')
+}
+
+function closePopup() {
+  const overlay = document.getElementById("overlay") as HTMLDivElement;
+  overlay.classList.remove('visible');
+  overlay.classList.add('hidden')
 }
 
 /**
@@ -201,19 +248,8 @@ async function main() {
 
   const colAddButton= document.getElementById('add-collection') as HTMLInputElement;
   colAddButton.addEventListener('click', () => {
-    const overlay = document.getElementById("overlay") as HTMLDivElement;
-    overlay.classList.remove('hidden')
-    overlay.classList.add('visible')
-    /*const popupWindow = document.getElementById("popup-window") as HTMLElement;
-    populateAddCollection(popupWindow);*/
-  });
-
-  const closePopupButton = document.getElementById("close-popup") as HTMLInputElement;
-  closePopupButton.addEventListener('click', () => {
-    const overlay = document.getElementById("overlay") as HTMLDivElement;
-    console.log('hello')
-    overlay.classList.remove('visible');
-    overlay.classList.add('hidden')
+    openPopup();
+    populateAddCollection();
   });
 
   const defaultColName = 'cities';

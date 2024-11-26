@@ -109,11 +109,43 @@ button:hover {
   z-index: 1000;
 }
 
-
 .popup-window {
   background: white;
-  padding: 20px;
+  height: auto; 
+  padding: 10px;
   border-radius: 8px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
   text-align: center;
+}
+
+.popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.close-button {
+  width: 30px;
+  height: 30px;
+   
+  position: relative;
+}
+
+.popup-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.collection-name {
+  display: flex;
+}
+
+.field-picker {
+  display: flex;
+}
+
+#collection-name-input-box {
+  padding: 0;
+  margin-top: 0;
+  margin-left: 20px;
 }
