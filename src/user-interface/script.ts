@@ -5,15 +5,13 @@
  *
  */
 async function populateCollections(
-  colHTMLEl: HTMLElement,
   collections: string[],
-  fieldsContainer: HTMLElement,
   visibleFields: string[],
-  documentHeader: HTMLElement,
-  documentList: HTMLElement,
   colDocs: Map<string, Map<string, string | number | boolean>[]>,
   colFields: Map<string, string[]>,
 ): Promise<void> {
+  const colHTMLEl = document.getElementById('collections') as HTMLElement;
+
   colHTMLEl.innerHTML = '';
   await fetch('/api/collection-names')
     .then((response) => response.json())
@@ -29,7 +27,7 @@ async function populateCollections(
     button.setAttribute('class', 'collection-button');
     button.innerHTML = colName;
     button.addEventListener('click', () => {
-      handleCollectionClick(button, fieldsContainer, visibleFields, documentHeader, documentList, colDocs, colFields);
+      handleCollectionClick(button, visibleFields, colDocs, colFields);
     });
     li.appendChild(button);
     console.log(li);
@@ -40,14 +38,9 @@ async function populateCollections(
 /**
  * TODO: documentation
  *  */
-function populateFields(
-  fieldsContainer: HTMLElement,
-  fields: Array<string>,
-  visibleFields: string[],
-  documentHeader: HTMLElement,
-  documentList: HTMLElement,
-  currentCollectionDocs: Array<Map<string, string | number | boolean>>,
-): void {
+function populateFields(fields: Array<string>): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+
   fieldsContainer.innerHTML = '';
   fields.forEach((field) => {
     if (field !== 'id') {
@@ -56,9 +49,6 @@ function populateFields(
       checkbox.setAttribute('type', 'checkbox');
       checkbox.setAttribute('name', 'field');
       checkbox.setAttribute('value', field);
-      checkbox.addEventListener('change', () =>
-        handleFieldChange(checkbox, visibleFields, documentHeader, documentList, currentCollectionDocs),
-      );
       label.innerHTML = label.innerHTML + field;
       label.appendChild(checkbox);
       fieldsContainer.appendChild(label);
@@ -69,7 +59,9 @@ function populateFields(
 /**
  * TODO: documentation
  *  */
-function populateHeader(documentHeader: HTMLElement, visibleFields: string[]) {
+function populateHeader(visibleFields: string[]) {
+  const documentHeader= document.getElementById('document-header') as HTMLElement;
+
   documentHeader.innerHTML = '';
   visibleFields.forEach((field) => {
     documentHeader.innerHTML += '<span class="field">' + field + '</span>';
@@ -80,10 +72,11 @@ function populateHeader(documentHeader: HTMLElement, visibleFields: string[]) {
  * TODO: documentation
  *  */
 function populateDocuments(
-  documentList: HTMLElement,
   documents: Array<Map<string, string | number | boolean>>,
   visibleFields: string[],
 ): void {
+  const documentList = document.getElementById('document-list') as HTMLElement;
+
   documentList.innerHTML = '';
   documents.forEach((doc) => {
     const div = document.createElement('div');
@@ -95,25 +88,25 @@ function populateDocuments(
   });
 }
 
+/*function populateAddCollection(popupWindow: HTMLElement): void {
+  popupWindow.innerHTML = '' + popupWindow.innerHTML;
+  return;
+}*/
+
 /**
- * TODO: documentation
- *  */
-function handleFieldChange(
-  element: HTMLInputElement,
-  visibleFields: string[],
-  documentHeader: HTMLElement,
-  documentList: HTMLElement,
-  currentCollectionDocs: Array<Map<string, string | number | boolean>>,
-): void {
-  const field = element.getAttribute('value');
-  if (element.checked && field) {
-    if (!visibleFields.includes(field)) {
-      visibleFields.push(field);
+ * TO DO: documentation
+ */
+function handleFieldChange(): string[] {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  const output: string[] = ['id']
+
+  Array.from(fieldsContainer.getElementsByTagName('input')).forEach(field => {
+    if (field.checked) {
+      const temp = field.getAttribute('value');
+      if (temp) output.push(temp);
     }
-  } else {
-    visibleFields = visibleFields.filter((f) => f !== field);
-  }
-  updateView(documentHeader, documentList, currentCollectionDocs, visibleFields);
+  });
+  return output;
 }
 
 /**
@@ -121,10 +114,7 @@ function handleFieldChange(
  *  */
 function handleCollectionClick(
   element: HTMLButtonElement,
-  fieldsContainer: HTMLElement,
   visibleFields: string[],
-  documentHeader: HTMLElement,
-  documentList: HTMLElement,
   collectionsDocs: Map<string, Map<string, string | number | boolean>[]>,
   collectionsFields: Map<string, string[]>,
 ): void {
@@ -136,8 +126,8 @@ function handleCollectionClick(
     const docs = temp1 ? temp1 : new Array<Map<string, string | number | boolean>>();
     const temp2 = collectionsFields.get(col);
     const fields = temp2 ? temp2 : ['id'];
-    populateFields(fieldsContainer, fields, visibleFields, documentHeader, documentList, docs);
-    updateView(documentHeader, documentList, docs, visibleFields);
+    populateFields(fields);
+    updateView(docs, visibleFields);
   }
 }
 
@@ -145,13 +135,11 @@ function handleCollectionClick(
  * TODO: documentation
  *  */
 function updateView(
-  documentHeader: HTMLElement,
-  documentList: HTMLElement,
   currentCollectionDocs: Array<Map<string, string | number | boolean>>,
   visibleFields: string[],
 ): void {
-  populateHeader(documentHeader, visibleFields);
-  populateDocuments(documentList, currentCollectionDocs, visibleFields);
+  populateHeader(visibleFields);
+  populateDocuments(currentCollectionDocs, visibleFields);
 }
 
 /**
@@ -195,37 +183,45 @@ async function main() {
   collectionsFields.set('cities', cities.fields);
   collectionsFields.set('places', places.fields);
 
-  const collectionsOrNull: HTMLElement | null = document.getElementById('collections');
-  const fieldsContainerOrNull: HTMLElement | null = document.getElementById('fields');
-  const documentHeaderOrNull: HTMLElement | null = document.getElementById('document-header');
-  const documentListOrNull: HTMLElement | null = document.getElementById('document-list');
+  let visibleFields = ['id'] as string[];
 
-  if (collectionsOrNull && fieldsContainerOrNull && documentHeaderOrNull && documentListOrNull) {
-    const collections: HTMLElement = collectionsOrNull;
-    const fieldsContainer: HTMLElement = fieldsContainerOrNull;
-    const documentHeader: HTMLElement = documentHeaderOrNull;
-    const documentList: HTMLElement = documentListOrNull;
+  const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
+  fieldButton.addEventListener('click', () => {
+    visibleFields = handleFieldChange()
+    updateView(defaultColDocs, visibleFields);
+  });
 
-    const visibleFields = ['id'] as string[];
+  await populateCollections(
+    collectionsNames,
+    visibleFields,
+    collectionsDocs,
+    collectionsFields,
+  );
 
-    await populateCollections(
-      collections,
-      collectionsNames,
-      fieldsContainer,
-      visibleFields,
-      documentHeader,
-      documentList,
-      collectionsDocs,
-      collectionsFields,
-    );
 
-    const defaultColName = 'cities';
-    const temp1 = collectionsFields.get(defaultColName);
-    const defaultColFields = temp1 ? temp1 : ['id'];
-    const temp2 = collectionsDocs.get(defaultColName);
-    const defaultColDocs = temp2 ? temp2 : new Array<Map<string, string | number | boolean>>();
-    populateFields(fieldsContainer, defaultColFields, visibleFields, documentHeader, documentList, defaultColDocs);
-    updateView(documentHeader, documentList, defaultColDocs, visibleFields);
-  } else throw new Error('HTMLElement not found');
+  const colAddButton= document.getElementById('add-collection') as HTMLInputElement;
+  colAddButton.addEventListener('click', () => {
+    const overlay = document.getElementById("overlay") as HTMLDivElement;
+    overlay.classList.remove('hidden')
+    overlay.classList.add('visible')
+    /*const popupWindow = document.getElementById("popup-window") as HTMLElement;
+    populateAddCollection(popupWindow);*/
+  });
+
+  const closePopupButton = document.getElementById("close-popup") as HTMLInputElement;
+  closePopupButton.addEventListener('click', () => {
+    const overlay = document.getElementById("overlay") as HTMLDivElement;
+    console.log('hello')
+    overlay.classList.remove('visible');
+    overlay.classList.add('hidden')
+  });
+
+  const defaultColName = 'cities';
+  const temp1 = collectionsFields.get(defaultColName);
+  const defaultColFields = temp1 ? temp1 : ['id'];
+  const temp2 = collectionsDocs.get(defaultColName);
+  const defaultColDocs = temp2 ? temp2 : new Array<Map<string, string | number | boolean>>();
+  populateFields(defaultColFields);
+  updateView(defaultColDocs, visibleFields);
 }
 main().catch(console.error);
