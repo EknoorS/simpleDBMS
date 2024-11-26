@@ -66,6 +66,7 @@ function populateHeader(visibleFields: string[]) {
   visibleFields.forEach((field) => {
     documentHeader.innerHTML += '<span class="field">' + field + '</span>';
   });
+  documentHeader.innerHTML += '<span class="dummy-span"></span>';
 }
 
 /**
@@ -82,26 +83,42 @@ function populateDocuments(
     const div = document.createElement('div');
     div.className = 'document';
     visibleFields.forEach((field) => {
-      div.innerHTML += '<span>' + doc.get(field) + '</span>';
+      div.innerHTML += '<span class="field-value">' + doc.get(field) + '</span>';
     });
+    const buttonsDiv = document.createElement('div');
+
+    const editDoc = document.createElement('button');
+    editDoc.classList.add('small-button');
+    const editImg = document.createElement('img');
+    editImg.setAttribute('src','images/modify.png')
+    editImg.setAttribute('id','edit-icon')
+    editDoc.appendChild(editImg)
+    editDoc.addEventListener('click', () => {
+      openPopup()
+      populateEditDocument(doc);
+    })
+    buttonsDiv.appendChild(editDoc)
+    buttonsDiv.classList.add('document-button-container')
+
+    const deleteDoc = document.createElement('button');
+    deleteDoc.classList.add('small-button');
+    const deleteImg = document.createElement('img');
+    deleteImg.setAttribute('src','images/delete.png')
+    deleteImg.setAttribute('id','delete-icon')
+    deleteDoc.appendChild(deleteImg)
+    deleteDoc.addEventListener('click', () => {
+      //eknoor function to delete document
+      console.log(doc);
+    })
+    buttonsDiv.appendChild(deleteDoc)
+
+    div.appendChild(buttonsDiv);
     documentList.appendChild(div);
   });
 }
 
 function populateAddCollection(): void {
-  const popupHeader = document.getElementById('popup-header') as HTMLDivElement;
-  popupHeader.innerHTML = '';
-  //add title
-  const title = document.createElement('h4');
-  title.textContent = 'Add New Collection';
-  popupHeader.appendChild(title);
-  //add close button
-  const closePopupButton = document.createElement('button') as HTMLInputElement;
-  closePopupButton.textContent = 'x'
-  closePopupButton.classList.add('close-button')
-  closePopupButton.addEventListener('click', closePopup);
-  popupHeader.appendChild(closePopupButton);
-
+  populatePopupHeader('Add New Collection')
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
   const collectionNameDiv = document.createElement('div');
@@ -125,7 +142,53 @@ function populateAddCollection(): void {
     closePopup();
   })
   popupBody.appendChild(makeCollectionButton);
+}
 
+function populateEditDocument(doc: Map<string,string|number|boolean>) {
+  populatePopupHeader('Edit Document');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+
+  doc.forEach((value: string|number|boolean, key: string) => {
+    const editField = document.createElement('div');
+    editField.classList.add("edit-field")
+    const label = document.createElement('label');
+    label.textContent = key + ':';
+    label.setAttribute('for','field-edit-input-box-'+key)
+    const fieldInput = document.createElement('input');
+    fieldInput.type = 'text';
+    fieldInput.placeholder = value.toString()
+    fieldInput.classList.add('field-edit-input-box')
+    fieldInput.setAttribute('id','field-edit-input-box-'+key)
+    editField.appendChild(label)
+    editField.appendChild(fieldInput)
+    popupBody.appendChild(editField)
+  })
+
+  const applyChangesButton = document.createElement('button') as HTMLInputElement;
+  applyChangesButton.textContent = 'Apply Changes'
+  applyChangesButton.addEventListener('click', () => {
+    const newDoc = getNewFieldValues(doc);
+    //eknoor function to change document
+    console.log(newDoc);
+    closePopup();
+  })
+  popupBody.appendChild(applyChangesButton);
+}
+
+function populatePopupHeader(titleString: string) {
+  const popupHeader = document.getElementById('popup-header') as HTMLDivElement;
+  popupHeader.innerHTML = '';
+  //add title
+  const title = document.createElement('h4');
+  title.textContent = titleString;
+  popupHeader.appendChild(title);
+  //add close button
+  const closePopupButton = document.createElement('button') as HTMLInputElement;
+  closePopupButton.textContent = 'x'
+  closePopupButton.classList.add('close-button')
+  closePopupButton.addEventListener('click', closePopup);
+  popupHeader.appendChild(closePopupButton);
 }
 
 /**
@@ -164,6 +227,33 @@ function handleCollectionClick(
     populateFields(fields);
     updateView(docs, visibleFields);
   }
+}
+
+function getNewFieldValues(
+  doc: Map<string,string|number|boolean>
+): Map<string,string|number|boolean> {
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  const output = new Map<string,string|number|boolean>();
+  Array.from(popupBody.getElementsByClassName('edit-field')).forEach(editField => {
+    const temp = editField.getElementsByTagName('label')[0].textContent;
+    let key = temp ? temp : "";
+    key = key.slice(0,key.length-1)
+    const textInput = editField.getElementsByTagName('input')[0].value;
+    if (!textInput) {
+      const oldValue = doc.get(key);
+      if (typeof oldValue !== 'undefined') output.set(key, oldValue);
+    }
+    else if (textInput === 'true') output.set(key, true)
+    else if (textInput === 'false') output.set(key, false)
+    else {
+      const numericValue = Number(textInput)
+      if (!isNaN(numericValue)) {
+        output.set(key, numericValue)
+      }
+      else output.set(key, textInput)
+    }
+  });
+  return output;
 }
 
 function openPopup() {

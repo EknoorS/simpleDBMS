@@ -84,6 +84,10 @@ button:hover {
   padding: 5px;
 }
 
+.field-value {
+  padding: 5px;
+}
+
 .fields-section label {
   display: block;
   margin-bottom: 5px;
@@ -148,4 +152,41 @@ button:hover {
   padding: 0;
   margin-top: 0;
   margin-left: 20px;
+}
+
+.field-edit-input-box {
+  padding: 0;
+  margin-top: 0;
+}
+
+#delete-icon {
+  margin: 0;
+  width: 10px;
+  height: 10px;
+}
+
+#edit-icon {
+  margin: 0;
+  width: 10px;
+  height: 10px;
+}
+
+.document-button-container {
+  justify-self: end;
+}
+
+.small-button {
+  margin: 0.2rem 0;
+  padding: 2px;
+  width: 20px;
+  height: 20px;
+  background-color: #e0e0e0;
+  border: 1px solid #ccc;
+  cursor: pointer;
+  justify-self: end;
+}
+
+.edit-field {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
 }
