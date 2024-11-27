@@ -10,6 +10,7 @@ export const BLOCK_SIZE = 4096;
 
 export type VirtualAddress = number;
 const OFFSET_MASK = (BLOCK_SIZE - 1) >>> 0;
+/* c8 ignore next unreachable */
 if (OFFSET_MASK + 1 !== BLOCK_SIZE) throw new Error(`Arithmetic error: 32bit overflow!!!`);
 function decomposeAddress(address: number): [blockId: number, offset: number] {
   const offset = address & OFFSET_MASK;
@@ -128,7 +129,7 @@ export class InMemoryBlockFileMock {
     );
   }
 
-  /* c8 ignore next 4 */
+  /* c8 ignore next 4 debug */
   public async printDiagram(action: string) {
     console.log(`${action}: Length: ${this.file.length} blocks`);
     return Promise.resolve();
@@ -225,7 +226,7 @@ export class PageTableFile {
   ): Promise<PageTableFile> {
     if (BLOCK_SIZEoverwriteInBytes & (BLOCK_SIZEoverwriteInBytes - 1) || BLOCK_SIZEoverwriteInBytes < 32)
       throw new Error('BLOCK_SIZEow must be a power of two greater than 16');
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (debug > 0) console.log('\nOpening...');
     let fSize: NumberOfBytes = BLOCK_SIZEoverwriteInBytes * 2, // zero block + backref block
       root: PhysicalBlockId = 0,
@@ -245,6 +246,7 @@ export class PageTableFile {
       fSize = buf0.readDoubleLE(8);
       if (fSize > size) throw new Error(`${fSize - size} bytes lost!!!`);
       else if (!silently && fSize < size)
+        /* c8 ignore next silent */
         console.error(`${size - fSize} extra bytes found. The database was not saved correctly.`);
       const freePtr = buf0.readDoubleLE(16);
       [freewritable, freereadonly] = await this.readFreeList(
@@ -254,6 +256,7 @@ export class PageTableFile {
         BLOCK_SIZEoverwriteInBytes / 8,
       );
       if (!rootPA) {
+        /* c8 ignore next silent */
         if (!silently) console.error('File is not a database. Overwriting...');
         shouldInit = true;
       }
@@ -275,11 +278,11 @@ export class PageTableFile {
     );
     if (shouldInit) {
       await file.truncate(fSize);
-      if ((await ptf.alloc()) !== 0) throw new Error('Failed to allocate root');
+      await ptf.alloc(undefined, false, 0); // alloc the zero-block
     }
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (debug > 0) console.log(`Opened ${root}`);
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (debug === -1) await ptf.printDiagram('Opened');
     return ptf;
   }
@@ -307,7 +310,7 @@ export class PageTableFile {
     }
     await this.realFile.write(pBlock, pBlockId2 * this.BLOCK_SIZE);
     await this._free(pBlockId);
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (this.debug > 1) console.log(`  Duped ${pBlockId} -> ${pBlockId2}`);
     return pBlockId2;
   }
@@ -319,10 +322,11 @@ export class PageTableFile {
     newPTE: number,
   ): Promise<void> {
     const oldPTE = this.getPTE(parentPage, parentPageA);
+    /* c8 ignore next unreachable */
     if (!this.writable.has(parentPagePBlockId)) throw new Error(`Parent page ${parentPagePBlockId} not writable.`);
     parentPage.writeDoubleLE(newPTE, parentPageA * 8);
     await this.realFile.write(parentPage, parentPagePBlockId * this.BLOCK_SIZE);
-    /* c8 ignore next 4 */
+    /* c8 ignore next 4 debug */
     if (this.debug > 1)
       console.log(
         `    Updated ${parentPagePBlockId}:${parentPageA} to ${JSON.stringify(this.getPTE(parentPage, parentPageA))} (was ${JSON.stringify(oldPTE)})`,
@@ -423,7 +427,7 @@ export class PageTableFile {
     if (!lengthInBytes) lengthInBytes = this.BLOCK_SIZE;
     const buf = Buffer.allocUnsafe(lengthInBytes);
     await this.realFile.read(buf, pAddress);
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (this.debug > 0) console.log(`Read ${address} (~${vBlockId} -> ${pBlockId}): ${buf.toString('ascii', 0, 30)}`);
     return buf as ByteString;
   }
@@ -451,7 +455,7 @@ export class PageTableFile {
       this.writable.delete(pBlockId);
       this.vtCache.delete(pBlockId);
     } else this.freereadonly.add(pBlockId);
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (this.debug > 2) console.log(`    Freed ${pBlockId}`);
     return Promise.resolve();
   }
@@ -513,6 +517,7 @@ export class PageTableFile {
     const pBlockId = pte3.pBlockId;
     await this._free(pBlockId);
     // Actually update the page table
+    /* c8 ignore next unreachable */
     if (count0 + count1 + count2 + count3 === 4) throw new Error('Somehow managed to free everything');
     else {
       // Ensure root writable
@@ -561,7 +566,7 @@ export class PageTableFile {
       }
     }
 
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (this.debug > 0) console.log(`Freed ~${vBlockId} -> ${pBlockId}`);
   }
 
@@ -602,12 +607,13 @@ export class PageTableFile {
     brCached[0].writeDoubleLE(vAddress, brOffset); //TODO virtual address
     brCached[1] = true; // schedule write to disk
 
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (this.debug > 2) console.log(`    Allocated ${pBlockId} (${fromFree ? 'reused' : 'new'})`);
     return pBlockId;
   }
 
   private async findPTSlotRec(page: Buffer, lengthInBlocks = 1, depth = 0): Promise<number> {
+    /* c8 ignore next unreachable */
     if (lengthInBlocks > 1) throw new Error('Unimplemented');
     for (let pA = 0; pA < this.ENTRIES_PER_PAGE; pA++) {
       const pte = page.readDoubleLE(pA * 8);
@@ -624,12 +630,19 @@ export class PageTableFile {
 
   /**
    * Allocate a new block or enough consecutive blocks to fit length bytes.
+   * If vAddress is given, it must be free.
    */
-  public async alloc(lengthinBytes?: number, skipFillingWithZeros = false): Promise<VirtualAddress> {
+  public async alloc(
+    lengthinBytes?: number,
+    skipFillingWithZeros = false,
+    vAddress?: VirtualAddress,
+  ): Promise<VirtualAddress> {
     if (lengthinBytes && lengthinBytes > this.BLOCK_SIZE) throw new Error('Unimplemented');
+    if (vAddress && vAddress % this.BLOCK_SIZE !== 0)
+      throw new Error(`Tried allocating at non-zero offset ${vAddress % this.BLOCK_SIZE}`);
     if (this.root === 0) this.root = await this.allocPTBlock(0);
     const p0Block = await this.getPT(this.root);
-    const vBlockId = await this.findPTSlotRec(p0Block);
+    const vBlockId = vAddress ? vAddress / this.BLOCK_SIZE : await this.findPTSlotRec(p0Block);
     const address = vBlockId * this.BLOCK_SIZE;
 
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
@@ -665,7 +678,7 @@ export class PageTableFile {
     const p3BlockId = pte2.pBlockId;
     const page3 = await this.getPT(p3BlockId);
     const pte3 = this.getPTE(page3, p3A);
-    if (pte3.valid) throw new Error(`Cannot allocate: Page ~${vBlockId} -> ${pte3.pBlockId} exists`);
+    if (pte3.valid) throw new Error(`Cannot allocate: Page ~${vBlockId} -> ${pte3.pBlockId} already in use`);
     pte3.pBlockId = await this.allocPhysicalBlock(address, !skipFillingWithZeros);
     await this.updatePTE(page3, p3BlockId, p3A, pte3.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
 
@@ -679,7 +692,7 @@ export class PageTableFile {
       }
     }
 
-    /* c8 ignore next 2 */
+    /* c8 ignore next 2 debug */
     if (this.debug > 0)
       console.log(`Allocated ~${vBlockId} -> ${pte3.pBlockId} ${skipFillingWithZeros ? '(filled with garbage)' : ''}`);
     return address;
@@ -687,6 +700,7 @@ export class PageTableFile {
 
   // Moves a pBlock into an empty space before it.
   private async movePBlock(pBlockId: PhysicalBlockId, sideEffects = true): Promise<PhysicalBlockId[]> {
+    /* c8 ignore next unreachable */
     if (pBlockId % this.ENTRIES_PER_PAGE === 1) throw new Error('Tried to move a backref block');
     const [brCached, brOffset] = await this.getBrCached(pBlockId);
     const vAddress = brCached[0].readDoubleLE(brOffset);
@@ -700,6 +714,7 @@ export class PageTableFile {
         p0BlockId = await this.duplicateForWriting(p0BlockId, vAddress, true);
         this.root = p0BlockId;
       }
+      /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${p0BlockId}`);
       return otherBlocksDuplicated;
     }
@@ -710,10 +725,12 @@ export class PageTableFile {
         this.root = p0BlockId;
       }
     }
+    /* c8 ignore next unreachable */
     if (sideEffects && p0BlockId >= pBlockId) throw new Error(`Block for p0 has moved up (${p0BlockId} > ${pBlockId})`);
 
     const page0 = await this.getPT(p0BlockId);
     const pte0 = this.getPTE(page0, p0A);
+    /* c8 ignore next 4 unreachable */
     if (!pte0.valid)
       throw new Error(
         `Translation ${pBlockId} -> ${vBlockId} is invalid! (${p0A} <- here, ${p1A}, ${p2A}, ${p3A} + ${offset})`,
@@ -721,6 +738,7 @@ export class PageTableFile {
     if (pBlockId === pte0.pBlockId) {
       if (sideEffects)
         pte0.pBlockId = await this.ensurePageWritable(page0, p0BlockId, p0A, pte0.pBlockId, vAddress, true);
+      /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${pte0.pBlockId}`);
       return otherBlocksDuplicated;
     }
@@ -730,9 +748,11 @@ export class PageTableFile {
     }
 
     const p1BlockId = pte0.pBlockId;
+    /* c8 ignore next unreachable */
     if (sideEffects && p1BlockId >= pBlockId) throw new Error(`Block for p1 has moved up (${p1BlockId} > ${pBlockId})`);
     const page1 = await this.getPT(p1BlockId);
     const pte1 = this.getPTE(page1, p1A);
+    /* c8 ignore next 4 unreachable */
     if (!pte1.valid)
       throw new Error(
         `Translation ${pBlockId} -> ${vBlockId} is invalid! (${p0A}, ${p1A} <- here, ${p2A}, ${p3A} + ${offset})`,
@@ -740,6 +760,7 @@ export class PageTableFile {
     if (pBlockId === pte1.pBlockId) {
       if (sideEffects)
         pte1.pBlockId = await this.ensurePageWritable(page1, p1BlockId, p1A, pte1.pBlockId, vAddress, true);
+      /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${pte1.pBlockId}`);
       return otherBlocksDuplicated;
     }
@@ -749,9 +770,11 @@ export class PageTableFile {
     }
 
     const p2BlockId = pte1.pBlockId;
+    /* c8 ignore next unreachable */
     if (sideEffects && p2BlockId >= pBlockId) throw new Error(`Block for p2 has moved up (${p2BlockId} > ${pBlockId})`);
     const page2 = await this.getPT(p2BlockId);
     const pte2 = this.getPTE(page2, p2A);
+    /* c8 ignore next 4 unreachable */
     if (!pte2.valid)
       throw new Error(
         `Translation ${pBlockId} -> ${vBlockId} is invalid! (${p0A}, ${p1A}, ${p2A} <- here, ${p3A} + ${offset})`,
@@ -759,6 +782,7 @@ export class PageTableFile {
     if (pBlockId === pte2.pBlockId) {
       if (sideEffects)
         pte2.pBlockId = await this.ensurePageWritable(page2, p2BlockId, p2A, pte2.pBlockId, vAddress, true);
+      /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${pte2.pBlockId}`);
       return otherBlocksDuplicated;
     }
@@ -768,9 +792,11 @@ export class PageTableFile {
     }
 
     const p3BlockId = pte2.pBlockId;
+    /* c8 ignore next unreachable */
     if (sideEffects && p3BlockId >= pBlockId) throw new Error(`Block for p3 has moved up (${p3BlockId} > ${pBlockId})`);
     const page3 = await this.getPT(p3BlockId);
     const pte3 = this.getPTE(page3, p3A);
+    /* c8 ignore next 4 unreachable */
     if (!pte3.valid)
       throw new Error(
         `Translation ${pBlockId} -> ${vBlockId} is invalid! (${p0A}, ${p1A}, ${p2A}, ${p3A} <- here + ${offset})`,
@@ -780,8 +806,11 @@ export class PageTableFile {
         pte3.pBlockId = await this.duplicateForWriting(pte3.pBlockId, vAddress, false);
         await this.updatePTE(page3, p3BlockId, p3A, pte3.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
       }
+      /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${pte3.pBlockId}`);
+      /* c8 ignore next unreachable */
       if (pte3.pBlockId > pBlockId) throw new Error(`Block for the user has moved up (${pte3.pBlockId} > ${pBlockId})`);
+      /* c8 ignore next unreachable */
     } else throw new Error(`Block ${pBlockId} was not found in address ${vAddress}! (~${vBlockId} + ${offset})`);
     return otherBlocksDuplicated;
   }
@@ -842,7 +871,7 @@ export class PageTableFile {
       buffer.subarray(startInBufferInBytes, startInBufferInBytes + lengthToWriteInBytes) as Buffer,
       pAddress,
     );
-    /* c8 ignore next 4 */
+    /* c8 ignore next 4 debug */
     if (this.debug > 0)
       console.log(
         `Wrote ${address} (~${vBlockId} x-> ${oldPBlockId} -> ${pBlockId}): ${buffer.subarray(startInBufferInBytes, startInBufferInBytes + lengthToWriteInBytes).toString('ascii', 0, 30)}`,
@@ -930,6 +959,7 @@ export class PageTableFile {
    * Apply all changes made to the file since previous commit.
    */
   public async commit(): Promise<void> {
+    /* c8 ignore next debug */
     if (this.debug === -2) await this.printDiagram('before commit', false);
     // Can already trim the file, carefully ensuring freeList will fit
     const sizeBeforeTrim = this.fileSize;
@@ -938,12 +968,14 @@ export class PageTableFile {
       this.freewritable.delete(i); // have to force blocks not to move outside new file size bc freewritable is not sorted
     for (const pBlockId of toMove) await this.movePBlock(pBlockId);
     this.freereadonly.forEach((b) => this.vtCache.delete(b));
+    /* c8 ignore next unreachable */
     if (this.fileSize > sizeBeforeTrim) throw new Error('Uncalculated allocation while moving');
     this.fileSize = sizeBeforeAlloc;
     for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++) {
       this.freereadonly.delete(i);
       this.brCache.delete(i);
     }
+    /* c8 ignore next debug */
     if (this.debug === -2) await this.printDiagram('after trim', false);
 
     const npfl = this.calculateStorageForFreeList(this.freereadonly.size, this.freewritable.size);
@@ -951,6 +983,7 @@ export class PageTableFile {
     for (let i = 0; i < npfl; i++) {
       blocksForFreeList.push(await this.allocPhysicalBlock(-this.BLOCK_SIZE, false)); // will always be free, so no backref
     }
+    /* c8 ignore next 2 unreachable */
     if (this.fileSize > sizeBeforeAlloc && toMove.length > 0)
       throw new Error('File grew after successful trim => corrupted');
     this.freewritable = this.freewritable.union(this.freereadonly);
@@ -968,15 +1001,15 @@ export class PageTableFile {
     await this.realFile.write(buf, 0);
     await this.realFile.sync();
     await this.realFile.truncate(this.fileSize);
-    /* c8 ignore next */
+    /* c8 ignore next debug */
     if (this.debug > 0) console.log(`Commited ${this.root}`);
-    /* c8 ignore next 3 */
+    /* c8 ignore next 3 debug */
     if (this.debug === -1 || this.debug === -2) {
       await this.printDiagram('Commited', this.debug === -1);
     }
   }
 
-  /* c8 ignore start */
+  /* c8 ignore start debug */
   public async printDiagram(action: string, printPages = true) {
     console.log(`${action} \x1b[91m${this.root}\x1b[0m (size=${this.fileSize / this.BLOCK_SIZE})`);
     const pages = new Set<PhysicalBlockId>();

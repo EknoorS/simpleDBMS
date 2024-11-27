@@ -313,6 +313,20 @@ describe('PageTableFile', () => {
       (1 + 256 - 64 + (1 + 3 + 3 * (4 + 16)) + 10) * 32, // 0-block + user blocks + page tables + 10 allowed free slots
     ); // Space efficient after second commit
   });
+  test('root moves in after commit', async () => {
+    const debug: number = 0;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    for (let i = 1; i < 5; i++) await blockFile.alloc(undefined, false, i * 32);
+    await blockFile.alloc(undefined, false, 64 * 32);
+    for (let i = 1; i < 5; i++) await blockFile.free(i * 32);
+    await blockFile.commit();
+    await blockFile.free(64 * 32);
+    await blockFile.commit(); // root moves out
+    await blockFile.commit(); // root moves back in
+    await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 });
+  });
   test('errors on open', async () => {
     const mockFile = new MockFile();
     await mockFile.open();
@@ -330,7 +344,7 @@ describe('PageTableFile', () => {
     await mockFile.truncate(32);
     await expect(() => PageTableFile.open(mockFile, 0, 32, 0)).rejects.toThrow(); // data lost
   });
-  test('errors on read, write, free invalid address', async () => {
+  test('errors on read, write, free, alloc invalid address', async () => {
     const mockFile = new MockFile();
     await mockFile.open();
     const blockFile = await PageTableFile.open(mockFile, 0, 32);
@@ -349,7 +363,9 @@ describe('PageTableFile', () => {
     await expect(() => blockFile.write((0 * 64 + 0 * 16 + 1 * 4 + 0) * 32, buf)).rejects.toThrow();
     await expect(() => blockFile.write((0 * 64 + 1 * 16 + 0 * 4 + 0) * 32, buf)).rejects.toThrow();
     await expect(() => blockFile.write((1 * 64 + 0 * 16 + 0 * 4 + 0) * 32, buf)).rejects.toThrow();
-    expect(await blockFile.alloc()).toBe(32);
+    await expect(() => blockFile.alloc(1, false, 33)).rejects.toThrow(); // misaligned
+    await blockFile.alloc(undefined, undefined, 32);
     await expect(() => blockFile.free(33)).rejects.toThrow(); // misaligned
+    await expect(() => blockFile.alloc(undefined, undefined, 32)).rejects.toThrow(); // already in use
   });
 });
