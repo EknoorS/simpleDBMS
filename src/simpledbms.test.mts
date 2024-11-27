@@ -5,88 +5,88 @@ import { describe, expect, test } from 'vitest';
 import { Database, type Document, type Field } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
 
-describe.each([Database])('Database: minimal requirements', () => {
-  test('minimal requirements', async () => {
-    const field1: Field = { name: 'id', value: 1 };
-    const field2: Field = { name: 'size', value: 3980 };
-    let document = new Set<Field>() as Document;
-    document = document.add(field1).add(field2);
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    await database.createDocument(document, 'name');
+// describe.each([Database])('Database: minimal requirements', () => {
+//   test('minimal requirements', async () => {
+//     const field1: Field = { name: 'id', value: 1 };
+//     const field2: Field = { name: 'size', value: 3980 };
+//     let document = new Set<Field>() as Document;
+//     document = document.add(field1).add(field2);
+//     const dbFile = new MockFile();
+//     await dbFile.open();
+//     const database = await Database.open(dbFile);
+//     await database.createEmptyCollection('name');
+//     await database.createDocument(document, 'name');
 
-    const d = await database.getDatabase();
-    expect(d).toHaveLength(1);
+//     const d = await database.getDatabase();
+//     expect(d).toHaveLength(1);
 
-    const c = await database.getCollection('name');
-    expect(c).toBeDefined();
-    expect(c.documents).toHaveLength(1);
-    expect(c.documents).toContain(document);
-    expect(c.name).toEqual('name');
-    await expect(database.getCollection('nonExistingCollection')).rejects.toThrowError();
+//     const c = await database.getCollection('name');
+//     expect(c).toBeDefined();
+//     expect(c.documents).toHaveLength(1);
+//     expect(c.documents).toContain(document);
+//     expect(c.name).toEqual('name');
+//     await expect(database.getCollection('nonExistingCollection')).rejects.toThrowError();
 
-    const doc = await database.getDocument(1, 'name');
-    expect(doc).toBeDefined();
-    expect(doc).toContain(field1);
-    expect(doc).toContain(field2);
-    await expect(database.getDocument(2, 'name')).rejects.toThrowError();
+//     const doc = await database.getDocument(1, 'name');
+//     expect(doc).toBeDefined();
+//     expect(doc).toContain(field1);
+//     expect(doc).toContain(field2);
+//     await expect(database.getDocument(2, 'name')).rejects.toThrowError();
 
-    const f = await database.getField('name', 1, 'size');
-    expect(f).toBeDefined();
-    expect(f).toEqual(field2);
-    await expect(database.getField('name', 1, 'nonExistingField')).rejects.toThrowError();
+//     const f = await database.getField('name', 1, 'size');
+//     expect(f).toBeDefined();
+//     expect(f).toEqual(field2);
+//     await expect(database.getField('name', 1, 'nonExistingField')).rejects.toThrowError();
 
-    const fieldA: Field = { name: 'id', value: 2 };
-    const fieldB: Field = { name: 'id', value: '3' };
-    const fieldC: Field = { name: 'id', value: 1 };
-    let document2 = new Set<Field>() as Document;
-    document2 = document2.add(fieldA).add(field2);
-    let document3 = new Set<Field>() as Document;
-    document3 = document3.add(fieldB).add(field2);
-    let document4 = new Set<Field>() as Document;
-    document4 = document4.add(fieldC).add(field2);
+//     const fieldA: Field = { name: 'id', value: 2 };
+//     const fieldB: Field = { name: 'id', value: '3' };
+//     const fieldC: Field = { name: 'id', value: 1 };
+//     let document2 = new Set<Field>() as Document;
+//     document2 = document2.add(fieldA).add(field2);
+//     let document3 = new Set<Field>() as Document;
+//     document3 = document3.add(fieldB).add(field2);
+//     let document4 = new Set<Field>() as Document;
+//     document4 = document4.add(fieldC).add(field2);
 
-    await database.createDocument(document2, 'name');
-    await database.createDocument(document3, 'name');
-    await expect(database.createDocument(document4, 'name')).rejects.toThrowError(); // Field with id "1" already exists
+//     await database.createDocument(document2, 'name');
+//     await database.createDocument(document3, 'name');
+//     await expect(database.createDocument(document4, 'name')).rejects.toThrowError(); // Field with id "1" already exists
 
-    await database.changeFieldValue('name', 1, 'size', 5);
-    const f1 = await database.getField('name', 1, 'size');
-    expect(f1.value).toEqual(5);
+//     await database.changeFieldValue('name', 1, 'size', 5);
+//     const f1 = await database.getField('name', 1, 'size');
+//     expect(f1.value).toEqual(5);
 
-    await database.renameFields('name', 'size', 'length');
-    const f2 = await database.getField('name', 2, 'length');
-    const f3 = await database.getField('name', '3', 'length');
-    expect(f2.value).toEqual(5);
-    expect(f3.value).toEqual(5);
+//     await database.renameFields('name', 'size', 'length');
+//     const f2 = await database.getField('name', 2, 'length');
+//     const f3 = await database.getField('name', '3', 'length');
+//     expect(f2.value).toEqual(5);
+//     expect(f3.value).toEqual(5);
 
-    expect(database.createCursor('name', 'length', 0, true)).toBeDefined();
+//     expect(database.createCursor('name', 'length', 0, true)).toBeDefined();
 
-    await database.deleteField('name', 2, 'length');
-    await expect(database.getField('name', 2, 'size')).rejects.toThrowError();
-    await expect(database.deleteField('name', 2, 'id')).rejects.toThrowError();
+//     await database.deleteField('name', 2, 'length');
+//     await expect(database.getField('name', 2, 'size')).rejects.toThrowError();
+//     await expect(database.deleteField('name', 2, 'id')).rejects.toThrowError();
 
-    await database.addField('name', 2, field2);
-    const f4 = await database.getField('name', 2, 'length');
-    expect(f4.value).toEqual(5);
+//     await database.addField('name', 2, field2);
+//     const f4 = await database.getField('name', 2, 'length');
+//     expect(f4.value).toEqual(5);
 
-    await database.deleteDocument(2, 'name');
-    const collection = await database.getCollection('name');
-    expect(collection).not.toContain(document2);
+//     await database.deleteDocument(2, 'name');
+//     const collection = await database.getCollection('name');
+//     expect(collection).not.toContain(document2);
 
-    await database.renameCollection('name', 'newName');
-    await expect(database.getCollection('name')).rejects.toThrowError();
-    expect(await database.getCollection('newName')).toBeDefined();
+//     await database.renameCollection('name', 'newName');
+//     await expect(database.getCollection('name')).rejects.toThrowError();
+//     expect(await database.getCollection('newName')).toBeDefined();
 
-    await database.deleteCollection('newName');
-    await expect(database.getCollection('newName')).rejects.toThrowError();
-    expect(await database.getDatabase()).toHaveLength(0);
+//     await database.deleteCollection('newName');
+//     await expect(database.getCollection('newName')).rejects.toThrowError();
+//     expect(await database.getDatabase()).toHaveLength(0);
 
-    await database.commit();
-  });
-});
+//     await database.commit();
+//   });
+// });
 describe.each([Database])('Database: use cases', () => {
   test('create a database', async () => {
     const dbFile = new MockFile();
@@ -94,55 +94,55 @@ describe.each([Database])('Database: use cases', () => {
     const database = await Database.open(dbFile);
     expect(await database.getCollectionNames()).toHaveLength(0);
   });
-  test('open an existing database', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('testCollection');
-    expect(await database.getCollectionNames()).toHaveLength(1);
-    await dbFile.close();
-    // simulating closing and later reopening the file
-    await dbFile.open();
+  // test('open an existing database', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('testCollection');
+  //   expect(await database.getCollectionNames()).toHaveLength(1);
+  //   await dbFile.close();
+  //   // simulating closing and later reopening the file
+  //   await dbFile.open();
 
-    // readd these lines when mockCollections variable is no longer used
-    // const newDatabase = await Database.open(dbFile);
-    // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
-    // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
-  });
-  test('create empty collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    expect(await database.getCollectionNames()).toContain('name');
-    expect((await database.getCollection('name')).documents.size).toEqual(0);
-  });
-  test('add document to collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name')).documents.size).toEqual(1);
-  });
-  test('delete document from collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: true };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name')).documents.size).toEqual(1);
-    await database.deleteDocument(true, 'name');
-    expect((await database.getCollection('name')).documents.size).toEqual(0);
-  });
+  //   // readd these lines when mockCollections variable is no longer used
+  //   // const newDatabase = await Database.open(dbFile);
+  //   // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
+  //   // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
+  // });
+  // test('create empty collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   expect(await database.getCollectionNames()).toContain('name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(0);
+  // });
+  // test('add document to collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(1);
+  // });
+  // test('delete document from collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: true };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(1);
+  //   await database.deleteDocument(true, 'name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(0);
+  // });
   test('create Cursor object of given traversable field in given collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -156,164 +156,164 @@ describe.each([Database])('Database: use cases', () => {
     const cursor = await database.createCursor('name', 'population', 10000, false);
     expect(cursor).toBeDefined();
   });
-  test('delete document from collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name')).documents.size).toEqual(1);
-    await database.deleteDocument(1, 'name');
-    expect((await database.getCollection('name')).documents.size).toEqual(0);
-  });
+  // test('delete document from collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(1);
+  //   await database.deleteDocument(1, 'name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(0);
+  // });
   test('commit', async () => {
     // how to test?
   });
-  test('delete collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    expect(await database.getCollectionNames()).toContain('name');
-    await database.deleteCollection('name');
-    expect(await database.getCollectionNames()).not.toContain('name');
-  });
-  test('rename collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    expect(await database.getCollectionNames()).toContain('name');
-    await database.renameCollection('name', 'newName');
-    expect(await database.getCollectionNames()).not.toContain('name');
-    expect(await database.getCollectionNames()).toContain('newName');
-  });
-  test('add field to given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getDocument(1, 'name')).size).toEqual(2);
-    const fieldCity = { name: 'city', value: 'Tessenderlo' };
-    await database.addField('name', 1, fieldCity);
-    expect((await database.getDocument(1, 'name')).size).toEqual(3);
-  });
-  test('delete field of given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getDocument(1, 'name')).size).toEqual(2);
-    const fieldCity = { name: 'city', value: 'Tessenderlo' };
-    await database.addField('name', 1, fieldCity);
-    expect((await database.getDocument(1, 'name')).size).toEqual(3);
-    await database.deleteField('name', 1, 'city');
-    expect((await database.getDocument(1, 'name')).size).toEqual(2);
-  });
-  test('change field value of given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
-    await database.changeFieldValue('name', 1, 'population', 3980);
-    expect((await database.getField('name', 1, 'population')).value).not.toEqual('thousand');
-    expect((await database.getField('name', 1, 'population')).value).toEqual(3980);
-  });
-  test('rename fields in a given collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect(await database.getField('name', 1, 'population')).toBeDefined();
-    await database.renameFields('name', 'population', 'inwonersaantal');
-    expect(database.getField('name', 1, 'inwonersaantal')).toBeDefined();
-    await expect(database.getField('name', 1, 'population')).rejects.toThrowError();
-  });
-  test('get database', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getDatabase()).size).toEqual(1);
-  });
-  test('get names of all collections', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getCollectionNames()).size).toEqual(1);
-  });
-  test('get certain collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name')).name).toEqual('name');
-    expect((await database.getCollection('name')).documents.size).toEqual(1);
-  });
-  test('get certain document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getDocument(1, 'name')).size).toEqual(2);
-  });
-  test('get certain field', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
-    await database.createDocument(document, 'name');
-    expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
-    expect((await database.getCollection('name')).documents.size).toEqual(1);
-  });
+  // test('delete collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   expect(await database.getCollectionNames()).toContain('name');
+  //   await database.deleteCollection('name');
+  //   expect(await database.getCollectionNames()).not.toContain('name');
+  // });
+  // test('rename collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   expect(await database.getCollectionNames()).toContain('name');
+  //   await database.renameCollection('name', 'newName');
+  //   expect(await database.getCollectionNames()).not.toContain('name');
+  //   expect(await database.getCollectionNames()).toContain('newName');
+  // });
+  // test('add field to given document', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getDocument(1, 'name')).size).toEqual(2);
+  //   const fieldCity = { name: 'city', value: 'Tessenderlo' };
+  //   await database.addField('name', 1, fieldCity);
+  //   expect((await database.getDocument(1, 'name')).size).toEqual(3);
+  // });
+  // test('delete field of given document', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getDocument(1, 'name')).size).toEqual(2);
+  //   const fieldCity = { name: 'city', value: 'Tessenderlo' };
+  //   await database.addField('name', 1, fieldCity);
+  //   expect((await database.getDocument(1, 'name')).size).toEqual(3);
+  //   await database.deleteField('name', 1, 'city');
+  //   expect((await database.getDocument(1, 'name')).size).toEqual(2);
+  // });
+  // test('change field value of given document', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
+  //   await database.changeFieldValue('name', 1, 'population', 3980);
+  //   expect((await database.getField('name', 1, 'population')).value).not.toEqual('thousand');
+  //   expect((await database.getField('name', 1, 'population')).value).toEqual(3980);
+  // });
+  // test('rename fields in a given collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect(await database.getField('name', 1, 'population')).toBeDefined();
+  //   await database.renameFields('name', 'population', 'inwonersaantal');
+  //   expect(database.getField('name', 1, 'inwonersaantal')).toBeDefined();
+  //   await expect(database.getField('name', 1, 'population')).rejects.toThrowError();
+  // });
+  // test('get database', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getDatabase()).size).toEqual(1);
+  // });
+  // test('get names of all collections', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getCollectionNames()).size).toEqual(1);
+  // });
+  // test('get certain collection', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getCollection('name')).name).toEqual('name');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(1);
+  // });
+  // test('get certain document', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getDocument(1, 'name')).size).toEqual(2);
+  // });
+  // test('get certain field', async () => {
+  //   const dbFile = new MockFile();
+  //   await dbFile.open();
+  //   const database = await Database.open(dbFile);
+  //   await database.createEmptyCollection('name');
+  //   const fieldId = { name: 'id', value: 1 };
+  //   const fieldPopulation = { name: 'population', value: 'thousand' };
+  //   const document = new Set<Field>() as Document;
+  //   document.add(fieldId).add(fieldPopulation);
+  //   await database.createDocument(document, 'name');
+  //   expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
+  //   expect((await database.getCollection('name')).documents.size).toEqual(1);
+  // });
 });

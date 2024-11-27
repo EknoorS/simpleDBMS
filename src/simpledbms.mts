@@ -458,7 +458,7 @@ export class Database {
    */
   public async getDatabase(): Promise<Set<Collection>> {
     const result = new Set<Collection>();
-    for (const collectionName in await this.getCollectionNames()) {
+    for (const collectionName of await this.getCollectionNames()) {
       result.add(await this.getCollection(collectionName));
     }
     return Promise.resolve(result);
@@ -494,9 +494,9 @@ export class Database {
   private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
     const result: Document = new Set<Field>();
     const sector = (await this.file.read(documentAddress)).toString();
-    const doc = JSON.parse(sector);
-    for (let key in doc) {
-      const field = { name: key, value: doc[key] as Value } as Field;
+    const doc = JSON.parse(sector) as Record<string, Value>;
+    for (const key of Object.keys(doc)) {
+      const field = { name: key, value: doc[key] } as Field;
       result.add(field);
     }
     return Promise.resolve(result);
