@@ -634,16 +634,15 @@ class Cursor {
     this.hint = undefined;
   }
   /**
-   * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
+   * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
   public async retrieveDocument(): Promise<Document | undefined> {
     // make function "getDataAtAddress"
     if (this.isDone) return undefined;
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return undefined;
-    if (this.current === undefined) throw new Error("I don't understand why this.current still is undefined");
-    if ((await this.btree.get(this.current)) === undefined) throw new Error('Value undefined');
-    const documentId = this.current.id;
+    if ((await this.btree.get(this.current!)) === undefined) throw new Error('Value undefined');
+    const documentId = this.current!.id;
     return await this.database.getDocument(documentId, this.collectionName);
   }
   /**
