@@ -380,21 +380,22 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
 
   /**
    * @param targetNode Internal node to write to.
-   * @param p Pointers to child nodes (should be the same length as k).
-   * @param k Keys (should be the same length as p).
+   * @param p Pointers to child nodes (should have one element more than p).
+   * @param k Keys (should have one element less than p).
    */
   private async internalWriteContents(targetNode: Node, p: Node[], k: Key[]) {
-    const toWrite = new Array<ByteString>(2 * p.length + 1);
+    const toWrite = new Array<ByteString>(2 * k.length + 2);
 
     const metadata = Buffer.alloc(2);
     metadata[0] = 1;
     metadata[1] = k.length;
     toWrite[0] = metadata as ByteString;
 
-    for (let i = 0; i < p.length; i++) {
+    for (let i = 0; i < k.length; i++) {
       toWrite[2 * i + 1] = this.addressToBytes(p[i]);
       toWrite[2 * i + 2] = this.config.keyToBytes(k[i]);
     }
+    toWrite[2 * k.length + 1] = this.addressToBytes(p[p.length - 1]);
 
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
