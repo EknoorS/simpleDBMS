@@ -1,15 +1,9 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
 // @date: 2024-11-26
 
-import {
-  BLOCK_SIZE,
-  InMemoryBlockFileMock,
-  PageTableFile,
-  type BlockFile,
-  type VirtualAddress,
-} from './freeblockfile.mjs';
+import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
-import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig } from './btreeconfigs.mjs';
+import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, IndexBTreeConfig } from './btreeconfigs.mjs';
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
@@ -81,7 +75,6 @@ export class Database {
    * @param file an empty file where (see below) all collections and their BTrees will be stored
    */
   private file: BlockFile;
-  private mockCollections: Set<Collection> = new Set<Collection>(); // Delete this in non mock final version
   private constructor(file: BlockFile) {
     this.file = file;
   }
@@ -262,18 +255,6 @@ export class Database {
     if (traversingOrder === undefined)
       return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, startValue));
     return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue));
-  }
-
-  private async getIndexBTreeRoot(collectionName: string) {
-    if (collectionName.length === 0 || collectionName.length > MAXIMUM_LENGTH_COLLECTION_NAME)
-      throw new Error(`Collection name "${collectionName}" isn't within the length parameters`);
-    // Find zero block of the Collection with given name
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = (await collectionsBTree.get(collectionName))!;
-    if (collectionZeroBlockAddress === undefined)
-      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
-    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
-    return bytesToPointer(collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2));
   }
 
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
@@ -716,19 +697,6 @@ export class Database {
       if (field.name === fieldName) {
         const result: Field = { name: field.name, value: field.value };
         return result;
-      }
-    }
-    throw new Error("Field with given name doesn't exist");
-  }
-
-  private async _getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
-    /** TO DO:
-     * will (probably) be deleted with real implementation
-     */
-    const doc = await this.getDocument(documentId, collectionName);
-    for (const field of doc) {
-      if (field.name === fieldName) {
-        return Promise.resolve(field); // /!\ REPRESENTATION EXPOSURE /!\ but only used where we actually need it to expose xp
       }
     }
     throw new Error("Field with given name doesn't exist");
