@@ -48,8 +48,9 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     return Buffer.concat([valueBuffer, idBuffer]) as ByteString;
   }
 
-  valueToBytes(_value: VirtualAddress): ByteString {
-    const result = Buffer.alloc(0);
+  valueToBytes(value: number): ByteString {
+    const result = Buffer.alloc(8);
+    result.writeBigInt64BE(BigInt(value));
     return result as ByteString;
   }
 
@@ -92,14 +93,14 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
   }
 
-  bytesToValue(_startBuffer: ByteString): [VirtualAddress, number] {
-    return [0, 0];
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
+    return [bytesToPointer(startBuffer), 8];
   }
 }
 
 export class CollectionBTreeConfig implements BTreeConfig<string, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
-    return key2.localeCompare(key1);
+    return key1.localeCompare(key2);
   }
   keyToBytes(key: string): ByteString {
     const bufferNull = Buffer.from([0x00]);
@@ -119,7 +120,7 @@ export class CollectionBTreeConfig implements BTreeConfig<string, VirtualAddress
 
 export class IndexBTreeConfig implements BTreeConfig<string, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
-    return key2.localeCompare(key1);
+    return key1.localeCompare(key2);
   }
   keyToBytes(key: string): ByteString {
     return Buffer.from(key) as ByteString;
@@ -140,7 +141,7 @@ export class IndexBTreeConfig implements BTreeConfig<string, VirtualAddress> {
 export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
   compareKeys(key1: Value, key2: Value): number {
     if (typeof key1 === 'string' && typeof key2 === 'string') {
-      return key2.localeCompare(key1);
+      return key1.localeCompare(key2);
     } else if (typeof key1 === 'number' && typeof key2 === 'number') {
       return key1 - key2;
     } else if (typeof key1 === 'boolean' && typeof key2 === 'boolean') {
