@@ -65,7 +65,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
         return valueBytes.subarray(0, nullIndex).toString();
       } else if (type === 1) {
         // Number type: 8 bytes follow the type byte
-        return Number(valueBytes.readDoubleLE());
+        return Number(valueBytes.readBigInt64BE());
       } else if (type === 2) {
         // Boolean type: single byte follows the type byte
         return valueBytes[0] === 0xff;
@@ -74,6 +74,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
       }
     };
 
+    // Determine the split point between value and id parts
     const valueType = byteString[0];
     let valueEnd: number;
 
@@ -112,8 +113,10 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
       throw new Error(`Unknown type for ID: ${idType}`);
     }
 
+    // Parse the ID buffer
     const idBuffer = byteString.subarray(valueEnd, idEnd);
 
+    // `end` is the index of the last byte processed
     const end = idEnd;
 
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, end];
@@ -182,22 +185,29 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
       const type = buffer[0]; // The first byte indicates the type
       const valueBytes = buffer.subarray(1); // The rest contains the value
       if (type === 0) {
-        return valueBytes.toString(); // String type
+        // String type: Locate the null terminator to extract the string
+        const nullIndex = valueBytes.indexOf(0);
+        if (nullIndex === -1) throw new Error('String value is not properly null-terminated');
+        return valueBytes.subarray(0, nullIndex).toString(); // Extract the string up to the null terminator
       } else if (type === 1) {
-        return Number(valueBytes.readDoubleLE()); // Number type
+        // Number type: Read BigInt (8 bytes)
+        return Number(valueBytes.readBigInt64BE());
       } else if (type === 2) {
-        return valueBytes[0] === 0xff; // Boolean type
+        // Boolean type: Interpret the byte as true/false
+        return valueBytes[0] === 0xff;
       } else {
         throw new Error(`Unknown type: ${type}`);
       }
     };
-    // Determine the split point between value and id parts
+
+    // Determine the split point between value and ID parts
     const valueType = byteString[0];
     let valueEnd;
     if (valueType === 0) {
-      // String type: find the length of the string
-      valueEnd = byteString.subarray(1).indexOf(0) + 1;
-      if (valueEnd < 0) throw new Error('something is wrong');
+      // String type: find the null terminator (type byte + string + null byte)
+      const nullIndex = byteString.subarray(1).indexOf(0);
+      if (nullIndex === -1) throw new Error('String value is not properly null-terminated');
+      valueEnd = 1 + nullIndex + 1; // Type byte + string bytes + null byte
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
       valueEnd = 9;
@@ -207,10 +217,14 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     } else {
       throw new Error(`Unknown type for value: ${valueType}`);
     }
+
+    // Extract and parse the value
     const keyBuffer = byteString.subarray(0, valueEnd);
-    return [parseBuffer(keyBuffer), byteString.length];
+    const parsedValue = parseBuffer(keyBuffer);
+
+    return [parsedValue, valueEnd]; // Return the parsed value and its length
   }
   bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer.subarray(0, 8)), VIRTUAL_ADDRESS_LENGTH];
+    return [bytesToPointer(startBuffer.subarray(0, VIRTUAL_ADDRESS_LENGTH)), VIRTUAL_ADDRESS_LENGTH];
   }
 }
