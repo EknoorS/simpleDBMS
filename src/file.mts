@@ -1,5 +1,5 @@
-// @author Rik Robben
-// @date 2024-11-13
+// @author Rik Robben, Vladislav Morozov
+// @date 2024-11-28
 
 import assert from 'node:assert/strict';
 import * as fsPromises from 'node:fs/promises';
@@ -95,45 +95,46 @@ export class RealFile implements File {
     this.fileHandle = await fsPromises.open(this.filePath, 'r+');
   }
 
-  public async close() {
+  public close() {
     assert(this.fileHandle !== null);
-    await this.fileHandle.close();
+    const fileHandle = this.fileHandle;
     this.fileHandle = null;
+    return fileHandle.close();
   }
 
-  public async sync() {
+  public sync() {
     assert(this.fileHandle !== null);
-    await this.fileHandle.sync();
+    return this.fileHandle.sync();
   }
 
-  public async write(
+  public write(
     buffer: Buffer | ByteString,
     position: number,
     offset: number = 0,
     length: number = buffer.length - offset,
   ) {
     assert(this.fileHandle !== null);
-    await this.fileHandle.write(buffer as Buffer, offset, length, position);
+    return this.fileHandle.write(buffer as Buffer, offset, length, position) as Promise<unknown> as Promise<void>;
   }
 
-  public async writev(buffers: (Buffer | ByteString)[], position: number) {
+  public writev(buffers: (Buffer | ByteString)[], position: number) {
     assert(this.fileHandle !== null);
-    await this.fileHandle.writev(buffers as Buffer[], position);
+    return this.fileHandle.writev(buffers as Buffer[], position) as Promise<unknown> as Promise<void>;
   }
 
-  public async read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
+  public read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
     assert(this.fileHandle !== null);
-    await this.fileHandle.read(buffer, offset, length, position);
+    return this.fileHandle.read(buffer, offset, length, position) as Promise<unknown> as Promise<void>;
   }
 
-  public async truncate(length: number) {
+  public truncate(length: number) {
     assert(this.fileHandle !== null);
-    await this.fileHandle.truncate(length);
+    return this.fileHandle.truncate(length);
   }
 
-  public async stat(): Promise<{ size: number }> {
+  public stat(): Promise<{ size: number }> {
     assert(this.fileHandle !== null);
-    return await this.fileHandle.stat();
+    return this.fileHandle.stat();
   }
 }
 
@@ -165,26 +166,26 @@ export class MockFile implements File {
     this.opened = false;
   }
 
-  public async create() {
+  public create() {
     assert(!this.opened);
     this.opened = true;
     return Promise.resolve();
   }
 
-  public async open() {
+  public open() {
     assert(!this.opened);
     this.opened = true;
     return Promise.resolve();
   }
 
-  public async close() {
+  public close() {
     assert(this.opened);
     this.opened = false;
     if (this.newSectors.size !== 0) throw new Error("Closed the file without sync'ing first.");
     return Promise.resolve();
   }
 
-  public async sync() {
+  public sync() {
     assert(this.opened);
     if (this.crashOnSync) {
       this.performCrash();
@@ -216,23 +217,23 @@ export class MockFile implements File {
     this.newSectors.get(sectorOrdinal)!.push(buffer);
   }
 
-  public async write(
+  public write(
     buffer: ByteString | Buffer,
     position: number,
     offset: number = 0,
     length: number = buffer.length - offset,
   ) {
     assert(this.opened);
-    await this.writev([buffer.subarray(offset, offset + length)], position);
+    return this.writev([buffer.subarray(offset, offset + length)], position);
   }
 
-  public async writev(buffers: (ByteString | Buffer)[], position: number) {
+  public writev(buffers: (ByteString | Buffer)[], position: number) {
     assert(this.opened);
     if (Math.random() < this.crashOnWriteChance) {
       this.performCrash();
     }
     let buffer = Buffer.concat(buffers as Buffer[]);
-    if (position + buffer.length > this.size) await this.truncate(position + buffer.length);
+    if (position + buffer.length > this.size) void this.truncate(position + buffer.length);
     let sectorOrdinal = Math.floor(position / this.sectorSize);
     let offsetInSector = position - sectorOrdinal * this.sectorSize;
     while (buffer.length > this.sectorSize - offsetInSector) {
@@ -245,7 +246,7 @@ export class MockFile implements File {
     return Promise.resolve();
   }
 
-  public async read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
+  public read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
     assert(this.opened);
     assert(0 <= position);
     assert(position + buffer.length <= this.sectors.length * this.sectorSize);
@@ -265,7 +266,7 @@ export class MockFile implements File {
     return Promise.resolve();
   }
 
-  public async truncate(length: number) {
+  public truncate(length: number) {
     assert(this.opened);
     const sectorCount = Math.ceil(length / this.sectorSize);
     if (sectorCount < this.sectors.length) {
@@ -281,7 +282,7 @@ export class MockFile implements File {
     return Promise.resolve();
   }
 
-  public async stat() {
+  public stat() {
     assert(this.opened);
     return Promise.resolve({ size: this.size });
   }

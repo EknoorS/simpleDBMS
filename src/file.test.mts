@@ -1,5 +1,5 @@
-// @author ChatGPT [Rik Robben]
-// @date 2024-11-13
+// @author ChatGPT [Rik Robben], Vladislav Morozov
+// @date 2024-11-28
 
 // Almost all code from ChatGPT.
 import { describe, it, beforeEach, afterEach, expect } from 'vitest';
@@ -38,7 +38,7 @@ describe('RealFile', () => {
   it('should close an open file with close()', async () => {
     await realFile.create();
     await realFile.close();
-    await expect(realFile.close()).rejects.toThrow(); // Ensure file is already closed
+    await expect(async () => await realFile.close()).rejects.toThrow(); // Ensure file is already closed
   });
 
   it('should sync file changes with sync()', async () => {
@@ -125,14 +125,14 @@ describe('MockFile', () => {
   it('should throw when closing closed file close()', async () => {
     await mockFile.create();
     await mockFile.close();
-    await expect(mockFile.close()).rejects.toThrow(); // Ensure file is already closed
+    await expect(async () => await mockFile.close()).rejects.toThrow(); // Ensure file is already closed
   });
 
   it('should throw an error if closed without syncing', async () => {
     await mockFile.create();
     const buffer = Buffer.from('Test data');
     await mockFile.writev([buffer], 0);
-    await expect(mockFile.close()).rejects.toThrow();
+    await expect(async () => await mockFile.close()).rejects.toThrow();
   });
 
   it('should sync pending writes to sectors with sync()', async () => {
@@ -242,7 +242,7 @@ describe('MockFile crash behavior', () => {
 
     // Simulate a crash before sync
     mockFile.crash();
-    await expect(() => mockFile.sync()).rejects.toThrow();
+    await expect(async () => await mockFile.sync()).rejects.toThrow();
 
     // After crash, check if sectors contain initial or new data (or a mix)
     const sector1 = Buffer.alloc(sectorSize);
