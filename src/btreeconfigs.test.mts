@@ -23,7 +23,7 @@ describe('CollectionBTreeConfig', () => {
       const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
 
       expect(Buffer.isBuffer(bytes)).toBe(true);
-      expect(deserializedKey).toBe(key);
+      expect(deserializedKey).toEqual(key);
       expect(length).toBe(key.length + 1); // +1 for the null byte
     });
   });
