@@ -57,7 +57,7 @@ describe.each([Database])('Database: minimal requirements', () => {
     const f1 = await database.getField('name', 1, 'size');
     expect(f1.value).toEqual(5);
 
-    await database.renameFields('name', 'size', 'length');
+    await database.renameTraversableFields('name', 'size', 'length');
     const f2 = await database.getField('name', 2, 'length');
     const f3 = await database.getField('name', '3', 'length');
     expect(f2.value).toEqual(5);
@@ -300,7 +300,7 @@ describe.each([Database])('Database: use cases', () => {
     document.add(fieldId).add(fieldPopulation);
     await database.createDocument(document, 'name');
     expect(await database.getField('name', 1, 'population')).toBeDefined();
-    await database.renameFields('name', 'population', 'inwonersaantal');
+    await database.renameTraversableFields('name', 'population', 'inwonersaantal');
     expect(database.getField('name', 1, 'inwonersaantal')).toBeDefined();
     await expect(database.getField('name', 1, 'population')).rejects.toThrowError();
   });
@@ -358,10 +358,11 @@ describe.each([Database])('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
+    const fieldId: Field = { name: 'id', value: 1 };
+    const fieldPopulation: Field = { name: 'population', value: 'thousand' };
     const document = new Set<Field>() as Document;
     document.add(fieldId).add(fieldPopulation);
+
     await database.createDocument(document, 'name');
     expect((await database.getField('name', 1, 'population')).value).toEqual('thousand');
     expect((await database.getCollection('name')).documents.size).toEqual(1);
