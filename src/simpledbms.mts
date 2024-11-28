@@ -584,35 +584,6 @@ export class Database {
     }
     throw new Error("Field with given name doesn't exist");
   }
-
-  /**
-   * Creates a deepclone of a Collection object
-   */
-  private deepCloneCollection(collection: Collection): Collection {
-    const cloneCollection: Collection = { name: collection.name, documents: new Set<Document>() };
-    for (const document of collection.documents) {
-      cloneCollection.documents.add(this.deepCloneDocument(document));
-    }
-    return cloneCollection;
-  }
-
-  /**
-   * Creates a deepclone of a Document object
-   */
-  private deepCloneDocument(document: Document): Document {
-    const cloneDocument: Document = new Set<Field>();
-    for (const field of document) {
-      cloneDocument.add(this.cloneField(field));
-    }
-    return cloneDocument;
-  }
-
-  /**
-   * Creates a clone of a Field object
-   */
-  private cloneField(field: Field): Field {
-    return { name: field.name, value: field.value };
-  }
 }
 
 class Cursor {
