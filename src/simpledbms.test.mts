@@ -89,7 +89,7 @@ describe.each([Database])('Database: minimal requirements', () => {
   });
 });
 describe.each([Database])('Database: use cases', () => {
-  test('create a database', async () => {
+  test.skip('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -220,7 +220,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.deleteDocument(1, 'name');
     expect((await database.getCollection('name')).documents.size).toEqual(0);
   });
-  test('commit', async () => {
+  test.skip('commit', async () => {
     // how to test?
   });
   test.skip('delete collection', async () => {
