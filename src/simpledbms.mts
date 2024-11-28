@@ -579,20 +579,7 @@ export class Database {
     }
     return result;
   }
-  /**
-   *
-   * @param documentAddress Address of the document, has to be block aligned with current implementation
-   */
-  private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
-    const result: Document = new Set<Field>();
-    const sector = (await this.file.read(documentAddress)).toString();
-    const doc = JSON.parse(sector) as Record<string, Value>;
-    for (const key of Object.keys(doc)) {
-      const field = { name: key, value: doc[key] } as Field;
-      result.add(field);
-    }
-    return result;
-  }
+
   private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress>> {
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
     const collectionZeroBlock = await collectionsBTree.get(collectionName);
@@ -616,7 +603,7 @@ export class Database {
     const documentBTree = await this.getDocumentBTree(collectionName);
     let documentKeyValue = await documentBTree.next();
     while (documentKeyValue !== undefined) {
-      collection.documents.add(await this.addressToDocument(documentKeyValue[1]));
+      collection.documents.add(new Set(JSON.parse((await this.file.read(documentKeyValue[1])).toString()) as Field[]));
       const hint = documentKeyValue[2];
       documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
     }
@@ -635,7 +622,7 @@ export class Database {
     if (documentKeyValue === undefined) {
       throw new Error('Document with given Id not found in given Collection');
     }
-    const document = await this.addressToDocument(documentKeyValue);
+    const document = new Set(JSON.parse((await this.file.read(documentKeyValue)).toString()) as Field[]);
     return document;
   }
   /**

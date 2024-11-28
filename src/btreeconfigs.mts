@@ -60,7 +60,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
 
       if (type === 0) {
         // String type: ends at the first null byte
-        const nullIndex = valueBytes.indexOf(0x00);
+        const nullIndex = valueBytes.indexOf(0x00, 1);
         if (nullIndex < 0) throw new Error('Invalid string: missing null termination');
         return valueBytes.subarray(0, nullIndex).toString();
       } else if (type === 1) {
@@ -80,7 +80,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
 
     if (valueType === 0) {
       // String type: find the length of the string
-      valueEnd = byteString.indexOf(0x00) + 1; // Include the null termination byte
+      valueEnd = byteString.indexOf(0x001, 1) + 1; // Include the null termination byte
       if (valueEnd <= 0) throw new Error('Invalid string value: no null termination found');
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
