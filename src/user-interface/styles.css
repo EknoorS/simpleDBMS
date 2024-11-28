@@ -22,10 +22,6 @@ body {
   flex: 1;
 }
 
-.content {
-  display: flex; /* Sidebar and middle-section side by side */
-  flex: 1;
-}
 
 /* Sidebar styles */
 .sidebar {
@@ -38,19 +34,6 @@ body {
 .collections-section h3,
 .filters-section h3 {
   margin-top: 0;
-}
-
-button {
-  margin: 0.2rem 0;
-  padding: 0.5rem;
-  width: 100%;
-  background-color: #e0e0e0;
-  border: 1px solid #ccc;
-  cursor: pointer;
-}
-
-button:hover {
-  background-color: #ddd;
 }
 
 /* Middle section styles */
@@ -189,4 +172,35 @@ button:hover {
 .edit-field {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+}
+
+button {
+  margin: 0.2rem 0;
+  padding: 0.5rem;
+  width: 100%;
+  background-color: #e0e0e0;
+  border: 1px solid #ccc;
+  cursor: pointer;
+}
+
+button[active="false"] {
+  margin: 0.2rem 0;
+  padding: 0.5rem;
+  width: 100%;
+  background-color: #e0e0e0;
+  border: 1px solid #ccc;
+  cursor: pointer;
+}
+
+button:hover {
+  background-color: #ddd;
+}
+
+button[active="true"] {
+  margin: 0.2rem 0;
+  padding: 0.5rem;
+  width: 100%;
+  background-color: #a8a8a8;
+  border: 1px solid #ccc;
+  cursor: pointer;
 }

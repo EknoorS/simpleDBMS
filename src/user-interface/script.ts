@@ -1,23 +1,17 @@
+import type { Collection, Field, Value } from "../simpledbms.mjs";
+
+
 /**
  * TO DO: documentation
  * This function adds all collections to the sidebar of the website.
  *
  *
  */
-async function populateCollections(
-  collections: string[],
-  visibleFields: string[],
-  colDocs: Map<string, Map<string, string | number | boolean>[]>,
-  colFields: Map<string, string[]>,
-): Promise<void> {
+async function populateCollections(): Promise<void> {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
-
   colHTMLEl.innerHTML = '';
-  await fetch('/api/collection-names')
-    .then((response) => response.json())
-    .then((collections) => {
-      console.log(collections);
-    });
+
+  const collections = await fetchCollectionNames();
   collections.forEach((colName) => {
     const li: HTMLElement = document.createElement('li');
     li.setAttribute('class', 'collection-item');
@@ -25,12 +19,14 @@ async function populateCollections(
     button.setAttribute('id', 'collection-' + colName);
     button.setAttribute('data-collection', colName);
     button.setAttribute('class', 'collection-button');
+    button.setAttribute('active','false');
     button.innerHTML = colName;
     button.addEventListener('click', () => {
-      handleCollectionClick(button, visibleFields, colDocs, colFields);
+      const documents = await fetchDocumentsFromCollection(colName)
+      const fields = getFieldNamesFromDocuments(documents);
+      handleCollectionClick(button, documents, fields);
     });
     li.appendChild(button);
-    console.log(li);
     colHTMLEl.appendChild(li);
   });
 }
@@ -59,11 +55,11 @@ function populateFields(fields: Array<string>): void {
 /**
  * TODO: documentation
  *  */
-function populateHeader(visibleFields: string[]) {
+function populateHeader() {
   const documentHeader= document.getElementById('document-header') as HTMLElement;
 
   documentHeader.innerHTML = '';
-  visibleFields.forEach((field) => {
+  getVisibleFields().forEach((field) => {
     documentHeader.innerHTML += '<span class="field">' + field + '</span>';
   });
   documentHeader.innerHTML += '<span class="dummy-span"></span>';
@@ -73,39 +69,38 @@ function populateHeader(visibleFields: string[]) {
  * TODO: documentation
  *  */
 function populateDocuments(
-  documents: Array<Map<string, string | number | boolean>>,
-  visibleFields: string[],
+  documents: Array<Array<Field>>,
 ): void {
   const documentList = document.getElementById('document-list') as HTMLElement;
   documentList.innerHTML = '';
   documents.forEach((doc) => {
-    populateDocument(documentList, doc, visibleFields);  
+    populateDocument(documentList, doc);  
   });
 }
 
 function populateDocument(
   documentList: HTMLElement,
-  doc: Map<string,string|number|boolean>,
-  visibleFields: string[]
+  doc: Array<Field>,
 ): void {
   const div = document.createElement('div');
   div.className = 'document';
-  visibleFields.forEach((field) => {
-    if (typeof doc.get(field) === 'undefined') {
-      div.innerHTML += '<span class="field-value" id="field-value-' + field + '"></span>';
-    } 
-    else {
-      div.innerHTML += '<span class="field-value" id="field-value-' + field + '">' + doc.get(field) + '</span>';
+  getVisibleFields().forEach((fieldName) => {
+    let documentHasField = false;
+    doc.forEach((field) => {
+      if (field.name === fieldName) {
+        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '">' + field.value + '</span>';
+        documentHasField = true
+      } 
+    })
+    if (!documentHasField) {
+      div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
     }
   });
   const buttonsDiv = document.createElement('div');
 
   const editDoc = document.createElement('button');
   editDoc.classList.add('small-button');
-  const editImg = document.createElement('img');
-  editImg.setAttribute('src','images/modify.png')
-  editImg.setAttribute('id','edit-icon')
-  editDoc.appendChild(editImg)
+  editDoc.innerHTML = '<img src="images/modify.png" id="delete-icon">'
   editDoc.addEventListener('click', () => {
     openPopup()
     populateEditDocument(doc, div);
@@ -115,10 +110,7 @@ function populateDocument(
 
   const deleteDoc = document.createElement('button');
   deleteDoc.classList.add('small-button');
-  const deleteImg = document.createElement('img');
-  deleteImg.setAttribute('src','images/delete.png')
-  deleteImg.setAttribute('id','delete-icon')
-  deleteDoc.appendChild(deleteImg)
+  deleteDoc.innerHTML = '<img src="images/delete.png" id="delete-icon">'
   deleteDoc.addEventListener('click', () => {
     //eknoor function to delete document
     documentList.removeChild(div);
@@ -150,7 +142,7 @@ function populateAddCollection(): void {
   makeCollectionButton.textContent = 'Make Collection'
   makeCollectionButton.addEventListener('click', () => {
     const colName = nameInput.value;
-    // eknoor function to make collection
+    //eknoor function to make collection
     console.log(colName);
     closePopup();
   })
@@ -158,26 +150,39 @@ function populateAddCollection(): void {
 }
 
 function populateEditDocument(
-  doc: Map<string,string|number|boolean>,
+  doc: Array<Field>,
   docDiv: HTMLDivElement,
 ): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
 
-  doc.forEach((value: string|number|boolean, key: string) => {
+  doc.forEach((field) => {
     const editField = document.createElement('div');
     editField.classList.add("edit-field")
     const label = document.createElement('label');
-    label.textContent = key + ':';
-    label.setAttribute('for','field-edit-input-box-'+key)
+    label.textContent = field.name + ':';
+    label.setAttribute('for','field-edit-input-box-'+field.name)
     const fieldInput = document.createElement('input');
     fieldInput.type = 'text';
-    fieldInput.placeholder = value.toString()
+    fieldInput.placeholder = field.value.toString()
     fieldInput.classList.add('field-edit-input-box')
-    fieldInput.setAttribute('id','field-edit-input-box-'+key)
+    fieldInput.setAttribute('id','field-edit-input-box-'+field.name)
     editField.appendChild(label)
     editField.appendChild(fieldInput)
+
+    if (field.name !== 'id') {
+      const deleteFieldButton = document.createElement('button');
+      deleteFieldButton.classList.add('small-button');
+      deleteFieldButton.innerHTML = '<img src="images/delete.png" id="delete-icon">';
+      deleteFieldButton.addEventListener('click', () => {
+        //eknoor function to remove field from document
+        console.log(doc)
+        console.log(field.name)
+        popupBody.removeChild(editField);
+      })
+      editField.appendChild(deleteFieldButton)
+    } 
     popupBody.appendChild(editField)
   })
 
@@ -211,7 +216,7 @@ function populatePopupHeader(titleString: string) {
 /**
  * TO DO: documentation
  */
-function handleFieldChange(): string[] {
+function getVisibleFields(): string[] {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   const output: string[] = ['id']
 
@@ -229,47 +234,52 @@ function handleFieldChange(): string[] {
  *  */
 function handleCollectionClick(
   element: HTMLButtonElement,
-  visibleFields: string[],
-  collectionsDocs: Map<string, Map<string, string | number | boolean>[]>,
-  collectionsFields: Map<string, string[]>,
+  documents: Array<Array<Field>>,
+  fields: string[],
 ): void {
-  visibleFields = ['id'];
-  if (element.tagName === 'BUTTON') {
-    const temp = element.getAttribute('data-collection');
-    const col = temp ? temp : '';
-    const temp1 = collectionsDocs.get(col);
-    const docs = temp1 ? temp1 : new Array<Map<string, string | number | boolean>>();
-    const temp2 = collectionsFields.get(col);
-    const fields = temp2 ? temp2 : ['id'];
-    populateFields(fields);
-    updateView(docs, visibleFields);
-  }
+  const collectionsDiv = document.getElementById('collections') as HTMLUListElement;
+  Array.from(collectionsDiv.getElementsByTagName('li')).forEach(listItem => {
+    const button = listItem.getElementsByTagName('button')[0];
+    button.setAttribute('active','false');
+  })
+  element.setAttribute('active','true');
+
+  populateFields(fields);
+  updateView(documents);
 }
 
+
 function getNewFieldValues(
-  doc: Map<string,string|number|boolean>
-): Map<string,string|number|boolean> {
-  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  const output = new Map<string,string|number|boolean>();
-  Array.from(popupBody.getElementsByClassName('edit-field')).forEach(editField => {
-    const temp = editField.getElementsByTagName('label')[0].textContent;
-    let key = temp ? temp : "";
-    key = key.slice(0,key.length-1)
-    const textInput = editField.getElementsByTagName('input')[0].value;
-    if (!textInput) {
-      const oldValue = doc.get(key);
-      if (typeof oldValue !== 'undefined') output.set(key, oldValue);
-    }
-    else if (textInput === 'true') output.set(key, true)
-    else if (textInput === 'false') output.set(key, false)
-    else {
-      const numericValue = Number(textInput)
-      if (!isNaN(numericValue)) {
-        output.set(key, numericValue)
+  doc: Array<Field>
+): Array<Field> {
+  const output = new Array<Field>();
+  doc.forEach((field) => {
+    const inputElement = document.getElementById('field-edit-input-box-'+field.name) as HTMLInputElement;
+    if (inputElement !== null) {
+      const textInput = inputElement.value;
+      if (textInput !== '') {
+        if (textInput === 'true') {
+          const newField: Field = {name: field.name, value: true}
+          output.push(newField)}
+        else if (textInput === 'false') {
+          const newField: Field = {name: field.name, value: false}
+          output.push(newField)
+        } 
+        else {
+          const numericValue = Number(textInput)
+          if (!isNaN(numericValue)) {
+            const newField: Field = {name: field.name, value: numericValue}
+            output.push(newField);
+          }
+          else {
+            const newField: Field = {name: field.name, value: textInput}
+            output.push(newField);
+          }
+        }
       }
-      else output.set(key, textInput)
     }
-  });
+    else output.push(field);
+  })
   return output;
 }
 
@@ -285,16 +295,32 @@ function closePopup() {
   overlay.classList.add('hidden')
 }
 
+function getActiveCollection(): string {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  let output = "";
+  Array.from(colList.getElementsByTagName('li')).forEach(listItem => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const colName =  button.getAttribute('data-collection')
+    if (button.getAttribute('active') === 'true' && colName) {
+      output = colName;
+    }
+  })
+  return output;
+}
+
 function updateDocumentFields(
   docDiv: HTMLDivElement,
-  newDoc: Map<string, string|number|boolean>
+  newDoc: Array<Field>
 ): void {
   Array.from(docDiv.getElementsByClassName('field-value')).forEach(span => {
     let key = span.getAttribute('id');
     if (key) {
       key = key.slice(12,key.length);
-      const newValue = newDoc.get(key);
-      if (typeof newValue !== 'undefined') span.textContent = newValue.toString()
+      let newValue: Value = '';
+      newDoc.forEach(field => {
+        if (field.name === key) newValue = field.value
+      })
+      span.textContent = newValue.toString()
     }
   })
 }
@@ -303,38 +329,46 @@ function updateDocumentFields(
  * TODO: documentation
  *  */
 function updateView(
-  currentCollectionDocs: Array<Map<string, string | number | boolean>>,
-  visibleFields: string[],
+  currentCollectionDocs: Array<Array<Field>>,
 ): void {
-  populateHeader(visibleFields);
-  populateDocuments(currentCollectionDocs, visibleFields);
+  populateHeader();
+  populateDocuments(currentCollectionDocs);
 }
+
+function fetchCollectionNames(): Promise<string[]> {
+  return fetch('/api/collection-names')
+    .then((response) => response.json())
+    .then((collections: Array<string>) => {
+      return collections;
+    })
+}
+
+function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>> {
+  return fetch(`/api/collection/${colName}`)
+  .then((response) => response.json())
+  .then((documents: Array<Array<Field>>) => {
+    return documents;
+  })
+}
+
+function getFieldNamesFromDocuments(documents: Field[][]): string[]
+
+
+
+
+
+
 
 /**
  * TODO: add to main function? not sure if it will work since i dont know what html calls
  *  */
 //This is a mock representation of two collections.
 async function main() {
-  const doc1 = new Map<string, string | number | boolean>();
-  doc1.set('id', 'New York');
-  doc1.set('Population', 8419000);
-  doc1.set('Country', 'USA');
-  //doc1.set('Is Capital', false);
-  const doc2 = new Map<string, string | number | boolean>();
-  doc2.set('id', 'Tokyo');
-  doc2.set('Population', 13929000);
-  doc2.set('Country', 'Japan');
-  doc2.set('Is Capital', true);
-  const cities = {
-    name: 'cities',
-    fields: ['id', 'Population', 'Country', 'Is Capital'],
-    documents: [doc1, doc2],
-  };
-  const doc3 = new Map<string, string | number | boolean>();
+  const doc3 = new Map<string, Value>();
   doc3.set('id', 'Eiffel Tower');
   doc3.set('Type', 'Monument');
   doc3.set('Region', 'Europe');
-  const doc4 = new Map<string, string | number | boolean>();
+  const doc4 = new Map<string, Value>();
   doc4.set('id', 'Grand Canyon');
   doc4.set('Type', 'Natural');
   doc4.set('Region', 'America');
@@ -343,7 +377,7 @@ async function main() {
     fields: ['id', 'Type', 'Region'],
     documents: [doc3, doc4],
   };
-  const collectionsDocs = new Map<string, Array<Map<string, string | number | boolean>>>();
+  const collectionsDocs = new Map<string, Array<Map<string, Value>>>();
   collectionsDocs.set('cities', cities.documents);
   collectionsDocs.set('places', places.documents);
   const collectionsNames = ['cities', 'places'];
@@ -351,17 +385,47 @@ async function main() {
   collectionsFields.set('cities', cities.fields);
   collectionsFields.set('places', places.fields);
 
-  let visibleFields = ['id'] as string[];
+  const cityDoc1: Array<Field> = [
+    { name: 'id', value: 'Paris' },
+    { name: 'Population', value: 1000000 },
+    { name: 'Is_capital', value: true },
+  ];
+  const cityDoc2: Array<Field> = [
+    { name: 'id', value: 'New-York' },
+    { name: 'Population', value: 1896187 },
+    { name: 'Is_capital', value: false },
+    { name: 'Park', value: 'Central Park' },
+  ];
+  const cities = [cityDoc1, cityDoc2]
+
+  const placeDoc1: Array<Field> = [
+    { name: 'id', value: 'Eiffel Tower' },
+    { name: 'Type', value: 'Monument' },
+    { name: 'Is_capital', value: true },
+  ];
+  const placeDoc2: Array<Field> = [
+    { name: 'id', value: 'Grand Canyon' },
+    { name: 'Type', value: 'Natural' },
+    { name: 'Region', value: 'America' },
+  ];
+  
+  const places = [placeDoc1, placeDoc2]
+  
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('click', () => {
-    visibleFields = handleFieldChange()
-    updateView(defaultColDocs, visibleFields);
+    const activeColName = getActiveCollection();
+    console.log(activeColName);
+    const activeCol = collectionsDocs.get(activeColName);
+    if (typeof activeCol !== 'undefined') {
+      updateView(activeCol);
+
+    }
+    //eknoor function to get documents of a collection
   });
 
   await populateCollections(
     collectionsNames,
-    visibleFields,
     collectionsDocs,
     collectionsFields,
   );
@@ -372,13 +436,7 @@ async function main() {
     openPopup();
     populateAddCollection();
   });
-
-  const defaultColName = 'cities';
-  const temp1 = collectionsFields.get(defaultColName);
-  const defaultColFields = temp1 ? temp1 : ['id'];
-  const temp2 = collectionsDocs.get(defaultColName);
-  const defaultColDocs = temp2 ? temp2 : new Array<Map<string, string | number | boolean>>();
-  populateFields(defaultColFields);
-  updateView(defaultColDocs, visibleFields);
 }
 main().catch(console.error);
+
+
