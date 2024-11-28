@@ -4,8 +4,9 @@
 import express from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Database, type Document, type Collection} from './simpledbms.mjs';
+import { Database, type Document, type Field} from './simpledbms.mjs';
 import { getCollectionNames } from './servermodules.mjs';
+
 
 
 const app = express();
@@ -24,11 +25,11 @@ const cityDoc2: Document = new Set([
   { name: 'Park', value: 'Central Park' },
 ]);
 
-db.createEmptyCollection("Cities");
-db.createDocument(cityDoc1,"Cities");
-db.createDocument(cityDoc2,"Cities");
+db.createEmptyCollection("Cities").catch((error) => console.log(error));
+db.createDocument(cityDoc1,"Cities").catch((error) => console.log(error));
+db.createDocument(cityDoc2,"Cities").catch((error) => console.log(error));
 /**
- *  GET REQUEST
+ *  GET REQUEST DONE
  *
  * Render the index.html file when on the root page of the webapplication
  *
@@ -38,35 +39,45 @@ app.get('/', (_req, res) => {
 });
 
 /**
- * GET REQUEST
+ * GET REQUEST DONE
  *
  * Handles API call to retrieve all the collection names
  *
  */
 app.get('/api/collection-names', async (_req, res) => {
-  console.log(await db.getCollectionNames());
-  let abc = await db.getCollectionNames()
-  res.send(abc);
+  try {
+    const collectionNamesSet = await db.getCollectionNames(); // returns a set
+    const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
+    res.json(collectionNamesArray); // Send as JSON array
+  } catch (error) {
+    console.error("Error fetching collection names:", error);
+    res.status(500).json({ error: "Failed to fetch collection names" });
+  }
+
 });
 
 /**
- * GET REQUEST
+ * GET REQUEST DONE
+ * gives to the web [Array, Array] i.e. array of arrays 
  *
  * Handles API call to retrieve all documents from a specific collection
  *
  * @param collectionName the name of the collection user wants to retrieve
  */
-app.get('/api/collection/:collectionName', (req, res) => {
-  try {res.json(db.getCollection(req.params.collectionName))}
-  catch (error) {
-    res.status(400).json({ error: error });
-   }
-    
+app.get('/api/collection/:collectionName', async (req, res) => {
+  try {
+    const documentsSetArray = await db.getCollection(req.params.collectionName); // Assume this returns a Set
+    const map1 = Array.from(documentsSetArray.documents).map(x => Array.from(x) )
+    res.json(map1); // Send the transformed array of objects
 
+  } catch (error) {
+    console.error("Error fetching collection documents: ", error);
+    res.status(500).json({ error: "Failed to fetch collection documents" });
+  }
 });
 
 /**
- * GET REQUEST
+ * GET REQUEST - ON HOLD - Low priority
  *
  * Handles API call to retrieve paginated collection-documents
  *
@@ -75,7 +86,7 @@ app.get('/api/collection/:collectionName', (req, res) => {
  * @param toIndex the end index of the documents in the collection (inclusive)
  */
 app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res) => {
-  res.send(
+  res.json(
     `Collection with name ${req.params.collectionName} from ${req.params.fromIndex} to ${req.params.fromIndex} retrievel yet to implement`,
   );
 });
@@ -84,15 +95,38 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res
 
 
 /**
- * GET REQUEST
+ * GET REQUEST - USEABLE - FIRST IF STATEMENT CAUSES PROBLEM THO
  *
  * Handles API call to create new collection
  *
  * @param collectionName the name of the collection user wants to create
  */
-app.get('/api/new-collection/:collectionName', (req, res) => {
-  db.createEmptyCollection(req.params.collectionName);
-  res.json(getCollectionNames());
+app.get('/api/new-collection/:collectionName', async (req, res) => {
+  const { collectionName } = req.params;
+
+  // Validate the collection name (for example, prevent empty or invalid names)
+  if (!collectionName || typeof collectionName !== 'string' || collectionName.trim() === '') {
+   // return res.status(400).json({ error: 'Invalid collection name provided.' });
+  }
+
+
+  try {
+    // Create an empty collection asynchronously
+    await db.createEmptyCollection(collectionName);
+
+    // Get the updated list of collection names asynchronously
+    const collectionNames = await getCollectionNames();
+
+    // Respond with the updated list of collection names and a success message
+    res.status(201).json({
+      message: 'Collection created successfully!',
+      collections: collectionNames,
+    });
+  } catch (error) {
+    console.error("Error creating collection: ", error);
+    // Send a 500 Internal Server Error if something goes wrong
+    res.status(500).json({ error: 'Failed to create collection.' });
+  }
 });
 
 
@@ -104,13 +138,13 @@ app.get('/api/new-collection/:collectionName', (req, res) => {
  *
  * @param collectionName the name of the collection user wants to insert in
  */
-app.get('/api/insert/:collectionName', (req, res) => {
-  const requestBody = req.body;
-  const collectionName = req.params.collectionName;
+app.get('/api/insert/:collectionName', async (req, res) => {
+  const requestBody : Array<Field> = req.body;
+  const collectionName : string = req.params.collectionName;
 
   // Ensure requestBody is an array of fields
   if (!Array.isArray(requestBody)) {
-    return res.status(400).json({ error: 'Request body must be an array of fields' });
+    //return res.status(400).json({ error: 'Request body must be an array of fields' });
   }
 
   // Create a Set to store Field objects
@@ -118,7 +152,7 @@ app.get('/api/insert/:collectionName', (req, res) => {
 
   try {
     // Populate the Set with fields
-    requestBody.forEach((item) => {
+    requestBody.forEach((item : Field) => {
       if (item.name && item.value !== undefined) {
         const field: Field = { name: item.name, value: item.value };
         fieldSet.add(field);
@@ -127,7 +161,7 @@ app.get('/api/insert/:collectionName', (req, res) => {
       }
     });
     // insert the document 
-    db.createDocument(fieldSet, collectionName);
+    await db.createDocument(fieldSet, collectionName).catch(error => console.log(error));
     // send information to client
     res.status(200).json({
       message: 'Fields added to the set successfully',
@@ -139,21 +173,30 @@ app.get('/api/insert/:collectionName', (req, res) => {
 });
 
 
+// field verwijderen
+app.delete('/api/delete-field',  (req, res) => {
+  const { documentId, collectionName, fieldName} : { documentId: string; collectionName: string; fieldName: string } = req.body;
 
-
-/*
-app.delete('/api/delete-documents', (req, res) => {
-  const { ids } = req.body;
-
-  if (!Array.isArray(ids) || ids.length === 0) {
-    return res.status(400).json({ error: 'Invalid or missing "ids" array' });
-  }
-
-  // TODO LOGIC TO DELETE DOCUMENTS FROM DATABASE
-  
+  db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
-  res.json({ message: 'Documents deleted successfully', deletedIds: ids });
-});*/
+  res.json({ message: 'Documents deleted successfully' });
+});
+
+// field veranderen
+app.patch('/api/add-field', async (req, res) => {
+  const { documentId, collectionName,fieldName,fieldValue }  : { documentId: string; collectionName: string; fieldName: string , fieldValue : string} = req.body; // get body
+  const newField : Field = {name : fieldName, value : fieldValue} // make field
+  await db.addField(collectionName, documentId,  newField).catch(error => console.log(error)); // add field
+  // Respond to the client
+  res.json({ message: 'Documents deleted successfully'});
+});
+
+app.delete('/api/delete-documents', async (req, res) => {
+  const { documentId, collectionName } : {documentId : string , collectionName : string} = req.body;
+  await db.deleteDocument(documentId,collectionName).catch(error => console.log(error));
+  // Respond to the client
+  res.json({ message: 'Documents deleted successfully'});
+});
 
 /**
  * SETUP WEBPAGE BENEATH
