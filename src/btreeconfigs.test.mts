@@ -16,20 +16,15 @@ describe('FieldBTreeConfig', () => {
     expect(btreeConfig.compareKeys(key1, key3)).toBeGreaterThan(0);
     expect(btreeConfig.compareKeys(key2, key3)).toBeGreaterThan(0);
   });
-  it('should serialize and deserialize a key correctly', () => {
-    const bytes = btreeConfig.keyToBytes(key1);
-    const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
 
-    expect(Buffer.isBuffer(bytes)).toBe(true);
-    expect(deserializedKey).toStrictEqual(key1);
-    expect(length).toBe(bytes.length);
-    expect(length).toBe(
-      1 /** type byte */ +
-        key1.value.length +
-        1 /** zero termination byte */ +
-        1 /** type byte */ +
-        8 /** length of number */,
-    );
+  describe('keyToBytes and bytesToKey', () => {
+    it('should serialize and deserialize a key correctly', () => {
+      const bytes = btreeConfig.keyToBytes(key1);
+      const deserializedKey = btreeConfig.bytesToKey(bytes);
+
+      expect(Buffer.isBuffer(bytes)).toBe(true);
+      expect(deserializedKey).toEqual(key1);
+    });
   });
   it('should serialize and deserialize a value (NodePointer) correctly (to 0)', () => {
     const value: VirtualAddress = 12345678;

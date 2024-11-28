@@ -12,23 +12,20 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
   // convention: string > number > boolean
   compareKeys(key1: FieldBTreeKey, key2: FieldBTreeKey): number {
     const compareValues = (v1: Value, v2: Value): number => {
-      if (typeof v1 === 'string') return typeof v2 === 'string' ? v2.localeCompare(v1) : 1;
+      if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
       if (typeof v1 === 'number') return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : v1 - v2;
       return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
     };
-    const compareIds = (id1: Value, id2: Value): number => {
-      if (typeof id1 === 'string') return typeof id2 === 'string' ? id2.localeCompare(id1) : 1;
-      if (typeof id1 === 'number') return typeof id2 === 'string' ? -1 : typeof id2 === 'boolean' ? 1 : id1 - id2;
-      return typeof id2 === 'boolean' ? (id1 ? 1 : 0) - (id2 ? 1 : 0) : -1;
-    };
+
     const valueComparison = compareValues(key1.value, key2.value);
-    return valueComparison !== 0 ? valueComparison : compareIds(key1.id, key2.id);
+    return valueComparison !== 0 ? valueComparison : compareValues(key1.id, key2.id);
   }
 
   keyToBytes(key: FieldBTreeKey): ByteString {
     const toBuffer = (value: Value): Buffer => {
       const typeBytes = Buffer.alloc(1);
       let valueBytes;
+
       if (typeof value === 'string') {
         typeBytes[0] = 0;
         const bufferNull = Buffer.from([0x00]);
@@ -41,15 +38,19 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
         typeBytes[0] = 2;
         valueBytes = Buffer.from([value ? 0xff : 0x00]);
       }
+
       return Buffer.concat([typeBytes, valueBytes]);
     };
+
     const valueBuffer = toBuffer(key.value);
     const idBuffer = toBuffer(key.id);
+
     return Buffer.concat([valueBuffer, idBuffer]) as ByteString;
   }
 
-  valueToBytes(_value: VirtualAddress): ByteString {
-    const result = Buffer.alloc(0);
+  valueToBytes(value: number): ByteString {
+    const result = Buffer.alloc(8);
+    result.writeBigInt64BE(BigInt(value));
     return result as ByteString;
   }
 
@@ -57,6 +58,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     const parseBuffer = (buffer: ByteString): Value => {
       const type = buffer[0]; // The first byte indicates the type
       const valueBytes = buffer.subarray(1); // The rest contains the value
+
       if (type === 0) {
         return valueBytes.toString(); // String type
       } else if (type === 1) {
@@ -67,12 +69,13 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
         throw new Error(`Unknown type: ${type}`);
       }
     };
+
     // Determine the split point between value and id parts
     const valueType = byteString[0];
     let valueEnd;
     if (valueType === 0) {
       // String type: find the length of the string
-      valueEnd = byteString.subarray(1).indexOf(0) + 1;
+      valueEnd = byteString.indexOf(0);
       if (valueEnd < 0) throw new Error('something is wrong');
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
@@ -83,25 +86,26 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     } else {
       throw new Error(`Unknown type for value: ${valueType}`);
     }
+
     const valueBuffer = byteString.subarray(0, valueEnd);
-    const idBuffer = byteString.subarray(valueEnd + 1);
+    const idBuffer = byteString.subarray(valueEnd);
+
     return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
   }
 
-  bytesToValue(_startBuffer: ByteString): [VirtualAddress, number] {
-    return [0, 0];
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
+    return [bytesToPointer(startBuffer), 8];
   }
 }
 
 // This config is used for the CollectionBTree and the IndexBTree
 export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
   compareKeys(key1: string, key2: string): number {
-    return key2.localeCompare(key1);
+    return key1.localeCompare(key2);
   }
   keyToBytes(key: string): ByteString {
     const bufferNull = Buffer.from([0x00]);
-    const bufferString = Buffer.from(key);
-    return Buffer.concat([bufferString, bufferNull]);
+    return Buffer.concat([Buffer.from(key), bufferNull]);
   }
   valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);
@@ -111,14 +115,33 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
   bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer), VIRTUAL_ADDRESS_LENGTH];
+    return [bytesToPointer(startBuffer), 8];
+  }
+}
+
+export class IndexBTreeConfig implements BTreeConfig<string, VirtualAddress> {
+  compareKeys(key1: string, key2: string): number {
+    return key1.localeCompare(key2);
+  }
+  keyToBytes(key: string): ByteString {
+    return Buffer.from(key) as ByteString;
+  }
+  valueToBytes(value: VirtualAddress): ByteString {
+    return pointerToBytes(value);
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
+    return [bytesToPointer(startBuffer), 8];
   }
 }
 
 export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
   compareKeys(key1: Value, key2: Value): number {
     const compareIds = (id1: Value, id2: Value): number => {
-      if (typeof id1 === 'string') return typeof id2 === 'string' ? id2.localeCompare(id1) : 1;
+      if (typeof id1 === 'string') return typeof id2 === 'string' ? id1.localeCompare(id2) : 1;
       if (typeof id1 === 'number') return typeof id2 === 'string' ? -1 : typeof id2 === 'boolean' ? 1 : id1 - id2;
       return typeof id2 === 'boolean' ? (id1 ? 1 : 0) - (id2 ? 1 : 0) : -1;
     };
