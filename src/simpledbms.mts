@@ -6,7 +6,7 @@ import { type ByteString } from './bytestring.mjs';
 import assert from 'node:assert/strict';
 import { type File } from './file.mjs';
 
-import { BTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
+import { BTree, type BTreeConfig } from './btree.mjs';
 import { CollectionBTreeConfig, DocumentBTreeConfig } from './btreeconfigs.mjs';
 import { bytesToPointer } from './utils.mjs';
 
@@ -461,13 +461,7 @@ export class Database {
     for (const collectionName of await this.getCollectionNames()) {
       result.add(await this.getCollection(collectionName));
     }
-    return Promise.resolve(result);
-  }
-
-  private async getBTreeCollections(): Promise<BTree<string, VirtualAddress>> {
-    const locationBytes = await this.file.read(0, 8);
-    const collectionsBTreeAddress = bytesToPointer(locationBytes);
-    return new TwoThreeBTree(new CollectionBTreeConfig(), this.file, collectionsBTreeAddress);
+    return result;
   }
 
   /**
@@ -477,14 +471,14 @@ export class Database {
    */
   public async getCollectionNames(): Promise<Set<string>> {
     const result = new Set<string>();
-    const collectionsBTree = await this.getBTreeCollections();
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0]);
     }
 
-    return Promise.resolve(result);
+    return result;
   }
 
   /**
@@ -499,21 +493,21 @@ export class Database {
       const field = { name: key, value: doc[key] } as Field;
       result.add(field);
     }
-    return Promise.resolve(result);
+    return result;
   }
 
   private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress>> {
-    const collectionsBTree = await this.getBTreeCollections();
+    const collectionsBTree = new BTree(new CollectionBTreeConfig(), this.file, 0);
     const collectionZeroBlock = await collectionsBTree.get(collectionName);
     if (collectionZeroBlock === undefined) {
       throw new Error('Collection with given name not found');
     }
 
     // get the address of BTree of Documents
-    const locationBytes = await this.file.read(collectionZeroBlock + 8, collectionZeroBlock + 16);
+    const locationBytes = await this.file.read(collectionZeroBlock, 8); //Virtual Address Length /!\
     const documentsBTreeAddress = bytesToPointer(locationBytes);
-    const documentBTree = new TwoThreeBTree(new DocumentBTreeConfig(), this.file, documentsBTreeAddress);
-    return Promise.resolve(documentBTree);
+    const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentsBTreeAddress);
+    return documentBTree;
   }
 
   /**
@@ -535,7 +529,7 @@ export class Database {
       documentKeyValue = await documentBTree.next(documentKeyValue[0]);
     }
 
-    return Promise.resolve(collection);
+    return collection;
   }
   /**
    * Get a representation of a given document in a given collection
@@ -551,7 +545,7 @@ export class Database {
       throw new Error('Document with given Id not found in given Collection');
     }
     const document = await this.addressToDocument(documentKeyValue);
-    return Promise.resolve(document);
+    return document;
   }
 
   /**
@@ -575,7 +569,7 @@ export class Database {
     for (const field of doc) {
       if (field.name === fieldName) {
         const result: Field = { name: field.name, value: field.value };
-        return Promise.resolve(result);
+        return result;
       }
     }
     throw new Error("Field with given name doesn't exist");
