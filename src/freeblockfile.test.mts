@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-27
+// @date 2024-11-28
 
 import { describe, expect, test } from 'vitest';
 import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -25,7 +25,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       const res2 = await blockFile2.read(0, 4);
       expect(res2.toString()).toEqual(test);
     });
-    test('basic operatins work (rwcaf)', async () => {
+    test('basic operations work (rwcaf)', async () => {
       const debug = 0;
       const mockFile = new MockFile();
       await mockFile.open();

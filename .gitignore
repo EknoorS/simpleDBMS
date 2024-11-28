@@ -13,5 +13,6 @@ testdb
 tsconfig.tsbuildinfo
 
 .vscode/
+vscode-profile*
 
 assets/test/random1M.bin
