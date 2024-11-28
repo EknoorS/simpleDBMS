@@ -56,27 +56,31 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
   bytesToKey(byteString: ByteString): [FieldBTreeKey, number] {
     const parseBuffer = (buffer: ByteString): Value => {
       const type = buffer[0]; // The first byte indicates the type
-
       const valueBytes = buffer.subarray(1); // The rest contains the value
 
       if (type === 0) {
-        return valueBytes.toString(); // String type
+        // String type: ends at the first null byte
+        const nullIndex = valueBytes.indexOf(0x00);
+        if (nullIndex < 0) throw new Error('Invalid string: missing null termination');
+        return valueBytes.subarray(0, nullIndex).toString();
       } else if (type === 1) {
-        return Number(valueBytes.readDoubleLE()); // Number type
+        // Number type: 8 bytes follow the type byte
+        return Number(valueBytes.readDoubleLE());
       } else if (type === 2) {
-        return valueBytes[0] === 0xff; // Boolean type
+        // Boolean type: single byte follows the type byte
+        return valueBytes[0] === 0xff;
       } else {
         throw new Error(`Unknown type: ${type}`);
       }
     };
 
-    // Determine the split point between value and id parts
     const valueType = byteString[0];
-    let valueEnd;
+    let valueEnd: number;
+
     if (valueType === 0) {
       // String type: find the length of the string
-      valueEnd = byteString.indexOf(0);
-      if (valueEnd < 0) throw new Error('something is wrong');
+      valueEnd = byteString.indexOf(0x00) + 1; // Include the null termination byte
+      if (valueEnd <= 0) throw new Error('Invalid string value: no null termination found');
     } else if (valueType === 1) {
       // Number type: fixed length (1 type byte + 8 bytes for the number)
       valueEnd = 9;
@@ -87,10 +91,32 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
       throw new Error(`Unknown type for value: ${valueType}`);
     }
 
+    // Parse the value buffer
     const valueBuffer = byteString.subarray(0, valueEnd);
-    const idBuffer = byteString.subarray(valueEnd);
 
-    return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, byteString.length];
+    // Determine the type of the ID part
+    const idType = byteString[valueEnd];
+    let idEnd: number;
+
+    if (idType === 0) {
+      // String type
+      idEnd = byteString.indexOf(0x00, valueEnd + 1) + 1;
+      if (idEnd <= valueEnd) throw new Error('Invalid ID string: no null termination found');
+    } else if (idType === 1) {
+      // Number type
+      idEnd = valueEnd + 1 + 8; // Type byte + 8 bytes for the number
+    } else if (idType === 2) {
+      // Boolean type
+      idEnd = valueEnd + 1 + 1; // Type byte + 1 byte for the boolean
+    } else {
+      throw new Error(`Unknown type for ID: ${idType}`);
+    }
+
+    const idBuffer = byteString.subarray(valueEnd, idEnd);
+
+    const end = idEnd;
+
+    return [{ value: parseBuffer(valueBuffer), id: parseBuffer(idBuffer) }, end];
   }
 
   bytesToValue(_startBuffer: ByteString): [VirtualAddress, number] {
@@ -185,6 +211,6 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     return [parseBuffer(keyBuffer), byteString.length];
   }
   bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer), VIRTUAL_ADDRESS_LENGTH];
+    return [bytesToPointer(startBuffer.subarray(0, 8)), VIRTUAL_ADDRESS_LENGTH];
   }
 }
