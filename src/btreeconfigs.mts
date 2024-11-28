@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
-// @date: 2024-11-26
+// @date: 2024-11-28
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
@@ -56,6 +56,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
   bytesToKey(byteString: ByteString): [FieldBTreeKey, number] {
     const parseBuffer = (buffer: ByteString): Value => {
       const type = buffer[0]; // The first byte indicates the type
+
       const valueBytes = buffer.subarray(1); // The rest contains the value
 
       if (type === 0) {
@@ -105,25 +106,6 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
   keyToBytes(key: string): ByteString {
     const bufferNull = Buffer.from([0x00]);
     return Buffer.concat([Buffer.from(key), bufferNull]);
-  }
-  valueToBytes(value: VirtualAddress): ByteString {
-    return pointerToBytes(value);
-  }
-  bytesToKey(startBuffer: ByteString): [string, number] {
-    const nullByteIndex = startBuffer.indexOf(0);
-    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-  }
-  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer), 8];
-  }
-}
-
-export class IndexBTreeConfig implements BTreeConfig<string, VirtualAddress> {
-  compareKeys(key1: string, key2: string): number {
-    return key1.localeCompare(key2);
-  }
-  keyToBytes(key: string): ByteString {
-    return Buffer.from(key) as ByteString;
   }
   valueToBytes(value: VirtualAddress): ByteString {
     return pointerToBytes(value);

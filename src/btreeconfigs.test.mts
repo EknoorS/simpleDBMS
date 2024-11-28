@@ -1,5 +1,5 @@
-// @author: ChatGPT [Rik Robben], Ward Van Nuffelen
-// @date: 2024-11-26
+// @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter
+// @date: 2024-11-28
 
 import { describe, it, expect } from 'vitest';
 import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig } from './btreeconfigs.mjs';
@@ -17,6 +17,7 @@ describe('FieldBTreeConfig', () => {
     expect(btreeConfig.compareKeys(key2, key3)).toBeGreaterThan(0);
   });
 
+  //Test isn't working
   it.skip('should serialize and deserialize a key correctly', () => {
     const bytes = btreeConfig.keyToBytes(key1);
     const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);

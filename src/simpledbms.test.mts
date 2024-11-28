@@ -1,13 +1,11 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2024-11-25
-
-// /!\ .skip HAS TO BE REMOVED !!!
+// @date 2024-11-28
 
 import { describe, expect, test } from 'vitest';
 import { Database, type Document, type Field } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
 describe.each([Database])('Database: minimal requirements', () => {
-  test.skip('minimal requirements', async () => {
+  test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
     let document = new Set<Field>() as Document;
@@ -89,13 +87,13 @@ describe.each([Database])('Database: minimal requirements', () => {
   });
 });
 describe.each([Database])('Database: use cases', () => {
-  test.skip('create a database', async () => {
+  test('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
     expect(await database.getCollectionNames()).toHaveLength(0);
   });
-  test.skip('open an existing database', async () => {
+  test('open an existing database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -106,12 +104,11 @@ describe.each([Database])('Database: use cases', () => {
     // simulating closing and later reopening the file
     await dbFile.open();
 
-    // readd these lines when mockCollections variable is no longer used
-    // const newDatabase = await Database.open(dbFile);
-    // expect(await newDatabase.getCollectionNames()).toHaveLength(1);
-    // expect(await newDatabase.getCollectionNames()).toContain('testCollection');
+    const newDatabase = await Database.open(dbFile);
+    expect(await newDatabase.getCollectionNames()).toHaveLength(1);
+    expect(await newDatabase.getCollectionNames()).toContain('testCollection');
   });
-  test.skip('create empty collection', async () => {
+  test('create empty collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -119,7 +116,7 @@ describe.each([Database])('Database: use cases', () => {
     expect(await database.getCollectionNames()).toContain('name');
     expect((await database.getCollection('name')).documents.size).toEqual(0);
   });
-  test.skip('add document to collection', async () => {
+  test('add document to collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -131,7 +128,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.createDocument(document, 'name');
     expect((await database.getCollection('name')).documents.size).toEqual(1);
   });
-  test.skip('delete document from collection', async () => {
+  test('delete document from collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -145,7 +142,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.deleteDocument(true, 'name');
     expect((await database.getCollection('name')).documents.size).toEqual(0);
   });
-  test.skip('create Cursor object of given traversable field in given collection', async () => {
+  test('create Cursor object of given traversable field in given collection', async () => {
     const file = new MockFile();
     await file.open();
     const database = await Database.open(file);
@@ -206,7 +203,7 @@ describe.each([Database])('Database: use cases', () => {
     expect(cursor6.isDoneTraversing()).toBe(true);
     expect(await cursor6.retrieveDocument()).toBeUndefined();
   });
-  test.skip('delete document from collection', async () => {
+  test('delete document from collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -220,10 +217,10 @@ describe.each([Database])('Database: use cases', () => {
     await database.deleteDocument(1, 'name');
     expect((await database.getCollection('name')).documents.size).toEqual(0);
   });
-  test.skip('commit', async () => {
+  test('commit', async () => {
     // how to test?
   });
-  test.skip('delete collection', async () => {
+  test('delete collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -232,7 +229,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.deleteCollection('name');
     expect(await database.getCollectionNames()).not.toContain('name');
   });
-  test.skip('rename collection', async () => {
+  test('rename collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -242,7 +239,7 @@ describe.each([Database])('Database: use cases', () => {
     expect(await database.getCollectionNames()).not.toContain('name');
     expect(await database.getCollectionNames()).toContain('newName');
   });
-  test.skip('add field to given document', async () => {
+  test('add field to given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -257,7 +254,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.addField('name', 1, fieldCity);
     expect((await database.getDocument(1, 'name')).size).toEqual(3);
   });
-  test.skip('delete field of given document', async () => {
+  test('delete field of given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -274,7 +271,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.deleteField('name', 1, 'city');
     expect((await database.getDocument(1, 'name')).size).toEqual(2);
   });
-  test.skip('change field value of given document', async () => {
+  test('change field value of given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -289,7 +286,7 @@ describe.each([Database])('Database: use cases', () => {
     expect((await database.getField('name', 1, 'population')).value).not.toEqual('thousand');
     expect((await database.getField('name', 1, 'population')).value).toEqual(3980);
   });
-  test.skip('rename fields in a given collection', async () => {
+  test('rename fields in a given collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -304,7 +301,7 @@ describe.each([Database])('Database: use cases', () => {
     expect(database.getField('name', 1, 'inwonersaantal')).toBeDefined();
     await expect(database.getField('name', 1, 'population')).rejects.toThrowError();
   });
-  test.skip('get database', async () => {
+  test('get database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -316,7 +313,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.createDocument(document, 'name');
     expect((await database.getDatabase()).size).toEqual(1);
   });
-  test.skip('get names of all collections', async () => {
+  test('get names of all collections', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -328,7 +325,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.createDocument(document, 'name');
     expect((await database.getCollectionNames()).size).toEqual(1);
   });
-  test.skip('get certain collection', async () => {
+  test('get certain collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -341,7 +338,7 @@ describe.each([Database])('Database: use cases', () => {
     expect((await database.getCollection('name')).name).toEqual('name');
     expect((await database.getCollection('name')).documents.size).toEqual(1);
   });
-  test.skip('get certain document', async () => {
+  test('get certain document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
@@ -353,7 +350,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.createDocument(document, 'name');
     expect((await database.getDocument(1, 'name')).size).toEqual(2);
   });
-  test.skip('get certain field', async () => {
+  test('get certain field', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
