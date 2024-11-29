@@ -6,6 +6,7 @@ import { BTree, type BTreeConfig } from './btree.mjs';
 import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
+import assert from 'node:assert';
 
 describe('BTree', () => {
   test('works with default config for number keys', async () => {
@@ -16,24 +17,29 @@ describe('BTree', () => {
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
+          assert(key1 !== undefined && key2 !== undefined);
           return key1 - key2;
         }
 
         keyToBytes(key: number): ByteString {
+          assert(key !== undefined);
           const b = Buffer.allocUnsafe(4);
           b.writeInt32LE(key);
           return b as ByteString;
         }
 
         valueToBytes(value: string): ByteString {
+          assert(value !== undefined);
           return Buffer.from(value + '\u0000') as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [number, number] {
+          assert(startBuffer !== undefined);
           return [startBuffer.subarray(0, 4).readInt32LE(), 4];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
+          assert(startBuffer !== undefined);
           const nullByteIndex = startBuffer.indexOf(0);
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
@@ -71,23 +77,28 @@ describe('BTree', () => {
     const btree = new BTree(
       new (class implements BTreeConfig<string, string> {
         compareKeys(key1: string, key2: string): number {
+          assert(key1 !== undefined && key2 !== undefined);
           return key1.localeCompare(key2);
         }
 
         keyToBytes(key: string): ByteString {
+          assert(key !== undefined);
           return Buffer.from(key + '\u0000') as ByteString;
         }
 
         valueToBytes(value: string): ByteString {
+          assert(value !== undefined);
           return Buffer.from(value + '\u0000') as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [string, number] {
+          assert(startBuffer !== undefined);
           const nullByteIndex = startBuffer.indexOf(0);
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
+          assert(startBuffer !== undefined);
           const nullByteIndex = startBuffer.indexOf(0);
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
@@ -124,24 +135,29 @@ describe('BTree', () => {
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
+          assert(key1 !== undefined && key2 !== undefined);
           return key1 - key2;
         }
 
         keyToBytes(key: number): ByteString {
+          assert(key !== undefined);
           const b = Buffer.allocUnsafe(4);
           b.writeInt32LE(key);
           return b as ByteString;
         }
 
         valueToBytes(value: string): ByteString {
+          assert(value !== undefined);
           return Buffer.from(value + '\u0000') as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [number, number] {
+          assert(startBuffer !== undefined);
           return [startBuffer.subarray(0, 4).readInt32LE(), 4];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
+          assert(startBuffer !== undefined);
           const nullByteIndex = startBuffer.indexOf(0);
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
@@ -285,24 +301,29 @@ describe('BTree', () => {
     const btree = new BTree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
+          assert(key1 !== undefined && key2 !== undefined);
           return key1 - key2;
         }
 
         keyToBytes(key: number): ByteString {
+          assert(key !== undefined);
           const b = Buffer.allocUnsafe(4);
           b.writeInt32LE(key);
           return b as ByteString;
         }
 
         valueToBytes(value: string): ByteString {
+          assert(value !== undefined);
           return Buffer.from(value + '\u0000') as ByteString;
         }
 
         bytesToKey(startBuffer: ByteString): [number, number] {
+          assert(startBuffer !== undefined);
           return [startBuffer.subarray(0, 4).readInt32LE(), 4];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
+          assert(startBuffer !== undefined);
           const nullByteIndex = startBuffer.indexOf(0);
           return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }

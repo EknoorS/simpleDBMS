@@ -410,7 +410,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
     if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
-    for (let i = 0; i < k.length; i++) {
+    for (let i = 0; i < k.length - 1; i++) {
       if (reverseIteration) {
         if (this.config.compareKeys(k[i], key) < 0 && this.config.compareKeys(key, k[i + 1]) <= 0)
           return await this.findLeaf(p[i + 1], key, true);
