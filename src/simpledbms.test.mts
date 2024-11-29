@@ -1,7 +1,7 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2024-11-28
+// @date 2024-11-29
 
-import { describe, expect, test } from 'vitest';
+import { assert, describe, expect, test } from 'vitest';
 import { Database, type Document, type Field } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
 describe.each([Database])('Database: minimal requirements', () => {
@@ -28,8 +28,8 @@ describe.each([Database])('Database: minimal requirements', () => {
 
     const doc = await database.getDocument(1, 'name');
     expect(doc).toBeDefined();
-    expect(doc).toContain(field1);
-    expect(doc).toContain(field2);
+    expect(database.getFieldOfDocument(doc, field1.name)).toEqual(field1);
+    expect(database.getFieldOfDocument(doc, field2.name)).toEqual(field2);
     await expect(database.getDocument(2, 'name')).rejects.toThrowError();
 
     const f = await database.getField('name', 1, 'size');
@@ -58,8 +58,8 @@ describe.each([Database])('Database: minimal requirements', () => {
     await database.renameTraversableFields('name', 'size', 'length');
     const f2 = await database.getField('name', 2, 'length');
     const f3 = await database.getField('name', '3', 'length');
-    expect(f2.value).toEqual(5);
-    expect(f3.value).toEqual(5);
+    expect(f2.value).toEqual(3980);
+    expect(f3.value).toEqual(3980);
 
     expect(database.createCursor('name', 'length', { value: 0, id: false }, true)).toBeDefined();
 
@@ -68,12 +68,12 @@ describe.each([Database])('Database: minimal requirements', () => {
     await expect(database.deleteField('name', 2, 'id')).rejects.toThrowError();
 
     await database.addField('name', 2, field2);
-    const f4 = await database.getField('name', 2, 'length');
-    expect(f4.value).toEqual(5);
+    const f4 = await database.getField('name', 2, 'size');
+    expect(f4.value).toEqual(3980);
 
     await database.deleteDocument(2, 'name');
     const collection = await database.getCollection('name');
-    expect(collection).not.toContain(document2);
+    expect(collection).not.toContain(document2); // TODO: deeply check, because it will not contain the pointer anyway
 
     await database.renameCollection('name', 'newName');
     await expect(database.getCollection('name')).rejects.toThrowError();
@@ -99,6 +99,7 @@ describe.each([Database])('Database: use cases', () => {
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('testCollection');
     expect(await database.getCollectionNames()).toHaveLength(1);
+    await database.commit();
     await dbFile.sync();
     await dbFile.close();
     // simulating closing and later reopening the file
@@ -148,34 +149,41 @@ describe.each([Database])('Database: use cases', () => {
     const database = await Database.open(file);
     await database.createEmptyCollection('name');
 
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i < 10; i++) {
       const fieldId = { name: 'id', value: i.toString() };
       const fieldPopulation = { name: 'population', value: i };
       const document = new Set<Field>() as Document;
       document.add(fieldId).add(fieldPopulation);
       await database.createDocument(document, 'name');
     }
-    const cursor1 = await database.createCursor('name', 'population', { value: '3', id: false }, true); //with starting value + with traversing order (from low to high values)
+    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, true); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
     expect(cursor1.isDoneTraversing()).toBe(false);
     let retrieveDocument = await cursor1.retrieveDocument();
     expect(retrieveDocument).toBeDefined();
-    expect(retrieveDocument?.has({ name: 'id', value: '4' })).toBe(true);
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('3'); // false < '3' => starting at '3'
+    await cursor1.advanceCursor();
+    retrieveDocument = await cursor1.retrieveDocument();
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
     for (let i = 5; i <= 10; i++) await cursor1.advanceCursor();
-    expect(cursor1.isDoneTraversing()).toBe(true);
     expect(await cursor1.retrieveDocument()).toBeUndefined();
+    expect(cursor1.isDoneTraversing()).toBe(true);
 
     const cursor2 = await database.createCursor('name', 'population', { value: 10, id: false }, false); //with starting value + with traversing order (from high to low values)
     retrieveDocument = await cursor2.retrieveDocument();
-    expect(retrieveDocument?.has({ name: 'population', value: 9 })).toBe(true);
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
     const cursor3 = await database.createCursor('name', 'population', { value: 0, id: false }, true); //with starting value + with no traversing order (should have same behavior as cursor1)
     expect(cursor3).toBeDefined();
     expect(cursor3.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor3.retrieveDocument();
     expect(retrieveDocument).toBeDefined();
-    expect(retrieveDocument?.has({ name: 'id', value: '1' })).toBe(true);
-    for (let i = 1; i < 10; i++) await cursor3.advanceCursor();
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
+    for (let i = 1; i <= 10; i++) await cursor3.advanceCursor();
     expect(cursor3.isDoneTraversing()).toBe(true);
     expect(await cursor3.retrieveDocument()).toBeUndefined();
 
@@ -184,22 +192,25 @@ describe.each([Database])('Database: use cases', () => {
     expect(cursor4.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor4.retrieveDocument();
     expect(retrieveDocument).toBeDefined();
-    expect(retrieveDocument?.has({ name: 'id', value: '1' })).toBe(true);
-    for (let i = 1; i < 10; i++) await cursor4.advanceCursor();
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
+    for (let i = 1; i <= 10; i++) await cursor4.advanceCursor();
     expect(cursor4.isDoneTraversing()).toBe(true);
     expect(await cursor4.retrieveDocument()).toBeUndefined();
 
     const cursor5 = await database.createCursor('name', 'population', undefined, false); //with no starting value + with traversing order (from high to low values)
     retrieveDocument = await cursor5.retrieveDocument();
-    expect(retrieveDocument?.has({ name: 'population', value: 10 })).toBe(true);
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
     const cursor6 = await database.createCursor('name', 'population', undefined, true); //with no starting value + with no traversing order (should have same behavior as cursor4)
     expect(cursor6).toBeDefined();
     expect(cursor6.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor6.retrieveDocument();
     expect(retrieveDocument).toBeDefined();
-    expect(retrieveDocument?.has({ name: 'id', value: '1' })).toBe(true);
-    for (let i = 1; i < 10; i++) await cursor6.advanceCursor();
+    assert(retrieveDocument);
+    expect(database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
+    for (let i = 1; i <= 10; i++) await cursor6.advanceCursor();
     expect(cursor6.isDoneTraversing()).toBe(true);
     expect(await cursor6.retrieveDocument()).toBeUndefined();
   });

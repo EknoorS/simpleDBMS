@@ -123,7 +123,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
   }
 
   bytesToValue(_startBuffer: ByteString): [VirtualAddress, number] {
-    return [0, 0];
+    return [0, 8];
   }
 }
 

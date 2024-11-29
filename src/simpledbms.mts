@@ -225,13 +225,11 @@ export class Database {
       collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
     );
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
-    const fieldBTreeRoot = indexBTree.get(fieldName);
+    const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
-    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, indexBTreeRoot);
-
-    if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true));
-    if (traversingOrder === undefined)
-      return Promise.resolve(new Cursor(collectionName, fieldBTree, this, true, startValue));
+    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    if (traversingOrder === undefined) traversingOrder = true;
+    if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder));
     return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue));
   }
 
@@ -271,17 +269,17 @@ export class Database {
     if (collectionZeroBlockAddress === undefined)
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
-    const documentBTreeRoot = collectionZeroBlockData.readUIntLE(0, VIRTUAL_ADDRESS_LENGTH);
-    const indexBTreeRoot = collectionZeroBlockData.readUIntLE(VIRTUAL_ADDRESS_LENGTH, 2 * VIRTUAL_ADDRESS_LENGTH);
+    const documentBTreeRoot = collectionZeroBlockData.readDoubleLE(0);
+    const indexBTreeRoot = collectionZeroBlockData.readDoubleLE(VIRTUAL_ADDRESS_LENGTH);
     const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
 
     let retrievedFromDocumentBTree = await documentBTree.next();
     while (retrievedFromDocumentBTree !== undefined) {
       const currentId = retrievedFromDocumentBTree[0];
       const currentAddress = retrievedFromDocumentBTree[1];
-      const hint = retrievedFromDocumentBTree[2];
+      //const hint = retrievedFromDocumentBTree[2]; You literally delete the hint on the next line
       await this.deleteDocumentFromAddress(documentBTree, currentId, collectionName, currentAddress);
-      retrievedFromDocumentBTree = await documentBTree.next(currentId, hint);
+      retrievedFromDocumentBTree = await documentBTree.next(currentId);
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     let retrievedFromIndexBTree = await indexBTree.next();
@@ -304,8 +302,8 @@ export class Database {
     while (retrievedFromBTree !== undefined) {
       const currentToRemove = retrievedFromBTree[0];
       await fieldBTree.remove(currentToRemove);
-      const hint = retrievedFromBTree[2];
-      retrievedFromBTree = await fieldBTree.next(currentToRemove, hint);
+      //const hint = retrievedFromBTree[2]; You literally just deleted the hint
+      retrievedFromBTree = await fieldBTree.next(currentToRemove);
     }
     await this.file.free(root);
   }
@@ -457,7 +455,7 @@ export class Database {
         fieldFromDocument = field;
         fieldFound = true;
         document.delete(fieldFromDocument);
-        const newField = fieldFromDocument;
+        const newField = { name: fieldFromDocument.name, value: fieldFromDocument.value };
         newField.value = newValue;
         document.add(newField);
         const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
@@ -476,7 +474,7 @@ export class Database {
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
-    const newField = fieldFromDocument!;
+    const newField = { name: fieldFromDocument!.name, value: fieldFromDocument!.value };
     newField.value = newValue;
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
@@ -653,6 +651,22 @@ export class Database {
     }
     throw new Error("Field with given name doesn't exist");
   }
+
+  /**
+   * Get a value of a given field of a given document
+   * @param document document
+   * @param fieldName field with this name has to exist
+   * @returns a Field
+   */
+  public getFieldOfDocument(document: Document, fieldName: string): Field {
+    for (const field of document) {
+      if (field.name === fieldName) {
+        const result: Field = { name: field.name, value: field.value };
+        return result;
+      }
+    }
+    throw new Error("Field with given name doesn't exist");
+  }
 }
 class Cursor {
   private collectionName: string;
@@ -697,6 +711,7 @@ class Cursor {
     if (this.isDone) return undefined;
     if ((await this.btree.get(this.current!)) === undefined) throw new Error('Value undefined');
     const documentId = this.current!.id;
+    this.firstTimeRetrieving = false;
     return await this.database.getDocument(documentId, this.collectionName);
   }
   /**
@@ -704,6 +719,7 @@ class Cursor {
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(): Promise<boolean> {
+    this.firstTimeRetrieving = false;
     let next = undefined;
     if (this.traversingOrder) {
       next = await this.btree.next(this.current, this.hint);

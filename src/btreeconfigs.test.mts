@@ -41,7 +41,7 @@ describe('FieldBTreeConfig', () => {
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue).toBe(0);
-    expect(length).toBe(0);
+    expect(length).toBe(8);
   });
 });
 
