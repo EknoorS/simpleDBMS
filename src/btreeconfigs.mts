@@ -33,7 +33,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
       } else if (typeof value === 'number') {
         typeBytes[0] = 1;
         valueBytes = Buffer.alloc(8);
-        valueBytes.writeBigInt64BE(BigInt(value));
+        valueBytes.writeDoubleLE(value);
       } else {
         typeBytes[0] = 2;
         valueBytes = Buffer.from([value ? 0xff : 0x00]);
@@ -60,7 +60,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
 
       if (type === 0) {
         // String type: ends at the first null byte
-        const nullIndex = valueBytes.indexOf(0x00, 1);
+        const nullIndex = valueBytes.indexOf(0x00);
         if (nullIndex < 0) throw new Error('Invalid string: missing null termination');
         return valueBytes.subarray(0, nullIndex).toString();
       } else if (type === 1) {
