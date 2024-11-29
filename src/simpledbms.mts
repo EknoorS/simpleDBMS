@@ -613,7 +613,7 @@ export class Database {
     const documentBTree = await this.getDocumentBTree(collectionName);
     let documentKeyValue = await documentBTree.next();
     while (documentKeyValue !== undefined) {
-      collection.documents.add(new Set(JSON.parse((await this.file.read(documentKeyValue[1])).toString()) as Field[]));
+      collection.documents.add(await this.addressToDocument(documentKeyValue[1]));
       const hint = documentKeyValue[2];
       documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
     }
@@ -632,7 +632,7 @@ export class Database {
     if (documentKeyValue === undefined) {
       throw new Error('Document with given Id not found in given Collection');
     }
-    const document = new Set(JSON.parse((await this.file.read(documentKeyValue)).toString()) as Field[]);
+    const document = await this.addressToDocument(documentKeyValue);
     return document;
   }
   /**
