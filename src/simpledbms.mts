@@ -112,12 +112,15 @@ export class Database {
     }
     // Store document and update document b-tree
     const documentBlockAddress = await this.file.alloc();
-    const serializedDocument = JSON.stringify(Array.from(document));
+    const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
     if (Buffer.from(serializedDocument).length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
       throw new Error('Document exceeds maximum allowed size.');
     }
     await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
     await documentBTree.insert(docId, documentBlockAddress);
+    if ((await documentBTree.get(docId)) === undefined) {
+      throw new Error(`A document with the ID "${docId}" was not added into the collection "${collectionName}".`);
+    }
     // Handle traversable fields
     for (const field of document) {
       if (field.name.length === 0) throw new Error('Field name should have length greater than 0');
@@ -187,11 +190,10 @@ export class Database {
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
     }
     // Load document
-    const serializedDocument = await this.file.read(documentAddressInFile);
+    const serializedDocument = await this.addressToDocument(documentAddressInFile);
     await this.file.free(documentAddressInFile);
-    const document: Document = new Set(JSON.parse(serializedDocument.toString()) as Field[]);
     await documentBTree.remove(documentId);
-    return document;
+    return serializedDocument;
   }
 
   /**
@@ -359,14 +361,13 @@ export class Database {
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
     // Load document
-    const dataRetreivedFromAddress = await this.file.read(documentAddressInFile);
-    const document: Document = new Set(JSON.parse(dataRetreivedFromAddress.toString()) as Field[]);
+    const document: Document = await this.addressToDocument(documentAddressInFile);
     if (document.has(field))
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${field.value}"`,
       );
     document.add(field);
-    const serializedDocument = JSON.stringify(Array.from(document));
+    const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
     if (Buffer.from(serializedDocument).length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
       throw new Error('Document exceeds maximum allowed size.');
     }
@@ -401,8 +402,7 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
-    const dataRetreivedFromAddress = await this.file.read(documentAddressInFile);
-    const document: Document = new Set(JSON.parse(dataRetreivedFromAddress.toString()) as Field[]);
+    const document: Document = await this.addressToDocument(documentAddressInFile);
 
     let fieldFromDocument: Field | undefined = undefined;
     let fieldFound = false;
@@ -411,7 +411,7 @@ export class Database {
         fieldFromDocument = field;
         fieldFound = true;
         document.delete(fieldFromDocument);
-        const serializedDocument = JSON.stringify(Array.from(document));
+        const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
         await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
         break;
       }
@@ -449,8 +449,7 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
-    const dataRetreivedFromAddress = await this.file.read(documentAddressInFile);
-    const document: Document = new Set(JSON.parse(dataRetreivedFromAddress.toString()) as Field[]);
+    const document: Document = await this.addressToDocument(documentAddressInFile);
     let fieldFromDocument: Field | undefined = undefined;
     let fieldFound = false;
     for (const field of document) {
@@ -461,7 +460,7 @@ export class Database {
         const newField = fieldFromDocument;
         newField.value = newValue;
         document.add(newField);
-        const serializedDocument = JSON.stringify(Array.from(document));
+        const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
         if (Buffer.from(serializedDocument).length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
           throw new Error('Document exceeds maximum allowed size.');
         }
@@ -524,8 +523,7 @@ export class Database {
         throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
       // Load document
-      const dataRetreivedFromAddress = await this.file.read(documentAddressInFile);
-      const document: Document = new Set(JSON.parse(dataRetreivedFromAddress.toString()) as Field[]);
+      const document: Document = await this.addressToDocument(documentAddressInFile);
       let fieldFromDocument: Field;
       let fieldFound = false;
       for (const field of document) {
@@ -536,7 +534,7 @@ export class Database {
           const newField = fieldFromDocument;
           newField.name = newFieldName;
           document.add(newField);
-          const serializedDocument = JSON.stringify(Array.from(document));
+          const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
           if (Buffer.from(serializedDocument).length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
             throw new Error('Document exceeds maximum allowed size.');
           }
@@ -579,7 +577,19 @@ export class Database {
     }
     return result;
   }
-
+  /**
+   *
+   * @param documentAddress Address of the document, has to be block aligned with current implementation
+   */
+  private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
+    const buf = await this.file.read(documentAddress);
+    const endi = buf.indexOf(0);
+    const sector = buf.toString(undefined, 0, endi);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const doc = JSON.parse(sector);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    return new Set<Field>(doc);
+  }
   private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress>> {
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
     const collectionZeroBlock = await collectionsBTree.get(collectionName);

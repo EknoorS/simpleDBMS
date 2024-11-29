@@ -36,7 +36,7 @@ describe('FieldBTreeConfig', () => {
   it('should serialize and deserialize a value (NodePointer) correctly (to 0)', () => {
     const value: VirtualAddress = 12345678;
     const bytes = btreeConfig.valueToBytes(value);
-    expect(bytes.length).toBe(0);
+    expect(bytes.length).toBe(8);
     const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
