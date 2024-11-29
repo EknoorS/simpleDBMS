@@ -1,4 +1,4 @@
-import type { Collection, Field, Value } from "../simpledbms.mjs";
+import type { Field, Value } from "../simpledbms.mjs";
 
 
 /**
@@ -22,9 +22,14 @@ async function populateCollections(): Promise<void> {
     button.setAttribute('active','false');
     button.innerHTML = colName;
     button.addEventListener('click', () => {
-      const documents = await fetchDocumentsFromCollection(colName)
-      const fields = getFieldNamesFromDocuments(documents);
-      handleCollectionClick(button, documents, fields);
+      void (async () => {
+        let documents = await fetchDocumentsFromCollection(colName)
+        console.log(documents);
+        const temp = collectionsDocs.get(colName)
+        if (temp) documents = temp;
+        const fields = getFieldNamesFromDocuments(documents);
+        handleCollectionClick(button, documents, fields);
+      })();
     });
     li.appendChild(button);
     colHTMLEl.appendChild(li);
@@ -191,7 +196,6 @@ function populateEditDocument(
   applyChangesButton.addEventListener('click', () => {
     const newDoc = getNewFieldValues(doc);
     //eknoor function to change document
-    console.log(newDoc);
     updateDocumentFields(docDiv,newDoc);
     closePopup();
   })
@@ -277,8 +281,8 @@ function getNewFieldValues(
           }
         }
       }
+      else output.push(field);
     }
-    else output.push(field);
   })
   return output;
 }
@@ -295,7 +299,7 @@ function closePopup() {
   overlay.classList.add('hidden')
 }
 
-function getActiveCollection(): string {
+function getActiveCollectionName(): string {
   const colList = document.getElementById('collections') as HTMLUListElement;
   let output = "";
   Array.from(colList.getElementsByTagName('li')).forEach(listItem => {
@@ -335,8 +339,8 @@ function updateView(
   populateDocuments(currentCollectionDocs);
 }
 
-function fetchCollectionNames(): Promise<string[]> {
-  return fetch('/api/collection-names')
+async function fetchCollectionNames(): Promise<string[]> {
+  return await fetch('/api/collection-names')
     .then((response) => response.json())
     .then((collections: Array<string>) => {
       return collections;
@@ -351,7 +355,16 @@ function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Fiel
   })
 }
 
-function getFieldNamesFromDocuments(documents: Field[][]): string[]
+function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
+  const setOfFields = new Set<string>();
+  documents.forEach(doc => {
+    doc.forEach(field => {
+      if (field.name !== 'id') setOfFields.add(field.name);
+    })
+  })
+  const output = Array.from(setOfFields);
+  return ['id'].concat(output)
+}
 
 
 
@@ -364,71 +377,18 @@ function getFieldNamesFromDocuments(documents: Field[][]): string[]
  *  */
 //This is a mock representation of two collections.
 async function main() {
-  const doc3 = new Map<string, Value>();
-  doc3.set('id', 'Eiffel Tower');
-  doc3.set('Type', 'Monument');
-  doc3.set('Region', 'Europe');
-  const doc4 = new Map<string, Value>();
-  doc4.set('id', 'Grand Canyon');
-  doc4.set('Type', 'Natural');
-  doc4.set('Region', 'America');
-  const places = {
-    name: 'places',
-    fields: ['id', 'Type', 'Region'],
-    documents: [doc3, doc4],
-  };
-  const collectionsDocs = new Map<string, Array<Map<string, Value>>>();
-  collectionsDocs.set('cities', cities.documents);
-  collectionsDocs.set('places', places.documents);
-  const collectionsNames = ['cities', 'places'];
-  const collectionsFields = new Map<string, Array<string>>();
-  collectionsFields.set('cities', cities.fields);
-  collectionsFields.set('places', places.fields);
-
-  const cityDoc1: Array<Field> = [
-    { name: 'id', value: 'Paris' },
-    { name: 'Population', value: 1000000 },
-    { name: 'Is_capital', value: true },
-  ];
-  const cityDoc2: Array<Field> = [
-    { name: 'id', value: 'New-York' },
-    { name: 'Population', value: 1896187 },
-    { name: 'Is_capital', value: false },
-    { name: 'Park', value: 'Central Park' },
-  ];
-  const cities = [cityDoc1, cityDoc2]
-
-  const placeDoc1: Array<Field> = [
-    { name: 'id', value: 'Eiffel Tower' },
-    { name: 'Type', value: 'Monument' },
-    { name: 'Is_capital', value: true },
-  ];
-  const placeDoc2: Array<Field> = [
-    { name: 'id', value: 'Grand Canyon' },
-    { name: 'Type', value: 'Natural' },
-    { name: 'Region', value: 'America' },
-  ];
-  
-  const places = [placeDoc1, placeDoc2]
-  
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('click', () => {
-    const activeColName = getActiveCollection();
-    console.log(activeColName);
+    const activeColName = getActiveCollectionName();
+    //eknoor function to get documents of a collection
     const activeCol = collectionsDocs.get(activeColName);
     if (typeof activeCol !== 'undefined') {
       updateView(activeCol);
-
     }
-    //eknoor function to get documents of a collection
   });
 
-  await populateCollections(
-    collectionsNames,
-    collectionsDocs,
-    collectionsFields,
-  );
+  await populateCollections();
 
 
   const colAddButton= document.getElementById('add-collection') as HTMLInputElement;
@@ -440,3 +400,29 @@ async function main() {
 main().catch(console.error);
 
 
+const cityDoc1: Array<Field> = [
+  { name: 'id', value: 'Paris' },
+  { name: 'Population', value: 1000000 },
+  { name: 'Is_capital', value: true },
+];
+const cityDoc2: Array<Field> = [
+  { name: 'id', value: 'New-York' },
+  { name: 'Population', value: 1896187 },
+  { name: 'Is_capital', value: false },
+  { name: 'Park', value: 'Central Park' },
+];
+const cities = [cityDoc1, cityDoc2]
+const placeDoc1: Array<Field> = [
+  { name: 'id', value: 'Eiffel Tower' },
+  { name: 'Type', value: 'Monument' },
+  { name: 'Region', value: 'Europe' },
+];
+const placeDoc2: Array<Field> = [
+  { name: 'id', value: 'Grand Canyon' },
+  { name: 'Type', value: 'Natural' },
+  { name: 'Region', value: 'America' },
+];
+const places = [placeDoc1, placeDoc2]
+const collectionsDocs = new Map<string,Array<Array<Field>>>();
+collectionsDocs.set('places', places);
+collectionsDocs.set('cities', cities);
