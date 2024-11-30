@@ -108,7 +108,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
     await db.createEmptyCollection(collectionName);
 
     // Get the updated list of collection names asynchronously
-    const collectionNames = await getCollectionNames();
+    const collectionNames = await db.getCollectionNames();
 
     // Respond with the updated list of collection names and a success message
     res.status(201).json(Array.from(collectionNames));
