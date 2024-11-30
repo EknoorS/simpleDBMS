@@ -111,10 +111,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
     const collectionNames = await getCollectionNames();
 
     // Respond with the updated list of collection names and a success message
-    res.status(201).json({
-      message: 'Collection created successfully!',
-      collections: collectionNames,
-    });
+    res.status(201).json(collectionNames);
   } catch (error) {
     console.error('Error creating collection: ', error);
     // Send a 500 Internal Server Error if something goes wrong
@@ -154,10 +151,7 @@ app.get('/api/insert/:collectionName', async (req: Request, res: Response) => {
     // insert the document
     await db.createDocument(fieldSet, collectionName).catch((error) => console.log(error));
     // send information to client
-    res.status(200).json({
-      message: 'Fields added to the set successfully',
-      fields: Array.from(fieldSet), // Convert Set to Array for response
-    });
+    res.status(200).json(Array.from(fieldSet));
   } catch (error) {
     res.status(400).json({ error: error });
   }
@@ -172,7 +166,7 @@ app.delete('/api/delete-field', (req: Request, res: Response) => {
 
   db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
-  res.json({ message: 'Documents deleted successfully' });
+  res.json('Documents deleted successfully');
 });
 
 // field veranderen
