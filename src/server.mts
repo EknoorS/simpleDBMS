@@ -127,7 +127,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
  *
  * @param collectionName the name of the collection user wants to insert in
  */
-app.get('/api/insert/:collectionName', async (req: Request, res: Response) => {
+app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
   const requestBody = req.body as Array<Field>;
   const collectionName = req.params['collectionName'];
 
