@@ -75,15 +75,17 @@ body {
   margin-bottom: 5px;
 }
 
-.hidden {
-  display: none;
+.popup-window {
+  background: white;
+  height: auto;
+  padding: 10px;
+  border-radius: 8px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  text-align: center;
 }
 
-.visible {
+.overlay {
   display: flex;
-}
-
-#overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -95,13 +97,8 @@ body {
   z-index: 1000;
 }
 
-.popup-window {
-  background: white;
-  height: auto;
-  padding: 10px;
-  border-radius: 8px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-  text-align: center;
+.overlay[view="hidden"] {
+  display: none;
 }
 
 .popup-header {

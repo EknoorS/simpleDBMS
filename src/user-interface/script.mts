@@ -99,7 +99,7 @@ function populateDocument(documentList: HTMLElement, doc: Array<Field>): void {
 
   const editDoc = document.createElement('button');
   editDoc.classList.add('small-button');
-  editDoc.innerHTML = '<img src="images/modify.png" id="delete-icon">';
+  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
   editDoc.addEventListener('click', () => {
     openPopup();
     populateEditDocument(doc, div);
@@ -109,7 +109,7 @@ function populateDocument(documentList: HTMLElement, doc: Array<Field>): void {
 
   const deleteDoc = document.createElement('button');
   deleteDoc.classList.add('small-button');
-  deleteDoc.innerHTML = '<img src="images/delete.png" id="delete-icon">';
+  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   deleteDoc.addEventListener('click', () => {
     //eknoor function to delete document
     documentList.removeChild(div);
@@ -170,7 +170,7 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
     if (field.name !== 'id') {
       const deleteFieldButton = document.createElement('button');
       deleteFieldButton.classList.add('small-button');
-      deleteFieldButton.innerHTML = '<img src="images/delete.png" id="delete-icon">';
+      deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
       deleteFieldButton.addEventListener('click', () => {
         //eknoor function to remove field from document
         console.log(doc);
@@ -270,14 +270,14 @@ function getNewFieldValues(doc: Array<Field>): Array<Field> {
 
 function openPopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
-  overlay.classList.remove('hidden');
-  overlay.classList.add('visible');
+  overlay.removeAttribute('view');
+  //overlay.classList.add('visible');
 }
 
 function closePopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
-  overlay.classList.remove('visible');
-  overlay.classList.add('hidden');
+  //overlay.classList.remove('visible');
+  overlay.setAttribute('view','hidden');
 }
 
 function getActiveCollectionName(): string {
