@@ -303,6 +303,35 @@ function populatePopupHeader(titleString: string): void {
   popupHeader.appendChild(closePopupButton);
 }
 
+function populateDocumentButtons(
+  doc: Array<Field>, 
+  docDiv: HTMLDivElement, 
+  buttonsDiv: HTMLDivElement,
+  documentList: HTMLDivElement): void {
+  buttonsDiv.innerHTML = '';
+  const editDoc = document.createElement('button');
+  editDoc.classList.add('small-button');
+  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
+  editDoc.addEventListener('click', () => {
+    openPopup();
+    populateEditDocument(doc, docDiv);
+  });
+  buttonsDiv.appendChild(editDoc);
+  buttonsDiv.classList.add('document-button-container');
+
+  const deleteDoc = document.createElement('button');
+  deleteDoc.classList.add('small-button');
+  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  deleteDoc.addEventListener('click', () => {
+    //eknoor function to delete document
+    documentList.removeChild(docDiv);
+    console.log(doc);
+  });
+  buttonsDiv.appendChild(deleteDoc);
+
+  docDiv.appendChild(buttonsDiv);
+}
+
 /**
  * This function adds the buttons to delete and edit a document
  * to the representation of a document.
