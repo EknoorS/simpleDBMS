@@ -633,7 +633,7 @@ export class Database {
    *
    * @param documentId document with this id has to exist
    * @param collectionName collection with this name has to exist
-   * @returns a document
+   * @returns a document or null otherwise
    */
   public async getDocument(documentId: Value, collectionName: string): Promise<Document> {
     const documentBTree = await this.getDocumentBTree(collectionName);

@@ -2,8 +2,25 @@
 // @date 2024-11-29
 
 import { assert, describe, expect, test } from 'vitest';
-import { Database, type Document, type Field } from './simpledbms.mjs';
+import {
+  Database,
+  MAXIMUM_LENGTH_COLLECTION_NAME,
+  MAXIMUM_LENGTH_FIELD_NAME,
+  type Document,
+  type Field,
+} from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
+
+// Helper functions
+const createField = (name: string, value: any): Field => ({ name, value });
+const createDocument = (...fields: Field[]): Document => new Set(fields) as Document;
+const setupDatabase = async () => {
+  const dbFile = new MockFile();
+  await dbFile.open();
+  const database = await Database.open(dbFile);
+  return { dbFile, database };
+};
+
 describe.each([Database])('Database: minimal requirements', () => {
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
@@ -377,16 +394,169 @@ describe.each([Database])('Database: use cases', () => {
   });
 });
 describe.each([Database])('Database: edge cases', () => {
-  test('create document with duplicate id should fail', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    const fieldId1 = { name: 'id', value: 1 };
-    const fieldId2 = { name: 'id', value: 2 }; // Duplicate field name 'id'
-    let document = new Set<Field>() as Document;
-    document = document.add(fieldId1).add(fieldId2);
-    await expect(database.createDocument(document, 'name')).rejects.toThrow();
+  test('create document with duplicate id field should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const fieldId1 = createField('id', 1);
+    const fieldId2 = createField('id', 2);
+    const document = createDocument(fieldId1, fieldId2);
+    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+  });
+  test('creating two documents with same id should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+    const fieldId1 = createField('id', 1);
+    const fieldId2 = createField('id', 1);
+    const document1 = createDocument(fieldId1);
+    const document2 = createDocument(fieldId2);
+    await expect(database.createDocument(document1, 'collection1'));
+    await expect(database.createDocument(document2, 'collection1')).rejects.toThrow();
+  });
+  test('should handle large data without crashing', async () => {
+    // TODO: implement this test
+  });
+
+  test('retrieving non-existing document should return null', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const nonExistingId = 'nonexistent';
+    await expect(database.getDocument(nonExistingId, 'collection1')).resolves.toBeNull();
+  });
+
+  test('adding an existing field to a document should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const document = createDocument(createField('id', 1), createField('name', 'test'));
+    await database.createDocument(document, 'collection1');
+
+    await expect(database.addField('collection1', 1, createField('name', 'test2'))).rejects.toThrow();
+  });
+
+  test('deleting non-existing document should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const nonExistingId = 'nonexistent';
+    await expect(database.deleteDocument(nonExistingId, 'collection1')).rejects.toThrow();
+  });
+
+  test('renaming non-existing collection should fail', async () => {
+    const { database } = await setupDatabase();
+
+    await expect(database.renameCollection('nonexistent', 'newName')).rejects.toThrow();
+  });
+
+  test('trying to add a field to a deleted document should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const document = createDocument(createField('id', 1), createField('name', 'test'));
+    await database.createDocument(document, 'collection1');
+    await database.deleteDocument(1, 'collection1');
+
+    await expect(database.addField('collection1', 1, createField('field', 'value'))).rejects.toThrow();
+  });
+
+  test('creating a collection with an empty name should fail', async () => {
+    const { database } = await setupDatabase();
+    await expect(database.createEmptyCollection('')).rejects.toThrow();
+  });
+
+  test('creating a collection with a name exceeding maximum length should fail', async () => {
+    const { database } = await setupDatabase();
+    const longName = 'a'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1);
+    await expect(database.createEmptyCollection(longName)).rejects.toThrow();
+  });
+
+  test('adding a field with an empty name to a document should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const invalidField = createField('', 'value');
+    const document = createDocument(invalidField);
+
+    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+  });
+
+  test('adding a field with a name exceeding maximum length should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const longFieldName = 'a'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1);
+    const invalidField = createField(longFieldName, 'value');
+    const document = createDocument(invalidField);
+
+    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+  });
+
+  test('creating a document with no fields should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const emptyDocument = createDocument();
+    await expect(database.createDocument(emptyDocument, 'collection1')).rejects.toThrow();
+  });
+
+  test('creating a document without "id" field should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const document = createDocument(createField('test', 'name'));
+    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+  });
+
+  test('retrieving a field from a document with a non-existing field name should return null', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const document = createDocument(createField('id', 1), createField('name', 'test'));
+    await database.createDocument(document, 'collection1');
+
+    await expect(database.getField('collection1', 1, 'nonexistentField')).resolves.toBeNull();
+  });
+
+  test('renaming a field to an already existing field name should fail', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const document = createDocument(createField('id', 1), createField('name', 'test'));
+    await database.createDocument(document, 'collection1');
+
+    await expect(database.renameTraversableFields('collection1', 'id', 'name')).rejects.toThrow();
+  });
+
+  test('deleting a field from a document should not affect other fields', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+
+    const document = createDocument(createField('id', 1), createField('name', 'test'));
+    await database.createDocument(document, 'collection1');
+
+    await expect(database.deleteField('collection1', 1, 'name')).resolves.not.toThrow();
+    const updatedDocument = await database.getDocument(1, 'collection1');
+    expect(updatedDocument).not.toContainEqual(createField('name', 'test'));
+    expect(updatedDocument).toContainEqual(createField('id', 1));
+  });
+
+  test('adding a collection after deletion should create a new collection', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await expect(database.createEmptyCollection('collection1')).resolves.not.toThrow();
+    const collectionNames = await database.getCollectionNames();
+    expect(collectionNames).toContain('collection1');
+  });
+
+  test('retrieving a collection after deletion should return null', async () => {
+    const { database } = await setupDatabase();
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await expect(database.getCollection('collection1')).resolves.toBeNull();
   });
 
   //Add A LOT of tests here to test edge cases
