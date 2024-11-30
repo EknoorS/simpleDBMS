@@ -200,3 +200,8 @@ button[active='true'] {
   border: 1px solid #ccc;
   cursor: pointer;
 }
+
+.collection {
+  display: flex;
+  align-items: center;
+}

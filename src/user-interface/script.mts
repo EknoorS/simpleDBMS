@@ -15,6 +15,8 @@ function populateCollections(collections: Array<string>): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
   collections.forEach((colName) => {
+    const div: HTMLDivElement = document.createElement('div');
+    div.classList.add('collection')
     const li: HTMLElement = document.createElement('li');
     li.setAttribute('class', 'collection-item');
     const button: HTMLButtonElement = document.createElement('button');
@@ -30,7 +32,16 @@ function populateCollections(collections: Array<string>): void {
         handleCollectionClick(button, documents, fields);
       })();
     });
-    li.appendChild(button);
+    const deleteDoc = document.createElement('button');
+    deleteDoc.classList.add('small-button');
+    deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+    deleteDoc.addEventListener('click', () => {
+      fetchDeleteCollection(colName);
+      colHTMLEl.removeChild(li);
+    });
+    div.appendChild(button);
+    div.appendChild(deleteDoc);
+    li.appendChild(div);
     colHTMLEl.appendChild(li);
   });
 }
@@ -74,10 +85,19 @@ function populateHeader() {
  *  */
 function populateDocuments(documents: Array<Array<Field>>): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   documentList.innerHTML = '';
+  addDocumentDiv.innerHTML = '';
   documents.forEach((doc) => {
     populateDocument(documentList, doc);
   });
+  const addDoc = document.createElement('button');
+  addDoc.textContent = 'Add document'
+  addDoc.addEventListener('click', () => {
+    openPopup();
+    populateAddDocument();
+  })
+  addDocumentDiv.appendChild(addDoc);
 }
 
 function populateDocument(documentList: HTMLDivElement, doc: Array<Field>): void {
@@ -167,7 +187,7 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   });
 
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
-  applyChangesButton.textContent = 'Ok';
+  applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
     const newDoc = getNewFieldValues(doc);
     //eknoor function to change document
@@ -222,6 +242,39 @@ function populateDocumentButtons(
   docDiv.appendChild(buttonsDiv);
 }
 
+function populateAddDocument() {
+  populatePopupHeader('Add Document');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+
+  const label = document.createElement('label');
+  label.textContent = 'id:';
+  label.setAttribute('for', 'add-doc-id-input-box');
+  const fieldInput = document.createElement('input');
+  fieldInput.type = 'text';
+  fieldInput.placeholder = 'enter document id here';
+  fieldInput.classList.add('field-edit-input-box');
+  fieldInput.setAttribute('id', 'add-doc-id-input-box');
+  const button = document.createElement('button');
+  button.textContent = 'Make Document';
+  button.addEventListener('click', () => {
+    void (async () => {
+      const collectionName = getActiveCollectionName();
+      const documentId = getFieldValue(fieldInput, 'id');
+      console.log(collectionName);
+      console.log(documentId);
+      const doc = await fetchAddDocument(documentId, collectionName);
+      const documentList = document.getElementById('document-list') as HTMLDivElement;
+      populateDocument(documentList, doc);
+      closePopup();
+    })();
+  })
+  
+  popupBody.appendChild(label);
+  popupBody.appendChild(fieldInput);
+  popupBody.appendChild(button)
+}
+
 /**
  * TO DO: documentation
  */
@@ -257,29 +310,33 @@ function getNewFieldValues(doc: Array<Field>): Array<Field> {
   const output = new Array<Field>();
   doc.forEach((field) => {
     const inputElement = document.getElementById('field-edit-input-box-' + field.name) as HTMLInputElement;
-    if (inputElement !== null) {
-      const textInput = inputElement.value;
-      if (textInput !== '') {
-        if (textInput === 'true') {
-          const newField: Field = { name: field.name, value: true };
-          output.push(newField);
-        } else if (textInput === 'false') {
-          const newField: Field = { name: field.name, value: false };
-          output.push(newField);
-        } else {
-          const numericValue = Number(textInput);
-          if (!isNaN(numericValue)) {
-            const newField: Field = { name: field.name, value: numericValue };
-            output.push(newField);
-          } else {
-            const newField: Field = { name: field.name, value: textInput };
-            output.push(newField);
-          }
-        }
-      } else output.push(field);
-    }
+    const newField = getFieldValue(inputElement, field.name);
+    if (newField.value !== '') output.push(newField)
+    else output.push(field)
   });
   return output;
+}
+
+function getFieldValue(inputElement: HTMLInputElement, fieldName: string): Field {
+  const newField: Field = { name: fieldName, value: '' };
+  if (inputElement !== null) {
+    const textInput = inputElement.value;
+    if (textInput !== '') {
+      if (textInput === 'true') {
+        newField.value = true;
+      } else if (textInput === 'false') {
+        newField.value = false;
+      } else {
+        const numericValue = Number(textInput);
+        if (!isNaN(numericValue)) {
+          newField.value = numericValue;
+        } else {
+          newField.value = textInput;
+        }
+      }
+    } 
+  }
+  return newField;
 }
 
 function openPopup() {
@@ -382,6 +439,22 @@ async function fetchDeleteField( documentId: Value, collectionName: string, fiel
   .then((message: string) => {
     console.log(message);
   });
+}
+
+async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field>> {
+  return fetch(`api/insert/${collectionName}`, { 
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId]),})
+  .then((response) => response.json())
+  .then((document: Array<Field>) => {
+    return document;
+  });
+}
+
+function fetchDeleteCollection(collectionName: string) {
+  console.log('eknoor will delete:', collectionName)
+  //eknoor function to delete collection
 }
 
 /**
