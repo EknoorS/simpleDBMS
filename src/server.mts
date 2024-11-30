@@ -11,6 +11,8 @@ const app = express();
 const port = 3000;
 const db: Database = new Database();
 
+app.use(express.json())
+
 const cityDoc1: Document = new Set([
   { name: 'id', value: 'Paris' },
   { name: 'Population', value: 1000000 },
@@ -165,10 +167,10 @@ app.delete('/api/delete-field', (req: Request, res: Response) => {
 
   db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
-  res.json('Documents deleted successfully');
+  res.json('Field deleted successfully');
 });
 
-// field veranderen
+// field toevoegen
 app.patch('/api/add-field', async (req, res) => {
   const body = req.body as Array<string>;
   const documentId = body[0];
