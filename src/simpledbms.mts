@@ -47,12 +47,12 @@ export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents curre
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
+  private file: BlockFile;
   /**
    * Creates an instance of the DataBase class
    *
    * @param file an empty file where all collections and their BTrees will be stored
    */
-  private file: BlockFile;
   private constructor(file: BlockFile) {
     this.file = file;
   }
@@ -89,7 +89,6 @@ export class Database {
       collectionZeroBlockAddress,
       Buffer.concat([documentBTreeRoot as Buffer, indexBTreeRoot as Buffer]) as ByteString,
     );
-    return;
   }
   /**
    * Creates a document
@@ -99,7 +98,7 @@ export class Database {
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
     const idField = Array.from(document).find((field) => field.name === 'id');
-    if (idField === undefined) {
+    if (!idField) {
       throw new Error('Document must contain an "id" field.');
     }
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
@@ -113,7 +112,7 @@ export class Database {
     // Store document and update document b-tree
     const documentBlockAddress = await this.file.alloc();
     const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
-    if (Buffer.from(serializedDocument).length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
+    if (Buffer.byteLength(serializedDocument) > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
       throw new Error('Document exceeds maximum allowed size.');
     }
     await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
@@ -124,7 +123,7 @@ export class Database {
     // Handle traversable fields
     for (const field of document) {
       if (field.name.length === 0) throw new Error('Field name should have length greater than 0');
-      if (field.name.length > MAXIMUM_LENGTH_FIELD_NAME) throw new Error('Field name too long.');
+      if (field.name.length > MAXIMUM_LENGTH_FIELD_NAME) throw new Error('Field name is too long.');
       if (!field.name.startsWith('_')) {
         let fieldBTreeAddress = await indexBTree.get(field.name);
         // Check if field already exists
@@ -142,7 +141,6 @@ export class Database {
         await fieldBTree.insert(fieldKey, 0);
       }
     }
-    return;
   }
   /**
    * Deletes a document
@@ -177,7 +175,6 @@ export class Database {
         await fieldBTree.remove(key);
       }
     }
-    return;
   }
 
   private async deleteDocumentFromAddress(
@@ -200,7 +197,7 @@ export class Database {
    * Creates a Cursor object to traverse a certain field of a certain collection
    *
    * @param collectionName collection with this name has to exist
-   * @param fieldName collection has to contain key with this name
+   * @param fieldName field name to traverse within documents of the collection
    * @param startValue value from which to start traversing
    * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
    * @returns a Cursor object
@@ -209,13 +206,13 @@ export class Database {
     collectionName: string,
     fieldName: string,
     startValue?: FieldBTreeKey,
-    traversingOrder?: boolean,
+    traversingOrder: boolean = true,
   ): Promise<Cursor> {
-    if (fieldName.startsWith('_')) throw new Error(`Cursor objects van only be made of traversable Fields`);
+    if (fieldName.startsWith('_')) throw new Error(`Cursor objects can only be made of traversable Fields`);
 
     // Find zero block of the Collection with given name
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = (await collectionsBTree.get(collectionName))!;
+    const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
     if (collectionZeroBlockAddress === undefined)
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
@@ -228,9 +225,8 @@ export class Database {
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    if (traversingOrder === undefined) traversingOrder = true;
-    if (startValue === undefined) return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder));
-    return Promise.resolve(new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue));
+    if (startValue === undefined) return new Cursor(collectionName, fieldBTree, this, traversingOrder);
+    return new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue);
   }
 
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
@@ -238,7 +234,7 @@ export class Database {
       throw new Error(`Collection name "${collectionName}" isn't within the length parameters`);
     // Find zero block of the Collection with given name
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = (await collectionsBTree.get(collectionName))!;
+    const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
     if (collectionZeroBlockAddress === undefined)
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
@@ -254,7 +250,7 @@ export class Database {
    * Commit the changes made
    */
   public async commit(): Promise<void> {
-    return await this.file.commit();
+    return this.file.commit();
   }
 
   // functions not in assignment
@@ -275,25 +271,20 @@ export class Database {
 
     let retrievedFromDocumentBTree = await documentBTree.next();
     while (retrievedFromDocumentBTree !== undefined) {
-      const currentId = retrievedFromDocumentBTree[0];
-      const currentAddress = retrievedFromDocumentBTree[1];
-      //const hint = retrievedFromDocumentBTree[2]; You literally delete the hint on the next line
+      const [currentId, currentAddress] = retrievedFromDocumentBTree;
       await this.deleteDocumentFromAddress(documentBTree, currentId, collectionName, currentAddress);
       retrievedFromDocumentBTree = await documentBTree.next(currentId);
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     let retrievedFromIndexBTree = await indexBTree.next();
     while (retrievedFromIndexBTree !== undefined) {
-      const currentName = retrievedFromIndexBTree[0];
-      const currentAddress = retrievedFromIndexBTree[1];
-      const hint = retrievedFromIndexBTree[2];
+      const [currentName, currentAddress, hint] = retrievedFromIndexBTree;
       await this.deleteFieldBTree(currentAddress);
       retrievedFromIndexBTree = await indexBTree.next(currentName, hint);
     }
     await this.deleteIndexBTree(indexBTreeRoot);
     await this.file.free(collectionZeroBlockAddress);
     await collectionsBTree.remove(collectionName);
-    return;
   }
 
   private async deleteFieldBTree(root: VirtualAddress) {
@@ -302,7 +293,6 @@ export class Database {
     while (retrievedFromBTree !== undefined) {
       const currentToRemove = retrievedFromBTree[0];
       await fieldBTree.remove(currentToRemove);
-      //const hint = retrievedFromBTree[2]; You literally just deleted the hint
       retrievedFromBTree = await fieldBTree.next(currentToRemove);
     }
     await this.file.free(root);
@@ -333,13 +323,15 @@ export class Database {
       );
     }
     const collectionsBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, 0);
+    const collectionZeroBlockAddress = await collectionsBTree.get(oldCollectionName);
+    if (!collectionZeroBlockAddress) {
+      throw new Error('Collection with this old name does not exist.');
+    }
     if ((await collectionsBTree.get(newCollectionName)) !== undefined) {
       throw new Error('Collection with this new name already exists.');
     }
-    const collectionZeroBlockAddress = await collectionsBTree.get(oldCollectionName);
+    await collectionsBTree.insert(newCollectionName, collectionZeroBlockAddress);
     await collectionsBTree.remove(oldCollectionName);
-    await collectionsBTree.insert(newCollectionName, collectionZeroBlockAddress!);
-    return;
   }
   /**
    * Add a field to a given document in a given collection
@@ -419,12 +411,11 @@ export class Database {
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
     if (fieldName.startsWith('_')) return;
-    if (fieldFromDocument === undefined) throw new Error(`This should not be possible`);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    await fieldBTree.remove({ value: fieldFromDocument.value, id: documentId });
+    await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
     return;
   }
   /**
@@ -554,8 +545,21 @@ export class Database {
    */
   public async getDatabase(): Promise<Set<Collection>> {
     const result = new Set<Collection>();
-    for (const collectionName of await this.getCollectionNames()) {
-      result.add(await this.getCollection(collectionName));
+    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
+    let collectionKeyValue = await collectionsBTree.next();
+    while (collectionKeyValue !== undefined) {
+      const collectionName = collectionKeyValue[0];
+      const documentBTree = await this.getDocumentBTree(collectionName);
+      const documents = new Set<Document>();
+      let documentKeyValue = await documentBTree.next();
+      while (documentKeyValue !== undefined) {
+        documents.add(await this.addressToDocument(documentKeyValue[1]));
+        const hint = documentKeyValue[2];
+        documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
+      }
+      result.add({ name: collectionName, documents });
+      const hint = collectionKeyValue[2];
+      collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
     return result;
   }
@@ -582,6 +586,9 @@ export class Database {
   private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
     const buf = await this.file.read(documentAddress);
     const endi = buf.indexOf(0);
+    if (endi === -1) {
+      throw new Error('Invalid document format: Missing null terminator');
+    }
     const sector = buf.toString(undefined, 0, endi);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const doc = JSON.parse(sector);
@@ -595,7 +602,7 @@ export class Database {
       throw new Error('Collection with given name not found');
     }
     // get the address of BTree of Documents
-    const locationBytes = await this.file.read(collectionZeroBlock, 8); //Virtual Address Length /!\
+    const locationBytes = await this.file.read(collectionZeroBlock, VIRTUAL_ADDRESS_LENGTH);
     const documentsBTreeAddress = bytesToPointer(locationBytes);
     const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentsBTreeAddress);
     return documentBTree;
@@ -607,15 +614,16 @@ export class Database {
    * @returns a collection
    */
   public async getCollection(collectionName: string): Promise<Collection> {
-    const collection: Collection = { name: collectionName, documents: new Set<Document>() };
     const documentBTree = await this.getDocumentBTree(collectionName);
+    const documents = [];
     let documentKeyValue = await documentBTree.next();
     while (documentKeyValue !== undefined) {
-      collection.documents.add(await this.addressToDocument(documentKeyValue[1]));
+      documents.push(this.addressToDocument(documentKeyValue[1]));
       const hint = documentKeyValue[2];
       documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
     }
-    return collection;
+    const documentSet = new Set(await Promise.all(documents));
+    return { name: collectionName, documents: documentSet };
   }
   /**
    * Get a representation of a given document in a given collection
