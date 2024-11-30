@@ -73,14 +73,14 @@ function populateHeader() {
  * TODO: documentation
  *  */
 function populateDocuments(documents: Array<Array<Field>>): void {
-  const documentList = document.getElementById('document-list') as HTMLElement;
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
   documentList.innerHTML = '';
   documents.forEach((doc) => {
     populateDocument(documentList, doc);
   });
 }
 
-function populateDocument(documentList: HTMLElement, doc: Array<Field>): void {
+function populateDocument(documentList: HTMLDivElement, doc: Array<Field>): void {
   const div = document.createElement('div');
   div.className = 'document';
   getVisibleFields().forEach((fieldName) => {
@@ -96,28 +96,7 @@ function populateDocument(documentList: HTMLElement, doc: Array<Field>): void {
     }
   });
   const buttonsDiv = document.createElement('div');
-
-  const editDoc = document.createElement('button');
-  editDoc.classList.add('small-button');
-  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
-  editDoc.addEventListener('click', () => {
-    openPopup();
-    populateEditDocument(doc, div);
-  });
-  buttonsDiv.appendChild(editDoc);
-  buttonsDiv.classList.add('document-button-container');
-
-  const deleteDoc = document.createElement('button');
-  deleteDoc.classList.add('small-button');
-  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
-  deleteDoc.addEventListener('click', () => {
-    //eknoor function to delete document
-    documentList.removeChild(div);
-    console.log(doc);
-  });
-  buttonsDiv.appendChild(deleteDoc);
-
-  div.appendChild(buttonsDiv);
+  populateDocumentButtons(doc, div, buttonsDiv, documentList);
   documentList.appendChild(div);
 }
 
@@ -142,8 +121,9 @@ function populateAddCollection(): void {
   makeCollectionButton.addEventListener('click', () => {
     void (async () => {
       const colName = nameInput.value;
-      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName)
-      populateCollections(collectionNames)
+      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
+      populateCollections(collectionNames);
+      closePopup();
     })();
   });
   popupBody.appendChild(makeCollectionButton);
@@ -173,10 +153,13 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
       deleteFieldButton.classList.add('small-button');
       deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
       deleteFieldButton.addEventListener('click', () => {
-        //eknoor function to remove field from document
-        console.log(doc);
-        console.log(field.name);
-        popupBody.removeChild(editField);
+        void (async () => {
+          const documentId = getIdValueOfDocument(doc);
+          const collectionName = getActiveCollectionName();
+          const fieldName = field.name;
+          await fetchDeleteField(documentId,collectionName,fieldName);
+          popupBody.removeChild(editField);
+        })();
       });
       editField.appendChild(deleteFieldButton);
     }
@@ -189,6 +172,7 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
     const newDoc = getNewFieldValues(doc);
     //eknoor function to change document
     updateDocumentFields(docDiv, newDoc);
+    console.log('here')
     closePopup();
   });
   popupBody.appendChild(applyChangesButton);
@@ -207,6 +191,35 @@ function populatePopupHeader(titleString: string) {
   closePopupButton.classList.add('close-button');
   closePopupButton.addEventListener('click', closePopup);
   popupHeader.appendChild(closePopupButton);
+}
+
+function populateDocumentButtons(
+  doc: Array<Field>, 
+  docDiv: HTMLDivElement, 
+  buttonsDiv: HTMLDivElement,
+  documentList: HTMLDivElement): void {
+  buttonsDiv.innerHTML = '';
+  const editDoc = document.createElement('button');
+  editDoc.classList.add('small-button');
+  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
+  editDoc.addEventListener('click', () => {
+    openPopup();
+    populateEditDocument(doc, docDiv);
+  });
+  buttonsDiv.appendChild(editDoc);
+  buttonsDiv.classList.add('document-button-container');
+
+  const deleteDoc = document.createElement('button');
+  deleteDoc.classList.add('small-button');
+  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  deleteDoc.addEventListener('click', () => {
+    //eknoor function to delete document
+    documentList.removeChild(docDiv);
+    console.log(doc);
+  });
+  buttonsDiv.appendChild(deleteDoc);
+
+  docDiv.appendChild(buttonsDiv);
 }
 
 /**
@@ -292,6 +305,25 @@ function getActiveCollectionName(): string {
   return output;
 }
 
+function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
+  const setOfFields = new Set<string>();
+  documents.forEach((doc) => {
+    doc.forEach((field) => {
+      if (field.name !== 'id') setOfFields.add(field.name);
+    });
+  });
+  const output = Array.from(setOfFields);
+  return ['id'].concat(output);
+}
+
+function getIdValueOfDocument(doc: Array<Field>): Value {
+  let output: Value = '';
+  doc.forEach(field => {
+    if (field.name === 'id') output = field.value;
+  });
+  return output;
+}
+
 function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): void {
   Array.from(docDiv.getElementsByClassName('field-value')).forEach((span) => {
     let key = span.getAttribute('id');
@@ -304,6 +336,9 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
       span.textContent = newValue.toString();
     }
   });
+  const buttonsDiv = docDiv.getElementsByTagName('div')[0];
+  const documentList = document.getElementById('document-list') as HTMLDivElement; 
+  populateDocumentButtons(newDoc, docDiv, buttonsDiv, documentList);
 }
 
 /**
@@ -330,7 +365,7 @@ async function fetchDocumentsFromCollection(colName: string): Promise<Array<Arra
     });
 }
 
-function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>> {
+async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>> {
   return fetch(`/api/new-collection/${colName}`)
   .then((response) => response.json())
   .then((collections: Array<string>) => {
@@ -338,15 +373,15 @@ function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Arr
   });
 }
 
-function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
-  const setOfFields = new Set<string>();
-  documents.forEach((doc) => {
-    doc.forEach((field) => {
-      if (field.name !== 'id') setOfFields.add(field.name);
-    });
+async function fetchDeleteField( documentId: Value, collectionName: string, fieldName: string): Promise<void> {
+  await fetch('api/delete-field', { 
+    method: 'delete',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId, collectionName, fieldName]),})
+  .then((response) => response.json())
+  .then((message: string) => {
+    console.log(message);
   });
-  const output = Array.from(setOfFields);
-  return ['id'].concat(output);
 }
 
 /**
