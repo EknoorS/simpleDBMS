@@ -332,6 +332,39 @@ function populateDocumentButtons(
   docDiv.appendChild(buttonsDiv);
 }
 
+function populateAddDocument() {
+  populatePopupHeader('Add Document');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+
+  const label = document.createElement('label');
+  label.textContent = 'id:';
+  label.setAttribute('for', 'add-doc-id-input-box');
+  const fieldInput = document.createElement('input');
+  fieldInput.type = 'text';
+  fieldInput.placeholder = 'enter document id here';
+  fieldInput.classList.add('field-edit-input-box');
+  fieldInput.setAttribute('id', 'add-doc-id-input-box');
+  const button = document.createElement('button');
+  button.textContent = 'Make Document';
+  button.addEventListener('click', () => {
+    void (async () => {
+      const collectionName = getActiveCollectionName();
+      const documentId = getFieldValue(fieldInput, 'id');
+      console.log(collectionName);
+      console.log(documentId);
+      const doc = await fetchAddDocument(documentId, collectionName);
+      const documentList = document.getElementById('document-list') as HTMLDivElement;
+      populateDocument(documentList, doc);
+      closePopup();
+    })();
+  })
+  
+  popupBody.appendChild(label);
+  popupBody.appendChild(fieldInput);
+  popupBody.appendChild(button)
+}
+
 /**
  * This function adds the buttons to delete and edit a document
  * to the representation of a document.
