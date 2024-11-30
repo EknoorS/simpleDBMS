@@ -6,11 +6,14 @@ import type { Field, Value } from '../simpledbms.mjs';
  *
  *
  */
-async function populateCollections(): Promise<void> {
+async function fetchAndPopulateCollections(): Promise<void> {
+  const collections = await fetchCollectionNames();
+  populateCollections(collections);
+}
+
+function populateCollections(collections: Array<string>): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
-
-  const collections = await fetchCollectionNames();
   collections.forEach((colName) => {
     const li: HTMLElement = document.createElement('li');
     li.setAttribute('class', 'collection-item');
@@ -22,10 +25,7 @@ async function populateCollections(): Promise<void> {
     button.innerHTML = colName;
     button.addEventListener('click', () => {
       void (async () => {
-        let documents = await fetchDocumentsFromCollection(colName);
-        console.log(documents);
-        const temp = collectionsDocs.get(colName);
-        if (temp) documents = temp;
+        const documents = await fetchDocumentsFromCollection(colName);
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(button, documents, fields);
       })();
@@ -140,10 +140,11 @@ function populateAddCollection(): void {
   const makeCollectionButton = document.createElement('button');
   makeCollectionButton.textContent = 'Make Collection';
   makeCollectionButton.addEventListener('click', () => {
-    const colName = nameInput.value;
-    //eknoor function to make collection
-    console.log(colName);
-    closePopup();
+    void (async () => {
+      const colName = nameInput.value;
+      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName)
+      populateCollections(collectionNames)
+    })();
   });
   popupBody.appendChild(makeCollectionButton);
 }
@@ -314,19 +315,27 @@ function updateView(currentCollectionDocs: Array<Array<Field>>): void {
 }
 
 async function fetchCollectionNames(): Promise<string[]> {
-  return await fetch('/api/collection-names')
+  return fetch('/api/collection-names')
     .then((response) => response.json())
     .then((collections: Array<string>) => {
       return collections;
     });
 }
 
-function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>> {
+async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>> {
   return fetch(`/api/collection/${colName}`)
     .then((response) => response.json())
     .then((documents: Array<Array<Field>>) => {
       return documents;
     });
+}
+
+function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>> {
+  return fetch(`/api/new-collection/${colName}`)
+  .then((response) => response.json())
+  .then((collections: Array<string>) => {
+    return collections;
+  });
 }
 
 function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
@@ -348,14 +357,13 @@ async function main() {
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('click', () => {
     const activeColName = getActiveCollectionName();
-    //eknoor function to get documents of a collection
-    const activeCol = collectionsDocs.get(activeColName);
-    if (typeof activeCol !== 'undefined') {
-      updateView(activeCol);
-    }
+      void (async () => {
+        const documents = await fetchDocumentsFromCollection(activeColName);
+        updateView(documents);
+      })();
   });
 
-  await populateCollections();
+  await fetchAndPopulateCollections();
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
   colAddButton.addEventListener('click', () => {
