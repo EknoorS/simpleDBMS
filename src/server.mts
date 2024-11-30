@@ -6,11 +6,12 @@ import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { Database, type Document, type Field } from './simpledbms.mjs';
-import { getCollectionNames } from './servermodules.mjs';
 
 const app = express();
 const port = 3000;
 const db: Database = new Database();
+
+app.use(express.json())
 
 const cityDoc1: Document = new Set([
   { name: 'id', value: 'Paris' },
@@ -109,7 +110,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
 
     // Get the updated list of collection names asynchronously
     const collectionNames = await db.getCollectionNames();
-
+  
     // Respond with the updated list of collection names and a success message
     res.status(201).json(Array.from(collectionNames));
   } catch (error) {
@@ -166,10 +167,10 @@ app.delete('/api/delete-field', (req: Request, res: Response) => {
 
   db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
-  res.json('Documents deleted successfully');
+  res.json('Field deleted successfully');
 });
 
-// field veranderen
+// field toevoegen
 app.patch('/api/add-field', async (req, res) => {
   const body = req.body as Array<string>;
   const documentId = body[0];
