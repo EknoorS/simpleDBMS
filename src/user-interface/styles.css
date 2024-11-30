@@ -22,7 +22,6 @@ body {
   flex: 1;
 }
 
-
 /* Sidebar styles */
 .sidebar {
   width: 20%;
@@ -98,7 +97,7 @@ body {
 
 .popup-window {
   background: white;
-  height: auto; 
+  height: auto;
   padding: 10px;
   border-radius: 8px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
@@ -114,7 +113,7 @@ body {
 .close-button {
   width: 30px;
   height: 30px;
-   
+
   position: relative;
 }
 
@@ -183,7 +182,7 @@ button {
   cursor: pointer;
 }
 
-button[active="false"] {
+button[active='false'] {
   margin: 0.2rem 0;
   padding: 0.5rem;
   width: 100%;
@@ -196,7 +195,7 @@ button:hover {
   background-color: #ddd;
 }
 
-button[active="true"] {
+button[active='true'] {
   margin: 0.2rem 0;
   padding: 0.5rem;
   width: 100%;
