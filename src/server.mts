@@ -2,6 +2,7 @@
 // @date 2024-11-25
 
 import express from 'express';
+import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { Database, type Document, type Field } from './simpledbms.mjs';
@@ -128,9 +129,9 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
  *
  * @param collectionName the name of the collection user wants to insert in
  */
-app.get('/api/insert/:collectionName', async (req, res) => {
-  const requestBody: Array<Field> = req.body;
-  const collectionName: string = req.params.collectionName;
+app.get('/api/insert/:collectionName', async (req: Request, res: Response) => {
+  const requestBody = req.body as Array<Field>;
+  const collectionName = req.params['collectionName'];
 
   // Ensure requestBody is an array of fields
   if (!Array.isArray(requestBody)) {
@@ -163,9 +164,11 @@ app.get('/api/insert/:collectionName', async (req, res) => {
 });
 
 // field verwijderen
-app.delete('/api/delete-field', (req, res) => {
-  const { documentId, collectionName, fieldName }: { documentId: string; collectionName: string; fieldName: string } =
-    req.body;
+app.delete('/api/delete-field', (req: Request, res: Response) => {
+  const body = req.body as Array<string>;
+  const documentId = body[0];
+  const collectionName = body[1];
+  const fieldName = body[2];
 
   db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
@@ -174,12 +177,12 @@ app.delete('/api/delete-field', (req, res) => {
 
 // field veranderen
 app.patch('/api/add-field', async (req, res) => {
-  const {
-    documentId,
-    collectionName,
-    fieldName,
-    fieldValue,
-  }: { documentId: string; collectionName: string; fieldName: string; fieldValue: string } = req.body; // get body
+  const body = req.body as Array<string>;
+  const documentId = body[0];
+  const collectionName = body[1];
+  const fieldName = body[2];
+  const fieldValue = body[3];
+
   const newField: Field = { name: fieldName, value: fieldValue }; // make field
   await db.addField(collectionName, documentId, newField).catch((error) => console.log(error)); // add field
   // Respond to the client
@@ -187,7 +190,9 @@ app.patch('/api/add-field', async (req, res) => {
 });
 
 app.delete('/api/delete-documents', async (req, res) => {
-  const { documentId, collectionName }: { documentId: string; collectionName: string } = req.body;
+  const body = req.body as Array<string>;
+  const documentId = body[0];
+  const collectionName = body[1];
   await db.deleteDocument(documentId, collectionName).catch((error) => console.log(error));
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
