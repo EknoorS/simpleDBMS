@@ -97,10 +97,13 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    const idField = Array.from(document).find((field) => field.name === 'id');
-    if (!idField) {
+    const idFieldArray = Array.from(document).filter((field) => field.name === 'id');
+    if (idFieldArray.length === 0) {
       throw new Error('Document must contain an "id" field.');
+    } else if (idFieldArray.length > 1) {
+      throw new Error('Document can only contain one "id" field');
     }
+    const idField = idFieldArray[0];
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);

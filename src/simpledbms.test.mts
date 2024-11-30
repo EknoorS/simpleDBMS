@@ -376,3 +376,21 @@ describe.each([Database])('Database: use cases', () => {
     expect((await database.getCollection('name')).documents.size).toEqual(1);
   });
 });
+describe.each([Database])('Database: edge cases', () => {
+  test('create document with duplicate id should fail', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.open(dbFile);
+    await database.createEmptyCollection('name');
+    const fieldId1 = { name: 'id', value: 1 };
+    const fieldId2 = { name: 'id', value: 2 }; // Duplicate field name 'id'
+    let document = new Set<Field>() as Document;
+    document = document.add(fieldId1).add(fieldId2);
+    await expect(database.createDocument(document, 'name')).rejects.toThrow();
+  });
+
+  //Add A LOT of tests here to test edge cases
+  //Should be added: documents with duplicate field names, handling large data, retrieving non-existing stuff,
+  //adding fields that already exist, deleting non-existing stuff, renaming non-existing stuff,
+  //perserving data after renaming, trying to add stuff to deleted stuff, ...
+});
