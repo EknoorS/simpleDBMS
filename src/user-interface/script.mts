@@ -271,13 +271,11 @@ function getNewFieldValues(doc: Array<Field>): Array<Field> {
 function openPopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
   overlay.removeAttribute('view');
-  //overlay.classList.add('visible');
 }
 
 function closePopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
-  //overlay.classList.remove('visible');
-  overlay.setAttribute('view','hidden');
+  overlay.setAttribute('view', 'hidden');
 }
 
 function getActiveCollectionName(): string {

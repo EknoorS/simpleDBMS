@@ -97,7 +97,7 @@ body {
   z-index: 1000;
 }
 
-.overlay[view="hidden"] {
+.overlay[view='hidden'] {
   display: none;
 }
 
