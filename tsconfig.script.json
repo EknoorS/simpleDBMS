@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "lib": ["ESNext","DOM"],
-    "module": "None",
+    "module": "NodeNext",
     "target": "es2022",
     "strict": true,
     "esModuleInterop": true,
@@ -28,5 +28,5 @@
   },
   "ts-node": { "esm": true },
   "exclude": ["build"],
-  "include": ["src/user-interface/script.ts"]
+  "include": ["src/user-interface/script.mts"]
 }
