@@ -111,7 +111,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
     const collectionNames = await getCollectionNames();
 
     // Respond with the updated list of collection names and a success message
-    res.status(201).json(collectionNames);
+    res.status(201).json(Array.from(collectionNames));
   } catch (error) {
     console.error('Error creating collection: ', error);
     // Send a 500 Internal Server Error if something goes wrong
