@@ -11,7 +11,7 @@ const app = express();
 const port = 3000;
 const db: Database = new Database();
 
-app.use(express.json())
+app.use(express.json());
 
 const cityDoc1: Document = new Set([
   { name: 'id', value: 'Paris' },
@@ -38,7 +38,7 @@ app.get('/', (_req, res) => {
   res.sendFile('index.html', { root: path.join(__dirname, '../src/user-interface') }); // Adjust path to locate index.html
 });
 
-/**
+/** get collection-name
  * GET REQUEST DONE
  *
  * Handles API call to retrieve all the collection names
@@ -55,7 +55,7 @@ app.get('/api/collection-names', async (_req, res) => {
   }
 });
 
-/**
+/** get docs from a collection
  * GET REQUEST DONE
  * gives to the web [Array, Array] i.e. array of arrays
  *
@@ -89,7 +89,7 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res
   );
 });
 
-/**
+/** collection createn
  * GET REQUEST - USEABLE - FIRST IF STATEMENT CAUSES PROBLEM THO
  *
  * Handles API call to create new collection
@@ -110,7 +110,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
 
     // Get the updated list of collection names asynchronously
     const collectionNames = await db.getCollectionNames();
-  
+
     // Respond with the updated list of collection names and a success message
     res.status(201).json(Array.from(collectionNames));
   } catch (error) {
@@ -120,7 +120,8 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
   }
 });
 
-/**
+/** collectie toevoegen
+ *
  * GET REQUEST
  *
  * Handles API call to insert document into collection
@@ -151,6 +152,7 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
     });
     // insert the document
     await db.createDocument(fieldSet, collectionName).catch((error) => console.log(error));
+
     // send information to client
     res.status(200).json(Array.from(fieldSet));
   } catch (error) {
@@ -184,13 +186,86 @@ app.patch('/api/add-field', async (req, res) => {
   res.json({ message: 'Documents deleted successfully' });
 });
 
+// delete collection
+app.delete('/api/delete-collection/:collectionname', async (req, res) => {
+  const collectionName = req.params['collectionname'];
+  await db.deleteCollection(collectionName).catch((error: unknown) => {
+    if (error instanceof Error) {
+      res.status(500).json({ message: error.message });
+    }
+    res.json({ message: `Collection ${collectionName} deleted succesfully` });
+  });
+});
+
+// delete a document
 app.delete('/api/delete-documents', async (req, res) => {
   const body = req.body as Array<string>;
   const documentId = body[0];
   const collectionName = body[1];
-  await db.deleteDocument(documentId, collectionName).catch((error) => console.log(error));
+
+  await db.deleteDocument(documentId, collectionName).catch((error: unknown) => {
+    if (error instanceof Error) {
+      res.status(500).json({ message: error.message });
+    }
+  });
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
+});
+
+/** mutate field
+ *
+ * PUT REQUEST
+ *
+ * Handles API call to change the value of a certain field within a collection document
+ *
+ * @param documentId the name of the documentId user wants the field to change in
+ * @param collectionName the name of the collection where document is placed
+ * @param fieldName the name of the field user wants to mutate in
+ * @param newValue the value of the field
+ */
+app.patch('/api/mutate-field', async (req, res) => {
+  const body = req.body as Array<string>;
+  const documentId = body[0];
+  const collectionName = body[1];
+  const fieldName = body[2];
+  const newValue = body[3];
+
+  try {
+    db.changeFieldValue(collectionName, documentId, fieldName, newValue);
+  } catch (error: unknown) {
+    if (error instanceof Error) {
+      res.status(500).json({ message: error.message });
+    } else {
+      res.status(500).json({ message: 'unknow error occured' });
+    }
+  }
+  const storedValue = (await db.getField(collectionName, documentId, fieldName)).value;
+  // Respond to the client
+  res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
+});
+
+app.head('/api/commit', (_req, res) => {
+  db.commit();
+  res.json({ message: 'commit made' });
+});
+
+// get a document
+app.get('/api/get-document', async (req, res) => {
+  const body = req.body as Array<string>;
+  const documentId = body[0];
+  const collectionName = body[1];
+
+  const document = await db.getDocument(documentId, collectionName).catch((error: unknown) => {
+    if (error instanceof Error) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  if (document instanceof Set) {
+    res.json([...document]);
+  } else {
+    res.status(400).json({ message: 'Document is not valid' });
+  }
 });
 
 /**
