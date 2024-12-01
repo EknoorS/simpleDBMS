@@ -11,7 +11,7 @@ const app = express();
 const port = 3000;
 const db: Database = new Database();
 
-app.use(express.json())
+app.use(express.json());
 
 const cityDoc1: Document = new Set([
   { name: 'id', value: 'Paris' },
@@ -110,7 +110,7 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
 
     // Get the updated list of collection names asynchronously
     const collectionNames = await db.getCollectionNames();
-  
+
     // Respond with the updated list of collection names and a success message
     res.status(201).json(Array.from(collectionNames));
   } catch (error) {
