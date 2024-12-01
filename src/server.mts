@@ -155,10 +155,8 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
       }
     });
     // insert the document
-    await db.createDocument(fieldSet, collectionName).catch((error: unknown) => {
-      if (error instanceof Error) {
-        res.status(400).json({ message: error.message });
-      }
+    await db.createDocument(fieldSet, collectionName).catch((error: Error) => {
+      res.status(400).json({ message: error.message });
     });
 
     // send information to client
@@ -189,11 +187,10 @@ app.post('/api/add-field', async (req, res) => {
   const fieldValue = body[3];
 
   const newField: Field = { name: fieldName, value: fieldValue }; // make field
-  await db.addField(collectionName, documentId, newField).catch((error: unknown) => {
-    if (error instanceof Error) {
-      res.status(400).json({ message: error.message });
-    }
+  await db.addField(collectionName, documentId, newField).catch((error: Error) => {
+    res.status(400).json({ message: error.message });
   });
+
   // Respond to the client
   res.json({ message: 'Field added succesfully' });
 });
@@ -201,10 +198,8 @@ app.post('/api/add-field', async (req, res) => {
 // delete collection
 app.delete('/api/delete-collection/:collectionname', async (req, res) => {
   const collectionName = req.params['collectionname'];
-  await db.deleteCollection(collectionName).catch((error: unknown) => {
-    if (error instanceof Error) {
-      res.status(500).json({ message: error.message });
-    }
+  await db.deleteCollection(collectionName).catch((error: Error) => {
+    res.status(400).json({ message: error.message });
   });
   res.json({ message: `Collection ${collectionName} deleted succesfully` });
 });
@@ -215,10 +210,8 @@ app.delete('/api/delete-documents', async (req, res) => {
   const documentId = body[0] as string | number;
   const collectionName = body[1] as unknown as string;
 
-  await db.deleteDocument(documentId, collectionName).catch((error: unknown) => {
-    if (error instanceof Error) {
-      res.status(400).json({ message: error.message });
-    }
+  await db.deleteDocument(documentId, collectionName).catch((error: Error) => {
+    res.status(500).json({ message: error.message });
   });
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
@@ -268,10 +261,8 @@ app.get('/api/get-document', async (req, res) => {
   const documentId = body[0] as number | string;
   const collectionName = body[1] as unknown as string;
 
-  const document = await db.getDocument(documentId, collectionName).catch((error: unknown) => {
-    if (error instanceof Error) {
-      res.status(400).json({ message: error.message });
-    }
+  const document = await db.getDocument(documentId, collectionName).catch((error: Error) => {
+    res.status(500).json({ message: error.message });
   });
 
   if (document instanceof Set) {
