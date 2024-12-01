@@ -163,7 +163,7 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
 // field verwijderen
 app.delete('/api/delete-field', (req: Request, res: Response) => {
   const body = req.body as Array<string>;
-  const documentId = body[0];
+  const documentId = body[0]; 
   const collectionName = body[1];
   const fieldName = body[2];
 
@@ -173,7 +173,7 @@ app.delete('/api/delete-field', (req: Request, res: Response) => {
 });
 
 // field toevoegen
-app.patch('/api/add-field', async (req, res) => {
+app.post('/api/add-field', async (req, res) => {
   const body = req.body as Array<string>;
   const documentId = body[0];
   const collectionName = body[1];
@@ -181,7 +181,11 @@ app.patch('/api/add-field', async (req, res) => {
   const fieldValue = body[3];
 
   const newField: Field = { name: fieldName, value: fieldValue }; // make field
-  await db.addField(collectionName, documentId, newField).catch((error) => console.log(error)); // add field
+  await db.addField(collectionName, documentId, newField).catch((error: unknown) => {
+    if (error instanceof Error) {
+      res.status(500).json({ message: error.message });
+    }
+  });
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
 });
@@ -200,8 +204,9 @@ app.delete('/api/delete-collection/:collectionname', async (req, res) => {
 // delete a document
 app.delete('/api/delete-documents', async (req, res) => {
   const body = req.body as Array<string>;
-  const documentId = body[0];
+  const documentId : string | number = body[0];
   const collectionName = body[1];
+
 
   await db.deleteDocument(documentId, collectionName).catch((error: unknown) => {
     if (error instanceof Error) {
@@ -223,7 +228,7 @@ app.delete('/api/delete-documents', async (req, res) => {
  * @param fieldName the name of the field user wants to mutate in
  * @param newValue the value of the field
  */
-app.patch('/api/mutate-field', async (req, res) => {
+app.post('/api/mutate-field', async (req, res) => {
   const body = req.body as Array<string>;
   const documentId = body[0];
   const collectionName = body[1];
