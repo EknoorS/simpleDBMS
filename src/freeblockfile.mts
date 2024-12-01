@@ -19,7 +19,7 @@ function decomposeAddress(address: number): [blockId: number, offset: number] {
 /**
  * All writing methods must be awaited, reading cannot run in parallel with writing.
  */
-export type BlockFile = typeof InMemoryBlockFileMock | typeof PageTableFile;
+export type BlockFile = InMemoryBlockFileMock | PageTableFile;
 
 type MockPhysicalAddress = { blockId: number; offset: number };
 export class InMemoryBlockFileMock {

@@ -2,11 +2,11 @@
 // @date 2024-11-24
 
 import { describe, expect, test } from 'vitest';
-import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile, type BlockFile } from './freeblockfile.mjs';
+import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
 import { MockFile } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 
-describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c: BlockFile) => {
+describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
   describe(c.name, () => {
     // Read Write Commit Alloc Free
     test('block 0 rwc', async () => {
