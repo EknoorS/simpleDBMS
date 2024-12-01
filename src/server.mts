@@ -38,7 +38,7 @@ app.get('/', (_req, res) => {
   res.sendFile('index.html', { root: path.join(__dirname, '../src/user-interface') }); // Adjust path to locate index.html
 });
 
-/**
+/** get collection-name
  * GET REQUEST DONE
  *
  * Handles API call to retrieve all the collection names
@@ -55,7 +55,7 @@ app.get('/api/collection-names', async (_req, res) => {
   }
 });
 
-/**
+/** get docs from a collection
  * GET REQUEST DONE
  * gives to the web [Array, Array] i.e. array of arrays
  *
@@ -89,7 +89,7 @@ app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res
   );
 });
 
-/**
+/** collection createn
  * GET REQUEST - USEABLE - FIRST IF STATEMENT CAUSES PROBLEM THO
  *
  * Handles API call to create new collection
@@ -120,7 +120,8 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
   }
 });
 
-/**
+/** collectie toevoegen
+ * 
  * GET REQUEST
  *
  * Handles API call to insert document into collection
@@ -192,6 +193,42 @@ app.delete('/api/delete-documents', async (req, res) => {
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
 });
+
+
+/** mutate field
+ * 
+ * PUT REQUEST
+ *
+ * Handles API call to change the value of a certain field within a collection document 
+ *
+ * @param documentId the name of the documentId user wants the field to change in
+ * @param collectionName the name of the collection where document is placed
+ * @param fieldName the name of the field user wants to mutate in
+ * @param newValue the value of the field
+ */
+app.put('/api/mutate-field', (req,res) =>{
+  const body = req.body as Array<string>; 
+  const documentId = body[0];
+  const collectionName = body[1];
+  const fieldName = body[2];
+  const newValue = body[3];
+
+
+  try { db.changeFieldValue(collectionName, documentId,fieldName,newValue); }
+  catch (error : unknown) {
+    if (error instanceof Error){
+      res.status(500).json({ message: error.message });
+    } else {
+      res.status(500).json({ message: "unknow error occured" });
+    }
+    
+  }
+  // Respond to the client
+  res.json({ message: `Field ${fieldName}  changed to ${db.getField(collectionName, documentId,fieldName)}` });
+
+})
+
+
 
 /**
  * SETUP WEBPAGE BENEATH
