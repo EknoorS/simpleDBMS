@@ -1,10 +1,35 @@
 import { describe, it, expect } from 'vitest';
-import fetch from 'node-fetch'; // Ensure this is installed with `npm install node-fetch`
+import fetch from 'node-fetch'; 
+import './server';
 
 type ApiResponse = {
-  message: string; // Replace this with the actual structure of your response
+  message: string; 
 };
 
+/**
+ * 
+let serverProcess: ReturnType<typeof exec>;
+
+beforeAll((done) => {
+  // Start the server before tests
+  serverProcess = exec('node path/to/your/server.js', (error) => {
+    if (error) {
+      console.error(`Server error: ${error}`);
+    }
+  });
+
+  // Wait for the server to start
+  setTimeout(done, 1000); // Adjust if the server takes longer to start
+});
+
+afterAll(() => {
+  // Kill the server process after tests
+  if (serverProcess) {
+    serverProcess.kill();
+  }
+});
+
+ */
 
 
 // run the server on another terminal for the testfile to succeed...
