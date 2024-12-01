@@ -193,8 +193,8 @@ app.delete('/api/delete-collection/:collectionname', async (req, res) => {
     if (error instanceof Error) {
       res.status(500).json({ message: error.message });
     }
-    res.json({ message: `Collection ${collectionName} deleted succesfully` });
   });
+  res.json({ message: `Collection ${collectionName} deleted succesfully` });
 });
 
 // delete a document
