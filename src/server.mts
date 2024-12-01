@@ -185,10 +185,29 @@ app.patch('/api/add-field', async (req, res) => {
   res.json({ message: 'Documents deleted successfully' });
 });
 
+
+// delete collection 
+app.delete('api/delete-collection/:collectionname', async (req,res) => {
+  const collectionName = req.params['collectionname'];
+  await db.deleteCollection(collectionName).catch((error: unknown) => {
+    if (error instanceof Error) {
+        res.status(500).json({ message: error.message });
+    }
+  res.json({ message: `Collection ${collectionName} deleted succesfully` });
+});
+
+
+
+
+})
+
+
+// delete a document 
 app.delete('/api/delete-documents', async (req, res) => {
   const body = req.body as Array<string>;
   const documentId = body[0];
   const collectionName = body[1];
+
   await db.deleteDocument(documentId, collectionName).catch((error) => console.log(error));
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
