@@ -1,11 +1,11 @@
 // @author Eknoor Singh
-// @date 2024-11-25
+// @date 2024-12-01
 
 import express from 'express';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Database, type Document, type Field } from './simpledbms.mjs';
+import { Database, type Document, type Field, type Value } from './simpledbms.mjs';
 
 const app = express();
 const port = 3000;
@@ -25,9 +25,18 @@ const cityDoc2: Document = new Set([
   { name: 'Park', value: 'Central Park' },
 ]);
 
+const cityDoc3: Document = new Set([
+  { name: 'id', value: '42069' },
+  { name: 'Population', value: 420 },
+  { name: 'Is_capital', value: true },
+  { name: '1010', value: 'Yosemite' },
+]);
+
+const nummer: number = 42069;
 db.createEmptyCollection('Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
+db.createDocument(cityDoc3, nummer as unknown as string).catch((error) => console.log(error));
 /**
  *  GET REQUEST DONE
  *
@@ -132,11 +141,6 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
   const requestBody = req.body as Array<Field>;
   const collectionName = req.params['collectionName'];
 
-  // Ensure requestBody is an array of fields
-  if (!Array.isArray(requestBody)) {
-    //return res.status(400).json({ error: 'Request body must be an array of fields' });
-  }
-
   // Create a Set to store Field objects
   const fieldSet = new Set<Field>();
 
@@ -151,7 +155,11 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
       }
     });
     // insert the document
-    await db.createDocument(fieldSet, collectionName).catch((error) => console.log(error));
+    await db.createDocument(fieldSet, collectionName).catch((error: unknown) => {
+      if (error instanceof Error) {
+        res.status(400).json({ message: error.message });
+      }
+    });
 
     // send information to client
     res.status(200).json(Array.from(fieldSet));
@@ -162,10 +170,10 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
 
 // field verwijderen
 app.delete('/api/delete-field', (req: Request, res: Response) => {
-  const body = req.body as Array<string>;
-  const documentId = body[0]; 
-  const collectionName = body[1];
-  const fieldName = body[2];
+  const body = req.body as Array<Value>;
+  const documentId = body[0] as string | number;
+  const collectionName = body[1] as unknown as string;
+  const fieldName = body[2] as unknown as string;
 
   db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
@@ -174,20 +182,20 @@ app.delete('/api/delete-field', (req: Request, res: Response) => {
 
 // field toevoegen
 app.post('/api/add-field', async (req, res) => {
-  const body = req.body as Array<string>;
-  const documentId = body[0];
-  const collectionName = body[1];
-  const fieldName = body[2];
+  const body = req.body as Array<Value>;
+  const documentId = body[0] as number | string;
+  const collectionName = body[1] as unknown as string;
+  const fieldName = body[2] as unknown as string;
   const fieldValue = body[3];
 
   const newField: Field = { name: fieldName, value: fieldValue }; // make field
   await db.addField(collectionName, documentId, newField).catch((error: unknown) => {
     if (error instanceof Error) {
-      res.status(500).json({ message: error.message });
+      res.status(400).json({ message: error.message });
     }
   });
   // Respond to the client
-  res.json({ message: 'Documents deleted successfully' });
+  res.json({ message: 'Field added succesfully' });
 });
 
 // delete collection
@@ -203,14 +211,13 @@ app.delete('/api/delete-collection/:collectionname', async (req, res) => {
 
 // delete a document
 app.delete('/api/delete-documents', async (req, res) => {
-  const body = req.body as Array<string>;
-  const documentId : string | number = body[0];
-  const collectionName = body[1];
-
+  const body = req.body as Array<Value>;
+  const documentId = body[0] as string | number;
+  const collectionName = body[1] as unknown as string;
 
   await db.deleteDocument(documentId, collectionName).catch((error: unknown) => {
     if (error instanceof Error) {
-      res.status(500).json({ message: error.message });
+      res.status(400).json({ message: error.message });
     }
   });
   // Respond to the client
@@ -229,22 +236,23 @@ app.delete('/api/delete-documents', async (req, res) => {
  * @param newValue the value of the field
  */
 app.post('/api/mutate-field', async (req, res) => {
-  const body = req.body as Array<string>;
-  const documentId = body[0];
-  const collectionName = body[1];
-  const fieldName = body[2];
+  const body = req.body as Array<Value>;
+  const documentId = body[0] as number | string;
+  const collectionName = body[1] as unknown as string;
+  const fieldName = body[2] as unknown as string;
   const newValue = body[3];
 
   try {
     db.changeFieldValue(collectionName, documentId, fieldName, newValue);
   } catch (error: unknown) {
     if (error instanceof Error) {
-      res.status(500).json({ message: error.message });
+      res.status(400).json({ message: error.message });
     } else {
-      res.status(500).json({ message: 'unknow error occured' });
+      res.status(400).json({ message: 'unknow error occured' });
     }
   }
   const storedValue = (await db.getField(collectionName, documentId, fieldName)).value;
+
   // Respond to the client
   res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
 });
@@ -256,13 +264,13 @@ app.get('/api/commit', (_req, res) => {
 
 // get a document
 app.get('/api/get-document', async (req, res) => {
-  const body = req.body as Array<string>;
-  const documentId = body[0];
-  const collectionName = body[1];
+  const body = req.body as Array<Value>;
+  const documentId = body[0] as number | string;
+  const collectionName = body[1] as unknown as string;
 
   const document = await db.getDocument(documentId, collectionName).catch((error: unknown) => {
     if (error instanceof Error) {
-      res.status(500).json({ message: error.message });
+      res.status(400).json({ message: error.message });
     }
   });
 

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import fetch from 'node-fetch'; 
+import fetch from 'node-fetch';
 import './server';
 
 type ApiResponse = {
-  message: string; 
+  message: string;
 };
 
 /**
@@ -30,7 +30,6 @@ afterAll(() => {
 });
 
  */
-
 
 // run the server on another terminal for the testfile to succeed...
 
@@ -102,4 +101,36 @@ describe('API Endpoints', () => {
     const message = (await response.json()) as ApiResponse;
     expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
   });
+
+  // test if number given for collectionname crashes the server
+  it('should convert the number to a string for collectionname', async () => {
+    const response = await fetch(`${baseUrl}/api/delete-field`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([42069, 'Cities', 1010]),
+    });
+    expect(response.status).toBe(200);
+    const message = await response.json();
+    expect(message).toBe('Field deleted successfully');
+  });
+
+  /*
+  it('should update the field value of a document in a collection', async () => {
+    // Arrange
+    const requestBody = ['Paris', 'Cities', 'id', 'Brussel-Zuid'];
+  
+    // Act
+    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+  
+    const result = (await response.json()) as ApiResponse;
+  
+    // Assert
+    expect(response.status).toBe(200);
+    expect(result.message).toContain('Brussel-Zuid');
+  });
+  */
 });
