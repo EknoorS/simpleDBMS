@@ -8,11 +8,12 @@ import {
   MAXIMUM_LENGTH_FIELD_NAME,
   type Document,
   type Field,
+  type Value,
 } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
 
 // Helper functions
-const createField = (name: string, value: any): Field => ({ name, value });
+const createField = (name: string, value: Value): Field => ({ name, value });
 const createDocument = (...fields: Field[]): Document => new Set(fields) as Document;
 const setupDatabase = async () => {
   const dbFile = new MockFile();
@@ -556,6 +557,6 @@ describe.each([Database])('Database: edge cases', () => {
   test('adding a field with a duplicate name differing only by case should not fail', async () => {
     const document = createDocument(createField('id', 1), createField('Name', 'test'));
     await database.createDocument(document, 'collection1');
-    await expect(database.addField('collection1', 1, createField('name', 'test2'))).resolves;
+    await expect(database.addField('collection1', 1, createField('name', 'test2'))).resolves.not.toThrow();
   });
 });

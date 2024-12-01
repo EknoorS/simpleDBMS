@@ -105,7 +105,7 @@ export class Database {
       throw new Error('Document cannot contain multiple fields with the same name');
     }
 
-    const idField = Array.from(document).filter((field) => field.name == 'id')[0];
+    const idField = Array.from(document).filter((field) => field.name === 'id')[0];
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
