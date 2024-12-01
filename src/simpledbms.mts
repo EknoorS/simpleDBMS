@@ -78,9 +78,6 @@ export class Database {
       );
     }
     const collectionsBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, 0);
-    if ((await collectionsBTree.get(collectionName)) !== undefined) {
-      throw new Error('Collection with this name already exists.');
-    }
     const collectionZeroBlockAddress = await this.file.alloc();
     await collectionsBTree.insert(collectionName, collectionZeroBlockAddress);
     const documentBTreeRoot = pointerToBytes(await this.file.alloc());
@@ -122,9 +119,6 @@ export class Database {
     }
     await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
     await documentBTree.insert(docId, documentBlockAddress);
-    if ((await documentBTree.get(docId)) === undefined) {
-      throw new Error(`A document with the ID "${docId}" was not added into the collection "${collectionName}".`);
-    }
     // Handle traversable fields
     for (const field of document) {
       if (field.name.length === 0) throw new Error('Field name should have length greater than 0');
@@ -164,19 +158,11 @@ export class Database {
       collectionName,
       documentAddressInFile,
     );
-    // Remove references in Field BTrees
-    let idValue: Value;
-    for (const field of document) {
-      if (field.name === 'id') {
-        idValue = field.value;
-        break;
-      }
-    }
     for (const field of document) {
       if (!field.name.startsWith('_')) {
         const fieldBTreeData = (await indexBTree.get(field.name)) as VirtualAddress;
         const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file, fieldBTreeData);
-        const key: FieldBTreeKey = { id: idValue!, value: field.value };
+        const key: FieldBTreeKey = { id: documentId, value: field.value };
         await fieldBTree.remove(key);
       }
     }
@@ -331,9 +317,6 @@ export class Database {
     const collectionZeroBlockAddress = await collectionsBTree.get(oldCollectionName);
     if (!collectionZeroBlockAddress) {
       throw new Error('Collection with this old name does not exist.');
-    }
-    if ((await collectionsBTree.get(newCollectionName)) !== undefined) {
-      throw new Error('Collection with this new name already exists.');
     }
     await collectionsBTree.insert(newCollectionName, collectionZeroBlockAddress);
     await collectionsBTree.remove(oldCollectionName);
