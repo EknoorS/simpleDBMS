@@ -32,8 +32,10 @@ function populateCollections(collections: Array<string>): void {
     deleteDoc.classList.add('small-button');
     deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
     deleteDoc.addEventListener('click', () => {
-      fetchDeleteCollection(colName);
-      colHTMLEl.removeChild(li);
+      void ( async () => {
+        await fetchDeleteCollection(colName);
+        colHTMLEl.removeChild(li);
+      })();
     });
     div.appendChild(button);
     div.appendChild(deleteDoc);
@@ -169,6 +171,7 @@ function populateAddCollection(): void {
     void (async () => {
       const colName = nameInput.value;
       const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
+      //check if collection was made (colName should be unique)
       populateCollections(collectionNames);
       closePopup();
     })();
@@ -189,22 +192,23 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
+  const documentId = getIdValueOfDocument(doc);
 
   doc.forEach((field) => {
-    const editField = document.createElement('div');
-    editField.classList.add('edit-field');
-    const label = document.createElement('label');
-    label.textContent = field.name + ':';
-    label.setAttribute('for', 'field-edit-input-box-' + field.name);
-    const fieldInput = document.createElement('input');
-    fieldInput.type = 'text';
-    fieldInput.placeholder = field.value.toString();
-    fieldInput.classList.add('field-edit-input-box');
-    fieldInput.setAttribute('id', 'field-edit-input-box-' + field.name);
-    editField.appendChild(label);
-    editField.appendChild(fieldInput);
-
     if (field.name !== 'id') {
+      const editField = document.createElement('div');
+      editField.classList.add('edit-field');
+      const label = document.createElement('label');
+      label.textContent = field.name + ':';
+      label.setAttribute('for', 'field-edit-input-box-' + field.name);
+      const fieldInput = document.createElement('input');
+      fieldInput.type = 'text';
+      fieldInput.placeholder = field.value.toString();
+      fieldInput.classList.add('field-edit-input-box');
+      fieldInput.setAttribute('id', 'field-edit-input-box-' + field.name);
+      editField.appendChild(label);
+      editField.appendChild(fieldInput);
+
       const deleteFieldButton = document.createElement('button');
       deleteFieldButton.classList.add('small-button');
       deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
@@ -218,8 +222,8 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
         })();
       });
       editField.appendChild(deleteFieldButton);
+      popupBody.appendChild(editField);
     }
-    popupBody.appendChild(editField);
   });
 
   const addFieldButton = document.createElement('button');
@@ -251,10 +255,9 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
-    const newDocExistingFields = getNewFieldValuesFromExistingFields(doc);
-    const newDocUnexistingFields = getNewFieldValuesFromNewFields();
+    const newDocExistingFields = getNewFieldValuesFromExistingFieldsAndFetch(doc);
+    const newDocUnexistingFields = getNewFieldValuesFromNewFields(documentId);
     const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
-    //eknoor function to change field of document
     updateDocumentFields(docDiv, newDoc);
     const fieldNames = getFieldNamesFromDocumentWithoutId(newDoc); 
     const fieldNamesAlreadyInSidebar = getFields();
@@ -320,9 +323,10 @@ function populateDocumentButtons(
   deleteDoc.classList.add('small-button');
   deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   deleteDoc.addEventListener('click', () => {
-    //eknoor function to delete document
-    documentList.removeChild(docDiv);
-    console.log(doc);
+    void ( async () => {
+      documentList.removeChild(docDiv);
+      await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
+    })();
   });
   buttonsDiv.appendChild(deleteDoc);
 
@@ -352,10 +356,10 @@ function populateAddDocument(): void {
   button.addEventListener('click', () => {
     void (async () => {
       const collectionName = getActiveCollectionName();
-      const documentId = fieldStringToValue('id', fieldInput.value);
-      console.log(collectionName);
-      console.log(documentId);
-      const doc = await fetchAddDocument(documentId, collectionName);
+      const documentId = idFieldStringToStringOrNumber(fieldInput.value);
+      const newDoc: Field = {name: 'id', value: documentId};
+      const doc = await fetchAddDocument(newDoc, collectionName);
+      //check if document was added documentid should be unique
       const documentList = document.getElementById('document-list') as HTMLDivElement;
       populateDocument(documentList, doc);
       closePopup();
@@ -431,13 +435,12 @@ function handleCollectionClick(element: HTMLButtonElement, documents: Array<Arra
  * When the field value was left empty, the old document
  * field value was kept.
  * 
- * 
  * @param doc the old document which is needed
  * when the user wants to keep old values
  * @returns an array of fields which contain the updated
  * fields 
 */
-function getNewFieldValuesFromExistingFields(doc: Array<Field>): Array<Field> {
+/*function getNewFieldValuesFromExistingFields(doc: Array<Field>): Array<Field> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   Array.from(popupBody.getElementsByClassName('edit-field')).forEach(fieldEditDiv => {
@@ -449,6 +452,33 @@ function getNewFieldValuesFromExistingFields(doc: Array<Field>): Array<Field> {
     const fieldString = inputElement.value;
     if (fieldString !== '') {
       const newField = fieldStringToValue(fieldName, fieldString);
+      output.push(newField);
+    }
+    else {
+      doc.forEach(field => {
+        if (field.name === fieldName) output.push(field)
+      })
+    }
+  })
+  return output;
+}*/
+
+function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Array<Field> {
+  const output = new Array<Field>();
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  const documentId = getIdValueOfDocument(doc);
+  const collectionName = getActiveCollectionName();
+  Array.from(popupBody.getElementsByClassName('edit-field')).forEach(fieldEditDiv => {
+    const inputElement = fieldEditDiv.getElementsByTagName('input')[0];
+    const temp = inputElement.getAttribute('id');
+    const fieldId = temp ? temp : '';
+    const fieldName = fieldId.slice(21,fieldId.length);
+    const fieldString = inputElement.value;
+    if (fieldString !== '') {
+      const newField = fieldStringToValue(fieldName, fieldString);
+      void ( async () => {
+        await fetchChangeField(documentId, collectionName, newField.name, newField.value);
+      })();
       output.push(newField);
     }
     else {
@@ -470,16 +500,23 @@ function getNewFieldValuesFromExistingFields(doc: Array<Field>): Array<Field> {
  * @returns an array of fields which to be added to 
  * the document
 */
-function getNewFieldValuesFromNewFields(): Array<Field>{
+function getNewFieldValuesFromNewFields(documentId: Value): Array<Field>{
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  const collectionName = getActiveCollectionName();
   Array.from(popupBody.getElementsByClassName('add-field')).forEach(fieldAddDiv => {
     const inputName = fieldAddDiv.getElementsByTagName('input')[0];
     const fieldName = inputName.value;
     const inputValue = fieldAddDiv.getElementsByTagName('input')[1];
     const fieldString = inputValue.value;
     const newField = fieldStringToValue(fieldName, fieldString);
-    if (fieldName !== '' && fieldString !== '') output.push(newField); 
+    if (fieldName !== '' && fieldString !== '') {
+      void (async () => {
+        await fetchAddField(documentId, collectionName, newField.name, newField.value);
+        //check if field was added since field name should be unique
+      })();
+      output.push(newField);
+    }; 
   })
   return output;
 }
@@ -515,6 +552,30 @@ function fieldStringToValue(newFieldName: string, newFieldString: string): Field
     }
   } 
   return newField;
+}
+
+/**
+ * This function looks at a given id field value
+ * and decides what the new field value will be. As the user can only pass strings
+ * via input fields, this function turns strings into Values.
+ * When the input string only consists of numbers ('123')
+ * the function will turn it to a number (string -> number)
+ * All other cases preserve the given string
+ * 
+ * @param newFieldString the value of the field 
+ * @returns the new field
+*/
+function idFieldStringToStringOrNumber(newFieldString: string): string | number {
+  let output: string | number = '';
+  if (newFieldString !== '') {
+    const numericValue = Number(newFieldString);
+    if (!isNaN(numericValue)) {
+      output = numericValue;
+    } else {
+      output = newFieldString;
+    }
+  } 
+  return output;
 }
 
 /** 
@@ -610,7 +671,7 @@ function getIdValueOfDocument(doc: Array<Field>): Value {
 function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): void {
   Array.from(docDiv.getElementsByClassName('field-value')).forEach((span) => {
     let key = span.getAttribute('id');
-    if (key) {
+    if (key && key !== 'field-value-id') {
       key = key.slice(12, key.length);
       let newValue: Value = '';
       newDoc.forEach((field) => {
@@ -722,9 +783,13 @@ async function fetchAddDocument(documentId: Field, collectionName: string): Prom
  * @param collectionName the name of the collection which 
  * we want to delete 
  */
-function fetchDeleteCollection(collectionName: string) {
-  console.log('eknoor will delete:', collectionName)
-  //eknoor function to delete collection
+async function fetchDeleteCollection(collectionName: string) {
+  await fetch(`api/delete-collection/${collectionName}`, { 
+    method: 'delete'})
+  .then((response) => response.json())
+  .then((res: ApiResponse) => {
+    console.log(res.message);
+  });
 }
 
 /**
@@ -738,11 +803,52 @@ async function fetchAndPopulateCollections(): Promise<void> {
 }
 
 async function fetchCommit(): Promise<void> {
-  await fetch('api/commit', {method: 'HEAD'})
+  await fetch('api/commit')
   .then((response) => response.json())
   .then((res: ApiResponse) => {
     console.log(res.message);
   });
+}
+
+async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
+  await fetch('api/delete-documents', { 
+    method: 'delete',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId, collectionName]),})
+  .then((response) => response.json())
+  .then((res: ApiResponse) => {
+    console.log(res.message);
+  });
+}
+
+async function fetchChangeField(
+  documentId: Value,
+  collectionName: string, 
+  fieldName: string, 
+  fieldValue: Value
+): Promise<void> {
+  await fetch('/api/mutate-field', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
+  })
+  .then((response) => response.json())
+  .then((res: ApiResponse) => console.log(res.message))
+}
+
+async function fetchAddField(
+  documentId: Value,
+  collectionName: string,
+  fieldName: string,
+  fieldValue: Value,
+): Promise<void> {
+  await fetch('/api/add-field', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
+  })
+  .then((response) => response.json())
+  .then((res: ApiResponse) => console.log(res.message))
 }
 
 /**
