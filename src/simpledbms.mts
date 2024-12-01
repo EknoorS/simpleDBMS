@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2024-11-28
+// @date: 2024-12-1
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -97,13 +97,15 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    const idFieldArray = Array.from(document).filter((field) => field.name === 'id');
-    if (idFieldArray.length === 0) {
+    const fieldNames = new Set(Array.from(document).map((field) => field.name));
+    if (!fieldNames.has('id')) {
       throw new Error('Document must contain an "id" field.');
-    } else if (idFieldArray.length > 1) {
-      throw new Error('Document can only contain one "id" field');
     }
-    const idField = idFieldArray[0];
+    if (fieldNames.size < document.size) {
+      throw new Error('Document cannot contain multiple fields with the same name');
+    }
+
+    const idField = Array.from(document).filter((field) => field.name == 'id')[0];
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -355,10 +357,13 @@ export class Database {
 
     // Load document
     const document: Document = await this.addressToDocument(documentAddressInFile);
-    if (document.has(field))
-      throw new Error(
-        `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${field.value}"`,
-      );
+    for (const docField of document) {
+      if (field.name === docField.name) {
+        throw new Error(
+          `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${docField.name}" and value "${docField.value}"`,
+        );
+      }
+    }
     document.add(field);
     const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
     if (Buffer.from(serializedDocument).length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT) {
@@ -554,11 +559,11 @@ export class Database {
       const collectionName = collectionKeyValue[0];
       const documentBTree = await this.getDocumentBTree(collectionName);
       const documents = new Set<Document>();
-      let documentKeyValue = await documentBTree.next();
+      let documentKeyValue = await documentBTree!.next();
       while (documentKeyValue !== undefined) {
         documents.add(await this.addressToDocument(documentKeyValue[1]));
         const hint = documentKeyValue[2];
-        documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
+        documentKeyValue = await documentBTree!.next(documentKeyValue[0], hint);
       }
       result.add({ name: collectionName, documents });
       const hint = collectionKeyValue[2];
@@ -598,11 +603,17 @@ export class Database {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     return new Set<Field>(doc);
   }
-  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress>> {
+
+  /**
+   *
+   * @param collectionName name of collection
+   * @returns BTree of collection with given name or undefined if it doesn't exist
+   */
+  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress> | undefined> {
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
     const collectionZeroBlock = await collectionsBTree.get(collectionName);
     if (collectionZeroBlock === undefined) {
-      throw new Error('Collection with given name not found');
+      return undefined;
     }
     // get the address of BTree of Documents
     const locationBytes = await this.file.read(collectionZeroBlock, VIRTUAL_ADDRESS_LENGTH);
@@ -613,11 +624,14 @@ export class Database {
   /**
    * Get a representation of a given collection
    *
-   * @param collectionName collection with this name has to exist
-   * @returns a collection
+   * @param collectionName name of the collection
+   * @returns the collection with the given name, or undefined of it doesn't exist
    */
-  public async getCollection(collectionName: string): Promise<Collection> {
+  public async getCollection(collectionName: string): Promise<Collection | undefined> {
     const documentBTree = await this.getDocumentBTree(collectionName);
+    if (documentBTree === undefined) {
+      return undefined;
+    }
     const documents = [];
     let documentKeyValue = await documentBTree.next();
     while (documentKeyValue !== undefined) {
@@ -631,15 +645,18 @@ export class Database {
   /**
    * Get a representation of a given document in a given collection
    *
-   * @param documentId document with this id has to exist
-   * @param collectionName collection with this name has to exist
-   * @returns a document or null otherwise
+   * @param documentId id of the document
+   * @param collectionName collection name, throws if this collection doesn't exist
+   * @returns a document with the given id or undefined if it doesn't exist
    */
-  public async getDocument(documentId: Value, collectionName: string): Promise<Document> {
+  public async getDocument(documentId: Value, collectionName: string): Promise<Document | undefined> {
     const documentBTree = await this.getDocumentBTree(collectionName);
+    if (documentBTree === undefined) {
+      throw new Error("Collection with given name doesn't exist");
+    }
     const documentKeyValue = await documentBTree.get(documentId);
     if (documentKeyValue === undefined) {
-      throw new Error('Document with given Id not found in given Collection');
+      return undefined;
     }
     const document = await this.addressToDocument(documentKeyValue);
     return document;
@@ -647,20 +664,23 @@ export class Database {
   /**
    * Get a value of a given field of a given document in a given collection
    *
-   * @param collectionName collection with this name has to exist
-   * @param documentId document with this id has to exist
-   * @param fieldName field with this name has to exist
-   * @returns a Field
+   * @param collectionName collection name, throws if this collection doesn't exist
+   * @param documentId document id, throws if this document doesn't exist
+   * @param fieldName field name
+   * @returns the Field with fieldName, or undefined if the field doesn't exist within document
    */
-  public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field> {
+  public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field | undefined> {
     const doc = await this.getDocument(documentId, collectionName);
+    if (doc === undefined) {
+      throw new Error("Document with given name doesn't exist");
+    }
     for (const field of doc) {
       if (field.name === fieldName) {
         const result: Field = { name: field.name, value: field.value };
         return result;
       }
     }
-    throw new Error("Field with given name doesn't exist");
+    return undefined;
   }
 
   /**
@@ -669,7 +689,7 @@ export class Database {
    * @param fieldName field with this name has to exist
    * @returns a Field
    */
-  public getFieldOfDocument(document: Document, fieldName: string): Field {
+  public static getFieldOfDocument(document: Document, fieldName: string): Field {
     for (const field of document) {
       if (field.name === fieldName) {
         const result: Field = { name: field.name, value: field.value };
