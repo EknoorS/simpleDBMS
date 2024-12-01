@@ -1002,6 +1002,15 @@ async function fetchAddField(
   }
 }
 
+/**
+ * This function asks the daemon to change the field value 
+ * of a document in a collection.
+ * 
+ * @param documentId the id value of the document 
+ * @param collectionName the name of the collection
+ * @param fieldName the name of the field 
+ * @param fieldValue the new value the field should have
+ */
 async function fetchChangeField(
   documentId: Value,
   collectionName: string, 
@@ -1017,6 +1026,15 @@ async function fetchChangeField(
   .then((res: ApiResponse) => console.log(res.message))
 }
 
+/**
+ * This function asks the daemon to add a field
+ * to a document in a collection.
+ * 
+ * @param documentId the id value of a document 
+ * @param collectionName the name of the collection
+ * @param fieldName the name of the new field
+ * @param fieldValue the value of the new field
+ */
 async function fetchAddField(
   documentId: Value,
   collectionName: string,
