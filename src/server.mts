@@ -193,8 +193,8 @@ app.delete('/api/delete-collection/:collectionname', async (req, res) => {
     if (error instanceof Error) {
       res.status(500).json({ message: error.message });
     }
-    res.json({ message: `Collection ${collectionName} deleted succesfully` });
   });
+  res.json({ message: `Collection ${collectionName} deleted succesfully` });
 });
 
 // delete a document
@@ -244,7 +244,7 @@ app.patch('/api/mutate-field', async (req, res) => {
   res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
 });
 
-app.head('/api/commit', (_req, res) => {
+app.get('/api/commit', (_req, res) => {
   db.commit();
   res.json({ message: 'commit made' });
 });

@@ -9,4 +9,5 @@ export type ByteString = Pick<
   'readUInt32LE' | 'toString' | 'copy' | 'length' | 'readDoubleLE' | 'readInt32LE' | 'indexOf'
 > & {
   subarray: (start?: number, end?: number) => ByteString;
+  [index: number]: number;
 };
