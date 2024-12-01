@@ -163,7 +163,7 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
 // field verwijderen
 app.delete('/api/delete-field', (req: Request, res: Response) => {
   const body = req.body as Array<string>;
-  const documentId = body[0]; 
+  const documentId = body[0];
   const collectionName = body[1];
   const fieldName = body[2];
 
@@ -204,9 +204,8 @@ app.delete('/api/delete-collection/:collectionname', async (req, res) => {
 // delete a document
 app.delete('/api/delete-documents', async (req, res) => {
   const body = req.body as Array<string>;
-  const documentId : string | number = body[0];
+  const documentId: string | number = body[0];
   const collectionName = body[1];
-
 
   await db.deleteDocument(documentId, collectionName).catch((error: unknown) => {
     if (error instanceof Error) {
