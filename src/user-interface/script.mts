@@ -3,6 +3,10 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 
+type ApiResponse = {
+  message: string;
+}
+
 function populateCollections(collections: Array<string>): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
@@ -733,6 +737,14 @@ async function fetchAndPopulateCollections(): Promise<void> {
   populateCollections(collections);
 }
 
+async function fetchCommit(): Promise<void> {
+  await fetch('api/commit', {method: 'HEAD'})
+  .then((response) => response.json())
+  .then((res: ApiResponse) => {
+    console.log(res.message);
+  });
+}
+
 /**
  * Main function to be run by html
  *  */
@@ -742,7 +754,9 @@ async function main() {
   commitButton.classList.add('medium-button');
   commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
   commitButton.addEventListener('click', () => {
-    //function eknoor to commit
+    void (async () => {
+      await fetchCommit();
+    })();
   })
   navbar.appendChild(commitButton);
 
