@@ -1,3 +1,6 @@
+// @author Arnaud Vauterin, ChatGPT
+// @date 2024-12-1
+
 import type { Field, Value } from '../simpledbms.mjs';
 
 function populateCollections(collections: Array<string>): void {
