@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Documents Viewer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="navbar">Documents Viewer</div>
+    <div class="main-container">
+      <div class="sidebar">
+        <div class="collections-section">
+          <h3>Collections</h3>
+          <ul id="collections"></ul>
+          <button id="add-collection">Add Collection...</button>
+        </div>
+        <div class="fields-section">
+          <h3>Fields</h3>
+          <div id="fields"></div>
+          <button id="lock-in">Lock In</button>
+        </div>
+      </div>
+
+      <div class="middle-section">
+        <div id="document-header" class="document-header"></div>
+        <div id="document-list" class="document-list"></div>
+      </div>
+
+      <div id="overlay" class="overlay" view="hidden">
+        <div class="popup-window" id="popup-window">
+          <div id="popup-header" class="popup-header"></div>
+          <div id="popup-body" class="popup-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Include the JavaScript file -->
+    <script src="script.mjs" type="module"></script>
+  </body>
+</html>
