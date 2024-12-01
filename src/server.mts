@@ -244,7 +244,7 @@ app.patch('/api/mutate-field', async (req, res) => {
   res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
 });
 
-app.head('/api/commit', (_req, res) => {
+app.get('/api/commit', (_req, res) => {
   db.commit();
   res.json({ message: 'commit made' });
 });
