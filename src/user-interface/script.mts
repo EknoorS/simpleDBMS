@@ -84,7 +84,7 @@ function addFields(newFields: Array<string>): void {
       fieldsContainer.appendChild(label);
     }
   });
-}
+} 
 
 /**
  * This function populates the header of the documents
