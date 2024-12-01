@@ -32,11 +32,11 @@ const cityDoc3: Document = new Set([
   { name: '1010', value: 'Yosemite' },
 ]);
 
-const nummer: number = 42069;
+
 db.createEmptyCollection('Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
-db.createDocument(cityDoc3, nummer as unknown as string).catch((error) => console.log(error));
+db.createDocument(cityDoc3, 'Cities').catch((error) => console.log(error));
 /**
  *  GET REQUEST DONE
  *

@@ -114,6 +114,28 @@ describe('API Endpoints', () => {
     expect(message).toBe('Field deleted successfully');
   });
 
+  it('should fetch all documents from a specific collection', async () => {
+    // Arrange
+    const collectionName = 'Cities';
+    const expectedDocument = [
+      [
+        { name: 'id', value: '42069' },
+        { name: 'Population', value: 420 },
+        { name: 'Is_capital', value: true },
+        { name: '1010', value: 'Yosemite' },
+      ],
+    ];
+  
+    // Act
+    const response = await fetch(`${baseUrl}/api/collection/${collectionName}`);
+    const result = await response.json();
+  
+    // Assert
+    //expect(response.status).toBe(200);
+    expect(result).toEqual(expect.arrayContaining(expectedDocument));
+  });
+  
+  //Not implemented in simpledbms so that does not work
   /*
   it('should update the field value of a document in a collection', async () => {
     // Arrange
