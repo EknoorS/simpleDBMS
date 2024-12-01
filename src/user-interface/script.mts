@@ -30,8 +30,10 @@ function populateCollections(collections: Array<string>): void {
     button.addEventListener('click', () => {
       void (async () => {
         const documents = await fetchDocumentsFromCollection(colName);
-        const fields = getFieldNamesFromDocuments(documents);
-        handleCollectionClick(button, documents, fields);
+        if (documents) {
+          const fields = getFieldNamesFromDocuments(documents);
+          handleCollectionClick(button, documents, fields);
+        }
       })();
     });
     const deleteDoc = document.createElement('button');
@@ -177,9 +179,13 @@ function populateAddCollection(): void {
     void (async () => {
       const colName = nameInput.value;
       const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
-      //check if collection was made (colName should be unique)
-      populateCollections(collectionNames);
-      closePopup();
+      if (collectionNames) {
+        populateCollections(collectionNames);
+        closePopup();
+      }
+      else {
+        //throw error to user
+      }
     })();
   });
   popupBody.appendChild(makeCollectionButton);
@@ -365,10 +371,14 @@ function populateAddDocument(): void {
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
       const newDoc: Field = {name: 'id', value: documentId};
       const doc = await fetchAddDocument(newDoc, collectionName);
-      //check if document was added documentid should be unique
-      const documentList = document.getElementById('document-list') as HTMLDivElement;
-      populateDocument(documentList, doc);
-      closePopup();
+      if (doc) {
+        const documentList = document.getElementById('document-list') as HTMLDivElement;
+        populateDocument(documentList, doc);
+        closePopup();
+      }
+      else {
+        //throw error to user 
+      }      
     })();
   })
   
@@ -685,12 +695,17 @@ function updateView(currentCollectionDocs: Array<Array<Field>>): void {
  * 
  * @returns the names of the collections
  */
-async function fetchCollectionNames(): Promise<string[]> {
-  return fetch('/api/collection-names')
-    .then((response) => response.json())
-    .then((collections: Array<string>) => {
-      return collections;
-    });
+async function fetchCollectionNames(): Promise<string[]|void> {
+  const response = await fetch('/api/collection-names');
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const collections = await response.json() as Array<string>;
+    return collections
+  }
 }
 
 /**
@@ -700,12 +715,17 @@ async function fetchCollectionNames(): Promise<string[]> {
  * @param colName the name of the collection to get the documents from
  * @returns the documents of the collection
  */
-async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>> {
-  return fetch(`/api/collection/${colName}`)
-    .then((response) => response.json())
-    .then((documents: Array<Array<Field>>) => {
-      return documents;
-    });
+async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>|void> {
+  const response = await fetch(`/api/collection/${colName}`);
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const documents = await response.json() as Array<Array<Field>>;
+    return documents;
+  }
 }
 
 /**
@@ -716,12 +736,17 @@ async function fetchDocumentsFromCollection(colName: string): Promise<Array<Arra
  * @param colName the name of the new collection 
  * @returns the names of the collections
  */
-async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>> {
-  return fetch(`/api/new-collection/${colName}`)
-  .then((response) => response.json())
-  .then((collections: Array<string>) => {
+async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>|void> {
+  const response = await fetch(`/api/new-collection/${colName}`);
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const collections = await response.json() as Array<string>;
     return collections;
-  });
+  }
 }
 
 /**
@@ -732,14 +757,19 @@ async function fetchCollectionNamesAfterAddingCollection(colName: string): Promi
  * @param fieldName the name of the to be deleted field
  */
 async function fetchDeleteField( documentId: Value, collectionName: string, fieldName: string): Promise<void> {
-  await fetch('api/delete-field', { 
+  const response = await fetch('api/delete-field', { 
     method: 'delete',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId, collectionName, fieldName]),})
-  .then((response) => response.json())
-  .then((message: string) => {
+    body: JSON.stringify([documentId, collectionName, fieldName]),});
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const message = await response.json() as string;
     console.log(message);
-  });
+  }
 }
 
 /**
@@ -750,15 +780,20 @@ async function fetchDeleteField( documentId: Value, collectionName: string, fiel
  * where we want to add the document
  * @returns the document added to the collection
  */
-async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field>> {
-  return fetch(`api/insert/${collectionName}`, { 
+async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field>|void> {
+  const response = await fetch(`api/insert/${collectionName}`, { 
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId]),})
-  .then((response) => response.json())
-  .then((document: Array<Field>) => {
-    return document;
-  });
+    body: JSON.stringify([documentId]),});
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const documents = await response.json() as Array<Field>;
+    return documents;
+  }
 }
 
 /**
@@ -767,13 +802,19 @@ async function fetchAddDocument(documentId: Field, collectionName: string): Prom
  * @param collectionName the name of the collection which 
  * we want to delete 
  */
-async function fetchDeleteCollection(collectionName: string) {
-  await fetch(`api/delete-collection/${collectionName}`, { 
-    method: 'delete'})
-  .then((response) => response.json())
-  .then((res: ApiResponse) => {
-    console.log(res.message);
+async function fetchDeleteCollection(collectionName: string): Promise<void> {
+  const response = await fetch(`api/delete-collection/${collectionName}`, { 
+    method: 'delete'
   });
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const result = await response.json() as ApiResponse;
+    console.log(result.message);
+  }
 }
 
 /**
@@ -783,7 +824,9 @@ async function fetchDeleteCollection(collectionName: string) {
  */
 async function fetchAndPopulateCollections(): Promise<void> {
   const collections = await fetchCollectionNames();
-  populateCollections(collections);
+  if (collections) {
+    populateCollections(collections);
+  }
 }
 
 /**
@@ -793,11 +836,16 @@ async function fetchAndPopulateCollections(): Promise<void> {
  * changes are lost.
  */
 async function fetchCommit(): Promise<void> {
-  await fetch('api/commit')
-  .then((response) => response.json())
-  .then((res: ApiResponse) => {
-    console.log(res.message);
-  });
+  const response = await fetch('api/commit');
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const result = await response.json() as ApiResponse;
+    console.log(result.message);
+  }
 }
 
 /**
@@ -809,14 +857,19 @@ async function fetchCommit(): Promise<void> {
  * which the document lives
  */
 async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
-  await fetch('api/delete-documents', { 
+  const response = await fetch('api/delete-documents', { 
     method: 'delete',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify([documentId, collectionName]),})
-  .then((response) => response.json())
-  .then((res: ApiResponse) => {
-    console.log(res.message);
-  });
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const result = await response.json() as ApiResponse;
+    console.log(result.message);
+  }
 }
 
 /**
@@ -834,13 +887,20 @@ async function fetchChangeField(
   fieldName: string, 
   fieldValue: Value
 ): Promise<void> {
-  await fetch('/api/mutate-field', {
+  const response = await fetch('/api/mutate-field', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
   })
-  .then((response) => response.json())
-  .then((res: ApiResponse) => console.log(res.message))
+  if(!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+    return;
+  }
+  else {
+    const result = await response.json() as ApiResponse;
+    console.log(result.message);
+  }
 }
 
 /**
@@ -858,13 +918,19 @@ async function fetchAddField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  await fetch('/api/add-field', {
+  const response = await fetch('/api/add-field', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
   })
-  .then((response) => response.json())
-  .then((res: ApiResponse) => console.log(res.message))
+  if (!response.ok) {
+    const error = await response.json() as Error;
+    console.log(error);
+  }
+  else {
+    const result = await response.json() as ApiResponse;
+    console.log(result.message);
+  } 
 }
 
 /**
@@ -887,7 +953,9 @@ async function main() {
     const activeColName = getActiveCollectionName();
       void (async () => {
         const documents = await fetchDocumentsFromCollection(activeColName);
-        updateView(documents);
+        if (documents) {
+          updateView(documents);
+        }
       })();
   });
 
