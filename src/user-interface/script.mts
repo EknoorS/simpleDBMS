@@ -303,6 +303,17 @@ function populatePopupHeader(titleString: string): void {
   popupHeader.appendChild(closePopupButton);
 }
 
+/**
+ * This function adds the buttons to delete and edit a document
+ * to the representation of a document.
+ * 
+ * @param doc the document the buttons will be changing
+ * @param docDiv the container of the document
+ * @param buttonsDiv the container for the buttons
+ * this container is a child of docDiv
+ * @param documentList the list all documents live
+ * in, this container is a parent of docDiv
+*/
 function populateDocumentButtons(
   doc: Array<Field>, 
   docDiv: HTMLDivElement, 
@@ -332,7 +343,12 @@ function populateDocumentButtons(
   docDiv.appendChild(buttonsDiv);
 }
 
-function populateAddDocument() {
+/**
+ * This function populates the popup when the user wants to add
+ * a document. The popup after consists of a title, a close button
+ * a field text input to give the value for id and a save changes button.
+*/
+function populateAddDocument(): void {
   populatePopupHeader('Add Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -350,7 +366,7 @@ function populateAddDocument() {
   button.addEventListener('click', () => {
     void (async () => {
       const collectionName = getActiveCollectionName();
-      const documentId = getFieldValue(fieldInput, 'id');
+      const documentId = fieldStringToValue('id', fieldInput.value);
       console.log(collectionName);
       console.log(documentId);
       const doc = await fetchAddDocument(documentId, collectionName);
