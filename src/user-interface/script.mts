@@ -7,6 +7,12 @@ type ApiResponse = {
   message: string;
 }
 
+/**
+ * This function populates the sidebar with the given collections, it also 
+ * adds a delete button to delete any collection.
+ * 
+ * @param collections an array of the names of all the collections
+ */
 function populateCollections(collections: Array<string>): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
@@ -431,7 +437,8 @@ function handleCollectionClick(element: HTMLButtonElement, documents: Array<Arra
 /**
  * This function looks in the popup body to get the new field 
  * values from the fields which already existed in
- * the document.
+ * the document. It also send a request to the daemon to update
+ * these values.s
  * When the field value was left empty, the old document
  * field value was kept.
  * 
@@ -440,29 +447,6 @@ function handleCollectionClick(element: HTMLButtonElement, documents: Array<Arra
  * @returns an array of fields which contain the updated
  * fields 
 */
-/*function getNewFieldValuesFromExistingFields(doc: Array<Field>): Array<Field> {
-  const output = new Array<Field>();
-  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  Array.from(popupBody.getElementsByClassName('edit-field')).forEach(fieldEditDiv => {
-    const inputElement = fieldEditDiv.getElementsByTagName('input')[0];
-    const temp = inputElement.getAttribute('id');
-    const fieldId = temp ? temp : '';
-    console.log(fieldId)
-    const fieldName = fieldId.slice(21,fieldId.length);
-    const fieldString = inputElement.value;
-    if (fieldString !== '') {
-      const newField = fieldStringToValue(fieldName, fieldString);
-      output.push(newField);
-    }
-    else {
-      doc.forEach(field => {
-        if (field.name === fieldName) output.push(field)
-      })
-    }
-  })
-  return output;
-}*/
-
 function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Array<Field> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -802,6 +786,12 @@ async function fetchAndPopulateCollections(): Promise<void> {
   populateCollections(collections);
 }
 
+/**
+ * This function asks the daemon to commit the changes
+ * made in the database.
+ * If a crash occurs before a commit, all uncommited
+ * changes are lost.
+ */
 async function fetchCommit(): Promise<void> {
   await fetch('api/commit')
   .then((response) => response.json())
@@ -810,6 +800,14 @@ async function fetchCommit(): Promise<void> {
   });
 }
 
+/**
+ * This functions asks the daemon to delete a document
+ * out of a collection.
+ * 
+ * @param documentId the Id value of the document   
+ * @param collectionName the name of the collection in
+ * which the document lives
+ */
 async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
   await fetch('api/delete-documents', { 
     method: 'delete',
@@ -821,6 +819,15 @@ async function fetchDeleteDocument(documentId: Value, collectionName: string): P
   });
 }
 
+/**
+ * This function asks the daemon to change the field value 
+ * of a document in a collection.
+ * 
+ * @param documentId the id value of the document 
+ * @param collectionName the name of the collection
+ * @param fieldName the name of the field 
+ * @param fieldValue the new value the field should have
+ */
 async function fetchChangeField(
   documentId: Value,
   collectionName: string, 
@@ -836,6 +843,15 @@ async function fetchChangeField(
   .then((res: ApiResponse) => console.log(res.message))
 }
 
+/**
+ * This function asks the daemon to add a field
+ * to a document in a collection.
+ * 
+ * @param documentId the id value of a document 
+ * @param collectionName the name of the collection
+ * @param fieldName the name of the new field
+ * @param fieldValue the value of the new field
+ */
 async function fetchAddField(
   documentId: Value,
   collectionName: string,
