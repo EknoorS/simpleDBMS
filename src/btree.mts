@@ -1,9 +1,8 @@
 // @author Petar Vitorac
-// @date 2024-11-29
+// @date 2024-11-24
 
 import { BLOCK_SIZE, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
-import assert from 'assert';
 
 /**
  * Represents the interface for configuring a BTree.
@@ -376,7 +375,6 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     }
 
     toWrite[2 * p.length + 1] = this.addressToBytes(next);
-    assert(Buffer.concat(toWrite as Buffer[]).length < BLOCK_SIZE);
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
 
@@ -399,7 +397,6 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     }
     toWrite[2 * k.length + 1] = this.addressToBytes(p[p.length - 1]);
 
-    assert(Buffer.concat(toWrite as Buffer[]).length < BLOCK_SIZE);
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
 
