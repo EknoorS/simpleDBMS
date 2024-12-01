@@ -152,6 +152,7 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
     });
     // insert the document
     await db.createDocument(fieldSet, collectionName).catch((error) => console.log(error));
+    
     // send information to client
     res.status(200).json(Array.from(fieldSet));
   } catch (error) {
@@ -187,7 +188,7 @@ app.patch('/api/add-field', async (req, res) => {
 
 
 // delete collection 
-app.delete('api/delete-collection/:collectionname', async (req,res) => {
+app.delete('/api/delete-collection/:collectionname', async (req,res) => {
   const collectionName = req.params['collectionname'];
   await db.deleteCollection(collectionName).catch((error: unknown) => {
     if (error instanceof Error) {
@@ -208,7 +209,10 @@ app.delete('/api/delete-documents', async (req, res) => {
   const documentId = body[0];
   const collectionName = body[1];
 
-  await db.deleteDocument(documentId, collectionName).catch((error) => console.log(error));
+  await db.deleteDocument(documentId, collectionName).catch((error: unknown) => {
+    if (error instanceof Error) {
+        res.status(500).json({ message: error.message });
+    }})
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
 });
@@ -225,7 +229,7 @@ app.delete('/api/delete-documents', async (req, res) => {
  * @param fieldName the name of the field user wants to mutate in
  * @param newValue the value of the field
  */
-app.put('/api/mutate-field', (req,res) =>{
+app.patch('/api/mutate-field', (req,res) =>{
   const body = req.body as Array<string>; 
   const documentId = body[0];
   const collectionName = body[1];
@@ -247,7 +251,32 @@ app.put('/api/mutate-field', (req,res) =>{
 
 })
 
+app.head('/api/commit', (req, res) => {
+  db.commit();
+  res.json({message: 'commit made'})
+})
 
+// get a document 
+app.get('/api/get-document', async (req,res) => {
+  const body = req.body as Array<string>;
+  const documentId = body[0];
+  const collectionName = body[1];
+
+  const document = await db.getDocument(documentId,collectionName).catch((error: unknown) => {
+    if (error instanceof Error) {
+        res.status(500).json({ message: error.message });
+    } 
+  })
+
+  if (document instanceof Set) {
+    res.json([...document]);
+} else {
+    res.status(400).json({ message: "Document is not valid" });
+}
+
+    
+
+})
 
 /**
  * SETUP WEBPAGE BENEATH
