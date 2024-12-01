@@ -1,10 +1,9 @@
 import type { Field, Value } from '../simpledbms.mjs';
 
 /**
- * TO DO: documentation
- * This function adds all collections to the sidebar of the website.
- *
- *
+ * This function fetches the collectionNames from the server,
+ * and populates the sidebar with these collections, it also 
+ * adds a delete button to delete any collection.
  */
 async function fetchAndPopulateCollections(): Promise<void> {
   const collections = await fetchCollectionNames();
@@ -47,7 +46,10 @@ function populateCollections(collections: Array<string>): void {
 }
 
 /**
- * TODO: documentation
+ * This function populates the sidebar with the names of fields,
+ * and adds a checkbox to choose the field.
+ * 
+ * @param fields the field names
  *  */
 function populateFields(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
@@ -68,9 +70,10 @@ function populateFields(fields: Array<string>): void {
 }
 
 /**
- * TODO: documentation
+ * This function populates the header of the documents
+ * with the names of all visible fields.
  *  */
-function populateHeader() {
+function populateHeader(): void {
   const documentHeader = document.getElementById('document-header') as HTMLElement;
 
   documentHeader.innerHTML = '';
@@ -81,7 +84,10 @@ function populateHeader() {
 }
 
 /**
- * TODO: documentation
+ * This function populates the middle section to contain documents
+ * of a collection. It also adds a button to add a new document.
+ * 
+ * @param documents this is the array of documents
  *  */
 function populateDocuments(documents: Array<Array<Field>>): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
@@ -100,6 +106,14 @@ function populateDocuments(documents: Array<Array<Field>>): void {
   addDocumentDiv.appendChild(addDoc);
 }
 
+/**
+ * This function populates one document in the middle section.
+ * It adds all the visible field values of the document to the middle
+ * and adds an edit document button and a delete document button.
+ * 
+ * @param documentList a list for all documents
+ * @param doc the document
+*/
 function populateDocument(documentList: HTMLDivElement, doc: Array<Field>): void {
   const div = document.createElement('div');
   div.className = 'document';
@@ -120,6 +134,12 @@ function populateDocument(documentList: HTMLDivElement, doc: Array<Field>): void
   documentList.appendChild(div);
 }
 
+/**
+ * This function populates the popup when the user clicks 
+ * on the button to add a collection. The popup after consists of a 
+ * title, a close button, a text field to input the name of the new
+ * collection and a save changes button.
+ */
 function populateAddCollection(): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -149,6 +169,15 @@ function populateAddCollection(): void {
   popupBody.appendChild(makeCollectionButton);
 }
 
+/**
+ * This function populates the popup when the user asks to edit a document. 
+ * The popup after consists of a title, a close button, a collection of input
+ * text fields to edit document field values, a button to add an extra field
+ * and a button to save changes.
+ * 
+ * @param doc the document to be changed
+ * @param docDiv the container in which the document is represented
+ */
 function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -186,19 +215,52 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
     popupBody.appendChild(editField);
   });
 
+  const addFieldButton = document.createElement('button');
+  addFieldButton.textContent = 'Add New Field'
+  addFieldButton.addEventListener('click', () => {
+    const addField = document.createElement('div');
+    addField.classList.add('add-field');
+    const fieldNameInput = document.createElement('input');
+    fieldNameInput.type = 'text';
+    fieldNameInput.placeholder = 'enter field name';
+    fieldNameInput.classList.add('add-field-name-input-box');
+    const fieldValueInput = document.createElement('input');
+    fieldValueInput.type = 'text';
+    fieldValueInput.placeholder = 'enter field value';
+    fieldValueInput.classList.add('add-field-value-input-box');
+    const deleteFieldButton = document.createElement('button');
+    deleteFieldButton.classList.add('small-button');
+    deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+    deleteFieldButton.addEventListener('click', () => {
+      popupBody.removeChild(addField);
+    })
+    addField.appendChild(fieldNameInput);
+    addField.appendChild(fieldValueInput);
+    addField.appendChild(deleteFieldButton);
+    popupBody.insertBefore(addField, addFieldButton);
+  })
+  popupBody.appendChild(addFieldButton);
+
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
     const newDoc = getNewFieldValues(doc);
-    //eknoor function to change document
+    console.log(newDoc);
+    //eknoor function to change field of document
     updateDocumentFields(docDiv, newDoc);
-    console.log('here')
+    
     closePopup();
   });
   popupBody.appendChild(applyChangesButton);
 }
 
-function populatePopupHeader(titleString: string) {
+/**
+ * This function populates the header of the popup.
+ * The header will consist of a title and a close button.
+ * 
+ * @param titleString the string to be chosen as title
+*/
+function populatePopupHeader(titleString: string): void {
   const popupHeader = document.getElementById('popup-header') as HTMLDivElement;
   popupHeader.innerHTML = '';
   //add title
@@ -213,6 +275,17 @@ function populatePopupHeader(titleString: string) {
   popupHeader.appendChild(closePopupButton);
 }
 
+/**
+ * This function adds the buttons to delete and edit a document
+ * to the representation of a document.
+ * 
+ * @param doc the document the buttons will be changing
+ * @param docDiv the container of the document
+ * @param buttonsDiv the container for the buttons
+ * this container is a child of docDiv
+ * @param documentList the list all documents live
+ * in, this container is a parent of docDiv
+*/
 function populateDocumentButtons(
   doc: Array<Field>, 
   docDiv: HTMLDivElement, 
@@ -242,7 +315,12 @@ function populateDocumentButtons(
   docDiv.appendChild(buttonsDiv);
 }
 
-function populateAddDocument() {
+/**
+ * This function populates the popup when the user wants to add
+ * a document. The popup after consists of a title, a close button
+ * a field text input to give the value for id and a save changes button.
+*/
+function populateAddDocument(): void {
   populatePopupHeader('Add Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -260,7 +338,7 @@ function populateAddDocument() {
   button.addEventListener('click', () => {
     void (async () => {
       const collectionName = getActiveCollectionName();
-      const documentId = getFieldValue(fieldInput, 'id');
+      const documentId = fieldStringToValue('id', fieldInput.value);
       console.log(collectionName);
       console.log(documentId);
       const doc = await fetchAddDocument(documentId, collectionName);
@@ -276,7 +354,10 @@ function populateAddDocument() {
 }
 
 /**
- * TO DO: documentation
+ * This function looks at what fields are ticked off in the
+ * sidebar and determines what fields are visible.
+ * 
+ * @returns the names of the visible fields
  */
 function getVisibleFields(): string[] {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
@@ -292,7 +373,13 @@ function getVisibleFields(): string[] {
 }
 
 /**
- * TODO: documentation
+ * This function updates the documents the fields when a user clicks on 
+ * one of the collections.
+ * 
+ * @param element this is the button of the collection
+ * which was clicked
+ * @param documents these are the documents of that collection
+ * @param fields these are the fields that the user want to see
  *  */
 function handleCollectionClick(element: HTMLButtonElement, documents: Array<Array<Field>>, fields: string[]): void {
   const collectionsDiv = document.getElementById('collections') as HTMLUListElement;
@@ -306,49 +393,103 @@ function handleCollectionClick(element: HTMLButtonElement, documents: Array<Arra
   updateView(documents);
 }
 
+/**
+ * This function looks in the popup body to get the new updated
+ * document when the user wants to change a document. 
+ * When a field value input box of an existing field is left empty,
+ * the old value will be preserved.
+ * When a field name or value box of a new field is left empty,
+ * the new field will not be added
+ * 
+ * @param doc the old document which is needed
+ * when the user wants to keep old values 
+*/
 function getNewFieldValues(doc: Array<Field>): Array<Field> {
   const output = new Array<Field>();
-  doc.forEach((field) => {
-    const inputElement = document.getElementById('field-edit-input-box-' + field.name) as HTMLInputElement;
-    const newField = getFieldValue(inputElement, field.name);
-    if (newField.value !== '') output.push(newField)
-    else output.push(field)
-  });
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  Array.from(popupBody.getElementsByClassName('edit-field')).forEach(fieldEditDiv => {
+    const inputElement = fieldEditDiv.getElementsByTagName('input')[0];
+    const temp = inputElement.getAttribute('id');
+    const fieldId = temp ? temp : '';
+    console.log(fieldId)
+    const fieldName = fieldId.slice(21,fieldId.length);
+    const fieldString = inputElement.value;
+    if (fieldString !== '') {
+      const newField = fieldStringToValue(fieldName, fieldString);
+      output.push(newField);
+    }
+    else {
+      doc.forEach(field => {
+        if (field.name === fieldName) output.push(field)
+      })
+    }
+  })
+  Array.from(popupBody.getElementsByClassName('add-field')).forEach(fieldAddDiv => {
+    const inputName = fieldAddDiv.getElementsByTagName('input')[0];
+    const fieldName = inputName.value;
+    const inputValue = fieldAddDiv.getElementsByTagName('input')[1];
+    const fieldString = inputValue.value;
+    const newField = fieldStringToValue(fieldName, fieldString);
+    if (fieldName !== '' && fieldString !== '') output.push(newField); 
+  })
   return output;
 }
 
-function getFieldValue(inputElement: HTMLInputElement, fieldName: string): Field {
-  const newField: Field = { name: fieldName, value: '' };
-  if (inputElement !== null) {
-    const textInput = inputElement.value;
-    if (textInput !== '') {
-      if (textInput === 'true') {
-        newField.value = true;
-      } else if (textInput === 'false') {
-        newField.value = false;
+/**
+ * This function looks at a given field name and a given field value
+ * and decides what the new field will be. As the user can only pass strings
+ * via input fields, this function turns strings into Values.
+ * When the input is 'true' the value will be true (string->boolean)
+ * When the input is 'false' the value will be false (string->boolean)
+ * When the input string only consists of numbers ('123')
+ * the function will turn it to a number (string -> number)
+ * All other cases preserve the given string
+ * 
+ * @param newFieldName the name of the field
+ * @param newFieldString the value of the field 
+ * @returns the new field
+*/
+function fieldStringToValue(newFieldName: string, newFieldString: string): Field {
+  const newField: Field = { name: newFieldName, value: '' };
+  if (newFieldString !== '') {
+    if (newFieldString === 'true') {
+      newField.value = true;
+    } else if (newFieldString === 'false') {
+      newField.value = false;
+    } else {
+      const numericValue = Number(newFieldString);
+      if (!isNaN(numericValue)) {
+        newField.value = numericValue;
       } else {
-        const numericValue = Number(textInput);
-        if (!isNaN(numericValue)) {
-          newField.value = numericValue;
-        } else {
-          newField.value = textInput;
-        }
+        newField.value = newFieldString;
       }
-    } 
-  }
+    }
+  } 
   return newField;
 }
 
+/** 
+ * This function opens the popup
+*/
 function openPopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
   overlay.removeAttribute('view');
 }
 
+/**
+ * This function closes the popup
+ */
 function closePopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
 }
 
+/**
+ * This function looks at the sidebar to determine which collection
+ * is currently active.
+ * 
+ * @returns the name of the active collection
+ */
 function getActiveCollectionName(): string {
   const colList = document.getElementById('collections') as HTMLUListElement;
   let output = '';
@@ -362,6 +503,13 @@ function getActiveCollectionName(): string {
   return output;
 }
 
+/**
+ * This function looks at all documents in a collection to
+ * determine what is the collection of all fields in a collection.
+ * 
+ * @param documents all documents in a collection
+ * @returns all fields in a collection
+ */
 function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
   const setOfFields = new Set<string>();
   documents.forEach((doc) => {
@@ -373,6 +521,13 @@ function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
   return ['id'].concat(output);
 }
 
+/**
+ * This function gets the value of the field with name
+ * id from a document.
+ * 
+ * @param doc the document we want the id value of
+ * @returns the id value
+ */
 function getIdValueOfDocument(doc: Array<Field>): Value {
   let output: Value = '';
   doc.forEach(field => {
@@ -381,6 +536,13 @@ function getIdValueOfDocument(doc: Array<Field>): Value {
   return output;
 }
 
+/**
+ * This function updates the field of one document 
+ * on the website.
+ * 
+ * @param docDiv the container the document lives in
+ * @param newDoc the new document containing the new values
+ */
 function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): void {
   Array.from(docDiv.getElementsByClassName('field-value')).forEach((span) => {
     let key = span.getAttribute('id');
@@ -399,13 +561,21 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
 }
 
 /**
- * TODO: documentation
+ * This function updates the document header and document list.
+ * 
+ * @param currentCollectionDocs the documents of the current collection
  *  */
 function updateView(currentCollectionDocs: Array<Array<Field>>): void {
   populateHeader();
   populateDocuments(currentCollectionDocs);
 }
 
+/**
+ * This function fetches the names of the collections
+ * of the database from the daemon.
+ * 
+ * @returns the names of the collections
+ */
 async function fetchCollectionNames(): Promise<string[]> {
   return fetch('/api/collection-names')
     .then((response) => response.json())
@@ -414,6 +584,13 @@ async function fetchCollectionNames(): Promise<string[]> {
     });
 }
 
+/**
+ * This function fetches the documents of a collection
+ * from the daemon.
+ * 
+ * @param colName the name of the collection to get the documents from
+ * @returns the documents of the collection
+ */
 async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>> {
   return fetch(`/api/collection/${colName}`)
     .then((response) => response.json())
@@ -422,6 +599,14 @@ async function fetchDocumentsFromCollection(colName: string): Promise<Array<Arra
     });
 }
 
+/**
+ * This function fetches the names of the collections
+ * of the database from the daemion, after asking to
+ * add a new collection to the daemon.
+ * 
+ * @param colName the name of the new collection 
+ * @returns the names of the collections
+ */
 async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>> {
   return fetch(`/api/new-collection/${colName}`)
   .then((response) => response.json())
@@ -430,6 +615,13 @@ async function fetchCollectionNamesAfterAddingCollection(colName: string): Promi
   });
 }
 
+/**
+ * This function asks the daemon to delete a field from a document.
+ * 
+ * @param documentId the id value of the document
+ * @param collectionName the collection the document lives in
+ * @param fieldName the name of the to be deleted field
+ */
 async function fetchDeleteField( documentId: Value, collectionName: string, fieldName: string): Promise<void> {
   await fetch('api/delete-field', { 
     method: 'delete',
@@ -441,6 +633,14 @@ async function fetchDeleteField( documentId: Value, collectionName: string, fiel
   });
 }
 
+/**
+ * This function asks the daemon to add a document to a collection
+ * 
+ * @param documentId the id field of the new document
+ * @param collectionName the name of the collection
+ * where we want to add the document
+ * @returns the document added to the collection
+ */
 async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field>> {
   return fetch(`api/insert/${collectionName}`, { 
     method: 'POST',
@@ -452,15 +652,20 @@ async function fetchAddDocument(documentId: Field, collectionName: string): Prom
   });
 }
 
+/**
+ * This fucntion asks the daemon to delete a collection.
+ * 
+ * @param collectionName the name of the collection which 
+ * we want to delete 
+ */
 function fetchDeleteCollection(collectionName: string) {
   console.log('eknoor will delete:', collectionName)
   //eknoor function to delete collection
 }
 
 /**
- * TODO: add to main function? not sure if it will work since i dont know what html calls
+ * Main function to be run by html
  *  */
-//This is a mock representation of two collections.
 async function main() {
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('click', () => {
@@ -480,30 +685,3 @@ async function main() {
   });
 }
 main().catch(console.error);
-
-const cityDoc1: Array<Field> = [
-  { name: 'id', value: 'Paris' },
-  { name: 'Population', value: 1000000 },
-  { name: 'Is_capital', value: true },
-];
-const cityDoc2: Array<Field> = [
-  { name: 'id', value: 'New-York' },
-  { name: 'Population', value: 1896187 },
-  { name: 'Is_capital', value: false },
-  { name: 'Park', value: 'Central Park' },
-];
-const cities = [cityDoc1, cityDoc2];
-const placeDoc1: Array<Field> = [
-  { name: 'id', value: 'Eiffel Tower' },
-  { name: 'Type', value: 'Monument' },
-  { name: 'Region', value: 'Europe' },
-];
-const placeDoc2: Array<Field> = [
-  { name: 'id', value: 'Grand Canyon' },
-  { name: 'Type', value: 'Natural' },
-  { name: 'Region', value: 'America' },
-];
-const places = [placeDoc1, placeDoc2];
-const collectionsDocs = new Map<string, Array<Array<Field>>>();
-collectionsDocs.set('places', places);
-collectionsDocs.set('cities', cities);
