@@ -96,7 +96,7 @@ export function project(collection: Collection, fieldNames: Set<string>): Collec
 /**
  * Unimplemented natural join
  */
-export function naturalJoin(collectionName1: string, collectionName2: string): Collection {
+export function naturalJoin(_collectionName1: string, _collectionName2: string): Collection {
   return {
     name: 'natural join dummy collection',
     documents: new Set<Document>([
@@ -111,7 +111,7 @@ export function naturalJoin(collectionName1: string, collectionName2: string): C
 /**
  * Unimplemented sort
  */
-export function sort(collectionName: string, fieldName: string): Collection {
+export function sort(_collectionName: string, _fieldName: string): Collection {
   return {
     name: 'sort dummy collection',
     documents: new Set<Document>([
@@ -126,7 +126,7 @@ export function sort(collectionName: string, fieldName: string): Collection {
 /**
  * Unimplemented filter
  */
-export function filter(collectionName: string, fieldName: string, startValue: Value, endValue: Value): Collection {
+export function filter(_collectionName: string, _fieldName: string, _startValue: Value, _endValue: Value): Collection {
   return {
     name: 'filter dummy collection',
     documents: new Set<Document>([

@@ -139,8 +139,8 @@ describe('test server functionalities', () => {
     };
 
     const personJoinSalary: Collection = await servermodules.naturalJoinCursors(
-      new servermodules.DummyCursor(Array.from(personCollection.documents), '', true),
-      new servermodules.DummyCursor(Array.from(salaryCollection.documents), '', true),
+      new servermodules.DummyCursor(Array.from(personCollection.documents), true),
+      new servermodules.DummyCursor(Array.from(salaryCollection.documents), true),
     );
 
     expect(
