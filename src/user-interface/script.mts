@@ -1,15 +1,5 @@
 import type { Field, Value } from '../simpledbms.mjs';
 
-/**
- * This function fetches the collectionNames from the server,
- * and populates the sidebar with these collections, it also 
- * adds a delete button to delete any collection.
- */
-async function fetchAndPopulateCollections(): Promise<void> {
-  const collections = await fetchCollectionNames();
-  populateCollections(collections);
-}
-
 function populateCollections(collections: Array<string>): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
@@ -53,9 +43,19 @@ function populateCollections(collections: Array<string>): void {
  *  */
 function populateFields(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
-
   fieldsContainer.innerHTML = '';
-  fields.forEach((field) => {
+  addFields(fields);
+}
+
+/**
+ * This function adds more fields to the sidebar and adds a
+ * checkbox to choose the field.
+ * 
+ * @param newFields an array of the names of new fields
+ */
+function addFields(newFields: Array<string>): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  newFields.forEach((field) => {
     if (field !== 'id') {
       const label: HTMLLabelElement = document.createElement('label');
       const checkbox: HTMLInputElement = document.createElement('input');
@@ -67,7 +67,7 @@ function populateFields(fields: Array<string>): void {
       fieldsContainer.appendChild(label);
     }
   });
-}
+} 
 
 /**
  * This function populates the header of the documents
@@ -244,11 +244,18 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
-    const newDoc = getNewFieldValues(doc);
-    console.log(newDoc);
+    const newDocExistingFields = getNewFieldValuesFromExistingFields(doc);
+    const newDocUnexistingFields = getNewFieldValuesFromNewFields();
+    const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
     //eknoor function to change field of document
     updateDocumentFields(docDiv, newDoc);
-    
+    const fieldNames = getFieldNamesFromDocumentWithoutId(newDoc); 
+    const fieldNamesAlreadyInSidebar = getFields();
+    const newFieldNamesForSidebar = new Array<string>();
+    fieldNames.forEach(fieldName => {
+      if (!fieldNamesAlreadyInSidebar.has(fieldName)) newFieldNamesForSidebar.push(fieldName)
+    })
+    addFields(newFieldNamesForSidebar);
     closePopup();
   });
   popupBody.appendChild(applyChangesButton);
@@ -373,6 +380,23 @@ function getVisibleFields(): string[] {
 }
 
 /**
+ * This function get all the names of the fields in the sidebar.
+ * 
+ * @returns the names of the fields in the sidebar
+ */
+function getFields(): Set<string> {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  const output = new Set<string>();
+
+  Array.from(fieldsContainer.getElementsByTagName('input')).forEach((field) => {
+      const temp = field.getAttribute('value');
+      if (temp) output.add(temp);
+  });
+  return output;
+}
+
+
+/**
  * This function updates the documents the fields when a user clicks on 
  * one of the collections.
  * 
@@ -394,17 +418,19 @@ function handleCollectionClick(element: HTMLButtonElement, documents: Array<Arra
 }
 
 /**
- * This function looks in the popup body to get the new updated
- * document when the user wants to change a document. 
- * When a field value input box of an existing field is left empty,
- * the old value will be preserved.
- * When a field name or value box of a new field is left empty,
- * the new field will not be added
+ * This function looks in the popup body to get the new field 
+ * values from the fields which already existed in
+ * the document.
+ * When the field value was left empty, the old document
+ * field value was kept.
+ * 
  * 
  * @param doc the old document which is needed
- * when the user wants to keep old values 
+ * when the user wants to keep old values
+ * @returns an array of fields which contain the updated
+ * fields 
 */
-function getNewFieldValues(doc: Array<Field>): Array<Field> {
+function getNewFieldValuesFromExistingFields(doc: Array<Field>): Array<Field> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   Array.from(popupBody.getElementsByClassName('edit-field')).forEach(fieldEditDiv => {
@@ -424,6 +450,22 @@ function getNewFieldValues(doc: Array<Field>): Array<Field> {
       })
     }
   })
+  return output;
+}
+
+/**
+ * This function looks in the popup body to get the new field 
+ * values from the fields which did not already exist in
+ * the document.
+ * When the field name or value was left empty, the field
+ * will not be added to the new document.
+ * 
+ * @returns an array of fields which to be added to 
+ * the document
+*/
+function getNewFieldValuesFromNewFields(): Array<Field>{
+  const output = new Array<Field>();
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   Array.from(popupBody.getElementsByClassName('add-field')).forEach(fieldAddDiv => {
     const inputName = fieldAddDiv.getElementsByTagName('input')[0];
     const fieldName = inputName.value;
@@ -519,6 +561,21 @@ function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
   });
   const output = Array.from(setOfFields);
   return ['id'].concat(output);
+}
+
+/**
+ * This function gets an array of field names of a document.
+ * It does not include the field name id.
+ * 
+ * @param doc the document we want the field names from
+ * @returns the field names of the document
+ */
+function getFieldNamesFromDocumentWithoutId(doc: Array<Field>): string[] {
+  const output = new Array<string>();
+  doc.forEach((field) => {
+    if (field.name !== 'id') output.push(field.name);
+  });
+  return output
 }
 
 /**
@@ -664,9 +721,28 @@ function fetchDeleteCollection(collectionName: string) {
 }
 
 /**
+ * This function fetches the collectionNames from the daemon,
+ * and populates the sidebar with these collections, it also 
+ * adds a delete button to delete any collection.
+ */
+async function fetchAndPopulateCollections(): Promise<void> {
+  const collections = await fetchCollectionNames();
+  populateCollections(collections);
+}
+
+/**
  * Main function to be run by html
  *  */
 async function main() {
+  const navbar = document.getElementById('navbar') as HTMLDivElement;
+  const commitButton = document.createElement('button');
+  commitButton.classList.add('medium-button');
+  commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
+  commitButton.addEventListener('click', () => {
+    //function eknoor to commit
+  })
+  navbar.appendChild(commitButton);
+
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('click', () => {
     const activeColName = getActiveCollectionName();
