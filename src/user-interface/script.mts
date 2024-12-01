@@ -334,9 +334,10 @@ function populateDocumentButtons(
   deleteDoc.classList.add('small-button');
   deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   deleteDoc.addEventListener('click', () => {
-    //eknoor function to delete document
-    documentList.removeChild(docDiv);
-    console.log(doc);
+    void ( async () => {
+      documentList.removeChild(docDiv);
+      await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
+    })();
   });
   buttonsDiv.appendChild(deleteDoc);
 
@@ -366,10 +367,10 @@ function populateAddDocument(): void {
   button.addEventListener('click', () => {
     void (async () => {
       const collectionName = getActiveCollectionName();
-      const documentId = fieldStringToValue('id', fieldInput.value);
-      console.log(collectionName);
-      console.log(documentId);
-      const doc = await fetchAddDocument(documentId, collectionName);
+      const documentId = idFieldStringToStringOrNumber(fieldInput.value);
+      const newDoc: Field = {name: 'id', value: documentId};
+      const doc = await fetchAddDocument(newDoc, collectionName);
+      //check if document was added documentid should be unique
       const documentList = document.getElementById('document-list') as HTMLDivElement;
       populateDocument(documentList, doc);
       closePopup();
@@ -999,6 +1000,36 @@ async function fetchAddField(
     const result = (await response.json()) as ApiResponse;
     console.log(result.message);
   }
+}
+
+async function fetchChangeField(
+  documentId: Value,
+  collectionName: string, 
+  fieldName: string, 
+  fieldValue: Value
+): Promise<void> {
+  await fetch('/api/mutate-field', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
+  })
+  .then((response) => response.json())
+  .then((res: ApiResponse) => console.log(res.message))
+}
+
+async function fetchAddField(
+  documentId: Value,
+  collectionName: string,
+  fieldName: string,
+  fieldValue: Value,
+): Promise<void> {
+  await fetch('/api/add-field', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
+  })
+  .then((response) => response.json())
+  .then((res: ApiResponse) => console.log(res.message))
 }
 
 /**
