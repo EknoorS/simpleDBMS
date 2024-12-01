@@ -1,11 +1,11 @@
-import { describe, it, beforeAll, afterAll, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import fetch from 'node-fetch'; // Ensure this is installed with `npm install node-fetch`
-import { exec } from 'child_process';
 
 type ApiResponse = {
-    message: string; // Replace this with the actual structure of your response
-  };
+  message: string; // Replace this with the actual structure of your response
+};
 
+// run the server on another terminal for the testfile to succeed...
 
 describe('API Endpoints', () => {
   const baseUrl = 'http://localhost:3000';
@@ -72,7 +72,7 @@ describe('API Endpoints', () => {
       method: 'DELETE',
     });
     expect(response.status).toBe(200);
-    const message = await response.json() as ApiResponse;
+    const message = (await response.json()) as ApiResponse;
     expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
   });
 });
