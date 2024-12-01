@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import fetch from 'node-fetch'; // Ensure this is installed with `npm install node-fetch`
+import './server';
 
 type ApiResponse = {
   message: string; // Replace this with the actual structure of your response
 };
-
-
 
 // run the server on another terminal for the testfile to succeed...
 
