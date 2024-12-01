@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import fetch from 'node-fetch'; 
+import fetch from 'node-fetch';
 import './server';
 
 type ApiResponse = {
-  message: string; 
+  message: string;
 };
 
 /**
@@ -30,7 +30,6 @@ afterAll(() => {
 });
 
  */
-
 
 // run the server on another terminal for the testfile to succeed...
 
