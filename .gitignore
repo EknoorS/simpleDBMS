@@ -13,6 +13,7 @@ testdb
 tsconfig.tsbuildinfo
 
 .vscode/
+vscode-profile*
 
 merge-branch.sh
 
