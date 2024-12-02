@@ -15,4 +15,6 @@ tsconfig.tsbuildinfo
 .vscode/
 vscode-profile*
 
+merge-branch.sh
+
 assets/test/random1M.bin
