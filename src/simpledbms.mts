@@ -62,7 +62,7 @@ export class Database {
    * @param file A File instance in which the database is stored
    * @returns The Database object
    */
-  public static async openBlockfile(blockFile: BlockFile): Promise<Database> {
+  public static openBlockfile(blockFile: BlockFile): Database {
     return new Database(blockFile);
   }
   /**

@@ -252,14 +252,14 @@ describe.each([Database])('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const blockFile = await PageTableFile.open(dbFile);
-    const database = await Database.openBlockfile(blockFile);
+    const database = Database.openBlockfile(blockFile);
     await database.createEmptyCollection('name');
     await database.createDocument(createDocument(createField('id', 0)), 'name');
     await database.commit();
 
     // check that changes have been saved
     const blockFile2 = await PageTableFile.open(dbFile);
-    const database2 = await Database.openBlockfile(blockFile2);
+    const database2 = Database.openBlockfile(blockFile2);
     expect(await database2.getCollectionNames()).toContain('name');
     expect(await database2.getDocument(0, 'name')).toBeDefined();
     await database2.createDocument(createDocument(createField('id', 1)), 'name');
@@ -267,7 +267,7 @@ describe.each([Database])('Database: use cases', () => {
     // check that uncommitted changes are not saved
 
     const blockFile3 = await PageTableFile.open(dbFile);
-    const database3 = await Database.openBlockfile(blockFile3);
+    const database3 = Database.openBlockfile(blockFile3);
     expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
   test('delete collection', async () => {
