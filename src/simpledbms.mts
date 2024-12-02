@@ -139,14 +139,10 @@ export class Database {
           fieldBTreeAddress = await this.file.alloc();
           await indexBTree.insert(field.name, fieldBTreeAddress);
         }
-        const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(
-          new FieldBTreeConfig(),
-          this.file,
-          fieldBTreeAddress,
-        );
+        const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
         // Add field value and document pointer to Field BTree
         const fieldKey: FieldBTreeKey = { value: field.value, id: docId };
-        await fieldBTree.insert(fieldKey, 0);
+        await fieldBTree.insert(fieldKey);
       }
     }
   }
@@ -170,7 +166,7 @@ export class Database {
     for (const field of document) {
       if (!field.name.startsWith('_')) {
         const fieldBTreeData = (await indexBTree.get(field.name)) as VirtualAddress;
-        const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file, fieldBTreeData);
+        const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeData);
         const key: FieldBTreeKey = { id: documentId, value: field.value };
         await fieldBTree.remove(key);
       }
@@ -289,7 +285,7 @@ export class Database {
   }
 
   private async deleteFieldBTree(root: VirtualAddress) {
-    const fieldBTree = new BTree<FieldBTreeKey, VirtualAddress>(new FieldBTreeConfig(), this.file, root);
+    const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, root);
     let retrievedFromBTree = await fieldBTree.next();
     while (retrievedFromBTree !== undefined) {
       const currentToRemove = retrievedFromBTree[0];
@@ -370,11 +366,11 @@ export class Database {
     const fieldBTreeRoot = await indexBTree.get(field.name);
     if (fieldBTreeRoot !== undefined) {
       const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-      await fieldBTree.insert({ value: field.value, id: documentId }, 0);
+      await fieldBTree.insert({ value: field.value, id: documentId });
     } else {
       const fieldBTreeRoot = await this.file.alloc(VIRTUAL_ADDRESS_LENGTH);
       const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-      await fieldBTree.insert({ value: field.value, id: documentId }, 0);
+      await fieldBTree.insert({ value: field.value, id: documentId });
       await indexBTree.insert(field.name, fieldBTreeRoot);
     }
   }
@@ -468,7 +464,7 @@ export class Database {
     newField.value = newValue;
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
-    await fieldBTree.insert({ value: newField.value, id: documentId }, 0);
+    await fieldBTree.insert({ value: newField.value, id: documentId });
   }
   /**
    * Rename all fields with given field name of a given document in a given collection
@@ -690,7 +686,7 @@ export class Database {
 }
 class Cursor {
   private collectionName: string;
-  private btree: BTree<FieldBTreeKey, VirtualAddress>;
+  private btree: BTree<FieldBTreeKey, void>;
   private current?: FieldBTreeKey;
   private firstTimeRetrieving: boolean;
   private isDone: boolean;
@@ -707,7 +703,7 @@ class Cursor {
    */
   constructor(
     collectionName: string,
-    btree: BTree<FieldBTreeKey, VirtualAddress>,
+    btree: BTree<FieldBTreeKey, void>,
     database: Database,
     traversingOrder: boolean,
     startingValue?: FieldBTreeKey,
@@ -729,10 +725,11 @@ class Cursor {
     if (this.isDone) return undefined;
     if (this.firstTimeRetrieving) await this.advanceCursor();
     if (this.isDone) return undefined;
-    if ((await this.btree.get(this.current!)) === undefined) throw new Error('Value undefined');
     const documentId = this.current!.id;
     this.firstTimeRetrieving = false;
-    return await this.database.getDocument(documentId, this.collectionName);
+    const res = await this.database.getDocument(documentId, this.collectionName);
+    if (res === undefined) throw new Error('Value undefined');
+    return res;
   }
   /**
    * Advance the Cursor
