@@ -23,7 +23,7 @@ const setupDatabase = async () => {
   return { dbFile, database };
 };
 
-describe.each([Database])('Database: minimal requirements', () => {
+describe('Database: minimal requirements', () => {
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
@@ -81,7 +81,7 @@ describe.each([Database])('Database: minimal requirements', () => {
     expect(f2!.value).toEqual(3980);
     expect(f3!.value).toEqual(3980);
 
-    expect(database.createCursor('name', 'length', { value: 0, id: false }, true)).toBeDefined();
+    expect(await database.createCursor('name', 'length', { value: 0, id: false }, true)).toBeDefined();
 
     await database.deleteField('name', 2, 'length');
     await expect(database.getField('name', 2, 'size')).resolves.toBeUndefined();
@@ -106,7 +106,7 @@ describe.each([Database])('Database: minimal requirements', () => {
     await database.commit();
   });
 });
-describe.each([Database])('Database: use cases', () => {
+describe('Database: use cases', () => {
   test('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -348,7 +348,7 @@ describe.each([Database])('Database: use cases', () => {
     await database.createDocument(document, 'name');
     expect(await database.getField('name', 1, 'population')).toBeDefined();
     await database.renameTraversableFields('name', 'population', 'inwonersaantal');
-    expect(database.getField('name', 1, 'inwonersaantal')).toBeDefined();
+    expect(await database.getField('name', 1, 'inwonersaantal')).toBeDefined();
     await expect(database.getField('name', 1, 'population')).resolves.toBeUndefined();
   });
   test('get database', async () => {
@@ -415,7 +415,7 @@ describe.each([Database])('Database: use cases', () => {
     expect((await database.getCollection('name'))!.documents.size).toEqual(1);
   });
 });
-describe.each([Database])('Database: edge cases', () => {
+describe('Database: edge cases', () => {
   let database: Database;
 
   beforeEach(async () => {
