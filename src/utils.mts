@@ -1,6 +1,9 @@
 // @author Vladislav Morozov
 // @date 2024-10-21
 
+import type { ByteString } from './bytestring.mjs';
+import type { VirtualAddress } from './freeblockfile.mjs';
+
 declare const __brand: unique symbol;
 type Brand<B> = { [__brand]: B };
 /**
@@ -10,3 +13,13 @@ type Brand<B> = { [__brand]: B };
  * When returning branded type you have to use `as BrandedT`
  */
 export type Branded<T, B> = T & Brand<B>;
+
+export function pointerToBytes(value: VirtualAddress): ByteString {
+  const b = Buffer.allocUnsafe(8);
+  b.writeDoubleLE(value);
+  return b as ByteString;
+}
+
+export function bytesToPointer(startBuffer: ByteString): VirtualAddress {
+  return startBuffer.readDoubleLE();
+}
