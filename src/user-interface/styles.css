@@ -11,7 +11,7 @@ body {
 .navbar {
   display: grid;
   grid-template-columns: 99fr 1fr;
-  align-items: center; 
+  align-items: center;
   background-color: #007bff;
   color: white;
   padding: 1rem;
@@ -187,16 +187,16 @@ body {
 
 .edit-field {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr; 
-  gap: 10px; 
-  align-items: center; 
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  align-items: center;
 }
 
 .add-field {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr; 
-  gap: 10px; 
-  align-items: center; 
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  align-items: center;
 }
 
 button {

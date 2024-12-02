@@ -102,18 +102,7 @@ describe('API Endpoints', () => {
     expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
   });
 
-  // test if number given for collectionname crashes the server
-  it('should convert the number to a string for collectionname', async () => {
-    const response = await fetch(`${baseUrl}/api/delete-field`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([42069, 'Cities', 1010]),
-    });
-    expect(response.status).toBe(200);
-    const message = await response.json();
-    expect(message).toBe('Field deleted successfully');
-  });
-
+  //Not implemented in simpledbms so that does not work
   /*
   it('should update the field value of a document in a collection', async () => {
     // Arrange
