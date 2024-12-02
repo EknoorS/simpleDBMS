@@ -303,68 +303,6 @@ function populatePopupHeader(titleString: string): void {
   popupHeader.appendChild(closePopupButton);
 }
 
-function populateDocumentButtons(
-  doc: Array<Field>, 
-  docDiv: HTMLDivElement, 
-  buttonsDiv: HTMLDivElement,
-  documentList: HTMLDivElement): void {
-  buttonsDiv.innerHTML = '';
-  const editDoc = document.createElement('button');
-  editDoc.classList.add('small-button');
-  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
-  editDoc.addEventListener('click', () => {
-    openPopup();
-    populateEditDocument(doc, docDiv);
-  });
-  buttonsDiv.appendChild(editDoc);
-  buttonsDiv.classList.add('document-button-container');
-
-  const deleteDoc = document.createElement('button');
-  deleteDoc.classList.add('small-button');
-  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
-  deleteDoc.addEventListener('click', () => {
-    //eknoor function to delete document
-    documentList.removeChild(docDiv);
-    console.log(doc);
-  });
-  buttonsDiv.appendChild(deleteDoc);
-
-  docDiv.appendChild(buttonsDiv);
-}
-
-function populateAddDocument() {
-  populatePopupHeader('Add Document');
-  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  popupBody.innerHTML = '';
-
-  const label = document.createElement('label');
-  label.textContent = 'id:';
-  label.setAttribute('for', 'add-doc-id-input-box');
-  const fieldInput = document.createElement('input');
-  fieldInput.type = 'text';
-  fieldInput.placeholder = 'enter document id here';
-  fieldInput.classList.add('field-edit-input-box');
-  fieldInput.setAttribute('id', 'add-doc-id-input-box');
-  const button = document.createElement('button');
-  button.textContent = 'Make Document';
-  button.addEventListener('click', () => {
-    void (async () => {
-      const collectionName = getActiveCollectionName();
-      const documentId = getFieldValue(fieldInput, 'id');
-      console.log(collectionName);
-      console.log(documentId);
-      const doc = await fetchAddDocument(documentId, collectionName);
-      const documentList = document.getElementById('document-list') as HTMLDivElement;
-      populateDocument(documentList, doc);
-      closePopup();
-    })();
-  })
-  
-  popupBody.appendChild(label);
-  popupBody.appendChild(fieldInput);
-  popupBody.appendChild(button)
-}
-
 /**
  * This function adds the buttons to delete and edit a document
  * to the representation of a document.
