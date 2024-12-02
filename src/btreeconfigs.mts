@@ -6,7 +6,6 @@ import type { ByteString } from './bytestring.mjs';
 import type { VirtualAddress } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
 import { VIRTUAL_ADDRESS_LENGTH, type FieldBTreeKey, type Value } from './simpledbms.mjs';
-import assert from 'assert';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -62,7 +61,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
       if (type === 0) {
         // String type: ends at the first null byte
         const nullIndex = valueBytes.indexOf(0x00);
-        assert(nullIndex >= 0);
+        /* c8 ignore next unreachable */
+        if (nullIndex < 0) throw new Error('Invalid string: missing null termination');
         return valueBytes.subarray(0, nullIndex).toString();
       } else if (type === 1) {
         // Number type: 8 bytes follow the type byte
@@ -70,7 +70,9 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
       } else if (type === 2) {
         // Boolean type: single byte follows the type byte
         return valueBytes[0] === 0xff;
-      } else throw new Error(`Unknown type: ${type}`);
+      } /* c8 ignore next 2 unreachable */ else {
+        throw new Error(`Unknown type: ${type}`);
+      }
     };
 
     // Determine the split point between value and id parts
@@ -101,7 +103,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
     if (idType === 0) {
       // String type
       idEnd = byteString.indexOf(0x00, valueEnd + 1) + 1;
-      assert(idEnd >= 0);
+      /* c8 ignore next unreachable */
+      if (idEnd <= valueEnd) throw new Error('Invalid ID string: no null termination found');
     } else if (idType === 1) {
       // Number type
       idEnd = valueEnd + 1 + 8; // Type byte + 8 bytes for the number
@@ -131,6 +134,8 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
   }
   keyToBytes(key: string): ByteString {
     const keyBuffer = Buffer.from(key);
+    /* c8 ignore next unreachable */
+    if (keyBuffer.indexOf(0) !== -1) throw new Error(`String contains a null byte: ${keyBuffer.toString()}`);
     const bufferNull = Buffer.from([0x00]);
     return Buffer.concat([keyBuffer, bufferNull]);
   }
@@ -185,13 +190,15 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
       const valueBytes = buffer.subarray(1); // The rest contains the value
       if (type === 0) {
         const nullIndex = valueBytes.indexOf(0x00);
-        assert(nullIndex >= 0);
+        /* c8 ignore next unreachable */
+        if (nullIndex === -1) throw new Error('String value is not properly null-terminated');
         return valueBytes.subarray(0, nullIndex).toString(); // Extract the string up to the null terminator
       } else if (type === 1) {
         return Number(valueBytes.readDoubleLE());
-      } else {
-        assert(type === 2);
+      } else if (type === 2) {
         return valueBytes[0] === 0xff;
+      } /* c8 ignore next 2 unreachable */ else {
+        throw new Error(`Unknown type: ${type}`);
       }
     };
 
