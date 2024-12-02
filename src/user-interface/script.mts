@@ -61,7 +61,7 @@ function populateCollections(collections: Array<string>): void {
 function populateFields(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   fieldsContainer.innerHTML = '';
-  addFields(fields);
+  addFieldsToSidebar(fields);
 }
 
 /**
@@ -70,11 +70,12 @@ function populateFields(fields: Array<string>): void {
  *
  * @param newFields an array of the names of new fields
  */
-function addFields(newFields: Array<string>): void {
+function addFieldsToSidebar(newFields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   newFields.forEach((field) => {
     if (field !== 'id') {
       const label: HTMLLabelElement = document.createElement('label');
+      label.setAttribute('id', field);
       const checkbox: HTMLInputElement = document.createElement('input');
       checkbox.setAttribute('type', 'checkbox');
       checkbox.setAttribute('name', 'field');
@@ -84,6 +85,62 @@ function addFields(newFields: Array<string>): void {
       fieldsContainer.appendChild(label);
     }
   });
+}
+
+/**
+ * This function removes fields from the sidebar.
+ *
+ * @param fields an array of the names of fields to remove
+ */
+function removeFieldsFromSidebar(fields: Array<string>): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  fields.forEach((field) => {
+    const label = document.getElementById(field) as HTMLElement;
+    fieldsContainer.removeChild(label);
+  });
+}
+
+/**
+ * This function updates the fields section according to the change in 
+ * fields of one document.
+ */
+async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, documentId: Value,
+): Promise<void> {
+  //update the documents
+  const newDocExistingFields = getNewFieldValuesFromExistingFieldsAndFetch(doc);
+  const newDocUnexistingFields = getNewFieldValuesFromNewFields(documentId);
+  const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
+
+  //get the new set of documents
+  const collectionName = getActiveCollectionName();
+  const documents = await fetchDocumentsFromCollection(collectionName);
+  if (documents){
+    const newFields = getFieldNamesFromDocuments(documents);
+
+    const fieldNamesAlreadyInSidebar = getFields();
+    const newFieldNamesForSidebar = new Array<string>();
+    newFields.forEach((fieldName) => {
+      if (!fieldNamesAlreadyInSidebar.has(fieldName)) newFieldNamesForSidebar.push(fieldName);
+    });
+
+    const newFieldsSet = new Set<string>();
+    newFields.forEach(field => newFieldsSet.add(field));
+    const FieldsToRemoveFromSidebar = new Array<string>();
+    Array.from(fieldNamesAlreadyInSidebar).forEach(fieldName => {
+      if (!newFieldsSet.has(fieldName)) FieldsToRemoveFromSidebar.push(fieldName);
+    });
+
+    console.log(newFields);
+    console.log(fieldNamesAlreadyInSidebar);
+    console.log(FieldsToRemoveFromSidebar);
+    console.log(newFieldNamesForSidebar);
+
+    updateDocumentFields(docDiv, newDoc);
+    removeFieldsFromSidebar(FieldsToRemoveFromSidebar);
+    addFieldsToSidebar(newFieldNamesForSidebar);
+    populateHeader();
+    populateDocuments(documents);
+  }
 }
 
 /**
@@ -266,18 +323,10 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
-    const newDocExistingFields = getNewFieldValuesFromExistingFieldsAndFetch(doc);
-    const newDocUnexistingFields = getNewFieldValuesFromNewFields(documentId);
-    const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
-    updateDocumentFields(docDiv, newDoc);
-    const fieldNames = getFieldNamesFromDocumentWithoutId(newDoc);
-    const fieldNamesAlreadyInSidebar = getFields();
-    const newFieldNamesForSidebar = new Array<string>();
-    fieldNames.forEach((fieldName) => {
-      if (!fieldNamesAlreadyInSidebar.has(fieldName)) newFieldNamesForSidebar.push(fieldName);
-    });
-    addFields(newFieldNamesForSidebar);
-    closePopup();
+    void (async () => {
+      await updateFields(doc, docDiv, documentId)
+      closePopup();
+    })();
   });
   popupBody.appendChild(applyChangesButton);
 }
@@ -484,7 +533,7 @@ function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Array<F
 /**
  * This function looks in the popup body to get the new field
  * values from the fields which did not already exist in
- * the document.
+ * the document. It also asks the daemon to add the new fields.
  * When the field name or value was left empty, the field
  * will not be added to the new document.
  *
@@ -629,13 +678,13 @@ function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
  * @param doc the document we want the field names from
  * @returns the field names of the document
  */
-function getFieldNamesFromDocumentWithoutId(doc: Array<Field>): string[] {
+/*function getFieldNamesFromDocumentWithoutId(doc: Array<Field>): string[] {
   const output = new Array<string>();
   doc.forEach((field) => {
     if (field.name !== 'id') output.push(field.name);
   });
   return output;
-}
+}*/
 
 /**
  * This function gets the value of the field with name
