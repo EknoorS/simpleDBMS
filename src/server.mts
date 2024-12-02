@@ -110,11 +110,10 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
     // Get the updated list of collection names asynchronously
     const collectionNames = await db.getCollectionNames();
     // Respond with the updated list of collection names and a success message
-    res.status(201).json(Array.from(collectionNames));  
+    res.status(201).json(Array.from(collectionNames));
   } catch (error) {
     res.status(400).json({ message: error });
   }
-
 });
 
 /** collectie toevoegen
@@ -148,8 +147,6 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
   } catch (error) {
     res.status(400).json({ message: error });
   }
-
-
 });
 
 // field verwijderen
