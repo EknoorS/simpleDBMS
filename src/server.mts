@@ -32,7 +32,6 @@ const cityDoc3: Document = new Set([
   { name: '1010', value: 'Yosemite' },
 ]);
 
-
 db.createEmptyCollection('Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
@@ -113,7 +112,6 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
     // return res.status(400).json({ error: 'Invalid collection name provided.' });
   }
 
-
   // Create an empty collection asynchronously
   await db.createEmptyCollection(collectionName).catch((error: Error) => {
     res.status(400).json({ message: error.message });
@@ -124,7 +122,6 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
 
   // Respond with the updated list of collection names and a success message
   res.status(201).json(Array.from(collectionNames));
-  
 });
 
 /** collectie toevoegen
@@ -142,7 +139,6 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
   // Create a Set to store Field objects
   const fieldSet = new Set<Field>();
 
-  
   // Populate the Set with fields
   requestBody.forEach((item: Field) => {
     if (item.name && item.value !== undefined) {
@@ -159,7 +155,6 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
 
   // send information to client
   res.status(200).json(Array.from(fieldSet));
-  
 });
 
 // field verwijderen
