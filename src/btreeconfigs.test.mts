@@ -18,12 +18,12 @@ describe('FieldBTreeConfig', () => {
   });
 
   it('should serialize and deserialize a key correctly', () => {
-    const bytes = btreeConfig.keyToBytes(key1);
-    const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
+    const bytes = btreeConfig.keyToBytes(key1) as Buffer;
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+    const [deserializedKey, length] = btreeConfig.bytesToKey(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedKey).toStrictEqual(key1);
-    expect(length).toBe(bytes.length);
     expect(length).toBe(
       1 /** type byte */ +
         key1.value.length +
@@ -43,9 +43,10 @@ describe('FieldBTreeConfig', () => {
 
   it('should serialize and deserialize a value (NodePointer) correctly (to 0)', () => {
     const value: VirtualAddress = 12345678;
-    const bytes = btreeConfig.valueToBytes(value);
+    const bytes = btreeConfig.valueToBytes(value) as Buffer;
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
     expect(bytes.length).toBe(8);
-    const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
+    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue).toBe(0);
@@ -72,8 +73,9 @@ describe('StringVAConfig', () => {
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
     // Mock NodePointer as a number
     const value: VirtualAddress = 12345678;
-    const bytes = btreeConfig.valueToBytes(value);
-    const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
+    const bytes = btreeConfig.valueToBytes(value) as Buffer;
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue).toBe(value);
@@ -111,8 +113,9 @@ describe('DocumentBTreeConfig', () => {
   });
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
     const value: VirtualAddress = 12345678;
-    const bytes = btreeConfig.valueToBytes(value);
-    const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
+    const bytes = btreeConfig.valueToBytes(value) as Buffer;
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue).toBe(value);

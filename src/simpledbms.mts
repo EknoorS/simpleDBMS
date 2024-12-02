@@ -13,28 +13,28 @@ import { type File } from './file.mjs';
  */
 export type Value = string | boolean | number;
 /**
- * Interface for collections of a database
+ * Type for collections of a database
  */
-export interface Collection {
+export type Collection = {
   name: string;
   documents: Set<Document>;
-}
+};
 /**
- * Interface for key of Field BTrees
+ * Type for key of Field BTrees
  */
-export interface FieldBTreeKey {
+export type FieldBTreeKey = {
   value: Value;
   id: Value;
-}
+};
 /**
- * Interface for Fields
+ * Type for Fields
  * Non-traversable Fields have a name starting with "_".
  * If name doesn't start with "_", it is assumed the Field is traversable
  */
-export interface Field {
+export type Field = {
   name: string;
   value: Value;
-}
+};
 /**
  * Type for Documents
  */
@@ -199,7 +199,7 @@ export class Database {
    * @param collectionName collection with this name has to exist
    * @param fieldName field name to traverse within documents of the collection
    * @param startValue value from which to start traversing
-   * @param traversingOrder direction of where to traverse in (true == upwards ; false == downwards)
+   * @param traversingOrder direction of where to traverse in (true == increasing ; false == decreasing)
    * @returns a Cursor object
    */
   public async createCursor(
@@ -249,7 +249,7 @@ export class Database {
   /**
    * Commit the changes made
    */
-  public async commit(): Promise<void> {
+  public commit(): Promise<void> {
     return this.file.commit();
   }
 
@@ -376,7 +376,6 @@ export class Database {
       await fieldBTree.insert({ value: field.value, id: documentId }, 0);
       await indexBTree.insert(field.name, fieldBTreeRoot);
     }
-    return;
   }
   /**
    * Delete a given field of a given document of a given collection
@@ -416,7 +415,6 @@ export class Database {
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
-    return;
   }
   /**
    * Change value of a given field of a given document of a given collection
@@ -470,7 +468,6 @@ export class Database {
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
     await fieldBTree.insert({ value: newField.value, id: documentId }, 0);
-    return;
   }
   /**
    * Rename all fields with given field name of a given document in a given collection
@@ -536,7 +533,6 @@ export class Database {
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );
     }
-    return;
   }
   /**
    * Get a representation of the whole DataBase
@@ -705,7 +701,7 @@ class Cursor {
    *
    * @param btree the BTree object to traverse
    * @param startingValue value where traversing has to start
-   * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
+   * @param traversingOrder order in which to traverse ('true' is increasing of startingValue, 'false' is decreasing of startingValue)
    * @param database the DB object for which the traversing has to be done
    */
   constructor(
