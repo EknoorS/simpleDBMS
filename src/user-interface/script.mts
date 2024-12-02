@@ -42,6 +42,14 @@ function populateCollections(collections: Array<string>): void {
     deleteDoc.addEventListener('click', () => {
       void (async () => {
         await fetchDeleteCollection(colName);
+        if (colName === getActiveCollectionName()) {
+          const fieldsBox = document.getElementById('fields') as HTMLDivElement;
+          fieldsBox.innerHTML = '';
+          const documentHeader = document.getElementById('document-header') as HTMLDivElement;
+          documentHeader.innerHTML = '';
+          const documentList = document.getElementById('document-list') as HTMLDivElement;
+          documentList.innerHTML = '';
+        }
         colHTMLEl.removeChild(li);
       })();
     });
