@@ -25,17 +25,9 @@ const cityDoc2: Document = new Set([
   { name: 'Park', value: 'Central Park' },
 ]);
 
-const cityDoc3: Document = new Set([
-  { name: 'id', value: '42069' },
-  { name: 'Population', value: 420 },
-  { name: 'Is_capital', value: true },
-  { name: '1010', value: 'Yosemite' },
-]);
-
 db.createEmptyCollection('Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
 db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
-db.createDocument(cityDoc3, 'Cities').catch((error) => console.log(error));
 /**
  *  GET REQUEST DONE
  *
