@@ -105,16 +105,15 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
   }
 
   // Create an empty collection asynchronously
-  try{
-    await db.createEmptyCollection(collectionName)
+  try {
+    await db.createEmptyCollection(collectionName);
     // Get the updated list of collection names asynchronously
     const collectionNames = await db.getCollectionNames();
     // Respond with the updated list of collection names and a success message
-    res.status(201).json(Array.from(collectionNames));  
+    res.status(201).json(Array.from(collectionNames));
   } catch (error) {
     res.status(400).json({ message: error });
   }
-
 });
 
 /** collectie toevoegen
@@ -143,13 +142,11 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
   });
   // insert the document
   try {
-    await db.createDocument(fieldSet, collectionName)
+    await db.createDocument(fieldSet, collectionName);
     res.status(200).json(Array.from(fieldSet));
   } catch (error) {
     res.status(400).json({ message: error });
   }
-
-
 });
 
 // field verwijderen
@@ -175,26 +172,23 @@ app.post('/api/add-field', async (req, res) => {
   const newField: Field = { name: fieldName, value: fieldValue }; // make field
 
   try {
-    await db.addField(collectionName, documentId, newField)
+    await db.addField(collectionName, documentId, newField);
     // Respond to the client
-    res.json({ message: 'Field added succesfully' }); 
-  } catch (error) { 
+    res.json({ message: 'Field added succesfully' });
+  } catch (error) {
     res.status(400).json({ message: error });
   }
-
 });
 
 // delete collection
 app.delete('/api/delete-collection/:collectionname', async (req, res) => {
   const collectionName = req.params['collectionname'];
   try {
-    await db.deleteCollection(collectionName)
-    res.json({ message: `Collection ${collectionName} deleted succesfully` }); 
-
+    await db.deleteCollection(collectionName);
+    res.json({ message: `Collection ${collectionName} deleted succesfully` });
   } catch (error) {
     res.status(400).json({ message: error });
   }
-
 });
 
 // delete a document
@@ -204,14 +198,12 @@ app.delete('/api/delete-documents', async (req, res) => {
   const collectionName = body[1] as unknown as string;
 
   try {
-    await db.deleteDocument(documentId, collectionName)
+    await db.deleteDocument(documentId, collectionName);
     // Respond to the client
     res.json({ message: 'Documents deleted successfully' });
-  } catch (error) { 
+  } catch (error) {
     res.status(400).json({ message: error });
   }
-
-
 });
 
 /** mutate field
@@ -234,7 +226,7 @@ app.post('/api/mutate-field', async (req, res) => {
 
   // dit zal aangepast moeten worden bij de nieuwe versie van de api
   try {
-    db.changeFieldValue(collectionName, documentId, fieldName, newValue); 
+    db.changeFieldValue(collectionName, documentId, fieldName, newValue);
     const storedValue = (await db.getField(collectionName, documentId, fieldName)).value; // .catch
     // Respond to the client
     res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
@@ -245,7 +237,6 @@ app.post('/api/mutate-field', async (req, res) => {
       res.status(400).json({ message: 'unknow error occured' });
     }
   }
-
 });
 
 app.get('/api/commit', (_req, res) => {
@@ -259,19 +250,16 @@ app.get('/api/get-document', async (req, res) => {
   const documentId = body[0] as number | string;
   const collectionName = body[1] as unknown as string;
 
-  try{
-    const document = await db.getDocument(documentId, collectionName)
+  try {
+    const document = await db.getDocument(documentId, collectionName);
     if (document instanceof Set) {
       res.json([...document]);
     } else {
       res.status(400).json({ message: 'Document is not valid' });
     }
-  } catch (error) { 
-    res.status(500).json({ message: error});
-
+  } catch (error) {
+    res.status(500).json({ message: error });
   }
-
-
 });
 
 /**
