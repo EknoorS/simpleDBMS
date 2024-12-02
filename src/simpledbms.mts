@@ -280,6 +280,7 @@ export class Database {
     while (retrievedFromIndexBTree !== undefined) {
       const [currentName, currentAddress, hint] = retrievedFromIndexBTree;
       await this.deleteFieldBTree(currentAddress);
+      // deleteFieldBTree doesn't change indexBTree
       retrievedFromIndexBTree = await indexBTree.next(currentName, hint);
     }
     await this.deleteIndexBTree(indexBTreeRoot);
