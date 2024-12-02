@@ -31,6 +31,14 @@ describe('FieldBTreeConfig', () => {
         1 /** type byte */ +
         8 /** length of number */,
     );
+    const bufferUnvalidType = Buffer.from([0x03]);
+    const bufferValidType = Buffer.from([0x00]);
+    const bufferText = Buffer.from('text');
+    const bytesWithUnvalidType = Buffer.concat([bufferUnvalidType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidType)).toThrow();
+
+    const bytesWithUnvalidIdType = Buffer.concat([bufferValidType, bufferText, bufferUnvalidType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidIdType)).toThrow();
   });
 
   it('should serialize and deserialize a value (NodePointer) correctly (to 0)', () => {
@@ -95,6 +103,11 @@ describe('DocumentBTreeConfig', () => {
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedKey).toBe(key1);
     expect(length).toBe(1 /** type byte */ + key1.length + 1 /** zero terminating byte */);
+
+    const bufferUnvalidType = Buffer.from([0x03]);
+    const bufferText = Buffer.from('text');
+    const bytesWithUnvalidType = Buffer.concat([bufferUnvalidType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidType)).toThrow();
   });
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
     const value: VirtualAddress = 12345678;

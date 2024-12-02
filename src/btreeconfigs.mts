@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
-// @date: 2024-11-28
+// @date: 2024-12-02
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
@@ -69,9 +69,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
       } else if (type === 2) {
         // Boolean type: single byte follows the type byte
         return valueBytes[0] === 0xff;
-      } else {
-        throw new Error(`Unknown type: ${type}`);
-      }
+      } else throw new Error(`Unknown type: ${type}`);
     };
 
     // Determine the split point between value and id parts
@@ -109,9 +107,7 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, VirtualAddre
     } else if (idType === 2) {
       // Boolean type
       idEnd = valueEnd + 1 + 1; // Type byte + 1 byte for the boolean
-    } else {
-      throw new Error(`Unknown type for ID: ${idType}`);
-    }
+    } else throw new Error(`Unknown type for ID: ${idType}`);
 
     // Parse the ID buffer
     const idBuffer = byteString.subarray(valueEnd, idEnd);
@@ -195,9 +191,7 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
         return Number(valueBytes.readDoubleLE());
       } else if (type === 2) {
         return valueBytes[0] === 0xff;
-      } else {
-        throw new Error(`Unknown type: ${type}`);
-      }
+      } else throw new Error(`Unknown type: ${type}`);
     };
 
     // Determine the split point between value and ID parts
