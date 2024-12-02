@@ -109,11 +109,10 @@ function removeFieldsFromSidebar(fields: Array<string>): void {
 }
 
 /**
- * This function updates the fields section according to the change in 
+ * This function updates the fields section according to the change in
  * fields of one document.
  */
-async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, documentId: Value,
-): Promise<void> {
+async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, documentId: Value): Promise<void> {
   //update the documents
   const newDocExistingFields = getNewFieldValuesFromExistingFieldsAndFetch(doc);
   const newDocUnexistingFields = getNewFieldValuesFromNewFields(documentId);
@@ -122,7 +121,7 @@ async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, documentI
   //get the new set of documents
   const collectionName = getActiveCollectionName();
   const documents = await fetchDocumentsFromCollection(collectionName);
-  if (documents){
+  if (documents) {
     const newFields = getFieldNamesFromDocuments(documents);
 
     const fieldNamesAlreadyInSidebar = getFields();
@@ -132,9 +131,9 @@ async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, documentI
     });
 
     const newFieldsSet = new Set<string>();
-    newFields.forEach(field => newFieldsSet.add(field));
+    newFields.forEach((field) => newFieldsSet.add(field));
     const FieldsToRemoveFromSidebar = new Array<string>();
-    Array.from(fieldNamesAlreadyInSidebar).forEach(fieldName => {
+    Array.from(fieldNamesAlreadyInSidebar).forEach((fieldName) => {
       if (!newFieldsSet.has(fieldName)) FieldsToRemoveFromSidebar.push(fieldName);
     });
 
@@ -332,7 +331,7 @@ function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
     void (async () => {
-      await updateFields(doc, docDiv, documentId)
+      await updateFields(doc, docDiv, documentId);
       closePopup();
     })();
   });
