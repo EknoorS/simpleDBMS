@@ -223,7 +223,7 @@ export class PageTableFile {
     file: File,
     debug: number = 0,
     BLOCK_SIZEoverwriteInBytes: number = BLOCK_SIZE,
-    MAX_VTCACHE_SIZE = 65536,
+    MAX_VTCACHE_SIZE = 255,
     silently = false,
   ): Promise<PageTableFile> {
     if (BLOCK_SIZEoverwriteInBytes & (BLOCK_SIZEoverwriteInBytes - 1) || BLOCK_SIZEoverwriteInBytes < 32)
