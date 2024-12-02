@@ -11,6 +11,7 @@ import {
   type Value,
 } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
+import { PageTableFile } from './freeblockfile.mjs';
 
 // Helper functions
 const createField = (name: string, value: Value): Field => ({ name, value });
@@ -248,7 +249,26 @@ describe.each([Database])('Database: use cases', () => {
     expect((await database.getCollection('name'))!.documents.size).toEqual(0);
   });
   test('commit', async () => {
-    // how to test?
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const blockFile = await PageTableFile.open(dbFile);
+    const database = await Database.openBlockfile(blockFile);
+    await database.createEmptyCollection('name');
+    await database.createDocument(createDocument(createField('id', 0)), 'name');
+    await database.commit();
+
+    // check that changes have been saved
+    const blockFile2 = await PageTableFile.open(dbFile);
+    const database2 = await Database.openBlockfile(blockFile2);
+    expect(await database2.getCollectionNames()).toContain('name');
+    expect(await database2.getDocument(0, 'name')).toBeDefined();
+    await database2.createDocument(createDocument(createField('id', 1)), 'name');
+
+    // check that uncommitted changes are not saved
+
+    const blockFile3 = await PageTableFile.open(dbFile);
+    const database3 = await Database.openBlockfile(blockFile3);
+    expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
   test('delete collection', async () => {
     const dbFile = new MockFile();

@@ -21,5 +21,5 @@ export function pointerToBytes(value: VirtualAddress): ByteString {
 }
 
 export function bytesToPointer(startBuffer: ByteString): VirtualAddress {
-  return startBuffer.subarray(0, 8).readDoubleLE();
+  return startBuffer.readDoubleLE();
 }

@@ -1,8 +1,9 @@
 // @author Vladislav Morozov
 // @date 2024-11-25
 
-import type { File } from './file.mjs';
+// TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
+import type { File } from './file.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;

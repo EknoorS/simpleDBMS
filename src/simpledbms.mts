@@ -62,6 +62,15 @@ export class Database {
    * @param file A File instance in which the database is stored
    * @returns The Database object
    */
+  public static async openBlockfile(blockFile: BlockFile): Promise<Database> {
+    return new Database(blockFile);
+  }
+  /**
+   * Opens a file stored database
+   *
+   * @param file A File instance in which the database is stored
+   * @returns The Database object
+   */
   public static async open(file: File): Promise<Database> {
     const blockFile = await PageTableFile.open(file);
     return new Database(blockFile);
