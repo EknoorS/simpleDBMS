@@ -113,20 +113,18 @@ app.get('/api/new-collection/:collectionName', async (req, res) => {
     // return res.status(400).json({ error: 'Invalid collection name provided.' });
   }
 
-  try {
-    // Create an empty collection asynchronously
-    await db.createEmptyCollection(collectionName);
 
-    // Get the updated list of collection names asynchronously
-    const collectionNames = await db.getCollectionNames();
+  // Create an empty collection asynchronously
+  await db.createEmptyCollection(collectionName).catch((error: Error) => {
+    res.status(400).json({ message: error.message });
+  });
 
-    // Respond with the updated list of collection names and a success message
-    res.status(201).json(Array.from(collectionNames));
-  } catch (error) {
-    console.error('Error creating collection: ', error);
-    // Send a 500 Internal Server Error if something goes wrong
-    res.status(500).json({ error: 'Failed to create collection.' });
-  }
+  // Get the updated list of collection names asynchronously
+  const collectionNames = await db.getCollectionNames();
+
+  // Respond with the updated list of collection names and a success message
+  res.status(201).json(Array.from(collectionNames));
+  
 });
 
 /** collectie toevoegen
@@ -144,26 +142,24 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
   // Create a Set to store Field objects
   const fieldSet = new Set<Field>();
 
-  try {
-    // Populate the Set with fields
-    requestBody.forEach((item: Field) => {
-      if (item.name && item.value !== undefined) {
-        const field: Field = { name: item.name, value: item.value };
-        fieldSet.add(field);
-      } else {
-        throw new Error('Invalid field format');
-      }
-    });
-    // insert the document
-    await db.createDocument(fieldSet, collectionName).catch((error: Error) => {
-      res.status(400).json({ message: error.message });
-    });
+  
+  // Populate the Set with fields
+  requestBody.forEach((item: Field) => {
+    if (item.name && item.value !== undefined) {
+      const field: Field = { name: item.name, value: item.value };
+      fieldSet.add(field);
+    } else {
+      throw new Error('Invalid field format');
+    }
+  });
+  // insert the document
+  await db.createDocument(fieldSet, collectionName).catch((error: Error) => {
+    res.status(400).json({ message: error.message });
+  });
 
-    // send information to client
-    res.status(200).json(Array.from(fieldSet));
-  } catch (error) {
-    res.status(400).json({ error: error });
-  }
+  // send information to client
+  res.status(200).json(Array.from(fieldSet));
+  
 });
 
 // field verwijderen
@@ -211,7 +207,7 @@ app.delete('/api/delete-documents', async (req, res) => {
   const collectionName = body[1] as unknown as string;
 
   await db.deleteDocument(documentId, collectionName).catch((error: Error) => {
-    res.status(500).json({ message: error.message });
+    res.status(400).json({ message: error.message });
   });
   // Respond to the client
   res.json({ message: 'Documents deleted successfully' });
@@ -235,8 +231,9 @@ app.post('/api/mutate-field', async (req, res) => {
   const fieldName = body[2] as unknown as string;
   const newValue = body[3];
 
+  // dit zal aangepast moeten worden bij de nieuwe versie van de api
   try {
-    db.changeFieldValue(collectionName, documentId, fieldName, newValue);
+    db.changeFieldValue(collectionName, documentId, fieldName, newValue); // .catch
   } catch (error: unknown) {
     if (error instanceof Error) {
       res.status(400).json({ message: error.message });
@@ -244,7 +241,7 @@ app.post('/api/mutate-field', async (req, res) => {
       res.status(400).json({ message: 'unknow error occured' });
     }
   }
-  const storedValue = (await db.getField(collectionName, documentId, fieldName)).value;
+  const storedValue = (await db.getField(collectionName, documentId, fieldName)).value; // .catch
 
   // Respond to the client
   res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
