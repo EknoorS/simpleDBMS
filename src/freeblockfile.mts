@@ -1,7 +1,6 @@
 // @author Vladislav Morozov
-// @date 2024-12-1
+// @date 2024-12-2
 
-// TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
 import type { File } from './file.mjs';
 
