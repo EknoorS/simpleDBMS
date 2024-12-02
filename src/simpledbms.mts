@@ -7,6 +7,7 @@ import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig } from './btreeco
 import { bytesToPointer, pointerToBytes } from './utils.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
+import assert from 'assert';
 
 /**
  * Type for values of Field objects
@@ -26,6 +27,7 @@ export type FieldBTreeKey = {
   value: Value;
   id: Value;
 };
+
 /**
  * Type for Fields
  * Non-traversable Fields have a name starting with "_".
@@ -43,6 +45,7 @@ export type Document = Set<Field>;
 // following values aren't definite, should be discussed
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 20;
+export const MAXIMUM_LENGTH_FIELD_VALUE = 30;
 export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
@@ -525,10 +528,7 @@ export class Database {
           break;
         }
       }
-      if (!fieldFound)
-        throw new Error(
-          `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
-        );
+      assert(fieldFound);
     }
   }
   /**
@@ -579,9 +579,7 @@ export class Database {
   private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
     const buf = await this.file.read(documentAddress);
     const endi = buf.indexOf(0);
-    if (endi === -1) {
-      throw new Error('Invalid document format: Missing null terminator');
-    }
+    assert(endi !== -1);
     const sector = buf.toString(undefined, 0, endi);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const doc = JSON.parse(sector);
@@ -656,9 +654,7 @@ export class Database {
    */
   public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field | undefined> {
     const doc = await this.getDocument(documentId, collectionName);
-    if (doc === undefined) {
-      throw new Error("Document with given name doesn't exist");
-    }
+    assert(doc !== undefined);
     for (const field of doc) {
       if (field.name === fieldName) {
         const result: Field = { name: field.name, value: field.value };

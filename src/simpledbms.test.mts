@@ -266,7 +266,7 @@ describe.each([Database])('Database: use cases', () => {
 
     // check that uncommitted changes are not saved
 
-    const blockFile3 = await PageTableFile.open(dbFile);
+    const blockFile3 = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     const database3 = Database.openBlockfile(blockFile3);
     expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
@@ -579,4 +579,109 @@ describe.each([Database])('Database: edge cases', () => {
     await database.createDocument(document, 'collection1');
     await expect(database.addField('collection1', 1, createField('name', 'test2'))).resolves.not.toThrow();
   });
+  test('create document with length too big', async () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    for (let i = 0; i < 159; i++) {
+      // the amount of fields is determined by brute force testing it
+      fields.add({ name: i.toString(), value: i });
+    }
+    const document = fields;
+    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+  });
+  test('add field to document makes document too big', async () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    for (let i = 0; i < 158; i++) {
+      // the amount of fields is determined by brute force testing it
+      fields.add({ name: i.toString(), value: i });
+    }
+    const document = fields;
+    await database.createDocument(document, 'collection1');
+    await expect(database.addField('collection1', 1, { name: 'tooMuch', value: 'tooMuch' })).rejects.toThrow();
+  });
+  test('rename collection with wrong new name', async () => {
+    await expect(database.renameCollection('collection1', '')).rejects.toThrow();
+  });
+  test('add traversable fields to already existing traversable field in the collection', async () => {
+    const doc1 = createDocument({ name: 'id', value: 1 });
+    const doc2 = createDocument({ name: 'id', value: 2 });
+    await database.createDocument(doc1, 'collection1');
+    await database.createDocument(doc2, 'collection1');
+    await database.addField('collection1', 1, { name: 'traversableField', value: '5' });
+    await database.addField('collection1', 2, { name: 'traversableField', value: '6' });
+  });
+  test('deleting a non existing field', async () => {
+    const document = createDocument(createField('id', 1), createField('name', 'test'));
+    await database.createDocument(document, 'collection1');
+    await expect(database.deleteField('collection1', 1, 'nonExistingField')).rejects.toThrow();
+  });
+  test('change value of field of document makes document too big', async () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    for (let i = 0; i < 158; i++) {
+      // the amount of fields is determined by brute force testing it
+      fields.add({ name: i.toString(), value: i });
+    }
+    const document = fields;
+    await database.createDocument(document, 'collection1');
+    await expect(
+      database.changeFieldValue(
+        'collection1',
+        1,
+        '0',
+        'thisIsAWayTooLongValueWhichWillResultInTheDocumentBecomingTooBigSoItWillGiveAnError',
+      ),
+    ).rejects.toThrow();
+  });
+  test('change non existing field', async () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    for (let i = 0; i < 158; i++) {
+      // the amount of fields is determined by brute force testing it
+      fields.add({ name: i.toString(), value: i });
+    }
+    const document = fields;
+    await database.createDocument(document, 'collection1');
+    await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
+  });
+  test('change non existing field', async () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    for (let i = 0; i < 158; i++) {
+      // the amount of fields is determined by brute force testing it
+      fields.add({ name: i.toString(), value: i });
+    }
+    const document = fields;
+    await database.createDocument(document, 'collection1');
+    await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
+  });
+  test('change name of field of document makes document too big', async () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    for (let i = 0; i < 158; i++) {
+      // the amount of fields is determined by brute force testing it
+      fields.add({ name: i.toString(), value: i });
+    }
+    const document = fields;
+    await database.createDocument(document, 'collection1');
+
+    await database.renameTraversableFields('collection1', '0', 'abcdefghijklmnopqrst');
+    await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
+  });
+  test('get document of non existing collection', async () => {
+    await expect(
+      database.getDocument('nonExistingCollection', 'nonExistingIdButDoesntMatterForThisTest'),
+    ).rejects.toThrow();
+  });
+  test('get non existing field of document', () => {
+    const fields: Set<Field> = new Set<Field>();
+    fields.add({ name: 'id', value: 1 });
+    expect(() => Database.getFieldOfDocument(fields, 'nonExistingField')).toThrow();
+  });
 });
+
+// This to skip lines:
+/* c8 ignore next */ // this is one line
+/* c8 ignore next 2 */ // this is two lines
+/* c8 ignore next 2 reason unreachable */ // this is two lines with explanation of why it is not covered
