@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-28
+// @date 2024-12-1
 
 // TODO unset fullBit
 import type { ByteString } from './bytestring.mjs';
@@ -304,12 +304,13 @@ export class PageTableFile {
     pBlockId: PhysicalBlockId,
     vAddress: number,
     isAPage = false,
-    destroyOriginal = false,
+    pBlockIdWillNotBeAccessed = false,
   ): Promise<PhysicalBlockId> {
     const pBlockId2 = await this.allocPhysicalBlock(vAddress, false);
     if (isAPage) {
-      let pBlock = (await this.getPTCached(pBlockId))[0];
-      if (!destroyOriginal) pBlock = Buffer.from(pBlock);
+      // Do the page cache keeping
+      let pBlock: Buffer = (await this.getPTCached(pBlockId))[0];
+      if (!pBlockIdWillNotBeAccessed) pBlock = Buffer.from(pBlock); // If we won't use the old page in future, no need to duplicate to fix inconsistency
       this.vtCache.set(pBlockId2, [pBlock, true]);
     } else {
       const buf = Buffer.allocUnsafe(this.BLOCK_SIZE);
@@ -515,7 +516,7 @@ export class PageTableFile {
           this.freewritable.has(npBlockId) ||
           (npBlockId % this.ENTRIES_PER_PAGE === 1 && this.freewritable.has(npBlockId - 1)) // can discard a backref block
         ) {
-          this.brCache.delete(npBlockId); // success in 1/512 cases
+          this.brCache.delete(npBlockId); // actually a backref block in 1/512 cases
           this.freewritable.delete(npBlockId);
           this.fileSize = npBlockId * this.BLOCK_SIZE;
           npBlockId--;
