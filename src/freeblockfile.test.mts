@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-24
+// @date 2024-12-2
 
 import { describe, expect, test } from 'vitest';
 import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -25,7 +25,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       const res2 = await blockFile2.read(0, 4);
       expect(res2.toString()).toEqual(test);
     });
-    test('basic operatins work (rwcaf)', async () => {
+    test('basic operations work (rwcaf)', async () => {
       const debug = 0;
       const mockFile = new MockFile();
       await mockFile.open();
@@ -55,7 +55,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       const res1 = await blockFile.read(a1 + 10, 4);
       expect(res1.toString()).toEqual(test);
       // discard blockFile
-      const blockFile2 = await c.open(mockFile, debug);
+      const blockFile2 = await c.open(mockFile, debug, BLOCK_SIZE, 65536, true);
       const res2 = await blockFile2.read(a1 + 10, 4);
       expect(res2.toString()).toEqual('\u0000\u0000\u0000\u0000');
       await blockFile2.free(a1);
@@ -212,7 +212,7 @@ describe('PageTableFile', () => {
     }
 
     await blockFile.commit();
-    await expect(mockFile.stat()).resolves.toEqual({ size: 6 * 32 });
+    await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 });
   });
   test('can be filled fully and then freed fully twice with commits without cache', async () => {
     const debug: number = 0;
@@ -241,12 +241,92 @@ describe('PageTableFile', () => {
       await blockFile.write(a, Buffer.from(s) as ByteString);
       a15.push(a);
     }
+    await blockFile.commit();
     for (let i = 0; i < l15.length; i++) {
       const res1 = await blockFile.read(a15[i], l15[i].length);
       expect(res1.toString()).toEqual(l15[i]);
       await blockFile.free(a15[i]);
     }
     await blockFile.commit();
+    await blockFile.commit();
+    await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 }); // Space efficient after second commit
+  });
+  test('space efficiency nightmare scenario', async () => {
+    // 1. Filled, commited => first 455 blocks not writable
+    // 2. Shuffle the blocks in the file randomly with write (making writable places them at the end)
+    // 3. Freed random blocks, commited => random holes
+    // 4. Now the holes have to be filled (except 5)
+    const debug: number = 0;
+    const l15: string[] = [];
+    for (let i = 0; i < 255; i++) l15.push(`${i}`);
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32); // VA space = 256 blocks
+    const a15: number[] = [];
+    for (const s of l15) {
+      const a = await blockFile.alloc(8);
+      await blockFile.write(a, Buffer.from(s) as ByteString);
+      a15.push(a);
+    }
+    await blockFile.commit();
+    // Shuffle addresses (Fisher–Yates algorithm)
+    // https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle
+    const a15Shuffled = a15.slice();
+    let i = a15Shuffled.length;
+    while (i !== 0) {
+      const j = Math.floor(Math.random() * i);
+      i--;
+      const tmp = a15Shuffled[i];
+      a15Shuffled[i] = a15Shuffled[j];
+      a15Shuffled[j] = tmp;
+    }
+    // Shufle blocks in the file. The double commit will very easily move them back to the first half of the file.
+    for (const a of a15Shuffled) await blockFile.write(a, Buffer.alloc(32) as ByteString);
+    await blockFile.commit();
+    await blockFile.commit();
+    await expect(mockFile.stat()).resolves.toEqual({ size: 456 * 32 });
+    // Free to create holes and make only 1 page writable. Addresses 64-127 are guaranteed since we filled the whole address space
+    for (let i = 64; i < 128; i++) {
+      await blockFile.free(i * 32);
+    }
+    await blockFile.commit();
+    let sizeBlocks = (await mockFile.stat()).size / 32;
+    let quitNext = false;
+    for (let i = 0; i < 30; i++) {
+      await blockFile.commit();
+      const newSize = (await mockFile.stat()).size / 32;
+      expect(newSize).toBeLessThanOrEqual(sizeBlocks);
+      if (newSize === sizeBlocks) {
+        if (quitNext) break;
+        quitNext = true;
+      }
+      sizeBlocks = newSize;
+    }
+    // In this scenario, a block of free blocks list can only hold 3 entries,
+    // which makes this process very slow bc one move causes up to 4 blocks to become readonly.
+    // So to trim 1 block, at worst 1 + 4 + 2 = 7 free writable blocks are needed.
+    // To store info about these 7 blocks, another 3 blocks are required at previous commit.
+    // Since those 3 blocks will be freed, an additional block is required -> 8 free blocks at worst to be able to trim one block.
+    // => 8+3-1 = 10 blocks will sometimes be stuck free.
+    // Note that in a real context, the free list block holds 511 entries,
+    // so the process converges very quickly and only leaves 1+4+1-1 = 5 blocks stuck free.
+    await expect((async () => ((await mockFile.stat()).size / 4) * 3)()).resolves.toBeLessThanOrEqual(
+      (1 + 256 - 64 + (1 + 3 + 3 * (4 + 16)) + 10) * 32, // 0-block + user blocks + page tables + 10 allowed free slots
+    ); // Space efficient after second commit
+  });
+  test('root moves in after commit', async () => {
+    const debug: number = 0;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    for (let i = 1; i < 5; i++) await blockFile.alloc(undefined, false, i * 32);
+    await blockFile.alloc(undefined, false, 64 * 32);
+    for (let i = 1; i < 5; i++) await blockFile.free(i * 32);
+    await blockFile.commit();
+    await blockFile.free(64 * 32);
+    await blockFile.commit(); // root moves out
+    await blockFile.commit(); // root moves back in
+    await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 });
   });
   test('errors on open', async () => {
     const mockFile = new MockFile();
@@ -255,17 +335,17 @@ describe('PageTableFile', () => {
     await mockFile.truncate(50);
     await expect(() => PageTableFile.open(mockFile, 0, 32, 0)).rejects.toThrow();
     await mockFile.truncate(32);
-    const blockFile = await PageTableFile.open(mockFile, 0, 32, 0); // ok
+    const blockFile = await PageTableFile.open(mockFile, 0, 32, 0, true); // ok
     const buf1 = Buffer.alloc(8);
     buf1.writeDoubleLE(1);
     await mockFile.write(buf1, 0);
-    await expect(() => PageTableFile.open(mockFile, 0, 32, 0)).rejects.toThrow();
+    await expect(() => PageTableFile.open(mockFile, 0, 32, 0, true)).rejects.toThrow();
 
     await blockFile.commit();
     await mockFile.truncate(32);
     await expect(() => PageTableFile.open(mockFile, 0, 32, 0)).rejects.toThrow(); // data lost
   });
-  test('errors on read, write, free invalid address', async () => {
+  test('errors on read, write, free, alloc invalid address', async () => {
     const mockFile = new MockFile();
     await mockFile.open();
     const blockFile = await PageTableFile.open(mockFile, 0, 32);
@@ -284,7 +364,9 @@ describe('PageTableFile', () => {
     await expect(() => blockFile.write((0 * 64 + 0 * 16 + 1 * 4 + 0) * 32, buf)).rejects.toThrow();
     await expect(() => blockFile.write((0 * 64 + 1 * 16 + 0 * 4 + 0) * 32, buf)).rejects.toThrow();
     await expect(() => blockFile.write((1 * 64 + 0 * 16 + 0 * 4 + 0) * 32, buf)).rejects.toThrow();
-    expect(await blockFile.alloc()).toBe(32);
+    await expect(() => blockFile.alloc(1, false, 33)).rejects.toThrow(); // misaligned
+    await blockFile.alloc(undefined, undefined, 32);
     await expect(() => blockFile.free(33)).rejects.toThrow(); // misaligned
+    await expect(() => blockFile.alloc(undefined, undefined, 32)).rejects.toThrow(); // already in use
   });
 });
