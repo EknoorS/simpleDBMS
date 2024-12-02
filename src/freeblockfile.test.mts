@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-11-28
+// @date 2024-12-2
 
 import { describe, expect, test } from 'vitest';
 import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -270,6 +270,7 @@ describe('PageTableFile', () => {
     }
     await blockFile.commit();
     // Shuffle addresses (Fisher–Yates algorithm)
+    // https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle
     const a15Shuffled = a15.slice();
     let i = a15Shuffled.length;
     while (i !== 0) {
