@@ -149,12 +149,17 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
     }
   });
   // insert the document
-  await db.createDocument(fieldSet, collectionName).catch((error: Error) => {
-    res.status(400).json({ message: error.message });
-  });
+  try {
+    await db.createDocument(fieldSet, collectionName)
+    res.status(200).json(Array.from(fieldSet));
+  } catch (error) {
+    res.status(400).json({ message: error });
+  }
+
+
 
   // send information to client
-  res.status(200).json(Array.from(fieldSet));
+  
 });
 
 // field verwijderen
