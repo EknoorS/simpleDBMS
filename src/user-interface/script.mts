@@ -34,10 +34,6 @@ function populateCollections(collections: Array<string>): void {
           const fields = getFieldNamesFromDocuments(documents);
           handleCollectionClick(button, documents, fields);
         }
-        if (documents) {
-          const fields = getFieldNamesFromDocuments(documents);
-          handleCollectionClick(button, documents, fields);
-        }
       })();
     });
     const deleteDoc = document.createElement('button');
@@ -305,89 +301,6 @@ function populatePopupHeader(titleString: string): void {
   closePopupButton.classList.add('close-button');
   closePopupButton.addEventListener('click', closePopup);
   popupHeader.appendChild(closePopupButton);
-}
-
-/**
- * This function adds the buttons to delete and edit a document
- * to the representation of a document.
- *
- * @param doc the document the buttons will be changing
- * @param docDiv the container of the document
- * @param buttonsDiv the container for the buttons
- * this container is a child of docDiv
- * @param documentList the list all documents live
- * in, this container is a parent of docDiv
- */
-function populateDocumentButtons(
-  doc: Array<Field>,
-  docDiv: HTMLDivElement,
-  buttonsDiv: HTMLDivElement,
-  documentList: HTMLDivElement,
-): void {
-  buttonsDiv.innerHTML = '';
-  const editDoc = document.createElement('button');
-  editDoc.classList.add('small-button');
-  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
-  editDoc.addEventListener('click', () => {
-    openPopup();
-    populateEditDocument(doc, docDiv);
-  });
-  buttonsDiv.appendChild(editDoc);
-  buttonsDiv.classList.add('document-button-container');
-
-  const deleteDoc = document.createElement('button');
-  deleteDoc.classList.add('small-button');
-  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
-  deleteDoc.addEventListener('click', () => {
-    void (async () => {
-      documentList.removeChild(docDiv);
-      await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
-    })();
-  });
-  buttonsDiv.appendChild(deleteDoc);
-
-  docDiv.appendChild(buttonsDiv);
-}
-
-/**
- * This function populates the popup when the user wants to add
- * a document. The popup after consists of a title, a close button
- * a field text input to give the value for id and a save changes button.
- */
-function populateAddDocument(): void {
-  populatePopupHeader('Add Document');
-  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  popupBody.innerHTML = '';
-
-  const label = document.createElement('label');
-  label.textContent = 'id:';
-  label.setAttribute('for', 'add-doc-id-input-box');
-  const fieldInput = document.createElement('input');
-  fieldInput.type = 'text';
-  fieldInput.placeholder = 'enter document id here';
-  fieldInput.classList.add('field-edit-input-box');
-  fieldInput.setAttribute('id', 'add-doc-id-input-box');
-  const button = document.createElement('button');
-  button.textContent = 'Make Document';
-  button.addEventListener('click', () => {
-    void (async () => {
-      const collectionName = getActiveCollectionName();
-      const documentId = idFieldStringToStringOrNumber(fieldInput.value);
-      const newDoc: Field = { name: 'id', value: documentId };
-      const doc = await fetchAddDocument(newDoc, collectionName);
-      if (doc) {
-        const documentList = document.getElementById('document-list') as HTMLDivElement;
-        populateDocument(documentList, doc);
-        closePopup();
-      } else {
-        //throw error to user
-      }
-    })();
-  });
-
-  popupBody.appendChild(label);
-  popupBody.appendChild(fieldInput);
-  popupBody.appendChild(button);
 }
 
 /**
@@ -828,7 +741,6 @@ async function fetchCollectionNamesAfterAddingCollection(colName: string): Promi
     const collections = (await response.json()) as Array<string>;
     return collections;
   }
-  }
 }
 
 /**
@@ -851,7 +763,6 @@ async function fetchDeleteField(documentId: Value, collectionName: string, field
   } else {
     const message = (await response.json()) as string;
     console.log(message);
-  }
   }
 }
 
@@ -906,9 +817,6 @@ async function fetchDeleteCollection(collectionName: string): Promise<void> {
  */
 async function fetchAndPopulateCollections(): Promise<void> {
   const collections = await fetchCollectionNames();
-  if (collections) {
-    populateCollections(collections);
-  }
   if (collections) {
     populateCollections(collections);
   }
