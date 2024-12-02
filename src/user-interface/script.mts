@@ -88,7 +88,7 @@ function addFields(newFields: Array<string>): void {
       fieldsContainer.appendChild(label);
     }
   });
-} 
+}
 
 /**
  * This function populates the header of the documents
@@ -186,8 +186,7 @@ function populateAddCollection(): void {
       if (collectionNames) {
         populateCollections(collectionNames);
         closePopup();
-      }
-      else {
+      } else {
         //throw error to user
       }
     })();
@@ -311,19 +310,20 @@ function populatePopupHeader(titleString: string): void {
 /**
  * This function adds the buttons to delete and edit a document
  * to the representation of a document.
- * 
+ *
  * @param doc the document the buttons will be changing
  * @param docDiv the container of the document
  * @param buttonsDiv the container for the buttons
  * this container is a child of docDiv
  * @param documentList the list all documents live
  * in, this container is a parent of docDiv
-*/
+ */
 function populateDocumentButtons(
-  doc: Array<Field>, 
-  docDiv: HTMLDivElement, 
+  doc: Array<Field>,
+  docDiv: HTMLDivElement,
   buttonsDiv: HTMLDivElement,
-  documentList: HTMLDivElement): void {
+  documentList: HTMLDivElement,
+): void {
   buttonsDiv.innerHTML = '';
   const editDoc = document.createElement('button');
   editDoc.classList.add('small-button');
@@ -339,7 +339,7 @@ function populateDocumentButtons(
   deleteDoc.classList.add('small-button');
   deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   deleteDoc.addEventListener('click', () => {
-    void ( async () => {
+    void (async () => {
       documentList.removeChild(docDiv);
       await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
     })();
@@ -353,7 +353,7 @@ function populateDocumentButtons(
  * This function populates the popup when the user wants to add
  * a document. The popup after consists of a title, a close button
  * a field text input to give the value for id and a save changes button.
-*/
+ */
 function populateAddDocument(): void {
   populatePopupHeader('Add Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -373,22 +373,21 @@ function populateAddDocument(): void {
     void (async () => {
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
-      const newDoc: Field = {name: 'id', value: documentId};
+      const newDoc: Field = { name: 'id', value: documentId };
       const doc = await fetchAddDocument(newDoc, collectionName);
       if (doc) {
         const documentList = document.getElementById('document-list') as HTMLDivElement;
         populateDocument(documentList, doc);
         closePopup();
+      } else {
+        //throw error to user
       }
-      else {
-        //throw error to user 
-      }      
     })();
-  })
-  
+  });
+
   popupBody.appendChild(label);
   popupBody.appendChild(fieldInput);
-  popupBody.appendChild(button)
+  popupBody.appendChild(button);
 }
 
 /**
@@ -780,16 +779,15 @@ function updateView(currentCollectionDocs: Array<Array<Field>>): void {
  *
  * @returns the names of the collections
  */
-async function fetchCollectionNames(): Promise<string[]|void> {
+async function fetchCollectionNames(): Promise<string[] | void> {
   const response = await fetch('/api/collection-names');
-  if(!response.ok) {
-    const error = await response.json() as Error;
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const collections = await response.json() as Array<string>;
-    return collections
+  } else {
+    const collections = (await response.json()) as Array<string>;
+    return collections;
   }
 }
 
@@ -800,15 +798,14 @@ async function fetchCollectionNames(): Promise<string[]|void> {
  * @param colName the name of the collection to get the documents from
  * @returns the documents of the collection
  */
-async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>>|void> {
+async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>> | void> {
   const response = await fetch(`/api/collection/${colName}`);
-  if(!response.ok) {
-    const error = await response.json() as Error;
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const documents = await response.json() as Array<Array<Field>>;
+  } else {
+    const documents = (await response.json()) as Array<Array<Field>>;
     return documents;
   }
 }
@@ -821,15 +818,14 @@ async function fetchDocumentsFromCollection(colName: string): Promise<Array<Arra
  * @param colName the name of the new collection
  * @returns the names of the collections
  */
-async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string>|void> {
+async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string> | void> {
   const response = await fetch(`/api/new-collection/${colName}`);
-  if(!response.ok) {
-    const error = await response.json() as Error;
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const collections = await response.json() as Array<string>;
+  } else {
+    const collections = (await response.json()) as Array<string>;
     return collections;
   }
   }
@@ -842,18 +838,18 @@ async function fetchCollectionNamesAfterAddingCollection(colName: string): Promi
  * @param collectionName the collection the document lives in
  * @param fieldName the name of the to be deleted field
  */
-async function fetchDeleteField( documentId: Value, collectionName: string, fieldName: string): Promise<void> {
-  const response = await fetch('api/delete-field', { 
+async function fetchDeleteField(documentId: Value, collectionName: string, fieldName: string): Promise<void> {
+  const response = await fetch('api/delete-field', {
     method: 'delete',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId, collectionName, fieldName]),});
-  if(!response.ok) {
-    const error = await response.json() as Error;
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([documentId, collectionName, fieldName]),
+  });
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const message = await response.json() as string;
+  } else {
+    const message = (await response.json()) as string;
     console.log(message);
   }
   }
@@ -867,18 +863,18 @@ async function fetchDeleteField( documentId: Value, collectionName: string, fiel
  * where we want to add the document
  * @returns the document added to the collection
  */
-async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field>|void> {
-  const response = await fetch(`api/insert/${collectionName}`, { 
+async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field> | void> {
+  const response = await fetch(`api/insert/${collectionName}`, {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId]),});
-  if(!response.ok) {
-    const error = await response.json() as Error;
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([documentId]),
+  });
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const documents = await response.json() as Array<Field>;
+  } else {
+    const documents = (await response.json()) as Array<Field>;
     return documents;
   }
 }
@@ -890,16 +886,15 @@ async function fetchAddDocument(documentId: Field, collectionName: string): Prom
  * we want to delete
  */
 async function fetchDeleteCollection(collectionName: string): Promise<void> {
-  const response = await fetch(`api/delete-collection/${collectionName}`, { 
-    method: 'delete'
+  const response = await fetch(`api/delete-collection/${collectionName}`, {
+    method: 'delete',
   });
-  if(!response.ok) {
-    const error = await response.json() as Error;
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const result = await response.json() as ApiResponse;
+  } else {
+    const result = (await response.json()) as ApiResponse;
     console.log(result.message);
   }
 }
@@ -927,13 +922,12 @@ async function fetchAndPopulateCollections(): Promise<void> {
  */
 async function fetchCommit(): Promise<void> {
   const response = await fetch('api/commit');
-  if(!response.ok) {
-    const error = await response.json() as Error;
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const result = await response.json() as ApiResponse;
+  } else {
+    const result = (await response.json()) as ApiResponse;
     console.log(result.message);
   }
 }
@@ -947,48 +941,47 @@ async function fetchCommit(): Promise<void> {
  * which the document lives
  */
 async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
-  const response = await fetch('api/delete-documents', { 
+  const response = await fetch('api/delete-documents', {
     method: 'delete',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId, collectionName]),})
-  if(!response.ok) {
-    const error = await response.json() as Error;
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([documentId, collectionName]),
+  });
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const result = await response.json() as ApiResponse;
+  } else {
+    const result = (await response.json()) as ApiResponse;
     console.log(result.message);
   }
 }
 
 /**
- * This function asks the daemon to change the field value 
+ * This function asks the daemon to change the field value
  * of a document in a collection.
- * 
- * @param documentId the id value of the document 
+ *
+ * @param documentId the id value of the document
  * @param collectionName the name of the collection
- * @param fieldName the name of the field 
+ * @param fieldName the name of the field
  * @param fieldValue the new value the field should have
  */
 async function fetchChangeField(
   documentId: Value,
-  collectionName: string, 
-  fieldName: string, 
-  fieldValue: Value
+  collectionName: string,
+  fieldName: string,
+  fieldValue: Value,
 ): Promise<void> {
   const response = await fetch('/api/mutate-field', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
-  })
-  if(!response.ok) {
-    const error = await response.json() as Error;
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
+  });
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
     console.log(error);
     return;
-  }
-  else {
-    const result = await response.json() as ApiResponse;
+  } else {
+    const result = (await response.json()) as ApiResponse;
     console.log(result.message);
   }
 }
@@ -996,8 +989,8 @@ async function fetchChangeField(
 /**
  * This function asks the daemon to add a field
  * to a document in a collection.
- * 
- * @param documentId the id value of a document 
+ *
+ * @param documentId the id value of a document
  * @param collectionName the name of the collection
  * @param fieldName the name of the new field
  * @param fieldValue the value of the new field
@@ -1010,17 +1003,16 @@ async function fetchAddField(
 ): Promise<void> {
   const response = await fetch('/api/add-field', {
     method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue])
-  })
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
+  });
   if (!response.ok) {
-    const error = await response.json() as Error;
+    const error = (await response.json()) as Error;
     console.log(error);
-  }
-  else {
-    const result = await response.json() as ApiResponse;
+  } else {
+    const result = (await response.json()) as ApiResponse;
     console.log(result.message);
-  } 
+  }
 }
 
 /**
@@ -1041,12 +1033,12 @@ async function main() {
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('click', () => {
     const activeColName = getActiveCollectionName();
-      void (async () => {
-        const documents = await fetchDocumentsFromCollection(activeColName);
-        if (documents) {
-          updateView(documents);
-        }
-      })();
+    void (async () => {
+      const documents = await fetchDocumentsFromCollection(activeColName);
+      if (documents) {
+        updateView(documents);
+      }
+    })();
   });
 
   await fetchAndPopulateCollections();
