@@ -5,32 +5,27 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Database, type Document, type Field, type Value } from './simpledbms.mjs';
-import { RealFile } from './file.mjs';
+import { Database, type Field, type Value } from './simpledbms.mjs';
 
 const app = express();
 const port = 3000;
 
 app.use(express.json());
+const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
+const __dirname = path.dirname(__filename); // get the name of the directory
 
-const file = new RealFile('./file.txt');
-const db: Database = await Database.open(file);
+import { RealFile } from './file.mjs';
+const tempFilePath = path.join(__dirname, 'database.test');
+const realFile = new RealFile(tempFilePath);
 
-const cityDoc1: Document = new Set([
-  { name: 'id', value: 'Paris' },
-  { name: 'Population', value: 1000000 },
-  { name: 'Is_capital', value: true },
-]);
-const cityDoc2: Document = new Set([
-  { name: 'id', value: 'New-York' },
-  { name: 'Population', value: 1896187 },
-  { name: 'Is_capital', value: false },
-  { name: 'Park', value: 'Central Park' },
-]);
+try {
+  await realFile.open();
+} catch {
+  await realFile.create();
+} 
 
-db.createEmptyCollection('Cities').catch((error) => console.log(error));
-db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
-db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
+const db: Database = await Database.open(realFile);
+
 /**
  *  GET REQUEST DONE
  *
@@ -275,8 +270,6 @@ app.get('/api/get-document', async (req, res) => {
 app.listen(port, () => {
   console.log(`Server running on http://localhost:${port}`);
 });
-const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
-const __dirname = path.dirname(__filename); // get the name of the directory
 
 app.use(express.static(path.join(__dirname, '../build/user-interface')));
 app.use(express.static(path.resolve(__dirname, 'user-interface')));
