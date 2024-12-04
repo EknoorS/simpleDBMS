@@ -244,49 +244,123 @@ describe('test joining', () => {
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
-});
 
-describe('test sorting', () => {
-  it('sorting', async () => {
+  it('joining collections on non-traversables', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
-    const doc1: Document = new Set([
-      { name: 'id', value: 5 },
-      { name: 'string', value: 'horse' },
-      { name: 'bool', value: false },
-    ]);
-    const doc2: Document = new Set([
-      { name: 'id', value: 3 },
-      { name: 'string', value: 'dog' },
-      { name: 'bool', value: true },
-    ]);
-    const doc3: Document = new Set([
-      { name: 'id', value: 8 },
-      { name: 'string', value: 'cat' },
-      { name: 'bool', value: true },
-    ]);
-    await db.createEmptyCollection('sortCollection');
-    await db.createDocument(doc1, 'sortCollection');
-    await db.createDocument(doc2, 'sortCollection');
-    await db.createDocument(doc3, 'sortCollection');
 
-    const sort1: Array<Document> = await servermodules.sort(db, 'sortCollection', 'id', true);
-    expect(sort1).toHaveLength(3);
-    expect(documentsEqual(sort1.at(0) as Document, doc2)).toBeTruthy();
-    expect(documentsEqual(sort1.at(1) as Document, doc1)).toBeTruthy();
-    expect(documentsEqual(sort1.at(2) as Document, doc3)).toBeTruthy();
+    await db.createEmptyCollection('coll1');
+    await db.createEmptyCollection('coll2');
 
-    const sort2: Array<Document> = await servermodules.sort(db, 'sortCollection', 'string', true);
-    expect(sort2).toHaveLength(3);
-    expect(documentsEqual(sort2.at(0) as Document, doc3)).toBeTruthy();
-    expect(documentsEqual(sort2.at(1) as Document, doc2)).toBeTruthy();
-    expect(documentsEqual(sort2.at(2) as Document, doc1)).toBeTruthy();
+    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 2)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 3), createField('_val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 5), createField('_val1', 4)), 'coll1');
 
-    const sort3: Array<Document> = await servermodules.sort(db, 'sortCollection', 'bool', true);
-    expect(sort3).toHaveLength(3);
-    expect(documentsEqual(sort3.at(0) as Document, doc1)).toBeTruthy();
-    expect(documentsEqual(sort3.at(1) as Document, doc2)).toBeTruthy();
-    expect(documentsEqual(sort3.at(2) as Document, doc3)).toBeTruthy();
+    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 1)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 2)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 4), createField('_val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 5), createField('_val2', 5)), 'coll2');
+
+    const resultCollection = {
+      name: 'coll1 join coll2',
+      documents: new Set<Document>([
+        createDocument(createField('id', 1), createField('id_2', 2), createField('_val1', 2)),
+        createDocument(createField('id', 2), createField('id_2', 3), createField('_val1', 3)),
+        createDocument(createField('id', 2), createField('id_2', 4), createField('_val1', 3)),
+        createDocument(createField('id', 3), createField('id_2', 3), createField('_val1', 3)),
+        createDocument(createField('id', 3), createField('id_2', 4), createField('_val1', 3)),
+        createDocument(createField('id', 4), createField('id_2', 3), createField('_val1', 3)),
+        createDocument(createField('id', 4), createField('id_2', 4), createField('_val1', 3)),
+      ]),
+    };
+
+    const joinedCollection = await servermodules.joinOnNonTraversables(
+      db,
+      'coll1',
+      'coll2',
+      new Map<string, string>([['_val2', '_val1']]),
+    );
+
+    expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
+  });
+
+  it('error when giving non-existent collection', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+
+    void expect(
+      servermodules.joinOnNonTraversables(
+        db,
+        'non-existent-collection1',
+        'non-existent-collection2',
+        new Map<string, string>([['field1', 'field2']]),
+      ),
+    ).rejects.toThrow();
+
+    void expect(
+      servermodules.joinOnTraversables(db, 'non-existent-collection1', 'non-existent-collection2', 'field1', 'field2'),
+    ).rejects.toThrow();
+  });
+});
+
+describe('test sorting', async () => {
+  const setup = await setupDatabase();
+  const db = setup.database;
+  const doc1: Document = new Set([
+    { name: 'id', value: 5 },
+    { name: 'string', value: 'horse' },
+    { name: 'bool', value: false },
+    { name: 'mixed', value: 8 },
+  ]);
+  const doc2: Document = new Set([
+    { name: 'id', value: 3 },
+    { name: 'string', value: 'dog' },
+    { name: 'bool', value: true },
+    { name: 'mixed', value: 'string' },
+  ]);
+  const doc3: Document = new Set([
+    { name: 'id', value: 8 },
+    { name: 'string', value: 'cat' },
+    { name: 'bool', value: true },
+    { name: 'mixed', value: false },
+  ]);
+  await db.createEmptyCollection('sortCollection');
+  await db.createDocument(doc1, 'sortCollection');
+  await db.createDocument(doc2, 'sortCollection');
+  await db.createDocument(doc3, 'sortCollection');
+
+  it('sorting on int', async () => {
+    const sorted: Array<Document> = await servermodules.sort(db, 'sortCollection', 'id', true);
+    expect(sorted).toHaveLength(3);
+    expect(documentsEqual(sorted.at(0) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(sorted.at(1) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(sorted.at(2) as Document, doc3)).toBeTruthy();
+  });
+
+  it('sorting on string', async () => {
+    const sorted: Array<Document> = await servermodules.sort(db, 'sortCollection', 'string', true);
+    expect(sorted).toHaveLength(3);
+    expect(documentsEqual(sorted.at(0) as Document, doc3)).toBeTruthy();
+    expect(documentsEqual(sorted.at(1) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(sorted.at(2) as Document, doc1)).toBeTruthy();
+  });
+  it('sorting on bool', async () => {
+    const sorted: Array<Document> = await servermodules.sort(db, 'sortCollection', 'bool', true);
+    expect(sorted).toHaveLength(3);
+    expect(documentsEqual(sorted.at(0) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(sorted.at(1) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(sorted.at(2) as Document, doc3)).toBeTruthy();
+  });
+
+  it('sorting on mixed types', async () => {
+    const sorted: Array<Document> = await servermodules.sort(db, 'sortCollection', 'mixed', true);
+    expect(sorted).toHaveLength(3);
+    expect(documentsEqual(sorted.at(0) as Document, doc3)).toBeTruthy();
+    expect(documentsEqual(sorted.at(1) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(sorted.at(2) as Document, doc2)).toBeTruthy();
   });
 });
 
@@ -347,6 +421,86 @@ describe('test projecting', () => {
       ),
     ).toBeTruthy();
   });
+});
+
+describe('test filtering', async () => {
+  const setup = await setupDatabase();
+  const db = setup.database;
+  const doc1: Document = new Set([
+    { name: 'id', value: 5 },
+    { name: 'string', value: 'horse' },
+    { name: 'bool', value: false },
+    { name: 'mixed', value: 8 },
+  ]);
+  const doc2: Document = new Set([
+    { name: 'id', value: 3 },
+    { name: 'string', value: 'dog' },
+    { name: 'bool', value: true },
+    { name: 'mixed', value: 'string' },
+  ]);
+  const doc3: Document = new Set([
+    { name: 'id', value: 8 },
+    { name: 'string', value: 'cat' },
+    { name: 'bool', value: true },
+    { name: 'mixed', value: false },
+  ]);
+  await db.createEmptyCollection('filterCollection');
+  await db.createDocument(doc1, 'filterCollection');
+  await db.createDocument(doc2, 'filterCollection');
+  await db.createDocument(doc3, 'filterCollection');
+  it('filter on int', async () => {
+    const filtered: Array<Document> = await servermodules.filter(db, 'filterCollection', 'id', 4, 9);
+    expect(filtered).toHaveLength(2);
+    expect(documentsEqual(filtered.at(0) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(filtered.at(1) as Document, doc3)).toBeTruthy();
+  });
+  it('filter on string', async () => {
+    const filtered: Array<Document> = await servermodules.filter(db, 'filterCollection', 'string', 'a', 'e');
+    expect(filtered).toHaveLength(2);
+    expect(documentsEqual(filtered.at(0) as Document, doc3)).toBeTruthy();
+    expect(documentsEqual(filtered.at(1) as Document, doc2)).toBeTruthy();
+  });
+  it('filter on bool', async () => {
+    const filtered: Array<Document> = await servermodules.filter(db, 'filterCollection', 'bool', true, true);
+    expect(filtered).toHaveLength(2);
+    expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(filtered.at(1) as Document, doc3)).toBeTruthy();
+  });
+  it('filter through different types', async () => {
+    const filtered1: Array<Document> = await servermodules.filter(db, 'filterCollection', 'mixed', true, 't');
+    expect(filtered1).toHaveLength(2);
+    expect(documentsEqual(filtered1.at(0) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(filtered1.at(1) as Document, doc2)).toBeTruthy();
+
+    const filtered2: Array<Document> = await servermodules.filter(db, 'filterCollection', 'mixed', false, 7);
+    expect(filtered2).toHaveLength(1);
+    expect(documentsEqual(filtered2.at(0) as Document, doc3)).toBeTruthy();
+  });
+  it('filter startvalue is inclusive', async () => {
+    const filtered: Array<Document> = await servermodules.filter(db, 'filterCollection', 'id', 3, 100);
+    expect(filtered).toHaveLength(3);
+    expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(filtered.at(1) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(filtered.at(2) as Document, doc3)).toBeTruthy();
+  });
+  it('filter endvalue is inclusive', async () => {
+    const filtered: Array<Document> = await servermodules.filter(db, 'filterCollection', 'id', 3, 8);
+    expect(filtered).toHaveLength(3);
+    expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(filtered.at(1) as Document, doc1)).toBeTruthy();
+    expect(documentsEqual(filtered.at(2) as Document, doc3)).toBeTruthy();
+  });
+  it('filter on startvalue equal to endvalue returns document with this value', async () => {
+    const filtered: Array<Document> = await servermodules.filter(db, 'filterCollection', 'id', 3, 3);
+    expect(filtered).toHaveLength(1);
+    expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
+  });
+  it('filter on startvalue larger than endvalue throws error', async () => {
+    void (await expect(servermodules.filter(db, 'filterCollection', 'id', 5, 3)).rejects.toThrow());
+    void (await expect(servermodules.filter(db, 'filterCollection', 'id', 'string', 3)).rejects.toThrow());
+    void (await expect(servermodules.filter(db, 'filterCollection', 'id', true, false)).rejects.toThrow());
+  });
+
 });
 
 describe('test helper functions', () => {
