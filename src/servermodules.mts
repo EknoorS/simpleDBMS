@@ -1,58 +1,7 @@
 // @author Mats Vanhamel
 // @date 2024-11-25
 
-import { type Document, type Collection, type Field, type Value } from './simpledbms.mjs';
-
-/**
- * Dummy cursor class to use until final version is implemented, simply iterates over a given array of documents using the simpledbms.mts Cursor API
- */
-export class DummyCursor {
-  private mockbtree: Array<Document>;
-  private traversingOrder: boolean; // true == next() ; false == prev()
-  private index: number;
-  /**
-   * Creates an instance of the Cursor class
-   *
-   * @param btree the BTree object to traverse
-   * @param startingValue value where traversing has to start
-   * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
-   * @param database the DB object for which the traversing has to be done
-   */
-  constructor(mockbtree: Array<Document>, traversingOrder: boolean) {
-    this.mockbtree = mockbtree;
-    this.traversingOrder = traversingOrder;
-    this.index = traversingOrder ? 0 : mockbtree.length - 1;
-  }
-  /**
-   * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
-   */
-  public async retrieveDocument(): Promise<Document | undefined> {
-    return Promise.resolve(this.mockbtree.at(this.index));
-  }
-  /**
-   * Advance the Cursor
-   * @returns true if has a next value, returns false if traversing has ended
-   */
-  public async advanceCursor(): Promise<boolean> {
-    if (this.traversingOrder) {
-      this.index++;
-    } else {
-      this.index--;
-    }
-
-    return Promise.resolve(this.index >= 0 && this.index < this.mockbtree.length);
-  }
-  /**
-   * Inidicates whether or not the Cursor is done traversing or not
-   */
-  public async isDoneTraversing(): Promise<boolean> {
-    return Promise.resolve(this.index < 0 || this.index >= this.mockbtree.length);
-  }
-
-  public resetCursor(): void {
-    this.index = this.traversingOrder ? 0 : this.mockbtree.length - 1;
-  }
-}
+import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 
 /**
  * Creates a new collection containing only the documents which have a certain field defined
@@ -90,62 +39,64 @@ export function project(collection: Collection, fieldNames: Set<string>): Collec
       }
     }
   }
-  return projectedCollection;
-}
 
-/**
- * Unimplemented natural join
- */
-export function naturalJoin(_collectionName1: string, _collectionName2: string): Collection {
-  return {
-    name: 'natural join dummy collection',
-    documents: new Set<Document>([
-      new Set<Field>([
-        { name: 'natural', value: 'join' },
-        { name: 'dummy', value: 'return' },
-      ]),
-    ]),
-  };
+  return projectedCollection;
 }
 
 /**
  * Unimplemented sort
  */
-export function sort(_collectionName: string, _fieldName: string): Collection {
-  return {
-    name: 'sort dummy collection',
-    documents: new Set<Document>([
-      new Set<Field>([
-        { name: 'sort', value: 'function' },
-        { name: 'dummy', value: 'return' },
-      ]),
-    ]),
-  };
+export async function sort(
+  db: Database,
+  collectionName: string,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Document>> {
+  const btreeKey: FieldBTreeKey = { value: false, id: false };
+  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+  const sortedCollection: Array<Document> = new Array<Document>();
+
+  while (!cursor.isDoneTraversing()) {
+    sortedCollection.push((await cursor.retrieveDocument()) as Document);
+    await cursor.advanceCursor();
+  }
+
+  return sortedCollection;
 }
 
 /**
  * Unimplemented filter
  */
-export function filter(_collectionName: string, _fieldName: string, _startValue: Value, _endValue: Value): Collection {
-  return {
-    name: 'filter dummy collection',
-    documents: new Set<Document>([
-      new Set<Field>([
-        { name: 'filter', value: 'function' },
-        { name: 'dummy', value: 'return' },
-      ]),
-    ]),
-  };
-}
+// export function filter(_collectionName: string, _fieldName: string, startValue: Value, endValue: Value): Promise<Array<Document>> {
+//   const btreeKey: FieldBTreeKey = { value: startValue, id: false };
+//   const cursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+//   const sortedCollection: Array<Document> = new Array<Document>();
+
+//   while (!cursor.isDoneTraversing()){
+//     sortedCollection.push(await cursor.retrieveDocument() as Document);
+//     await cursor.advanceCursor();
+//   }
+
+//   return sortedCollection;
+// }
 
 /**
  * join collections when given cursor objects to these collections
  * EVENTUAL IMPLEMENTATION WILL NOT TAKE CURSORS AS INPUT, BUT RETRIEVE CURSORS FROM simpledbms.mts THROUGH COLLECTION NAMES
  */
-export async function naturalJoinCursors(cursor1: DummyCursor, cursor2: DummyCursor): Promise<Collection> {
+export async function naturalJoin(
+  db: Database,
+  collectionName1: string,
+  collectionName2: string,
+  fieldName1: string,
+  fieldName2: string,
+): Promise<Collection> {
+  const btreeKey: FieldBTreeKey = { value: false, id: false };
+  const cursor1 = await db.createCursor(collectionName1, fieldName1, btreeKey, true);
+
   const joinedCollection: Collection = { name: 'joinedCollection', documents: new Set<Document>() };
 
-  while (!(await cursor1.isDoneTraversing())) {
+  while (!cursor1.isDoneTraversing()) {
     const item1: Document | undefined = await cursor1.retrieveDocument();
     let doc1: Document;
     if (item1 !== undefined) {
@@ -153,8 +104,8 @@ export async function naturalJoinCursors(cursor1: DummyCursor, cursor2: DummyCur
     } else {
       throw new Error('Retrieved unexpected undefined value from cursor');
     }
-    cursor2.resetCursor(); // Only necessary for dummy cursor, eventually to be replaced by getting new cursor object
-    while (!(await cursor2.isDoneTraversing())) {
+    const cursor2 = await db.createCursor(collectionName2, fieldName2, btreeKey, true);
+    while (!cursor2.isDoneTraversing()) {
       const item2: Document | undefined = await cursor2.retrieveDocument();
       let doc2: Document;
       if (item2 !== undefined) {
@@ -169,6 +120,99 @@ export async function naturalJoinCursors(cursor1: DummyCursor, cursor2: DummyCur
       await cursor2.advanceCursor();
     }
     await cursor1.advanceCursor();
+  }
+  return joinedCollection;
+}
+
+export async function joinOnTraversables(
+  db: Database,
+  collectionName1: string,
+  collectionName2: string,
+  fieldName1: string,
+  fieldName2: string,
+): Promise<Collection> {
+  const btreeKey: FieldBTreeKey = { value: false, id: false };
+  let cursor1 = await db.createCursor(collectionName1, fieldName1, btreeKey, true);
+  const cursor2 = await db.createCursor(collectionName2, fieldName2, btreeKey, true);
+  const fieldNameMap: Map<string, string> = new Map<string, string>([[fieldName2, fieldName1]]);
+
+  const joinedCollection: Collection = {
+    name: collectionName1 + ' join ' + collectionName2,
+    documents: new Set<Document>(),
+  };
+
+  let currentDoc1: Document | undefined = await cursor1.retrieveDocument();
+  let currentDoc2: Document | undefined = await cursor2.retrieveDocument();
+  let currentValue1: Value = getValueOfField(currentDoc1 as Document, fieldName1);
+  let currentValue2: Value = getValueOfField(currentDoc2 as Document, fieldName2);
+
+  while (!(cursor1.isDoneTraversing() || cursor2.isDoneTraversing())) {
+    const compare: number = compareValues(currentValue1, currentValue2);
+    if (compare === -1) {
+      await cursor1.advanceCursor();
+      currentDoc1 = await cursor1.retrieveDocument();
+      if (currentDoc1 !== undefined) {
+        currentValue1 = getValueOfField(currentDoc1, fieldName1);
+      }
+    } else if (compare === 1) {
+      await cursor2.advanceCursor();
+      currentDoc2 = await cursor2.retrieveDocument();
+      if (currentDoc2 !== undefined) {
+        currentValue2 = getValueOfField(currentDoc2, fieldName2);
+      }
+    } else {
+      joinedCollection.documents.add(joinDocumentsOn(currentDoc1 as Document, currentDoc2 as Document, fieldNameMap));
+      const oldDoc1: Document = deepCloneDocument(currentDoc1 as Document);
+      const oldValue1: Value = currentValue1;
+      await cursor1.advanceCursor();
+      currentDoc1 = await cursor1.retrieveDocument();
+      if (currentDoc1 !== undefined) {
+        currentValue1 = getValueOfField(currentDoc1, fieldName1);
+      }
+      if (currentValue1 === oldValue1 && currentDoc1 !== undefined) {  // if consecutive values for collection1 are equal, join all of the documents with this value to currentDoc2, advance cursor2 and create a new cursor1 at the beginning of this value
+        while (currentValue1 === oldValue1 && !cursor1.isDoneTraversing()) {
+          joinedCollection.documents.add(
+            joinDocumentsOn(currentDoc1 as Document, currentDoc2 as Document, fieldNameMap),
+          );
+          await cursor1.advanceCursor();
+          currentDoc1 = await cursor1.retrieveDocument();
+          if (currentDoc1 !== undefined) {
+            currentValue1 = getValueOfField(currentDoc1, fieldName1);
+          }
+        }
+        const btreeKeyConsecVal: FieldBTreeKey = { value: oldValue1, id: false }; // FieldBTreeKey placing cursor at the beginning of this value
+        cursor1 = await db.createCursor(collectionName1, fieldName1, btreeKeyConsecVal, true);
+        currentDoc1 = await cursor1.retrieveDocument();
+        if (currentDoc1 !== undefined) {
+          currentValue1 = getValueOfField(currentDoc1, fieldName1);
+        }
+
+        await cursor2.advanceCursor();
+        currentDoc2 = await cursor2.retrieveDocument();
+        if (currentDoc2 !== undefined) {
+          currentValue2 = getValueOfField(currentDoc2, fieldName2);
+        }
+      } else {
+        const oldValue2: Value = currentValue2;
+        await cursor2.advanceCursor();
+        currentDoc2 = await cursor2.retrieveDocument();
+        if (currentDoc2 !== undefined) {
+          currentValue2 = getValueOfField(currentDoc2, fieldName2);
+          if (currentValue2 === oldValue2) {
+            while (currentValue2 === oldValue2 && !cursor2.isDoneTraversing()) {
+              joinedCollection.documents.add(
+                joinDocumentsOn(oldDoc1, currentDoc2 as Document, fieldNameMap),
+              );
+              await cursor2.advanceCursor();
+              currentDoc2 = await cursor2.retrieveDocument();
+              if (currentDoc2 !== undefined) {
+                currentValue2 = getValueOfField(currentDoc2, fieldName2);
+              }
+            }
+          }
+        }
+      }
+    }
   }
   return joinedCollection;
 }
@@ -191,6 +235,104 @@ export function joinDocuments(doc1: Document, doc2: Document): Document {
     }
   }
   return joinedDocument;
+}
+
+export function joinDocumentsOn(
+  targetDocInput: Document,
+  sourceDocInput: Document,
+  fieldNames: Map<string, string>,
+): Document {
+  const targetDoc = deepCloneDocument(targetDocInput);
+  const sourceDoc = deepCloneDocument(sourceDocInput);
+  let count = 0;
+  for (const sourceField of sourceDoc) {
+    if (fieldNames.has(sourceField.name)) {
+      let targetHasFieldName = false;
+      for (const targetField of targetDoc) {
+        if (targetField.name === fieldNames.get(sourceField.name)) {
+          if (targetField.value !== sourceField.value) {
+            return new Set<Field>(); // join fields not matching => empty join
+          }
+          targetHasFieldName = true;
+          break;
+        }
+      }
+      if (!targetHasFieldName) {
+        throw new Error('target document did not have required fieldname for join');
+      }
+      count++;
+    } else {
+      while (documentContainsFieldName(targetDoc, sourceField.name)) {
+        sourceField.name = sourceField.name + '_2';
+      }
+      targetDoc.add(sourceField);
+    }
+  }
+  if (count !== fieldNames.size) {
+    throw new Error('source document did not have required fieldname for join');
+  }
+  return targetDoc;
+}
+
+function documentContainsFieldName(doc: Document, fieldName: string): boolean {
+  for (const field of doc) {
+    if (field.name === fieldName) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ *
+ * @param value1
+ * @param value2
+ * @returns -1 if value1 < value2, 0 if value1 == value2, 1 if value1 > value2
+ */
+function compareValues(value1: Value, value2: Value): number {
+  const typeRanking = new Array<string>('boolean', 'number', 'string'); // Determine which types are ranked 'higher' than others => further in the list == higher ranking
+  const type1 = typeof value1;
+  const type2 = typeof value2;
+  const type1index = typeRanking.indexOf(type1);
+  const type2index = typeRanking.indexOf(type2);
+
+  if (type1index < type2index) {
+    return -1; // value2 has a higher ranked type
+  } else if (type1index > type2index) {
+    return 1; // value1 has a higher ranked type
+  } else {
+    switch (
+      typeof value1 // both values have same type, consider each case
+    ) {
+      case 'string':
+        return value1.localeCompare(value2 as string);
+      case 'number':
+        if (value1 < (value2 as number)) {
+          return -1;
+        } else if (value1 > (value2 as number)) {
+          return 1;
+        } else {
+          return 0;
+        }
+      case 'boolean':
+        if (value1 === (value2 as boolean)) {
+          return 0;
+        } else if (value1 && !(value2 as boolean)) {
+          return 1;
+        } else {
+          return -1;
+        }
+    }
+  }
+}
+
+export function getValueOfField(doc: Document, fieldName: string): Value {
+  for (const field of doc) {
+    if (field.name === fieldName) {
+      return field.value;
+    }
+  }
+  throw new Error('Field of this name does not exist in given document');
 }
 
 /**
