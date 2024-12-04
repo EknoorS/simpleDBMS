@@ -12,9 +12,16 @@ const app = express();
 const port = 3000;
 
 app.use(express.json());
+const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
+const __dirname = path.dirname(__filename); // get the name of the directory
 
-const file = new RealFile('./file.txt');
-const db: Database = await Database.open(file);
+const tempFilePath = path.join(__dirname, 'tempFile.test');
+const realFile = new RealFile(tempFilePath);
+await realFile.create();
+
+
+
+const db: Database = await Database.open(realFile);
 
 const cityDoc1: Document = new Set([
   { name: 'id', value: 'Paris' },
@@ -275,8 +282,6 @@ app.get('/api/get-document', async (req, res) => {
 app.listen(port, () => {
   console.log(`Server running on http://localhost:${port}`);
 });
-const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
-const __dirname = path.dirname(__filename); // get the name of the directory
 
 app.use(express.static(path.join(__dirname, '../build/user-interface')));
 app.use(express.static(path.resolve(__dirname, 'user-interface')));
