@@ -71,12 +71,13 @@ export function getActiveCollectionName(): string {
  * @returns an array of fields which contain the updated
  * fields
  */
-export function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Array<Field> {
+export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   const documentId = getIdValueOfDocument(doc);
   const collectionName = getActiveCollectionName();
-  Array.from(popupBody.getElementsByClassName('edit-field')).forEach((fieldEditDiv) => {
+  const array = Array.from(popupBody.getElementsByClassName('edit-field'));
+  for (const fieldEditDiv of array) {
     const inputElement = fieldEditDiv.getElementsByTagName('input')[0];
     const temp = inputElement.getAttribute('id');
     const fieldId = temp ? temp : '';
@@ -84,16 +85,14 @@ export function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): 
     const fieldString = inputElement.value;
     if (fieldString !== '') {
       const newField = fieldStringToValue(fieldName, fieldString);
-      void (async () => {
-        await fetchChangeField(documentId, collectionName, newField.name, newField.value);
-      })();
+      await fetchChangeField(documentId, collectionName, newField.name, newField.value);
       output.push(newField);
     } else {
       doc.forEach((field) => {
         if (field.name === fieldName) output.push(field);
       });
     }
-  });
+  }
   return output;
 }
 
@@ -107,24 +106,23 @@ export function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): 
  * @returns an array of fields which to be added to
  * the document
  */
-export function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value): Array<Field> {
+export async function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   const collectionName = getActiveCollectionName();
-  Array.from(popupBody.getElementsByClassName('add-field')).forEach((fieldAddDiv) => {
+  const array = Array.from(popupBody.getElementsByClassName('add-field'));
+  for (const fieldAddDiv of array) {
     const inputName = fieldAddDiv.getElementsByTagName('input')[0];
     const fieldName = inputName.value;
     const inputValue = fieldAddDiv.getElementsByTagName('input')[1];
     const fieldString = inputValue.value;
     const newField = fieldStringToValue(fieldName, fieldString);
     if (fieldName !== '' && fieldString !== '') {
-      void (async () => {
-        await fetchAddField(documentId, collectionName, newField.name, newField.value);
-        //check if field was added since field name should be unique
-      })();
+      await fetchAddField(documentId, collectionName, newField.name, newField.value);
+      //check if field was added since field name should be unique
       output.push(newField);
     }
-  });
+  }
   return output;
 }
 

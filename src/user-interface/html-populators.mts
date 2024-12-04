@@ -125,12 +125,7 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
  * This function updates the fields section according to the change in
  * fields of one document.
  */
-export async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, documentId: Value): Promise<void> {
-  //update the documents
-  const newDocExistingFields = getNewFieldValuesFromExistingFieldsAndFetch(doc);
-  const newDocUnexistingFields = getNewFieldValuesFromNewFieldsAndFetch(documentId);
-  const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
-
+export async function updateFields(): Promise<void> {
   //get the new set of documents
   const collectionName = getActiveCollectionName();
   const documents = await fetchDocumentsFromCollection(collectionName);
@@ -143,17 +138,11 @@ export async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, do
     const oldVisibleFields = getVisibleFields();
     const newVisibleFields = new Array<string>();
     oldVisibleFields.forEach((fieldName) => {
-      if (!newFieldsSet.has(fieldName)) newVisibleFields.push(fieldName);
+      if (newFieldsSet.has(fieldName)) newVisibleFields.push(fieldName);
     });
-
-    console.log('The new documents', documents);
-    console.log('The old visible fields', oldVisibleFields);
-    console.log('The new fields in all documents: ', newFields);
-    console.log('The new visible fields:', newVisibleFields);
 
     populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
-    updateDocumentFields(docDiv, newDoc);
     populateHeader();
     populateDocuments(documents);
   }
@@ -364,7 +353,12 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
     void (async () => {
-      await updateFields(doc, docDiv, documentId);
+      //update the documents
+      const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc);
+      const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
+      const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
+      updateDocumentFields(docDiv, newDoc);
+      await updateFields();
       closePopup();
     })();
   });
@@ -427,6 +421,7 @@ export function populateDocumentButtons(
     void (async () => {
       documentList.removeChild(docDiv);
       await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
+      await updateFields();
     })();
   });
   buttonsDiv.appendChild(deleteDoc);
@@ -541,6 +536,7 @@ export function checkFieldBoxes(fields: Array<string>): void {
     const temp = label.getAttribute('id');
     const id = temp ? temp : '';
     if (setOfFields.has(id)) {
+      console.log(id);
       const inputBox = label.getElementsByTagName('input')[0];
       inputBox.checked = true;
     }
