@@ -19,8 +19,6 @@ const tempFilePath = path.join(__dirname, 'tempFile.test');
 const realFile = new RealFile(tempFilePath);
 await realFile.create();
 
-
-
 const db: Database = await Database.open(realFile);
 
 const cityDoc1: Document = new Set([
@@ -35,9 +33,9 @@ const cityDoc2: Document = new Set([
   { name: 'Park', value: 'Central Park' },
 ]);
 
-db.createEmptyCollection('Cities').catch((error) => console.log(error));
-db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
-db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
+await db.createEmptyCollection('Cities').catch((error) => console.log(error));
+await db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
+await db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
 /**
  *  GET REQUEST DONE
  *

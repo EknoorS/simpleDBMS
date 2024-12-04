@@ -102,8 +102,6 @@ describe('API Endpoints', () => {
     expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
   });
 
-    
-
   //Not implemented in simpledbms so that does not work
   /*
   it('should update the field value of a document in a collection', async () => {
