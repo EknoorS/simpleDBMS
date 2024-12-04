@@ -22,7 +22,7 @@ try {
   await realFile.open();
 } catch {
   await realFile.create();
-} 
+}
 
 const db: Database = await Database.open(realFile);
 
