@@ -9,7 +9,7 @@
     "test": "vitest run --dir src",
     "test-build": "vitest run --dir build",
     "coverage": "vitest run --coverage",
-    "build": "tsc --project tsconfig.json && tsc --project tsconfig.script.json",
+    "build": "tsc --build",
     "clean": "tsc --build --clean",
     "lint": "eslint src/",
     "lint-fix": "eslint --fix src/",
