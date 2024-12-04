@@ -11,10 +11,49 @@ describe('FieldBTreeConfig', () => {
   const key1 = { value: '10', id: 0 };
   const key2 = { value: '10', id: 1 };
   const key3 = { value: 10, id: 0 };
+  const key4 = { value: true, id: 0 };
+  const key5 = { value: true, id: 1 };
+  const key6 = { value: false, id: 1 };
+  it('works', () => {
+    const unvalidType = Buffer.from([0x03]);
+    const stringType = Buffer.from([0x00]);
+    const nullByte = Buffer.from([0x00]);
+    const bufferText = Buffer.from('text');
+    const bytesWithUnvalidValueType = Buffer.concat([unvalidType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidValueType)).toThrow();
+
+    const bytesWithUnvalidIdType = Buffer.concat([stringType, bufferText, nullByte, unvalidType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidIdType)).toThrow();
+
+    const booleanType = Buffer.from([0x02]);
+    const falseByte = Buffer.from([0x00]);
+    const bytesWithNoZeroTerminatedString1 = Buffer.concat([booleanType, falseByte, stringType, bufferText]);
+    const bytesWithNoZeroTerminatedString2 = Buffer.concat([stringType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithNoZeroTerminatedString1)).toThrow();
+    expect(() => btreeConfig.bytesToKey(bytesWithNoZeroTerminatedString2)).toThrow();
+
+    const bytesWithZeroTerminatedString = Buffer.concat([booleanType, falseByte, stringType, bufferText, nullByte]);
+    const result = btreeConfig.bytesToKey(bytesWithZeroTerminatedString);
+    expect(result[0].value).toBe(false);
+
+    const result1 = btreeConfig.bytesToKey(btreeConfig.keyToBytes(key5));
+    expect(result1[0].id).toBe(1);
+    expect(result1[0].value).toBe(true);
+
+    const result2 = btreeConfig.bytesToKey(btreeConfig.keyToBytes(key6));
+    expect(result2[0].id).toBe(1);
+    expect(result2[0].value).toBe(false);
+  });
   it('should compare keys in reverse lexicographical order', () => {
     expect(btreeConfig.compareKeys(key1, key2)).toBeLessThan(0);
     expect(btreeConfig.compareKeys(key1, key3)).toBeGreaterThan(0);
     expect(btreeConfig.compareKeys(key2, key3)).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys(key4, key3)).toBeLessThan(0);
+    expect(btreeConfig.compareKeys(key3, key4)).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys(key4, key5)).toBeLessThan(0);
+    expect(btreeConfig.compareKeys(key6, key5)).toBeLessThan(0);
+    expect(btreeConfig.compareKeys(key5, key6)).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys(key6, key1)).toBeLessThan(0);
   });
 
   it('should serialize and deserialize a key correctly', () => {
@@ -31,14 +70,6 @@ describe('FieldBTreeConfig', () => {
         1 /** type byte */ +
         8 /** length of number */,
     );
-    const bufferUnvalidType = Buffer.from([0x03]);
-    const bufferValidType = Buffer.from([0x00]);
-    const bufferText = Buffer.from('text');
-    const bytesWithUnvalidType = Buffer.concat([bufferUnvalidType, bufferText]);
-    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidType)).toThrow();
-
-    const bytesWithUnvalidIdType = Buffer.concat([bufferValidType, bufferText, bufferUnvalidType, bufferText]);
-    expect(() => btreeConfig.bytesToKey(bytesWithUnvalidIdType)).toThrow();
   });
 
   it('should serialize and deserialize a value (NodePointer) correctly (to 0)', () => {
@@ -87,6 +118,8 @@ describe('DocumentBTreeConfig', () => {
   const key1 = '1';
   const key2 = 1;
   const key3 = true;
+  const key4 = true;
+  const key5 = false;
   it('should compare keys in reverse lexicographical order', () => {
     expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
     expect(btreeConfig.compareKeys('a', 'b')).toBeLessThan(0);
@@ -96,6 +129,9 @@ describe('DocumentBTreeConfig', () => {
     expect(btreeConfig.compareKeys(key2, key3)).toBeGreaterThan(0);
     expect(btreeConfig.compareKeys(key2, key2)).toBe(0);
     expect(btreeConfig.compareKeys(key3, key3)).toBe(0);
+    expect(btreeConfig.compareKeys(key4, key5)).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys(key5, key4)).toBeLessThan(0);
+    expect(btreeConfig.compareKeys(key5, key1)).toBeLessThan(0);
   });
   it('should serialize and deserialize a key correctly', () => {
     const bytes = btreeConfig.keyToBytes(key1);
@@ -105,10 +141,19 @@ describe('DocumentBTreeConfig', () => {
     expect(deserializedKey).toBe(key1);
     expect(length).toBe(1 /** type byte */ + key1.length + 1 /** zero terminating byte */);
 
-    const bufferUnvalidType = Buffer.from([0x03]);
+    const unvalidType = Buffer.from([0x03]);
     const bufferText = Buffer.from('text');
-    const bytesWithUnvalidType = Buffer.concat([bufferUnvalidType, bufferText]);
+    const bytesWithUnvalidType = Buffer.concat([unvalidType, bufferText]);
     expect(() => btreeConfig.bytesToKey(bytesWithUnvalidType)).toThrow();
+
+    const bytesTrue = btreeConfig.keyToBytes(true);
+    expect(btreeConfig.bytesToKey(bytesTrue)[0]).toBe(true);
+    const bytesFalse = btreeConfig.keyToBytes(false);
+    expect(btreeConfig.bytesToKey(bytesFalse)[0]).toBe(false);
+
+    const stringType = Buffer.from([0x00]);
+    const bytesWithNoZeroTerminatedString = Buffer.concat([stringType, bufferText]);
+    expect(() => btreeConfig.bytesToKey(bytesWithNoZeroTerminatedString)).toThrow();
   });
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
     const value: VirtualAddress = 12345678;
