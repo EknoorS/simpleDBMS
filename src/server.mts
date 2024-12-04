@@ -22,9 +22,8 @@ try {
   await realFile.open();
 } catch {
   await realFile.create();
-} finally {
-  console.log('\n\n ERROR OCCURED WHILE TRYING TO OPEN OR CREATE A DATABASE FILE \n\n');
 }
+
 const db: Database = await Database.open(realFile);
 
 /**
