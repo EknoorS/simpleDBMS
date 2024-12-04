@@ -6,12 +6,15 @@ import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { Database, type Document, type Field, type Value } from './simpledbms.mjs';
+import { RealFile } from './file.mjs';
 
 const app = express();
 const port = 3000;
-const db: Database = new Database();
 
 app.use(express.json());
+
+const file = new RealFile('./file.txt');
+const db: Database = await Database.open(file);
 
 const cityDoc1: Document = new Set([
   { name: 'id', value: 'Paris' },
@@ -66,6 +69,10 @@ app.get('/api/collection-names', async (_req, res) => {
 app.get('/api/collection/:collectionName', async (req, res) => {
   try {
     const documentsSetArray = await db.getCollection(req.params.collectionName); // Assume this returns a Set
+    if (documentsSetArray === undefined) {
+      res.status(500).json({ error: 'Collection is undefined' });
+      return;
+    }
     const map1 = Array.from(documentsSetArray.documents).map((x) => Array.from(x));
     res.json(map1); // Send the transformed array of objects
   } catch (error) {
@@ -150,13 +157,13 @@ app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
 });
 
 // field verwijderen
-app.delete('/api/delete-field', (req: Request, res: Response) => {
+app.delete('/api/delete-field', async (req: Request, res: Response) => {
   const body = req.body as Array<Value>;
   const documentId = body[0] as string | number;
   const collectionName = body[1] as unknown as string;
   const fieldName = body[2] as unknown as string;
 
-  db.deleteField(collectionName, documentId, fieldName);
+  await db.deleteField(collectionName, documentId, fieldName);
   // Respond to the client
   res.json('Field deleted successfully');
 });
@@ -226,21 +233,20 @@ app.post('/api/mutate-field', async (req, res) => {
 
   // dit zal aangepast moeten worden bij de nieuwe versie van de api
   try {
-    db.changeFieldValue(collectionName, documentId, fieldName, newValue);
-    const storedValue = (await db.getField(collectionName, documentId, fieldName)).value; // .catch
-    // Respond to the client
-    res.json({ message: `Field ${fieldName}  changed to ${storedValue}` });
+    await db.changeFieldValue(collectionName, documentId, fieldName, newValue);
+    const storedValue = await db.getField(collectionName, documentId, fieldName);
+    if (storedValue !== undefined) res.json({ message: `Field ${storedValue.name}  changed to ${storedValue.value}` });
+    else
+      res
+        .status(400)
+        .json({ message: `field retrieved ${storedValue} from database after changing the value to ${newValue}` });
   } catch (error) {
-    if (error instanceof Error) {
-      res.status(400).json({ message: error });
-    } else {
-      res.status(400).json({ message: 'unknow error occured' });
-    }
+    res.status(400).json({ message: error });
   }
 });
 
-app.get('/api/commit', (_req, res) => {
-  db.commit();
+app.get('/api/commit', async (_req, res) => {
+  await db.commit();
   res.json({ message: 'commit made' });
 });
 
