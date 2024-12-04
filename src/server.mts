@@ -267,8 +267,40 @@ app.get('/api/get-document', async (req, res) => {
  * SETUP WEBPAGE BENEATH
  */
 
-app.listen(port, () => {
+const server = app.listen(port, () => {
   console.log(`Server running on http://localhost:${port}`);
+});
+
+// Cleanup logic
+const cleanup = async () => {
+  console.log('Cleaning up...');
+  if (realFile) {
+    try {
+      await realFile.close();
+      console.log('File closed');
+    } catch (err) {
+      console.error('Error closing file:', err);
+    }
+  }
+  server.close(() => {
+    console.log('Server closed');
+    process.exit(0); // Exit the process
+  });
+};
+
+// Cleanup logic
+process.on('SIGINT', () => {
+  cleanup().catch((err) => {
+    console.error('Error during cleanup:', err);
+    process.exit(1); // Exit with error code
+  });
+});
+
+process.on('SIGTERM', () => {
+  cleanup().catch((err) => {
+    console.error('Error during cleanup:', err);
+    process.exit(1);
+  });
 });
 
 app.use(express.static(path.join(__dirname, '../build/user-interface')));
