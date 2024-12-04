@@ -146,8 +146,13 @@ export async function updateFields(doc: Array<Field>, docDiv: HTMLDivElement, do
       if (!newFieldsSet.has(fieldName)) newVisibleFields.push(fieldName);
     });
 
+    console.log('The new documents', documents);
+    console.log('The old visible fields', oldVisibleFields);
+    console.log('The new fields in all documents: ', newFields);
+    console.log('The new visible fields:', newVisibleFields);
+
     populateFields(newFields);
-    //checkFieldBoxes(newVisibleFields);
+    checkFieldBoxes(newVisibleFields);
     updateDocumentFields(docDiv, newDoc);
     populateHeader();
     populateDocuments(documents);
@@ -519,4 +524,25 @@ export function openPopup() {
 export function closePopup() {
   const overlay = document.getElementById('overlay') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
+}
+
+/**
+ * This function checks the field boxes that have the
+ * names given.
+ *
+ * @param fields an array containing all  the field boxes
+ * that should be checked.
+ */
+export function checkFieldBoxes(fields: Array<string>): void {
+  const setOfFields = new Set<string>();
+  fields.forEach((fieldName) => setOfFields.add(fieldName));
+  const fieldsContainer = document.getElementById('fields') as HTMLDivElement;
+  Array.from(fieldsContainer.getElementsByTagName('label')).forEach((label) => {
+    const temp = label.getAttribute('id');
+    const id = temp ? temp : '';
+    if (setOfFields.has(id)) {
+      const inputBox = label.getElementsByTagName('input')[0];
+      inputBox.checked = true;
+    }
+  });
 }
