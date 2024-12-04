@@ -339,8 +339,8 @@ export class Database {
   public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
     if (field.name === 'id')
       throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
-    if (field.name.length > MAXIMUM_LENGTH_FIELD_NAME || field.name.length === 0)
-      throw new Error('Field name is too long.');
+    if (field.name.length > MAXIMUM_LENGTH_FIELD_NAME) throw new Error('Field name is too long.');
+    if (field.name.length === 0) throw new Error(`Field name is empty`);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
@@ -486,8 +486,8 @@ export class Database {
     if (oldFieldName.startsWith('_')) throw new Error(`Given Field is a non-traversable Field`);
     if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
     if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
-    if (newFieldName.length > MAXIMUM_LENGTH_FIELD_NAME || newFieldName.length === 0)
-      throw new Error('Field name is too long or empty.');
+    if (newFieldName.length > MAXIMUM_LENGTH_FIELD_NAME) throw new Error('Field name is too long.');
+    if (newFieldName.length === 0) throw new Error(`Field name is empty`);
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
