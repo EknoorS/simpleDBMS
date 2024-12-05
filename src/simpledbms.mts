@@ -26,6 +26,7 @@ export type FieldBTreeKey = {
   value: Value;
   id: Value;
 };
+
 /**
  * Type for Fields
  * Non-traversable Fields have a name starting with "_".
@@ -43,6 +44,7 @@ export type Document = Set<Field>;
 // following values aren't definite, should be discussed
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 20;
+export const MAXIMUM_LENGTH_FIELD_VALUE = 30;
 export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
@@ -339,6 +341,7 @@ export class Database {
     if (field.name === 'id')
       throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
     if (field.name.length > MAXIMUM_LENGTH_FIELD_NAME) throw new Error('Field name is too long.');
+    if (field.name.length === 0) throw new Error(`Field name is empty`);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
@@ -410,6 +413,7 @@ export class Database {
     if (fieldName.startsWith('_')) return;
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
+    /* c8 ignore next unreachable */
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
@@ -460,6 +464,7 @@ export class Database {
     if (fieldName.startsWith('_')) return;
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
+    /* c8 ignore next 2 unreachable */
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const newField = { name: fieldFromDocument!.name, value: fieldFromDocument!.value };
     newField.value = newValue;
@@ -483,6 +488,7 @@ export class Database {
     if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
     if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
     if (newFieldName.length > MAXIMUM_LENGTH_FIELD_NAME) throw new Error('Field name is too long.');
+    if (newFieldName.length === 0) throw new Error(`Field name is empty`);
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -503,6 +509,7 @@ export class Database {
       // Find document with given id in BTree of all documents
       const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
       const documentAddressInFile = await documentsBTree.get(documentId);
+      /* c8 ignore next 2 */
       if (documentAddressInFile === undefined)
         throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
@@ -526,6 +533,7 @@ export class Database {
           break;
         }
       }
+      /* c8 ignore next 4 unreachable */
       if (!fieldFound)
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
@@ -580,9 +588,8 @@ export class Database {
   private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
     const buf = await this.file.read(documentAddress);
     const endi = buf.indexOf(0);
-    if (endi === -1) {
-      throw new Error('Invalid document format: Missing null terminator');
-    }
+    /* c8 ignore next unreachable */
+    if (endi === -1) throw new Error('Invalid document format: Missing null terminator');
     const sector = buf.toString(undefined, 0, endi);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const doc = JSON.parse(sector);
@@ -657,9 +664,8 @@ export class Database {
    */
   public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field | undefined> {
     const doc = await this.getDocument(documentId, collectionName);
-    if (doc === undefined) {
-      throw new Error("Document with given name doesn't exist");
-    }
+    /* c8 ignore next unreachable */
+    if (doc === undefined) throw new Error("Document with given name doesn't exist");
     for (const field of doc) {
       if (field.name === fieldName) {
         const result: Field = { name: field.name, value: field.value };
@@ -732,6 +738,7 @@ class Cursor {
     const documentId = this.current!.id;
     this.firstTimeRetrieving = false;
     const res = await this.database.getDocument(documentId, this.collectionName);
+    /* c8 ignore next unreachable */
     if (res === undefined) throw new Error('Value undefined');
     return res;
   }
