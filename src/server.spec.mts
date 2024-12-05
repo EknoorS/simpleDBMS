@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import fetch from 'node-fetch';
 import './server';
+import { Database, type Document } from './simpledbms.mjs';
+
+import { MockFile } from './file.mjs';
 
 type ApiResponse = {
   message: string;
@@ -32,6 +35,26 @@ afterAll(() => {
  */
 
 // run the server on another terminal for the testfile to succeed...
+
+const mockfile = new MockFile();
+await mockfile.create();
+const db: Database = await Database.open(mockfile);
+
+const cityDoc1: Document = new Set([
+  { name: 'id', value: 'Paris' },
+  { name: 'Population', value: 1000000 },
+  { name: 'Is_capital', value: true },
+]);
+const cityDoc2: Document = new Set([
+  { name: 'id', value: 'New-York' },
+  { name: 'Population', value: 1896187 },
+  { name: 'Is_capital', value: false },
+  { name: 'Park', value: 'Central Park' },
+]);
+
+await db.createEmptyCollection('Cities').catch((error) => console.log(error));
+await db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
+await db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
 
 describe('API Endpoints', () => {
   const baseUrl = 'http://localhost:3000';
@@ -101,4 +124,25 @@ describe('API Endpoints', () => {
     const message = (await response.json()) as ApiResponse;
     expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
   });
+
+  //Not implemented in simpledbms so that does not work
+  /*
+  it('should update the field value of a document in a collection', async () => {
+    // Arrange
+    const requestBody = ['Paris', 'Cities', 'id', 'Brussel-Zuid'];
+  
+    // Act
+    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+  
+    const result = (await response.json()) as ApiResponse;
+  
+    // Assert
+    expect(response.status).toBe(200);
+    expect(result.message).toContain('Brussel-Zuid');
+  });
+  */
 });

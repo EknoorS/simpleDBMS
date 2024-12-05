@@ -9,6 +9,9 @@ body {
 
 /* Navbar styles */
 .navbar {
+  display: grid;
+  grid-template-columns: 99fr 1fr;
+  align-items: center;
   background-color: #007bff;
   color: white;
   padding: 1rem;
@@ -150,6 +153,12 @@ body {
   height: 10px;
 }
 
+#floppy-disk-icon {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+
 .document-button-container {
   justify-self: end;
 }
@@ -165,9 +174,29 @@ body {
   justify-self: end;
 }
 
+.medium-button {
+  margin: 0.2rem 0;
+  padding: 2px;
+  width: 30px;
+  height: 30px;
+  background-color: #e0e0e0;
+  border: 1px solid #ccc;
+  cursor: pointer;
+  justify-self: end;
+}
+
 .edit-field {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.add-field {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  align-items: center;
 }
 
 button {
@@ -199,4 +228,9 @@ button[active='true'] {
   background-color: #a8a8a8;
   border: 1px solid #ccc;
   cursor: pointer;
+}
+
+.collection {
+  display: flex;
+  align-items: center;
 }
