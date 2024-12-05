@@ -15,7 +15,7 @@ const __filename = fileURLToPath(import.meta.url); // get the resolved path to t
 const __dirname = path.dirname(__filename); // get the name of the directory
 
 import { RealFile } from './file.mjs';
-const tempFilePath = path.join(__dirname, 'database.test');
+const tempFilePath = path.join(__dirname, 'database.db');
 const realFile = new RealFile(tempFilePath);
 
 try {
