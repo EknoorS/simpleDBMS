@@ -202,6 +202,7 @@ export class Database {
     collectionName: string,
     fieldName: string,
     startValue?: FieldBTreeKey,
+    endValue?: FieldBTreeKey,
     traversingOrder: boolean = true,
   ): Promise<Cursor> {
     if (fieldName.startsWith('_')) throw new Error(`Cursor objects can only be made of traversable Fields`);
@@ -222,7 +223,7 @@ export class Database {
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     if (startValue === undefined) return new Cursor(collectionName, fieldBTree, this, traversingOrder);
-    return new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue);
+    return new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue, endValue);
   }
 
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
@@ -688,6 +689,7 @@ class Cursor {
   private collectionName: string;
   private btree: BTree<FieldBTreeKey, void>;
   private current?: FieldBTreeKey;
+  private end: FieldBTreeKey | undefined;
   private firstTimeRetrieving: boolean;
   private isDone: boolean;
   private hint: number | undefined;
@@ -707,6 +709,7 @@ class Cursor {
     database: Database,
     traversingOrder: boolean,
     startingValue?: FieldBTreeKey,
+    endValue?: FieldBTreeKey,
   ) {
     this.collectionName = collectionName;
     this.btree = btree;
@@ -716,6 +719,7 @@ class Cursor {
     this.traversingOrder = traversingOrder;
     this.database = database;
     this.hint = undefined;
+    this.end = endValue;
   }
   /**
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
@@ -738,12 +742,17 @@ class Cursor {
   public async advanceCursor(): Promise<boolean> {
     this.firstTimeRetrieving = false;
     let next = undefined;
+    const config = new FieldBTreeConfig();
     if (this.traversingOrder) {
       next = await this.btree.next(this.current, this.hint);
     } else {
       next = await this.btree.prev(this.current, this.hint);
     }
     if (next === undefined) {
+      this.isDone = true;
+      return false;
+    } else if (this.end !== undefined && config.compareKeys(this.end, next[0]) > 0) {
+      // /!\ SHOULD THIS BE GREATER THAN 0 OR LESS THAN 0
       this.isDone = true;
       return false;
     } else {

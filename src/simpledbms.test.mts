@@ -81,7 +81,7 @@ describe.each([Database])('Database: minimal requirements', () => {
     expect(f2!.value).toEqual(3980);
     expect(f3!.value).toEqual(3980);
 
-    expect(database.createCursor('name', 'length', { value: 0, id: false }, true)).toBeDefined();
+    expect(database.createCursor('name', 'length', { value: 0, id: false }, undefined, true)).toBeDefined();
 
     await database.deleteField('name', 2, 'length');
     await expect(database.getField('name', 2, 'size')).resolves.toBeUndefined();
@@ -176,7 +176,7 @@ describe.each([Database])('Database: use cases', () => {
       document.add(fieldId).add(fieldPopulation);
       await database.createDocument(document, 'name');
     }
-    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, true); //with starting value + with traversing order (from low to high values)
+    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
     expect(cursor1.isDoneTraversing()).toBe(false);
     let retrieveDocument = await cursor1.retrieveDocument();
@@ -191,12 +191,12 @@ describe.each([Database])('Database: use cases', () => {
     expect(await cursor1.retrieveDocument()).toBeUndefined();
     expect(cursor1.isDoneTraversing()).toBe(true);
 
-    const cursor2 = await database.createCursor('name', 'population', { value: 10, id: false }, false); //with starting value + with traversing order (from high to low values)
+    const cursor2 = await database.createCursor('name', 'population', { value: 10, id: false }, undefined, false); //with starting value + with traversing order (from high to low values)
     retrieveDocument = await cursor2.retrieveDocument();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
-    const cursor3 = await database.createCursor('name', 'population', { value: 0, id: false }, true); //with starting value + with no traversing order (should have same behavior as cursor1)
+    const cursor3 = await database.createCursor('name', 'population', { value: 0, id: false }, undefined, true); //with starting value + with no traversing order (should have same behavior as cursor1)
     expect(cursor3).toBeDefined();
     expect(cursor3.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor3.retrieveDocument();
@@ -207,7 +207,7 @@ describe.each([Database])('Database: use cases', () => {
     expect(cursor3.isDoneTraversing()).toBe(true);
     expect(await cursor3.retrieveDocument()).toBeUndefined();
 
-    const cursor4 = await database.createCursor('name', 'population', undefined, true); //with no starting value + with traversing order (from low to high values)
+    const cursor4 = await database.createCursor('name', 'population', undefined, undefined, true); //with no starting value + with traversing order (from low to high values)
     expect(cursor4).toBeDefined();
     expect(cursor4.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor4.retrieveDocument();
@@ -218,12 +218,12 @@ describe.each([Database])('Database: use cases', () => {
     expect(cursor4.isDoneTraversing()).toBe(true);
     expect(await cursor4.retrieveDocument()).toBeUndefined();
 
-    const cursor5 = await database.createCursor('name', 'population', undefined, false); //with no starting value + with traversing order (from high to low values)
+    const cursor5 = await database.createCursor('name', 'population', undefined, undefined, false); //with no starting value + with traversing order (from high to low values)
     retrieveDocument = await cursor5.retrieveDocument();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
-    const cursor6 = await database.createCursor('name', 'population', undefined, true); //with no starting value + with no traversing order (should have same behavior as cursor4)
+    const cursor6 = await database.createCursor('name', 'population', undefined, undefined, true); //with no starting value + with no traversing order (should have same behavior as cursor4)
     expect(cursor6).toBeDefined();
     expect(cursor6.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor6.retrieveDocument();
@@ -559,7 +559,7 @@ describe.each([Database])('Database: edge cases', () => {
   test('cursor traversal beyond limits should return undefined', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1');
-    const cursor = await database.createCursor('collection1', 'id', { value: 1, id: 1 }, true);
+    const cursor = await database.createCursor('collection1', 'id', { value: 1, id: 1 }, undefined, true);
     await cursor.advanceCursor();
     await expect(cursor.retrieveDocument()).resolves.toBeUndefined();
   });
