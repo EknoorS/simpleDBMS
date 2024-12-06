@@ -9,5 +9,5 @@ const tempFilePath = path.join(__dirname, 'database.test');
 const realFile = new RealFile(tempFilePath);
 
 await startServer(realFile).catch((error) => {
-  console.log('Error while trying to start server in server.ts: ', error);
+  console.log('Error running the server ', error);
 });
