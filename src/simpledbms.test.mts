@@ -234,7 +234,7 @@ describe('Database: use cases', () => {
     expect(cursor6.isDoneTraversing()).toBe(true);
     expect(await cursor6.retrieveDocument()).toBeUndefined();
 
-    const cursor7 = await database.createCursor('name', 'population', undefined, { value: 7, id: false }, undefined); //with end value
+    const cursor7 = await database.createCursor('name', 'population', undefined, { value: 7, id: false }, undefined); //with end value + with no traversing order (from low to high values)
     expect(cursor7).toBeDefined();
     expect(cursor7.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor7.retrieveDocument();
@@ -249,6 +249,28 @@ describe('Database: use cases', () => {
     await cursor7.advanceCursor();
     expect(cursor7.isDoneTraversing()).toBe(true);
     expect(await cursor7.retrieveDocument()).toBeUndefined();
+
+    const cursor8 = await database.createCursor(
+      'name',
+      'population',
+      { value: 5, id: false },
+      { value: 2, id: 'aaaaaaaaaaaaaaaaa' },
+      false,
+    ); //with end value + with traversing order (from low to high values)
+    expect(cursor8).toBeDefined();
+    expect(cursor8.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor8.retrieveDocument();
+    expect(retrieveDocument).toBeDefined();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
+    await cursor8.advanceCursor();
+    expect(cursor8.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor8.retrieveDocument();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('3');
+    await cursor8.advanceCursor();
+    expect(cursor8.isDoneTraversing()).toBe(true);
+    expect(await cursor8.retrieveDocument()).toBeUndefined();
   });
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
