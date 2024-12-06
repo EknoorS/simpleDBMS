@@ -1,60 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import fetch from 'node-fetch';
-import './server';
-import { Database, type Document } from './simpledbms.mjs';
-
+import { startServer } from './server.mjs';
 import { MockFile } from './file.mjs';
+
 
 type ApiResponse = {
   message: string;
 };
 
-/**
- * 
-let serverProcess: ReturnType<typeof exec>;
-
-beforeAll((done) => {
-  // Start the server before tests
-  serverProcess = exec('node path/to/your/server.js', (error) => {
-    if (error) {
-      console.error(`Server error: ${error}`);
-    }
-  });
-
-  // Wait for the server to start
-  setTimeout(done, 1000); // Adjust if the server takes longer to start
-});
-
-afterAll(() => {
-  // Kill the server process after tests
-  if (serverProcess) {
-    serverProcess.kill();
-  }
-});
-
- */
 
 // run the server on another terminal for the testfile to succeed...
 
 const mockfile = new MockFile();
-await mockfile.create();
-const db: Database = await Database.open(mockfile);
 
-const cityDoc1: Document = new Set([
-  { name: 'id', value: 'Paris' },
-  { name: 'Population', value: 1000000 },
-  { name: 'Is_capital', value: true },
-]);
-const cityDoc2: Document = new Set([
-  { name: 'id', value: 'New-York' },
-  { name: 'Population', value: 1896187 },
-  { name: 'Is_capital', value: false },
-  { name: 'Park', value: 'Central Park' },
-]);
+startServer(mockfile)
 
-await db.createEmptyCollection('Cities').catch((error) => console.log(error));
-await db.createDocument(cityDoc1, 'Cities').catch((error) => console.log(error));
-await db.createDocument(cityDoc2, 'Cities').catch((error) => console.log(error));
+
+
+
 
 describe('API Endpoints', () => {
   const baseUrl = 'http://localhost:3000';
@@ -65,6 +28,56 @@ describe('API Endpoints', () => {
     const text = await response.text();
     expect(text).toContain('</html>'); // Ensure the response contains HTML
   });
+
+
+  it('should create a new collection Cities', async () => {
+    const collectionName = 'Cities';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(201);
+    const updatedCollectionNames = await response.json();
+    expect(updatedCollectionNames).toContain(collectionName);
+  });
+
+  const cityDoc1 = [
+    { name: 'id', value: 'Paris' },
+    { name: 'Population', value: 1000000 },
+    { name: 'Is_capital', value: true },
+  ];
+
+  it('should insert citydoc1 into a collection', async () => {
+    const collectionName = 'Cities';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc1),
+    });
+    expect(response.status).toBe(200);
+    const insertedDocument = await response.json();
+    expect(insertedDocument).toEqual(expect.arrayContaining(cityDoc1));
+  });
+
+  const cityDoc2 = [
+    { name: 'id', value: 'New-York' },
+    { name: 'Population', value: 1896187 },
+    { name: 'Is_capital', value: false },
+    { name: 'Park', value: 'Central Park' },
+  ];
+
+
+  it('should insert citydoc1 into a collection', async () => {
+    const collectionName = 'Cities';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc2),
+    });
+    expect(response.status).toBe(200);
+    const insertedDocument = await response.json();
+    expect(insertedDocument).toEqual(expect.arrayContaining(cityDoc2));
+  });
+
 
   it('should fetch all collection names', async () => {
     const response = await fetch(`${baseUrl}/api/collection-names`);
@@ -77,7 +90,7 @@ describe('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection/Cities`);
     expect(response.status).toBe(200);
     const documents = await response.json();
-    expect(documents).toEqual(expect.arrayContaining([expect.any(Array)]));
+    expect(documents).toEqual(expect.arrayContaining([cityDoc1, cityDoc2]));
   });
 
   it('should create a new collection', async () => {
