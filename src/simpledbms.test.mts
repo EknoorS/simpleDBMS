@@ -738,11 +738,9 @@ describe('Database: edge cases', () => {
     await expect(database.createCursor('collection1', '_nonTraversableField')).rejects.toThrow();
   });
   test('create cursor of non existing collection', async () => {
-    await expect(
-      database.createCursor('nonExistingCollection', 'nonExistingFieldButDoesntMatterForThisTest'),
-    ).rejects.toThrow();
+    await expect(database.createCursor('nonExistingCollection', 'nonExistingField')).rejects.toThrow();
   });
-  test('create cursor of non existing collection', async () => {
+  test('create cursor of non existing field', async () => {
     await expect(database.createCursor('collection1', 'nonExistingField')).rejects.toThrow();
   });
   test('create document with collection name empty or too long or non existing', async () => {
@@ -857,6 +855,34 @@ describe('Database: edge cases', () => {
     const retrieveDocument = await cursor1.retrieveDocument();
     expect(retrieveDocument).toBeUndefined();
     expect(cursor1.isDoneTraversing()).toBe(true);
+  });
+  test('add field with empty name', async () => {
+    const doc1 = createDocument({ name: 'id', value: 1 });
+    await database.createDocument(doc1, 'collection1');
+    await expect(database.addField('collection1', 1, { name: '', value: 1 })).rejects.toThrow();
+    await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' })).rejects.toThrow();
+  });
+  test('different end values of cursor object', async () => {
+    const file = new MockFile();
+    await file.open();
+    const database = await Database.open(file);
+    await database.createEmptyCollection('name');
+
+    const fieldId = { name: 'id', value: '1' };
+    const fieldPopulation = { name: 'population', value: 1 };
+    const document = new Set<Field>() as Document;
+    document.add(fieldId).add(fieldPopulation);
+    await database.createDocument(document, 'name');
+
+    const cursor1 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
+    const cursor2 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
+    const cursor3 = await database.createCursor('name', 'population', undefined, { value: 3, id: '0' }, true);
+    expect(cursor1).toBeDefined();
+    expect(cursor2).toBeDefined();
+    expect(cursor3).toBeDefined();
+    await cursor1.advanceCursor();
+    await cursor2.advanceCursor();
+    await cursor3.advanceCursor();
   });
 });
 

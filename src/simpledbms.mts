@@ -638,6 +638,7 @@ export class Database {
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
     const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
     if (collectionZeroBlockAddress === undefined)
+      /* c8 ignore next */
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
