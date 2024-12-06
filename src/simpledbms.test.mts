@@ -233,6 +233,22 @@ describe('Database: use cases', () => {
     for (let i = 1; i <= 10; i++) await cursor6.advanceCursor();
     expect(cursor6.isDoneTraversing()).toBe(true);
     expect(await cursor6.retrieveDocument()).toBeUndefined();
+
+    const cursor7 = await database.createCursor('name', 'population', undefined, { value: 7, id: false }, undefined); //with end value
+    expect(cursor7).toBeDefined();
+    expect(cursor7.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor7.retrieveDocument();
+    expect(retrieveDocument).toBeDefined();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
+    for (let i = 1; i <= 5; i++) await cursor7.advanceCursor();
+    expect(cursor7.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor7.retrieveDocument();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('6');
+    await cursor7.advanceCursor();
+    expect(cursor7.isDoneTraversing()).toBe(true);
+    expect(await cursor7.retrieveDocument()).toBeUndefined();
   });
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
@@ -252,14 +268,14 @@ describe('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const blockFile = await PageTableFile.open(dbFile);
-    const database = Database.openBlockfile(blockFile);
+    const database = Database.openFromBlockfile(blockFile);
     await database.createEmptyCollection('name');
     await database.createDocument(createDocument(createField('id', 0)), 'name');
     await database.commit();
 
     // check that changes have been saved
     const blockFile2 = await PageTableFile.open(dbFile);
-    const database2 = Database.openBlockfile(blockFile2);
+    const database2 = Database.openFromBlockfile(blockFile2);
     expect(await database2.getCollectionNames()).toContain('name');
     expect(await database2.getDocument(0, 'name')).toBeDefined();
     await database2.createDocument(createDocument(createField('id', 1)), 'name');
@@ -267,7 +283,7 @@ describe('Database: use cases', () => {
     // check that uncommitted changes are not saved
 
     const blockFile3 = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    const database3 = Database.openBlockfile(blockFile3);
+    const database3 = Database.openFromBlockfile(blockFile3);
     expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
   test('delete collection', async () => {
