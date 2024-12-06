@@ -2,18 +2,18 @@
 // @date 2024-11-24
 
 import { describe, expect, test } from 'vitest';
-import { BTree, type BTreeConfig } from './btree.mjs';
+import { BPlusTree, BTree, MockBTree, OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
 import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
 
-describe('BTree', () => {
+describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('BTree', (Tree) => {
   test('works with default config for number keys', async () => {
     const realFile = new MockFile();
     await realFile.open();
     const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
-    const btree = new BTree(
+    const btree = new Tree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
           return key1 - key2;
@@ -41,6 +41,8 @@ describe('BTree', () => {
       file,
       btreeLocation,
     );
+
+    expect(btree.getLocation()).toEqual(btreeLocation);
     expect(await btree.get(5)).toBeUndefined();
     await btree.insert(5, 'five');
     expect(await btree.get(5)).toEqual('five');
@@ -60,6 +62,11 @@ describe('BTree', () => {
     expect(await btree.prev(1)).toBeUndefined();
     await btree.remove(5);
     expect(await btree.get(5)).toBeUndefined();
+    expect(await btree.isEmpty()).toBe(false);
+    await btree.remove(10);
+    await btree.remove(1);
+    expect(await btree.isEmpty()).toBe(true);
+    await btree.free();
   });
 
   test('works with default config for string keys', async () => {
@@ -68,7 +75,7 @@ describe('BTree', () => {
     const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
 
-    const btree = new BTree(
+    const btree = new Tree(
       new (class implements BTreeConfig<string, string> {
         compareKeys(key1: string, key2: string): number {
           return key1.localeCompare(key2);
@@ -95,6 +102,8 @@ describe('BTree', () => {
       file,
       btreeLocation,
     );
+
+    expect(btree.getLocation()).toEqual(btreeLocation);
     expect(await btree.get('bb')).toBeUndefined();
     await btree.insert('bb', 'middle');
     expect(await btree.get('bb')).toEqual('middle');
@@ -114,8 +123,117 @@ describe('BTree', () => {
     expect(await btree.prev('aa')).toBeUndefined();
     await btree.remove('bb');
     expect(await btree.get('bb')).toBeUndefined();
+    expect(await btree.isEmpty()).toBe(false);
+    await btree.remove('zz');
+    await btree.remove('aa');
+    expect(await btree.isEmpty()).toBe(true);
+    await btree.free();
   });
 
+  test('works on randomly generated large example', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+    const btree = new Tree(
+      new (class implements BTreeConfig<number, string> {
+        compareKeys(key1: number, key2: number): number {
+          return key1 - key2;
+        }
+
+        keyToBytes(key: number): ByteString {
+          const b = Buffer.allocUnsafe(4);
+          b.writeInt32LE(key);
+          return b as ByteString;
+        }
+
+        valueToBytes(value: string): ByteString {
+          return Buffer.from(value + '\u0000') as ByteString;
+        }
+
+        bytesToKey(startBuffer: ByteString): [number, number] {
+          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
+        }
+
+        bytesToValue(startBuffer: ByteString): [string, number] {
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+      })(),
+      file,
+      btreeLocation,
+    );
+
+    // generate 1000 random keys
+    const nKeys = 1000;
+    const uniqueKeysSet = new Set<number>();
+    while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
+    const uniqueKeys = Array.from(uniqueKeysSet);
+
+    // insert them in btree
+    for (const key of uniqueKeys) {
+      await btree.insert(key, 'text' + key.toString());
+    }
+
+    // iterate over all elements
+    const readFromBtree: number[] = [];
+    let result = await btree.next();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.next(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a - b));
+
+    // iterate in reverse order over all elements
+    readFromBtree.splice(0, readFromBtree.length);
+    result = await btree.prev();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.prev(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b - a));
+
+    // test get
+    let getCount = 0;
+    while (getCount++ < 100) {
+      const idx = Math.floor(Math.random() * nKeys);
+      expect(await btree.get(uniqueKeys[idx])).toEqual('text' + uniqueKeys[idx].toString());
+    }
+
+    // shuffle keys
+    for (let i = uniqueKeys.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1)); // Generate a random index
+      [uniqueKeys[i], uniqueKeys[j]] = [uniqueKeys[j], uniqueKeys[i]]; // Swap elements
+    }
+
+    // remove ~80% of keys
+    const remainingUniqueKeys: number[] = [];
+    for (const key of uniqueKeys) {
+      if (Math.random() > 0.2) await btree.remove(key);
+      else remainingUniqueKeys.push(key);
+    }
+
+    // iterate over all elements
+    readFromBtree.splice(0, readFromBtree.length);
+    result = await btree.next();
+    while (result) {
+      const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.next(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(remainingUniqueKeys.sort((a, b) => a - b));
+  });
+});
+
+describe('TwoThreeBTree', () => {
   test('tree structure on a complex example', async () => {
     const realFile = new MockFile();
     await realFile.open();
@@ -269,113 +387,13 @@ describe('BTree', () => {
     await btree.remove(3);
     await btree.remove(20);
     await btree.remove(50);
+    expect(await btree.isEmpty()).toBe(true);
     await btree.insert(1000, 'thousand');
+    expect(await btree.isEmpty()).toBe(false);
     const expected5 = `
 ▁▁▁▁▁▁▁▁▁▁
 1000
 ▔▔▔▔▔▔▔▔▔▔`;
     expect((await btree.visualize()).trim()).toEqual(expected5.trim()); // illustrates completely emptying tree
-  });
-
-  test('works on randomly generated large example', async () => {
-    const realFile = new MockFile();
-    await realFile.open();
-    const file = await PageTableFile.open(realFile);
-    const btreeLocation = await file.alloc(BLOCK_SIZE);
-    const btree = new BTree(
-      new (class implements BTreeConfig<number, string> {
-        compareKeys(key1: number, key2: number): number {
-          return key1 - key2;
-        }
-
-        keyToBytes(key: number): ByteString {
-          const b = Buffer.allocUnsafe(4);
-          b.writeInt32LE(key);
-          return b as ByteString;
-        }
-
-        valueToBytes(value: string): ByteString {
-          return Buffer.from(value + '\u0000') as ByteString;
-        }
-
-        bytesToKey(startBuffer: ByteString): [number, number] {
-          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
-        }
-
-        bytesToValue(startBuffer: ByteString): [string, number] {
-          const nullByteIndex = startBuffer.indexOf(0);
-          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-        }
-      })(),
-      file,
-      btreeLocation,
-    );
-
-    // generate 1000 random keys
-    const nKeys = 1000;
-    const uniqueKeysSet = new Set<number>();
-    while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
-    const uniqueKeys = Array.from(uniqueKeysSet);
-
-    // insert them in btree
-    for (const key of uniqueKeys) {
-      await btree.insert(key, 'text' + key.toString());
-    }
-
-    // iterate over all elements
-    const readFromBtree: number[] = [];
-    let result = await btree.next();
-    while (result) {
-      const [k, _, h] = result;
-      readFromBtree.push(k);
-      result = await btree.next(k, h);
-    }
-
-    // expect result to match
-    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a - b));
-
-    // iterate in reverse order over all elements
-    readFromBtree.splice(0, readFromBtree.length);
-    result = await btree.prev();
-    while (result) {
-      const [k, _, h] = result;
-      readFromBtree.push(k);
-      result = await btree.prev(k, h);
-    }
-
-    // expect result to match
-    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b - a));
-
-    // test get
-    let getCount = 0;
-    while (getCount++ < 100) {
-      const idx = Math.floor(Math.random() * nKeys);
-      expect(await btree.get(uniqueKeys[idx])).toEqual('text' + uniqueKeys[idx].toString());
-    }
-
-    // shuffle keys
-    for (let i = uniqueKeys.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1)); // Generate a random index
-      [uniqueKeys[i], uniqueKeys[j]] = [uniqueKeys[j], uniqueKeys[i]]; // Swap elements
-    }
-
-    // remove ~80% of keys
-    const remainingUniqueKeys: number[] = [];
-    for (const key of uniqueKeys) {
-      if (Math.random() > 0.2) await btree.remove(key);
-      else remainingUniqueKeys.push(key);
-    }
-
-    // iterate over all elements
-    readFromBtree.splice(0, readFromBtree.length);
-    result = await btree.next();
-    while (result) {
-      const [k, _, h] = result;
-      readFromBtree.push(k);
-      result = await btree.next(k, h);
-    }
-
-    // expect result to match
-    expect(readFromBtree).toEqual(remainingUniqueKeys.sort((a, b) => a - b));
   });
 });
