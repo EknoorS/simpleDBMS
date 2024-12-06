@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fetch from 'node-fetch';
 import { startServer } from './server.mjs';
 import { MockFile } from './file.mjs';
+import type { Field } from './simpledbms.mjs';
 
 type ApiResponse = {
   message: string;
@@ -33,7 +34,7 @@ describe('API Endpoints', () => {
     expect(updatedCollectionNames).toContain(collectionName);
   });
 
-  const cityDoc1 = [
+  const cityDoc1: Array<Field> = [
     { name: 'id', value: 'Paris' },
     { name: 'Population', value: 1000000 },
     { name: 'Is_capital', value: true },
@@ -52,14 +53,14 @@ describe('API Endpoints', () => {
     expect(insertedDocument).toEqual(expect.arrayContaining(cityDoc1));
   });
 
-  const cityDoc2 = [
+  const cityDoc2: Array<Field> = [
     { name: 'id', value: 'New-York' },
     { name: 'Population', value: 1896187 },
     { name: 'Is_capital', value: false },
     { name: 'Park', value: 'Central Park' },
   ];
 
-  it('should insert citydoc1 into a collection', async () => {
+  it('should insert citydoc2 into a collection', async () => {
     const collectionName = 'Cities';
 
     const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
@@ -76,7 +77,7 @@ describe('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection-names`);
     expect(response.status).toBe(200);
     const collectionNames = await response.json();
-    expect(collectionNames).toEqual(expect.arrayContaining(['Cities']));
+    expect(collectionNames).toEqual(['Cities']);
   });
 
   it('should fetch all documents from a collection', async () => {
@@ -96,7 +97,7 @@ describe('API Endpoints', () => {
 
   it('should insert a document into a collection', async () => {
     const collectionName = 'TestCollection';
-    const document = [
+    const document: Array<Field> = [
       { name: 'id', value: 'TestCity' },
       { name: 'Population', value: 5000 },
     ];
@@ -131,24 +132,67 @@ describe('API Endpoints', () => {
     expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
   });
 
-  //Not implemented in simpledbms so that does not work
-  /*
   it('should update the field value of a document in a collection', async () => {
     // Arrange
-    const requestBody = ['Paris', 'Cities', 'id', 'Brussel-Zuid'];
-  
+    const requestBody = ['Paris', 'Cities', 'Population', 1];
+
     // Act
     const response = await fetch(`${baseUrl}/api/mutate-field`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
-  
+
     const result = (await response.json()) as ApiResponse;
-  
+
     // Assert
     expect(response.status).toBe(200);
-    expect(result.message).toContain('Brussel-Zuid');
+    expect(result.message).toContain('1');
   });
-  */
+
+  it('should update the field value of a document in a collection', async () => {
+    // Arrange
+    const requestBody = ['Paris', 'Cities', 'Population', 1000000];
+
+    // Act
+    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    const result = (await response.json()) as ApiResponse;
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(result.message).toContain('1000000');
+  });
+
+  it('retrieve a document', async () => {
+    // Arrange
+    const requestBody = ['Paris', 'Cities'];
+
+    // Act
+    const response = await fetch(`${baseUrl}/api/get-document`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    const document = (await response.json()) as Array<Field>;
+    expect(document).toHaveLength(cityDoc1.length);
+
+    document.forEach((item) => {
+      expect(cityDoc1).toContainEqual(item);
+    });
+  });
+
+  it('make commit', async () => {
+    const response = await fetch(`${baseUrl}/api/commit`);
+    expect(response.status).toBe(200);
+    const message = (await response.json()) as ApiResponse;
+    expect(message.message).toContain(`commit made`);
+  });
 });

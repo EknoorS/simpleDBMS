@@ -113,7 +113,8 @@ export async function startServer(databaseFile: File) {
 
     // Validate the collection name (for example, prevent empty or invalid names)
     if (!collectionName || typeof collectionName !== 'string' || collectionName.trim() === '') {
-      // return res.status(400).json({ error: 'Invalid collection name provided.' });
+      res.status(400).json({ error: 'Invalid collection name provided.' });
+      return;
     }
 
     // Create an empty collection asynchronously
@@ -247,8 +248,9 @@ export async function startServer(databaseFile: File) {
           .status(400)
           .json({ message: `field retrieved ${storedValue} from database after changing the value to ${newValue}` });
     } catch (error) {
-      res.status(400).json({ message: error });
+      res.status(301).json({ message: error });
     }
+    return;
   });
 
   app.get('/api/commit', async (_req, res) => {
@@ -256,8 +258,7 @@ export async function startServer(databaseFile: File) {
     res.json({ message: 'commit made' });
   });
 
-  // get a document
-  app.get('/api/get-document', async (req, res) => {
+  app.post('/api/get-document', async (req, res) => {
     const body = req.body as Array<Value>;
     const documentId = body[0] as number | string;
     const collectionName = body[1] as unknown as string;
@@ -266,6 +267,7 @@ export async function startServer(databaseFile: File) {
       const document = await db.getDocument(documentId, collectionName);
       if (document instanceof Set) {
         res.json([...document]);
+        return;
       } else {
         res.status(400).json({ message: 'Document is not valid' });
       }
