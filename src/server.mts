@@ -248,7 +248,7 @@ export async function startServer(databaseFile: File) {
           .status(400)
           .json({ message: `field retrieved ${storedValue} from database after changing the value to ${newValue}` });
     } catch (error) {
-      res.status(301).json({ message: error });
+      res.status(400).json({ message: error });
     }
     return;
   });
@@ -272,7 +272,7 @@ export async function startServer(databaseFile: File) {
         res.status(400).json({ message: 'Document is not valid' });
       }
     } catch (error) {
-      res.status(500).json({ message: error });
+      res.status(400).json({ message: error });
     }
   });
 
