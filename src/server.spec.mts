@@ -3,21 +3,17 @@ import fetch from 'node-fetch';
 import { startServer } from './server.mjs';
 import { MockFile } from './file.mjs';
 
-
 type ApiResponse = {
   message: string;
 };
-
 
 // run the server on another terminal for the testfile to succeed...
 
 const mockfile = new MockFile();
 
-startServer(mockfile)
-
-
-
-
+await startServer(mockfile).catch((error) => {
+  console.log('Error while trying to start server in server.spec.ts: ', error);
+});
 
 describe('API Endpoints', () => {
   const baseUrl = 'http://localhost:3000';
@@ -28,7 +24,6 @@ describe('API Endpoints', () => {
     const text = await response.text();
     expect(text).toContain('</html>'); // Ensure the response contains HTML
   });
-
 
   it('should create a new collection Cities', async () => {
     const collectionName = 'Cities';
@@ -64,7 +59,6 @@ describe('API Endpoints', () => {
     { name: 'Park', value: 'Central Park' },
   ];
 
-
   it('should insert citydoc1 into a collection', async () => {
     const collectionName = 'Cities';
 
@@ -77,7 +71,6 @@ describe('API Endpoints', () => {
     const insertedDocument = await response.json();
     expect(insertedDocument).toEqual(expect.arrayContaining(cityDoc2));
   });
-
 
   it('should fetch all collection names', async () => {
     const response = await fetch(`${baseUrl}/api/collection-names`);

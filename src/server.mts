@@ -6,10 +6,9 @@ import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { Database, type Field, type Value } from './simpledbms.mjs';
-import  { type File } from './file.mjs';
+import { type File } from './file.mjs';
 
-export async  function startServer(databaseFile : File ) {
-
+export async function startServer(databaseFile: File) {
   const app = express();
   const port = 3000;
 
@@ -26,8 +25,8 @@ export async  function startServer(databaseFile : File ) {
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
-  
-  const realFile = databaseFile
+
+  const realFile = databaseFile;
 
   try {
     await realFile.open();
@@ -241,7 +240,8 @@ export async  function startServer(databaseFile : File ) {
     try {
       await db.changeFieldValue(collectionName, documentId, fieldName, newValue);
       const storedValue = await db.getField(collectionName, documentId, fieldName);
-      if (storedValue !== undefined) res.json({ message: `Field ${storedValue.name}  changed to ${storedValue.value}` });
+      if (storedValue !== undefined)
+        res.json({ message: `Field ${storedValue.name}  changed to ${storedValue.value}` });
       else
         res
           .status(400)
