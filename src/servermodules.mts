@@ -1,82 +1,10 @@
 // @author Mats Vanhamel
-// @date 2024-11-25
+// @date 2024-12-4
 
-import { type Document, type Collection, type Field, type Value } from './simpledbms.mjs';
-
-/**
- * Dummy cursor class to use until final version is implemented, simply iterates over a given array of documents using the simpledbms.mts Cursor API
- */
-export class DummyCursor {
-  private mockbtree: Array<Document>;
-  private traversingOrder: boolean; // true == next() ; false == prev()
-  private index: number;
-  /**
-   * Creates an instance of the Cursor class
-   *
-   * @param btree the BTree object to traverse
-   * @param startingValue value where traversing has to start
-   * @param traversingOrder order in which to traverse ('true' is upwards of startingValue, 'false' is downwards of startingValue)
-   * @param database the DB object for which the traversing has to be done
-   */
-  constructor(mockbtree: Array<Document>, traversingOrder: boolean) {
-    this.mockbtree = mockbtree;
-    this.traversingOrder = traversingOrder;
-    this.index = traversingOrder ? 0 : mockbtree.length - 1;
-  }
-  /**
-   * @returns undefined is the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
-   */
-  public async retrieveDocument(): Promise<Document | undefined> {
-    return Promise.resolve(this.mockbtree.at(this.index));
-  }
-  /**
-   * Advance the Cursor
-   * @returns true if has a next value, returns false if traversing has ended
-   */
-  public async advanceCursor(): Promise<boolean> {
-    if (this.traversingOrder) {
-      this.index++;
-    } else {
-      this.index--;
-    }
-
-    return Promise.resolve(this.index >= 0 && this.index < this.mockbtree.length);
-  }
-  /**
-   * Inidicates whether or not the Cursor is done traversing or not
-   */
-  public async isDoneTraversing(): Promise<boolean> {
-    return Promise.resolve(this.index < 0 || this.index >= this.mockbtree.length);
-  }
-
-  public resetCursor(): void {
-    this.index = this.traversingOrder ? 0 : this.mockbtree.length - 1;
-  }
-}
+import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 
 /**
- * Creates a new collection containing only the documents which have a certain field defined
- * @param collection The collection which is to be grouped
- * @param fieldName The field by which the collection is grouped
- * @returns The grouped collection as a new Collection object
- */
-export function groupBy(collection: Collection, fieldName: string): Collection {
-  const filteredCollection: Collection = {
-    name: collection.name,
-    documents: new Set<Document>(),
-  };
-  for (const document of collection.documents) {
-    for (const field of document) {
-      if (field.name === fieldName) {
-        filteredCollection.documents.add(deepCloneDocument(document));
-      }
-    }
-  }
-  return filteredCollection;
-}
-
-/**
- * Projects collection onto new collection with only the desired fields
+ * Projects collection onto new collection with documents containing only the desired fields
  * @param collection The original collection which will be projected
  * @param fieldNames The fields which are to be kept in the projection
  * @returns The projected collection as a new Collection object
@@ -94,103 +22,370 @@ export function project(collection: Collection, fieldNames: Set<string>): Collec
 }
 
 /**
- * Unimplemented natural join
+ * Sorting operation for non-traversable fields, giving all documents of a certain collection in
+ * ascending or descending order according to the given field's value. Documents which do not
+ * contain the given field are not returned.
+ * @param db The database in which to perform the sort operation
+ * @param collectionName The name of the collection on which to perform the sort operation
+ * @param fieldName The name of the non-traversable field by which to sort
+ * @param sortOrder Set to true to sort in ascending order, false for descending order
+ * @returns An array of sorted documents, excluding documents not containing fieldName
  */
-export function naturalJoin(_collectionName1: string, _collectionName2: string): Collection {
-  return {
-    name: 'natural join dummy collection',
-    documents: new Set<Document>([
-      new Set<Field>([
-        { name: 'natural', value: 'join' },
-        { name: 'dummy', value: 'return' },
-      ]),
-    ]),
-  };
+export async function sortNonTraversable(
+  db: Database,
+  collectionName: string,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Document>> {
+  const collection = (await db.getCollection(collectionName)) as Collection;
+  const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
+  return arrayOfDocuments
+    .filter((item) => documentContainsFieldName(item, fieldName))
+    .sort(
+      (a, b) =>
+        (sortOrder ? 1 : -1) *
+        (compareValues(getValueOfField(a, fieldName) as Value, getValueOfField(b, fieldName) as Value) === 0
+          ? compareValues(getValueOfField(a, 'id') as Value, getValueOfField(b, 'id') as Value)
+          : compareValues(getValueOfField(a, fieldName) as Value, getValueOfField(b, fieldName) as Value)),
+    );
 }
 
 /**
- * Unimplemented sort
+ * Sorting operation for traversable fields, giving all documents of a certain collection in
+ * ascending or descending order according to the given field's value. Documents which do not
+ * contain the given field are not returned.
+ * @param db The database in which to perform the sort operation
+ * @param collectionName The name of the collection on which to perform the sort operation
+ * @param fieldName The name of the traversable field by which to sort
+ * @param sortOrder Set to true to sort in ascending order, false for descending order
+ * @returns An array of sorted documents, excluding documents not containing fieldName
  */
-export function sort(_collectionName: string, _fieldName: string): Collection {
-  return {
-    name: 'sort dummy collection',
-    documents: new Set<Document>([
-      new Set<Field>([
-        { name: 'sort', value: 'function' },
-        { name: 'dummy', value: 'return' },
-      ]),
-    ]),
-  };
+export async function sortTraversable(
+  db: Database,
+  collectionName: string,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Document>> {
+  const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
+  // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
+  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+  const sortedCollection: Array<Document> = new Array<Document>();
+
+  while (!cursor.isDoneTraversing()) {
+    sortedCollection.push((await cursor.retrieveDocument()) as Document);
+    await cursor.advanceCursor();
+  }
+
+  return sortedCollection;
 }
 
 /**
- * Unimplemented filter
+ * Filter operation for a non-traversable field, keeping only documents for which the value of a given field lies between a
+ * given start and end value, if a document does not contain this field it is discarded
+ * @param db The database in which to perform the filter operation
+ * @param collectionName The collection on which to perform the filter operation
+ * @param fieldName The name of the non-traversable field by which the documents will be filtered
+ * @param startValue The lowest value allowed for the value of fieldName, inclusive
+ * @param endValue The highest value allowed for the value of fieldName, inclusive
+ * @returns An array of sorted documents, containing only documents for which the value of fieldName lies in the given range
  */
-export function filter(_collectionName: string, _fieldName: string, _startValue: Value, _endValue: Value): Collection {
-  return {
-    name: 'filter dummy collection',
-    documents: new Set<Document>([
-      new Set<Field>([
-        { name: 'filter', value: 'function' },
-        { name: 'dummy', value: 'return' },
-      ]),
-    ]),
-  };
+export async function filterNonTraversable(
+  db: Database,
+  collectionName: string,
+  fieldName: string,
+  startValue: Value,
+  endValue: Value,
+): Promise<Array<Document>> {
+  if (compareValues(startValue, endValue) > 0) {
+    throw new Error('Start value must be lower or equal to end value');
+  }
+
+  const collection = (await db.getCollection(collectionName)) as Collection;
+  const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
+
+  return arrayOfDocuments
+    .filter((item) => documentContainsFieldName(item, fieldName))
+    .filter(
+      (item) =>
+        compareValues(getValueOfField(item, fieldName) as Value, startValue) >= 0 &&
+        compareValues(getValueOfField(item, fieldName) as Value, endValue) <= 0,
+    )
+    .sort((a, b) =>
+      compareValues(getValueOfField(a, fieldName) as Value, getValueOfField(b, fieldName) as Value) === 0
+        ? compareValues(getValueOfField(a, 'id') as Value, getValueOfField(b, 'id') as Value)
+        : compareValues(getValueOfField(a, fieldName) as Value, getValueOfField(b, fieldName) as Value),
+    );
 }
 
 /**
- * join collections when given cursor objects to these collections
- * EVENTUAL IMPLEMENTATION WILL NOT TAKE CURSORS AS INPUT, BUT RETRIEVE CURSORS FROM simpledbms.mts THROUGH COLLECTION NAMES
+ * Filter operation for a traversable field, keeping only documents for which the value of a given field lies between a
+ * given start and end value, if a document does not contain this field it is discarded
+ * @param db The database in which to perform the filter operation
+ * @param collectionName The collection on which to perform the filter operation
+ * @param fieldName The name of the traversable field by which the documents will be filtered
+ * @param startValue The lowest value allowed for the value of fieldName, inclusive
+ * @param endValue The highest value allowed for the value of fieldName, inclusive
+ * @returns An array of sorted documents, containing only documents for which the value of fieldName lies in the given range
  */
-export async function naturalJoinCursors(cursor1: DummyCursor, cursor2: DummyCursor): Promise<Collection> {
-  const joinedCollection: Collection = { name: 'joinedCollection', documents: new Set<Document>() };
+export async function filterTraversable(
+  db: Database,
+  collectionName: string,
+  fieldName: string,
+  startValue: Value,
+  endValue: Value,
+): Promise<Array<Document>> {
+  if (compareValues(startValue, endValue) > 0) {
+    throw new Error('Start value must be lower or equal to end value');
+  }
 
-  while (!(await cursor1.isDoneTraversing())) {
-    const item1: Document | undefined = await cursor1.retrieveDocument();
-    let doc1: Document;
-    if (item1 !== undefined) {
-      doc1 = item1;
+  const btreeKey: FieldBTreeKey = { value: startValue, id: false };
+  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, true);
+  const filteredCollection: Array<Document> = new Array<Document>();
+
+  while (!cursor.isDoneTraversing()) {
+    const currentDoc = (await cursor.retrieveDocument()) as Document;
+    const currentValue = getValueOfField(currentDoc, fieldName) as Value;
+    if (compareValues(currentValue, endValue) <= 0) {
+      filteredCollection.push(currentDoc);
     } else {
-      throw new Error('Retrieved unexpected undefined value from cursor');
+      break;
     }
-    cursor2.resetCursor(); // Only necessary for dummy cursor, eventually to be replaced by getting new cursor object
-    while (!(await cursor2.isDoneTraversing())) {
-      const item2: Document | undefined = await cursor2.retrieveDocument();
-      let doc2: Document;
-      if (item2 !== undefined) {
-        doc2 = item2;
-      } else {
-        throw new Error('Retrieved unexpected undefined value from cursor');
+    await cursor.advanceCursor();
+  }
+
+  return filteredCollection;
+}
+
+/**
+ * Perform a joining operation on two collections, combining documents which match on every given fieldname-pairs
+ * and returning these as a new collection, removing the original field of collection2. For any matching field
+ * names which are not joined upon, one gets changed to ensure field names remain unique.
+ * @param db The database in which to perform the join operation
+ * @param collectionName1 The name of the first collection for the join operation, which keeps all field names
+ * @param collectionName2 The name of the second collection for the join operation, which loses all joined upon
+ * field names and for which any other duplicate field names get renamed in the output
+ * @param fieldNames A map of (non-)traversable fieldnames of collection2 onto fieldnames collection1 representing
+ * all pairs of fields by which to join the two collections
+ * @returns The joined collection with name "collectionName1 join collectionName2"
+ */
+export async function joinOnNonTraversables(
+  db: Database,
+  collectionName1: string,
+  collectionName2: string,
+  fieldNames: Map<string, string>,
+): Promise<Collection> {
+  const joinedCollection: Collection = {
+    name: collectionName1 + ' join ' + collectionName2,
+    documents: new Set<Document>(),
+  };
+
+  const collection1 = await db.getCollection(collectionName1);
+  const collection2 = await db.getCollection(collectionName2);
+  if (collection1 !== undefined && collection2 !== undefined) {
+    for (const doc1 of collection1.documents) {
+      for (const doc2 of collection2.documents) {
+        const joinedDoc = joinDocumentsOn(doc1, doc2, fieldNames);
+        if (joinedDoc.size > 0) {
+          joinedCollection.documents.add(joinedDoc);
+        }
       }
-      const joinedDoc: Document = joinDocuments(doc1, doc2);
-      if (joinedDoc.size > 0) {
-        joinedCollection.documents.add(joinedDoc);
+    }
+  } else {
+    throw new Error('Retrieved undefined collection');
+  }
+
+  return joinedCollection;
+}
+
+/**
+ * Perform a joining operation on two collections, combining documents which match on a given traversable fieldname-pair
+ * and returning these as a new collection, removing the original field of collection2. For any matching field
+ * names which are not joined upon, one gets changed to ensure field names remain unique.
+ * @param db The database in which to perform the join operation
+ * @param collectionName1 The name of the first collection for the join operation, which keeps all field names
+ * @param collectionName2 The name of the second collection for the join operation, which loses all joined upon
+ * field names and for which any other duplicate field names get renamed in the output
+ * @param fieldName1 The name of the traversable field of collection1 on which to perform the join operation
+ * @param fieldName2 The name of the traversable field of collection2 on which to perform the join operation
+ * @returns The joined collection with name "collectionName1 join collectionName2"
+ */
+export async function joinOnTraversables(
+  db: Database,
+  collectionName1: string,
+  collectionName2: string,
+  fieldName1: string,
+  fieldName2: string,
+): Promise<Collection> {
+  const btreeKey: FieldBTreeKey = { value: false, id: false };
+  let cursor1 = await db.createCursor(collectionName1, fieldName1, btreeKey, true);
+  const cursor2 = await db.createCursor(collectionName2, fieldName2, btreeKey, true);
+  const fieldNameMap: Map<string, string> = new Map<string, string>([[fieldName2, fieldName1]]);
+
+  const joinedCollection: Collection = {
+    name: collectionName1 + ' join ' + collectionName2,
+    documents: new Set<Document>(),
+  };
+
+  let currentDoc1: Document | undefined = await cursor1.retrieveDocument();
+  let currentDoc2: Document | undefined = await cursor2.retrieveDocument();
+  let currentValue1: Value = getValueOfField(currentDoc1 as Document, fieldName1) as Value;
+  let currentValue2: Value = getValueOfField(currentDoc2 as Document, fieldName2) as Value;
+
+  while (!(cursor1.isDoneTraversing() || cursor2.isDoneTraversing())) {
+    const compare: number = compareValues(currentValue1, currentValue2);
+    if (compare < 0) {
+      // First value is smaller, advance first cursor
+      await cursor1.advanceCursor();
+      currentDoc1 = await cursor1.retrieveDocument();
+      if (currentDoc1 !== undefined) {
+        currentValue1 = getValueOfField(currentDoc1, fieldName1) as Value;
       }
+    } else if (compare > 0) {
+      // Second value is smaller, advance second cursor
       await cursor2.advanceCursor();
+      currentDoc2 = await cursor2.retrieveDocument();
+      if (currentDoc2 !== undefined) {
+        currentValue2 = getValueOfField(currentDoc2, fieldName2) as Value;
+      }
+    } else {
+      // Values are equal, add to joined collection
+      joinedCollection.documents.add(joinDocumentsOn(currentDoc1 as Document, currentDoc2 as Document, fieldNameMap));
+      const oldDoc1: Document = deepCloneDocument(currentDoc1 as Document);
+      const oldValue1: Value = currentValue1;
+      await cursor1.advanceCursor();
+      currentDoc1 = await cursor1.retrieveDocument();
+      if (currentDoc1 !== undefined) {
+        currentValue1 = getValueOfField(currentDoc1, fieldName1) as Value;
+      }
+      if (currentValue1 === oldValue1 && currentDoc1 !== undefined) {
+        // if consecutive values for collection1 are equal, join all of the documents with this value to currentDoc2, advance cursor2 and create a new cursor1 at the beginning of this value
+        while (currentValue1 === oldValue1 && !cursor1.isDoneTraversing()) {
+          joinedCollection.documents.add(
+            joinDocumentsOn(currentDoc1 as Document, currentDoc2 as Document, fieldNameMap),
+          );
+          await cursor1.advanceCursor();
+          currentDoc1 = await cursor1.retrieveDocument();
+          if (currentDoc1 !== undefined) {
+            currentValue1 = getValueOfField(currentDoc1, fieldName1) as Value;
+          }
+        }
+        const btreeKeyConsecVal: FieldBTreeKey = { value: oldValue1, id: false }; // FieldBTreeKey placing cursor at the beginning of this value
+        cursor1 = await db.createCursor(collectionName1, fieldName1, btreeKeyConsecVal, true);
+        currentDoc1 = await cursor1.retrieveDocument();
+        if (currentDoc1 !== undefined) {
+          currentValue1 = getValueOfField(currentDoc1, fieldName1) as Value;
+        }
+
+        await cursor2.advanceCursor();
+        currentDoc2 = await cursor2.retrieveDocument();
+        if (currentDoc2 !== undefined) {
+          currentValue2 = getValueOfField(currentDoc2, fieldName2) as Value;
+        }
+      } else {
+        const oldValue2: Value = currentValue2;
+        await cursor2.advanceCursor();
+        currentDoc2 = await cursor2.retrieveDocument();
+        if (currentDoc2 !== undefined) {
+          currentValue2 = getValueOfField(currentDoc2, fieldName2) as Value;
+          if (currentValue2 === oldValue2) {
+            // If consecutive values for collection2 are equal, join all of the documents with this value to oldDoc1
+            while (currentValue2 === oldValue2 && !cursor2.isDoneTraversing()) {
+              joinedCollection.documents.add(joinDocumentsOn(oldDoc1, currentDoc2 as Document, fieldNameMap));
+              await cursor2.advanceCursor();
+              currentDoc2 = await cursor2.retrieveDocument();
+              if (currentDoc2 !== undefined) {
+                currentValue2 = getValueOfField(currentDoc2, fieldName2) as Value;
+              }
+            }
+          }
+        }
+      }
     }
-    await cursor1.advanceCursor();
   }
   return joinedCollection;
 }
 
-export function joinDocuments(doc1: Document, doc2: Document): Document {
-  const joinedDocument: Document = deepCloneDocument(doc1);
-  for (const field2 of doc2) {
-    let matchingFieldName: boolean = false;
-    for (const field1 of doc1) {
-      if (field1.name === field2.name) {
-        matchingFieldName = true;
-        if (field1.value !== field2.value) {
-          return new Set<Field>(); // field values not matching => empty join
+/**
+ * Combines the fields of two given documents as a new document if they match values on all
+ * given fieldname-pairs, otherwise returns an empty document. All fieldnames of targetDoc
+ * are kept, while any of the joining fieldnames of sourceDoc are removed. For any matching field
+ * names which are not joined upon, the name the field originating from sourceDoc gets changed
+ * to ensure field names remain unique.
+ * @param targetDocInput The document of the join operation of which all fieldnames are kept
+ * @param sourceDocInput The document of the join operation of which joining fieldnames are
+ * discarded and duplicate fieldnames are altered
+ * @param fieldNames A map of fieldnames of sourceDoc onto targetDoc, representing
+ * all pairs of fields by which to join the two documents
+ * @returns The joined document of targetDocInput and sourceDocInput
+ */
+export function joinDocumentsOn(
+  targetDocInput: Document,
+  sourceDocInput: Document,
+  fieldNames: Map<string, string>,
+): Document {
+  const targetDoc = deepCloneDocument(targetDocInput);
+  const sourceDoc = deepCloneDocument(sourceDocInput);
+  let count = 0;
+  for (const sourceField of sourceDoc) {
+    if (fieldNames.has(sourceField.name)) {
+      let targetHasFieldName = false;
+      for (const targetField of targetDoc) {
+        if (targetField.name === fieldNames.get(sourceField.name)) {
+          if (targetField.value !== sourceField.value) {
+            return new Set<Field>(); // join fields not matching => empty join
+          }
+          targetHasFieldName = true;
+          break;
         }
-        break;
       }
-    }
-    if (!matchingFieldName) {
-      joinedDocument.add(cloneField(field2));
+      if (!targetHasFieldName) {
+        throw new Error('target document did not have required fieldname for join');
+      }
+      count++;
+    } else {
+      while (documentContainsFieldName(targetDoc, sourceField.name)) {
+        sourceField.name = sourceField.name + '_2';
+      }
+      targetDoc.add(sourceField);
     }
   }
-  return joinedDocument;
+  if (count !== fieldNames.size) {
+    throw new Error('source document did not have required fieldname for join');
+  }
+  return targetDoc;
+}
+
+function documentContainsFieldName(doc: Document, fieldName: string): boolean {
+  for (const field of doc) {
+    if (field.name === fieldName) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Compares two Value objects, where string > number > bool, strings are compared
+ * alphabetically, numbers in size, and true > false. Outputs a positive number
+ * if v1 > v2, a negative number if v1 < v2, and 0 if v1 === v2
+ */
+function compareValues(v1: Value, v2: Value): number {
+  if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
+  if (typeof v1 === 'number') return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : v1 - v2;
+  return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
+}
+
+/**
+ * Returns the value linked to the given fieldname inside a document, or undefined
+ * if the document doesn't contain this field
+ */
+export function getValueOfField(doc: Document, fieldName: string): Value | undefined {
+  for (const field of doc) {
+    if (field.name === fieldName) {
+      return field.value;
+    }
+  }
+  return undefined;
 }
 
 /**
