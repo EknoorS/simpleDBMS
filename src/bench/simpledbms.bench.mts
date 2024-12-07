@@ -86,8 +86,8 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number) {
 }
 
 // Run benchmarks
-const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 } /*{ n: 100 } , { n: 1000 }, { n: 10000 }*/];
-describe.skipIf(false).sequential.each(benchmarks1)(
+const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 }, { n: 100 }, { n: 1000 } /*{ n: 10000 }*/];
+describe.sequential.each(benchmarks1)(
   `Compare creating and deleting a Collection, Database already having "n" Collections`,
   async ({ n }) => {
     const d = await createDatabaseCollectionsForMutating(n);
@@ -98,7 +98,7 @@ describe.skipIf(false).sequential.each(benchmarks1)(
   },
 );
 
-describe.skipIf(true).sequential.each(benchmarks1)(
+describe.sequential.each(benchmarks1)(
   `Compare creating and deleting a Document, Database already having "n" Documennts in the Collection`,
   async ({ n }) => {
     const { database: d, document: doc } = await createDatabaseDocumentsForMutating(n);
@@ -109,7 +109,7 @@ describe.skipIf(true).sequential.each(benchmarks1)(
   },
 );
 
-describe.skipIf(true).sequential.each(benchmarks1)(
+describe.sequential.each(benchmarks1)(
   `Compare adding and deleting a traversable Field, Database already having "n" Documents in the Collection that have that Field`,
   async ({ n }) => {
     const d = await createDatabaseFieldsForMutating(n);
@@ -121,7 +121,7 @@ describe.skipIf(true).sequential.each(benchmarks1)(
 );
 
 let globalValue = 0;
-describe.skipIf(true).sequential.each(benchmarks1)(
+describe.sequential.each(benchmarks1)(
   `Compare changing value of traversable Field, Database already having "n" Documents in the Collection that have that Field`,
   async ({ n }) => {
     globalValue = 0;
@@ -138,10 +138,10 @@ const benchmarks2 = [
   { n: 1, m: 20, l: 5 },
   { n: 10, m: 20, l: 5 },
   { n: 100, m: 20, l: 5 },
-  { n: 1000, m: 20, l: 5 },
-  { n: 10000, m: 20, l: 5 },
+  /*{ n: 1000, m: 20, l: 5 },
+  { n: 10000, m: 20, l: 5 },*/
 ];
-describe.skipIf(true).sequential.each(benchmarks2)(
+describe.sequential.each(benchmarks2)(
   `Compare getting Database, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
     const d = await createDatabaseForGetting(n, m, l);
@@ -156,10 +156,10 @@ const benchmarks3 = [
   { n: 10, m: 1, l: 5 },
   { n: 10, m: 10, l: 5 },
   { n: 10, m: 100, l: 5 },
-  { n: 10, m: 1000, l: 5 },
-  { n: 10, m: 10000, l: 5 },
+  /*{ n: 10, m: 1000, l: 5 },
+  { n: 10, m: 10000, l: 5 },*/
 ];
-describe.skipIf(true).sequential.each(benchmarks3)(
+describe.sequential.each(benchmarks3)(
   `Compare getting Collection, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
     const d = await createDatabaseForGetting(n, m, l);
@@ -174,15 +174,15 @@ const benchmarks4 = [
   { n: 10, m: 1, l: 5 },
   { n: 10, m: 10, l: 5 },
   { n: 10, m: 100, l: 5 },
-  { n: 10, m: 1000, l: 5 },
-  { n: 10, m: 10000, l: 5 },
+  /*{ n: 10, m: 1000, l: 5 },
+  { n: 10, m: 10000, l: 5 },*/
   { n: 10, m: 20, l: 1 },
   { n: 10, m: 20, l: 5 },
   { n: 10, m: 20, l: 10 },
-  { n: 10, m: 20, l: 20 },
-  { n: 10, m: 20, l: 50 },
+  /*{ n: 10, m: 20, l: 20 },
+  { n: 10, m: 20, l: 50 },*/
 ];
-describe.skipIf(true).sequential.each(benchmarks4)(
+describe.sequential.each(benchmarks4)(
   `Compare getting Document, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
     const d = await createDatabaseForGetting(n, m, l);
@@ -197,10 +197,10 @@ const benchmarks5 = [
   { n: 10, m: 20, l: 5 },
   { n: 10, m: 20, l: 10 },
   { n: 10, m: 20, l: 20 },
-  { n: 10, m: 20, l: 50 },
-  { n: 10, m: 20, l: 100 },
+  /* { n: 10, m: 20, l: 50 },
+  { n: 10, m: 20, l: 100 },*/
 ];
-describe.skipIf(true).sequential.each(benchmarks5)(
+describe.sequential.each(benchmarks5)(
   `Compare getting Field, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
     const d = await createDatabaseForGetting(n, m, l);
