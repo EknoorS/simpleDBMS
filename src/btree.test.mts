@@ -63,8 +63,12 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     expect(nextA).toEqual(nextWithHintA);
     expect((await btree.next(8))!.slice(0, 2)).toEqual([10, 'ten']);
     expect(await btree.next(10)).toBeUndefined();
+    expect((await btree.next(4, undefined, true))!.slice(0, 2)).toEqual([5, 'five']);
+    expect((await btree.next(5, undefined, true))!.slice(0, 2)).toEqual([5, 'five']);
     expect((await btree.prev())!.splice(0, 2)).toEqual([10, 'ten']);
     expect((await btree.prev(10))!.splice(0, 2)).toEqual([5, 'five']);
+    expect((await btree.prev(6, undefined, true))!.splice(0, 2)).toEqual([5, 'five']);
+    expect((await btree.prev(5, undefined, true))!.splice(0, 2)).toEqual([5, 'five']);
     expect(await btree.prev(1)).toBeUndefined();
     await btree.remove(5);
     expect(await btree.get(5)).toBeUndefined();
@@ -132,8 +136,12 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     expect(nextA).toEqual(nextWithHintA);
     expect((await btree.next('xx'))!.slice(0, 2)).toEqual(['zz', 'big']);
     expect(await btree.next('zz')).toBeUndefined();
+    expect((await btree.next('ba', undefined, true))!.slice(0, 2)).toEqual(['bb', 'middle']);
+    expect((await btree.next('bb', undefined, true))!.slice(0, 2)).toEqual(['bb', 'middle']);
     expect((await btree.prev())!.splice(0, 2)).toEqual(['zz', 'big']);
     expect((await btree.prev('zz'))!.splice(0, 2)).toEqual(['bb', 'middle']);
+    expect((await btree.prev('bc', undefined, true))!.slice(0, 2)).toEqual(['bb', 'middle']);
+    expect((await btree.prev('bb', undefined, true))!.slice(0, 2)).toEqual(['bb', 'middle']);
     expect(await btree.prev('aa')).toBeUndefined();
     await btree.remove('bb');
     expect(await btree.get('bb')).toBeUndefined();

@@ -95,9 +95,10 @@ export interface BTreeInterface<Key, Value> {
    *
    * @param key The exclusive lower bound on the search (if not given, no lower bound).
    * @param hint The hint returned by the previous call to next.
+   * @param inclusive Whether the comparator should be inclusive, i.e. whether an element with key = the given one, should be returned
    * @returns [found key, found value, hint for next call to next]
    */
-  next(key?: Key, hint?: Node): Promise<[Key, Value, Node] | undefined>;
+  next(key?: Key, hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined>;
 
   /**
    * Gets the key-value pair whose key is the biggest key in the btree
@@ -106,9 +107,10 @@ export interface BTreeInterface<Key, Value> {
    *
    * @param key The exclusive upper bound on the search (if not given, no upper bound).
    * @param hint The hint returned by the previous call to prev.
+   * @param inclusive Whether the comparator should be inclusive, i.e. whether an element with key = the given one, should be returned
    * @returns [found key, found value, hint for next call to next]
    */
-  prev(key?: Key, hint?: Node): Promise<[Key, Value, Node] | undefined>;
+  prev(key?: Key, hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined>;
 
   /**
    * Returns a visual representation of the BTree.
@@ -158,14 +160,18 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return await new Promise((resolve) => resolve(result));
   }
 
-  async next(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
+  async next(key?: Key, _hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
     if (key === undefined) {
       const result = this.mockStorage[0];
       return await new Promise((resolve) => resolve(result && [result[0], result[1], 0]));
     }
     let pos = -1;
     for (let i = 0; i < this.mockStorage.length; i++) {
-      if (this.config.compareKeys(this.mockStorage[i][0], key) > 0) {
+      if (
+        inclusive
+          ? this.config.compareKeys(this.mockStorage[i][0], key) >= 0
+          : this.config.compareKeys(this.mockStorage[i][0], key) > 0
+      ) {
         pos = i;
         break;
       }
@@ -174,14 +180,18 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return await new Promise((resolve) => resolve(result && [result[0], result[1], 0]));
   }
 
-  async prev(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
+  async prev(key?: Key, _hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
     if (key === undefined) {
       const result = this.mockStorage[this.mockStorage.length - 1];
       return await new Promise((resolve) => resolve(result && [result[0], result[1], 0]));
     }
     let pos = -1;
     for (let i = this.mockStorage.length - 1; i >= 0; i--) {
-      if (this.config.compareKeys(this.mockStorage[i][0], key) < 0) {
+      if (
+        inclusive
+          ? this.config.compareKeys(this.mockStorage[i][0], key) <= 0
+          : this.config.compareKeys(this.mockStorage[i][0], key) < 0
+      ) {
         pos = i;
         break;
       }
@@ -241,7 +251,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     return values[idx];
   }
 
-  async next(key?: Key, hint?: Node): Promise<[Key, Value, Node] | undefined> {
+  async next(key?: Key, hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
     const leafNode = hint || (await this.findLeaf(await this.getRootNode(), key));
     const [values, keys, nextNode] = await this.leafGetContents(leafNode);
     if (key === undefined) {
@@ -249,7 +259,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
       if (keys.length) return [keys[0], values[0], keys.length > 1 ? leafNode : nextNode];
       else return undefined; // empty tree
     }
-    const idx = keys.findIndex((x) => this.config.compareKeys(key, x) < 0);
+    const idx = keys.findIndex((x) =>
+      inclusive ? this.config.compareKeys(key, x) <= 0 : this.config.compareKeys(key, x) < 0,
+    );
     if (idx === -1) {
       if (!nextNode) return undefined; // reached the end
       const [nextValues, nextKeys, nextNextNode] = await this.leafGetContents(nextNode);
@@ -261,15 +273,17 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
   /**
    * Hinting is currently not implemented for prev.
    */
-  async prev(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
-    const leafNode = await this.findLeaf(await this.getRootNode(), key, true);
+  async prev(key?: Key, _hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
+    const leafNode = await this.findLeaf(await this.getRootNode(), key, !inclusive);
     const [values, keys] = await this.leafGetContents(leafNode);
     if (key === undefined) {
       // searching first value
       if (keys.length) return [keys[keys.length - 1], values[values.length - 1], 0];
       else return undefined; // emtpy tree
     }
-    const idx = keys.toReversed().findIndex((x) => this.config.compareKeys(key, x) > 0);
+    const idx = keys
+      .toReversed()
+      .findIndex((x) => (inclusive ? this.config.compareKeys(key, x) >= 0 : this.config.compareKeys(key, x) > 0));
     if (idx === -1) return undefined;
     return [keys.at(-1 - idx)!, values.at(-1 - idx)!, 0];
   }
@@ -959,7 +973,7 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
     return values[idx];
   }
 
-  async next(key?: Key, hint?: Node): Promise<[Key, Value, Node] | undefined> {
+  async next(key?: Key, hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
     const leafNode = hint || (await this.findLeaf(await this.getRootNode(), key));
     const [values, keys, nextNode] = await this.leafGetContents(leafNode);
     if (key === undefined) {
@@ -967,7 +981,9 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
       if (keys.length) return [keys[0], values[0], keys.length > 1 ? leafNode : nextNode];
       else return undefined; // empty tree
     }
-    const idx = keys.findIndex((x) => this.config.compareKeys(key, x) < 0);
+    const idx = keys.findIndex((x) =>
+      inclusive ? this.config.compareKeys(key, x) <= 0 : this.config.compareKeys(key, x) < 0,
+    );
     if (idx === -1) {
       if (!nextNode) return undefined; // reached the end
       const [nextValues, nextKeys, nextNextNode] = await this.leafGetContents(nextNode);
@@ -979,15 +995,17 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
   /**
    * Hinting is currently not implemented for prev.
    */
-  async prev(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
-    const leafNode = await this.findLeaf(await this.getRootNode(), key, true);
+  async prev(key?: Key, _hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
+    const leafNode = await this.findLeaf(await this.getRootNode(), key, !inclusive);
     const [values, keys] = await this.leafGetContents(leafNode);
     if (key === undefined) {
       // searching first value
       if (keys.length) return [keys[keys.length - 1], values[values.length - 1], 0];
       else return undefined; // emtpy tree
     }
-    const idx = keys.toReversed().findIndex((x) => this.config.compareKeys(key, x) > 0);
+    const idx = keys
+      .toReversed()
+      .findIndex((x) => (inclusive ? this.config.compareKeys(key, x) >= 0 : this.config.compareKeys(key, x) > 0));
     if (idx === -1) return undefined;
     return [keys.at(-1 - idx)!, values.at(-1 - idx)!, 0];
   }
@@ -1679,7 +1697,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     return values[idx];
   }
 
-  async next(key?: Key, hint?: Node): Promise<[Key, Value, Node] | undefined> {
+  async next(key?: Key, hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
     const leafNode = hint || (await this.findLeaf(await this.getRootNode(), key));
     const [values, keys, nextNode] = await this.leafGetContents(leafNode);
     if (key === undefined) {
@@ -1687,7 +1705,9 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       if (keys.length) return [keys[0], values[0], keys.length > 1 ? leafNode : nextNode];
       else return undefined; // empty tree
     }
-    const idx = keys.findIndex((x) => this.config.compareKeys(key, x) < 0);
+    const idx = keys.findIndex((x) =>
+      inclusive ? this.config.compareKeys(key, x) <= 0 : this.config.compareKeys(key, x) < 0,
+    );
     if (idx === -1) {
       if (!nextNode) return undefined; // reached the end
       const [nextValues, nextKeys, nextNextNode] = await this.leafGetContents(nextNode);
@@ -1699,15 +1719,17 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   /**
    * Hinting is currently not implemented for prev.
    */
-  async prev(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
-    const leafNode = await this.findLeaf(await this.getRootNode(), key, true);
+  async prev(key?: Key, _hint?: Node, inclusive?: boolean): Promise<[Key, Value, Node] | undefined> {
+    const leafNode = await this.findLeaf(await this.getRootNode(), key, !inclusive);
     const [values, keys] = await this.leafGetContents(leafNode);
     if (key === undefined) {
       // searching first value
       if (keys.length) return [keys[keys.length - 1], values[values.length - 1], 0];
       else return undefined; // emtpy tree
     }
-    const idx = keys.toReversed().findIndex((x) => this.config.compareKeys(key, x) > 0);
+    const idx = keys
+      .toReversed()
+      .findIndex((x) => (inclusive ? this.config.compareKeys(key, x) >= 0 : this.config.compareKeys(key, x) > 0));
     if (idx === -1) return undefined;
     return [keys.at(-1 - idx)!, values.at(-1 - idx)!, 0];
   }
