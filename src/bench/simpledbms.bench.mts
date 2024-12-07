@@ -87,6 +87,7 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number) {
 
 // Run benchmarks
 const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 }, { n: 100 }, { n: 1000 }, { n: 10000 }];
+console.log(`Compare creating and deleting a Collection, Database already having "n" Collections`);
 describe.sequential.each(benchmarks1)(
   `Compare creating and deleting a Collection, Database already having "n" Collections`,
   async ({ n }) => {
@@ -98,6 +99,7 @@ describe.sequential.each(benchmarks1)(
   },
 );
 
+console.log(`Compare creating and deleting a Document, Database already having "n" Documennts in the Collection`);
 describe.sequential.each(benchmarks1)(
   `Compare creating and deleting a Document, Database already having "n" Documennts in the Collection`,
   async ({ n }) => {
@@ -109,6 +111,9 @@ describe.sequential.each(benchmarks1)(
   },
 );
 
+console.log(
+  `Compare adding and deleting a traversable Field, Database already having "n" Documents in the Collection that have that Field`,
+);
 describe.sequential.each(benchmarks1)(
   `Compare adding and deleting a traversable Field, Database already having "n" Documents in the Collection that have that Field`,
   async ({ n }) => {
@@ -120,6 +125,9 @@ describe.sequential.each(benchmarks1)(
   },
 );
 
+console.log(
+  `Compare changing value of traversable Field, Database already having "n" Documents in the Collection that have that Field`,
+);
 let globalValue = 0;
 describe.sequential.each(benchmarks1)(
   `Compare changing value of traversable Field, Database already having "n" Documents in the Collection that have that Field`,
@@ -141,6 +149,9 @@ const benchmarks2 = [
   { n: 1000, m: 20, l: 5 },
   { n: 10000, m: 20, l: 5 },
 ];
+console.log(
+  `Compare getting Database, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
+);
 describe.sequential.each(benchmarks2)(
   `Compare getting Database, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
@@ -159,6 +170,9 @@ const benchmarks3 = [
   { n: 10, m: 1000, l: 5 },
   { n: 10, m: 10000, l: 5 },
 ];
+console.log(
+  `Compare getting Collection, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
+);
 describe.sequential.each(benchmarks3)(
   `Compare getting Collection, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
@@ -182,6 +196,9 @@ const benchmarks4 = [
   { n: 10, m: 20, l: 20 },
   { n: 10, m: 20, l: 50 },
 ];
+console.log(
+  `Compare getting Document, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
+);
 describe.sequential.each(benchmarks4)(
   `Compare getting Document, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
@@ -200,6 +217,9 @@ const benchmarks5 = [
   { n: 10, m: 20, l: 50 },
   { n: 10, m: 20, l: 100 },
 ];
+console.log(
+  `Compare getting Field, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
+);
 describe.sequential.each(benchmarks5)(
   `Compare getting Field, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
   async ({ n, m, l }) => {
