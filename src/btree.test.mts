@@ -23,8 +23,8 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
 
         keyToBytes(key: number): ByteString {
           assert(key !== undefined);
-          const b = Buffer.allocUnsafe(4);
-          b.writeInt32LE(key);
+          const b = Buffer.allocUnsafe(8);
+          b.writeDoubleLE(key);
           return b as ByteString;
         }
 
@@ -35,7 +35,7 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
 
         bytesToKey(startBuffer: ByteString): [number, number] {
           assert(startBuffer !== undefined);
-          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
+          return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
@@ -155,8 +155,8 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
 
         keyToBytes(key: number): ByteString {
           assert(key !== undefined);
-          const b = Buffer.allocUnsafe(4);
-          b.writeInt32LE(key);
+          const b = Buffer.allocUnsafe(8);
+          b.writeDoubleLE(key);
           return b as ByteString;
         }
 
@@ -167,7 +167,7 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
 
         bytesToKey(startBuffer: ByteString): [number, number] {
           assert(startBuffer !== undefined);
-          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
+          return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
@@ -266,8 +266,8 @@ describe('TwoThreeBTree', () => {
 
         keyToBytes(key: number): ByteString {
           assert(key !== undefined);
-          const b = Buffer.allocUnsafe(4);
-          b.writeInt32LE(key);
+          const b = Buffer.allocUnsafe(8);
+          b.writeDoubleLE(key);
           return b as ByteString;
         }
 
@@ -278,7 +278,7 @@ describe('TwoThreeBTree', () => {
 
         bytesToKey(startBuffer: ByteString): [number, number] {
           assert(startBuffer !== undefined);
-          return [startBuffer.subarray(0, 4).readInt32LE(), 4];
+          return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
