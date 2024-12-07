@@ -2,7 +2,7 @@
 // @date 2024-11-24
 
 import { describe, expect, test } from 'vitest';
-import { BPlusTree, BTree, MockBTree, OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
+import { BPlusTree, MockBTree, OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
 import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
@@ -221,7 +221,6 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
       const idx = Math.floor(Math.random() * nKeys);
       expect(await btree.get(uniqueKeys[idx])).toEqual(
         'text'.repeat(Math.floor(uniqueKeys[idx] / 5000)) + uniqueKeys[idx].toString(),
-        // 'text' + uniqueKeys[idx].toString(),
       );
     }
 

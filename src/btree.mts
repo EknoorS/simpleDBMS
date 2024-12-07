@@ -1,9 +1,8 @@
 // @author Petar Vitorac
 // @date 2024-11-24
 
-import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
+import { BLOCK_SIZE, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
-import { MockFile } from './file.mjs';
 
 /**
  * Represents the interface for configuring a BTree.
