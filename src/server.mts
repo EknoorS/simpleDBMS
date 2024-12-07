@@ -59,7 +59,7 @@ export async function startServer(databaseFile: File) {
       res.json(collectionNamesArray); // Send as JSON array
     } catch (error) {
       console.error('Error fetching collection names:', error);
-      res.status(500).json({ error: 'Failed to fetch collection names' });
+      res.status(400).json({ error: 'Failed to fetch collection names' });
     }
   });
 
@@ -75,7 +75,7 @@ export async function startServer(databaseFile: File) {
     try {
       const documentsSetArray = await db.getCollection(req.params.collectionName); // Assume this returns a Set
       if (documentsSetArray === undefined) {
-        res.status(500).json({ error: 'Collection is undefined' });
+        res.status(400).json({ error: 'Collection is undefined' });
         return;
       }
       const map1 = Array.from(documentsSetArray.documents).map((x) => Array.from(x));
@@ -84,21 +84,6 @@ export async function startServer(databaseFile: File) {
       console.error('Error fetching collection documents: ', error);
       res.status(500).json({ error: 'Failed to fetch collection documents' });
     }
-  });
-
-  /**
-   * GET REQUEST - ON HOLD - Low priority
-   *
-   * Handles API call to retrieve paginated collection-documents
-   *
-   * @param collectionName the name of the collection user wants to retrieve
-   * @param fromIndex the starting index of the documents in the collection (inlcusive)
-   * @param toIndex the end index of the documents in the collection (inclusive)
-   */
-  app.get('/api/collection/:collectionName/from/:fromIndex/to/:toIndex', (req, res) => {
-    res.json(
-      `Collection with name ${req.params.collectionName} from ${req.params.fromIndex} to ${req.params.fromIndex} retrievel yet to implement`,
-    );
   });
 
   /** collection createn
@@ -110,12 +95,6 @@ export async function startServer(databaseFile: File) {
    */
   app.get('/api/new-collection/:collectionName', async (req, res) => {
     const { collectionName } = req.params;
-
-    // Validate the collection name (for example, prevent empty or invalid names)
-    if (!collectionName || typeof collectionName !== 'string' || collectionName.trim() === '') {
-      res.status(400).json({ error: 'Invalid collection name provided.' });
-      return;
-    }
 
     // Create an empty collection asynchronously
     try {
@@ -144,21 +123,22 @@ export async function startServer(databaseFile: File) {
     // Create a Set to store Field objects
     const fieldSet = new Set<Field>();
 
-    // Populate the Set with fields
-    requestBody.forEach((item: Field) => {
+    // Validate and populate the Set with fields
+    for (const item of requestBody) {
       if (item.name && item.value !== undefined) {
         const field: Field = { name: item.name, value: item.value };
         fieldSet.add(field);
       } else {
-        throw new Error('Invalid field format');
+        res.status(400).json({ message: 'Invalid Field format' });
+        return; // Exit the app.post function
       }
-    });
+    }
     // insert the document
     try {
       await db.createDocument(fieldSet, collectionName);
       res.status(200).json(Array.from(fieldSet));
     } catch (error) {
-      res.status(400).json({ message: error });
+      res.status(500).json({ message: error });
     }
   });
 
@@ -269,7 +249,7 @@ export async function startServer(databaseFile: File) {
         res.json([...document]);
         return;
       } else {
-        res.status(400).json({ message: 'Document is not valid' });
+        res.status(400).json({ message: 'Document is invalid' });
       }
     } catch (error) {
       res.status(400).json({ message: error });
