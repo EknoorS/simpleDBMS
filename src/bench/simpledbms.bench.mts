@@ -25,7 +25,7 @@ async function createDatabaseForGetting(
       const doc = new Set<Field>();
       doc.add(field);
       for (let j = 0; j < amountOfFields - 1; j++) {
-        const f = { name: i.toString(), value: i };
+        const f = { name: j.toString(), value: j };
         doc.add(f);
       }
       await db.createDocument(doc, collection);
