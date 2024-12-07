@@ -109,6 +109,11 @@ export interface BTreeInterface<Key, Value> {
    * @returns [found key, found value, hint for next call to next]
    */
   prev(key?: Key, hint?: Node): Promise<[Key, Value, Node] | undefined>;
+
+  /**
+   * Returns a visual representation of the BTree.
+   */
+  visualize(): Promise<string>;
 }
 
 export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
@@ -142,7 +147,9 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
   }
 
   async remove(key: Key): Promise<void> {
+    const oldLength = this.mockStorage.length;
     this.mockStorage = this.mockStorage.filter((kv) => this.config.compareKeys(kv[0], key) !== 0);
+    if (oldLength === this.mockStorage.length) throw Error('Trying to remove inexistant key.');
     return await new Promise((resolve) => resolve());
   }
 
@@ -154,7 +161,7 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
   async next(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
     if (key === undefined) {
       const result = this.mockStorage[0];
-      return await new Promise((resolve) => resolve([result[0], result[1], 0]));
+      return await new Promise((resolve) => resolve(result && [result[0], result[1], 0]));
     }
     let pos = -1;
     for (let i = 0; i < this.mockStorage.length; i++) {
@@ -170,7 +177,7 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
   async prev(key?: Key, _hint?: Node): Promise<[Key, Value, Node] | undefined> {
     if (key === undefined) {
       const result = this.mockStorage[this.mockStorage.length - 1];
-      return await new Promise((resolve) => resolve([result[0], result[1], 0]));
+      return await new Promise((resolve) => resolve(result && [result[0], result[1], 0]));
     }
     let pos = -1;
     for (let i = this.mockStorage.length - 1; i >= 0; i--) {
@@ -181,6 +188,10 @@ export class MockBTree<Key, Value> implements BTreeInterface<Key, Value> {
     }
     const result = this.mockStorage[pos];
     return await new Promise((resolve) => resolve(result && [result[0], result[1], 0]));
+  }
+
+  async visualize(): Promise<string> {
+    return await new Promise((resolve) => resolve(this.mockStorage.toString()));
   }
 }
 
@@ -438,7 +449,8 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
   private async findLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
+    if (key === undefined)
+      return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
     for (let i = 0; i < k.length - 1; i++) {
       if (reverseIteration) {
         if (this.config.compareKeys(k[i], key) < 0 && this.config.compareKeys(key, k[i + 1]) <= 0)
@@ -458,10 +470,9 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
   /**
    * @returns The succession of nodes to the leaf where the given key should exist.
    */
-  private async findPathToLeaf(node: Node, key?: Key): Promise<Node[]> {
+  private async findPathToLeaf(node: Node, key: Key): Promise<Node[]> {
     if (await this.isLeaf(node)) return [node];
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return [node].concat(await this.findPathToLeaf(p[0])); // find smallest value
     for (let i = 0; i < k.length - 1; i++) {
       if (this.config.compareKeys(k[i], key) <= 0 && this.config.compareKeys(key, k[i + 1]) < 0)
         return [node].concat(await this.findPathToLeaf(p[i + 1], key));
@@ -898,6 +909,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
 
     if (!numKeysLeft) return rightSibling!;
     if (!numKeysRight) return leftSibling;
+
     return numKeysLeft < numKeysRight ? leftSibling : rightSibling;
   }
 }
@@ -1155,7 +1167,8 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
   private async findLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
+    if (key === undefined)
+      return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
     for (let i = 0; i < k.length - 1; i++) {
       if (reverseIteration) {
         if (this.config.compareKeys(k[i], key) < 0 && this.config.compareKeys(key, k[i + 1]) <= 0)
@@ -1175,10 +1188,9 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
   /**
    * @returns The succession of nodes to the leaf where the given key should exist.
    */
-  private async findPathToLeaf(node: Node, key?: Key): Promise<Node[]> {
+  private async findPathToLeaf(node: Node, key: Key): Promise<Node[]> {
     if (await this.isLeaf(node)) return [node];
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return [node].concat(await this.findPathToLeaf(p[0])); // find smallest value
     for (let i = 0; i < k.length - 1; i++) {
       if (this.config.compareKeys(k[i], key) <= 0 && this.config.compareKeys(key, k[i + 1]) < 0)
         return [node].concat(await this.findPathToLeaf(p[i + 1], key));
@@ -1875,8 +1887,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
 
     const size = Buffer.concat(toWrite as Buffer[]).length - 5;
     this.writeInt2LE(metadata, 3, size);
-
-    if ((minBytes && size < minBytes) || (maxBytes && maxBytes < size)) return false;
+    if ((minBytes !== undefined && size < minBytes) || (maxBytes !== undefined && maxBytes < size)) return false;
 
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
     return true;
@@ -1929,7 +1940,8 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   private async findLeaf(node: Node, key?: Key, reverseIteration: boolean = false): Promise<Node> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
+    if (key === undefined)
+      return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
     for (let i = 0; i < k.length - 1; i++) {
       if (reverseIteration) {
         if (this.config.compareKeys(k[i], key) < 0 && this.config.compareKeys(key, k[i + 1]) <= 0)
@@ -1949,10 +1961,9 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   /**
    * @returns The succession of nodes to the leaf where the given key should exist.
    */
-  private async findPathToLeaf(node: Node, key?: Key): Promise<Node[]> {
+  private async findPathToLeaf(node: Node, key: Key): Promise<Node[]> {
     if (await this.isLeaf(node)) return [node];
     const [p, k] = await this.internalGetContents(node);
-    if (!key) return [node].concat(await this.findPathToLeaf(p[0])); // find smallest value
     for (let i = 0; i < k.length - 1; i++) {
       if (this.config.compareKeys(k[i], key) <= 0 && this.config.compareKeys(key, k[i + 1]) < 0)
         return [node].concat(await this.findPathToLeaf(p[i + 1], key));
@@ -2381,7 +2392,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     let rightSibling = p.at(idxTarget + 1);
     let dataBytesRight = 0;
     if (rightSibling) {
-      dataBytesRight = (await this.numberOfKeys(rightSibling)) - (await this.borrowedElementBytes(rightSibling, 0));
+      dataBytesRight = (await this.dataBytes(rightSibling)) - (await this.borrowedElementBytes(rightSibling, 0));
       if (dataBytesRight < this.MAX_DATA_BYTES / 3 || dataBytesLeft >= dataBytesRight) rightSibling = undefined;
     }
 

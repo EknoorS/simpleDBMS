@@ -68,10 +68,13 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     expect(await btree.prev(1)).toBeUndefined();
     await btree.remove(5);
     expect(await btree.get(5)).toBeUndefined();
+    await expect(btree.remove(5)).rejects.toThrowError();
     expect(await btree.isEmpty()).toBe(false);
     await btree.remove(10);
     await btree.remove(1);
     expect(await btree.isEmpty()).toBe(true);
+    expect(await btree.next()).toBeUndefined();
+    expect(await btree.prev()).toBeUndefined();
     await btree.free();
   });
 
@@ -134,10 +137,13 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     expect(await btree.prev('aa')).toBeUndefined();
     await btree.remove('bb');
     expect(await btree.get('bb')).toBeUndefined();
+    await expect(btree.remove('bb')).rejects.toThrowError();
     expect(await btree.isEmpty()).toBe(false);
     await btree.remove('zz');
     await btree.remove('aa');
     expect(await btree.isEmpty()).toBe(true);
+    expect(await btree.next()).toBeUndefined();
+    expect(await btree.prev()).toBeUndefined();
     await btree.free();
   });
 
@@ -180,15 +186,15 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
       btreeLocation,
     );
 
-    // generate 2000 random keys
-    const nKeys = 2000;
+    // generate 5000 random keys
+    const nKeys = 5000;
     const uniqueKeysSet = new Set<number>();
     while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
     const uniqueKeys = Array.from(uniqueKeysSet);
 
     // insert them in btree
     for (const key of uniqueKeys) {
-      await btree.insert(key, 'text'.repeat(Math.floor(key / 5000)) + key.toString());
+      await btree.insert(key, 'text'.repeat(key % 200) + key.toString());
     }
 
     // iterate over all elements
@@ -202,6 +208,9 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
 
     // expect result to match
     expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a - b));
+
+    // no errors in visualization
+    await btree.visualize();
 
     // iterate in reverse order over all elements
     readFromBtree.splice(0, readFromBtree.length);
@@ -220,7 +229,7 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     while (getCount++ < 100) {
       const idx = Math.floor(Math.random() * nKeys);
       expect(await btree.get(uniqueKeys[idx])).toEqual(
-        'text'.repeat(Math.floor(uniqueKeys[idx] / 5000)) + uniqueKeys[idx].toString(),
+        'text'.repeat(uniqueKeys[idx] % 200) + uniqueKeys[idx].toString(),
       );
     }
 
