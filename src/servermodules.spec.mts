@@ -132,7 +132,14 @@ describe('test joining', () => {
     await db.createDocument(salaryDoc2, 'salaries');
     await db.createDocument(salaryDoc3, 'salaries');
 
-    const personJoinSalary = await servermodules.joinOnTraversables(db, 'people', 'salaries', 'pid', 'id');
+    const personJoinSalary = await servermodules.joinOnTraversables(
+      db,
+      'people',
+      'salaries',
+      'pid',
+      'id',
+      new Map<string, string>(),
+    );
 
     expect(
       collectionsEqual(personJoinSalary, {
@@ -187,7 +194,14 @@ describe('test joining', () => {
       ]),
     };
 
-    const joinedCollection = await servermodules.joinOnTraversables(db, 'coll1', 'coll2', 'val1', 'val2');
+    const joinedCollection = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
@@ -213,7 +227,14 @@ describe('test joining', () => {
       ]),
     };
 
-    const joinedCollection = await servermodules.joinOnTraversables(db, 'coll1', 'coll2', 'val1', 'val2');
+    const joinedCollection = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
@@ -240,10 +261,50 @@ describe('test joining', () => {
       ]),
     };
 
-    const joinedCollection = await servermodules.joinOnTraversables(db, 'coll1', 'coll2', 'val1', 'val2');
+    const joinedCollection = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
+
+  it('joining collections on multiple fields with one traversable', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+
+    await db.createEmptyCollection('coll1');
+    await db.createEmptyCollection('coll2');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 1)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 2)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2');
+
+    const resultCollection = {
+      name: 'coll1 join coll2',
+      documents: new Set<Document>([createDocument(createField('id', 2), createField('_val1', 3))]),
+    };
+
+    const joinedCollection = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'id',
+      'id',
+      new Map<string, string>([['_val2', '_val1']]),
+    );
+
+    expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
+  });
+
 
   it('joining collections on non-traversables', async () => {
     const setup = await setupDatabase();
@@ -301,7 +362,14 @@ describe('test joining', () => {
     ).rejects.toThrow();
 
     void expect(
-      servermodules.joinOnTraversables(db, 'non-existent-collection1', 'non-existent-collection2', 'field1', 'field2'),
+      servermodules.joinOnTraversables(
+        db,
+        'non-existent-collection1',
+        'non-existent-collection2',
+        'field1',
+        'field2',
+        new Map<string, string>(),
+      ),
     ).rejects.toThrow();
   });
 
@@ -312,7 +380,9 @@ describe('test joining', () => {
     await db.createEmptyCollection('a');
     await db.createEmptyCollection('b');
 
-    void expect(servermodules.joinOnTraversables(db, 'a', 'b', 'field1', 'field2')).rejects.toThrow();
+    void expect(
+      servermodules.joinOnTraversables(db, 'a', 'b', 'field1', 'field2', new Map<string, string>()),
+    ).rejects.toThrow();
   });
   it('return empty when given field not in collection for non-traversable join', async () => {
     const setup = await setupDatabase();
