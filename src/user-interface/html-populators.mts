@@ -1,0 +1,558 @@
+// @author Arnaud Vauterin
+// @date 2024-12-2
+
+import {
+  fetchDocumentsFromCollection,
+  fetchDeleteCollection,
+  fetchCollectionNamesAfterAddingCollection,
+  fetchDeleteField,
+  fetchDeleteDocument,
+  fetchAddDocument,
+} from './fetchers.mjs';
+import {
+  getFieldNamesFromDocuments,
+  getActiveCollectionName,
+  getNewFieldValuesFromExistingFieldsAndFetch,
+  getNewFieldValuesFromNewFieldsAndFetch,
+  getVisibleFields,
+  getIdValueOfDocument,
+  idFieldStringToStringOrNumber,
+} from './html-util.mjs';
+import type { Field, Value } from '../simpledbms.mjs';
+
+/**
+ * This function populates the sidebar with the given collections, it also
+ * adds a delete button to delete any collection.
+ *
+ * @param collections an array of the names of all the collections
+ */
+export function populateCollections(collections: Array<string>): void {
+  const colHTMLEl = document.getElementById('collections') as HTMLElement;
+  colHTMLEl.innerHTML = '';
+  collections.forEach((colName) => {
+    const div: HTMLDivElement = document.createElement('div');
+    div.classList.add('collection');
+    const li: HTMLElement = document.createElement('li');
+    li.setAttribute('class', 'collection-item');
+    const button: HTMLButtonElement = document.createElement('button');
+    button.setAttribute('id', 'collection-' + colName);
+    button.setAttribute('data-collection', colName);
+    button.setAttribute('class', 'collection-button');
+    button.setAttribute('active', 'false');
+    button.innerHTML = colName;
+    button.addEventListener('click', () => {
+      void (async () => {
+        const documents = await fetchDocumentsFromCollection(colName);
+        if (documents) {
+          const fields = getFieldNamesFromDocuments(documents);
+          handleCollectionClick(button, documents, fields);
+        }
+      })();
+    });
+    const deleteDoc = document.createElement('button');
+    deleteDoc.classList.add('small-button');
+    deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+    deleteDoc.addEventListener('click', () => {
+      void (async () => {
+        await fetchDeleteCollection(colName);
+        if (colName === getActiveCollectionName()) {
+          const fieldsBox = document.getElementById('fields') as HTMLDivElement;
+          fieldsBox.innerHTML = '';
+          const documentHeader = document.getElementById('document-header') as HTMLDivElement;
+          documentHeader.innerHTML = '';
+          const documentList = document.getElementById('document-list') as HTMLDivElement;
+          documentList.innerHTML = '';
+        }
+        colHTMLEl.removeChild(li);
+      })();
+    });
+    div.appendChild(button);
+    div.appendChild(deleteDoc);
+    li.appendChild(div);
+    colHTMLEl.appendChild(li);
+  });
+}
+
+/**
+ * This function populates the sidebar with the names of fields,
+ * and adds a checkbox to choose the field.
+ *
+ * @param fields the field names
+ *  */
+export function populateFields(fields: Array<string>): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  fieldsContainer.innerHTML = '';
+  addFieldsToSidebar(fields);
+}
+
+/**
+ * This function adds more fields to the sidebar and adds a
+ * checkbox to choose the field.
+ *
+ * @param newFields an array of the names of new fields
+ */
+export function addFieldsToSidebar(newFields: Array<string>): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  newFields.forEach((field) => {
+    if (field !== 'id') {
+      const fieldDiv = document.createElement('div');
+      fieldDiv.classList.add('field-div');
+      const label: HTMLLabelElement = document.createElement('label');
+      label.setAttribute('id', field);
+      const checkbox: HTMLInputElement = document.createElement('input');
+      checkbox.setAttribute('type', 'checkbox');
+      checkbox.setAttribute('name', 'field');
+      checkbox.setAttribute('value', field);
+      label.innerHTML = label.innerHTML + field;
+      fieldDiv.appendChild(checkbox);
+      fieldDiv.appendChild(label);
+      fieldsContainer.appendChild(fieldDiv);
+    }
+  });
+}
+
+/**
+ * This function removes fields from the sidebar.
+ *
+ * @param fields an array of the names of fields to remove
+ */
+export function removeFieldsFromSidebar(fields: Array<string>): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLElement;
+  fields.forEach((field) => {
+    const label = document.getElementById(field) as HTMLElement;
+    const fieldDiv = label.parentNode;
+    if (fieldDiv) {
+      fieldsContainer.removeChild(fieldDiv);
+    }
+  });
+}
+
+/**
+ * This function updates the fields section according to the change in
+ * fields of one document.
+ */
+export async function updateFields(): Promise<void> {
+  //get the new set of documents
+  const collectionName = getActiveCollectionName();
+  const documents = await fetchDocumentsFromCollection(collectionName);
+  if (documents) {
+    const newFields = getFieldNamesFromDocuments(documents);
+    const newFieldsSet = new Set<string>();
+    newFields.forEach((fieldName) => {
+      newFieldsSet.add(fieldName);
+    });
+    const oldVisibleFields = getVisibleFields();
+    const newVisibleFields = new Array<string>();
+    oldVisibleFields.forEach((fieldName) => {
+      if (newFieldsSet.has(fieldName)) newVisibleFields.push(fieldName);
+    });
+
+    populateFields(newFields);
+    checkFieldBoxes(newVisibleFields);
+    populateHeader();
+    populateDocuments(documents);
+  }
+}
+
+/**
+ * This function populates the header of the documents
+ * with the names of all visible fields.
+ *  */
+export function populateHeader(): void {
+  const documentHeader = document.getElementById('document-header') as HTMLElement;
+
+  documentHeader.innerHTML = '';
+  getVisibleFields().forEach((field) => {
+    if (field === 'id') {
+      documentHeader.innerHTML += '<span class="field">Document</span>';
+    } else {
+      documentHeader.innerHTML += '<span class="field">' + field + '</span>';
+    }
+  });
+  documentHeader.innerHTML += '<span class="dummy-span"></span>';
+}
+
+/**
+ * This function populates the middle section to contain documents
+ * of a collection. It also adds a button to add a new document.
+ *
+ * @param documents this is the array of documents
+ *  */
+export function populateDocuments(documents: Array<Array<Field>>): void {
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
+  documentList.innerHTML = '';
+  addDocumentDiv.innerHTML = '';
+  documents.forEach((doc) => {
+    populateDocument(documentList, doc);
+  });
+  const addDoc = document.createElement('button');
+  addDoc.textContent = '+ Add document';
+  addDoc.addEventListener('click', () => {
+    openPopup();
+    populateAddDocument();
+  });
+  addDocumentDiv.appendChild(addDoc);
+}
+
+/**
+ * This function populates one document in the middle section.
+ * It adds all the visible field values of the document to the middle
+ * and adds an edit document button and a delete document button.
+ *
+ * @param documentList a list for all documents
+ * @param doc the document
+ */
+export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>): void {
+  const div = document.createElement('div');
+  div.className = 'document';
+  getVisibleFields().forEach((fieldName) => {
+    let documentHasField = false;
+    doc.forEach((field) => {
+      if (field.name === fieldName) {
+        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '">' + field.value + '</span>';
+        documentHasField = true;
+      }
+    });
+    if (!documentHasField) {
+      div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
+    }
+  });
+  const buttonsDiv = document.createElement('div');
+  populateDocumentButtons(doc, div, buttonsDiv, documentList);
+  documentList.appendChild(div);
+}
+
+/**
+ * This function updates the field of one document
+ * on the website.
+ *
+ * @param docDiv the container the document lives in
+ * @param newDoc the new document containing the new values
+ */
+function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): void {
+  Array.from(docDiv.getElementsByClassName('field-value')).forEach((span) => {
+    let key = span.getAttribute('id');
+    if (key && key !== 'field-value-id') {
+      key = key.slice(12, key.length);
+      let newValue: Value = '';
+      newDoc.forEach((field) => {
+        if (field.name === key) newValue = field.value;
+      });
+      span.textContent = newValue.toString();
+    }
+  });
+  const buttonsDiv = docDiv.getElementsByTagName('div')[0];
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  populateDocumentButtons(newDoc, docDiv, buttonsDiv, documentList);
+}
+
+/**
+ * This function populates the popup when the user clicks
+ * on the button to add a collection. The popup after consists of a
+ * title, a close button, a text field to input the name of the new
+ * collection and a save changes button.
+ */
+export function populateAddCollection(): void {
+  populatePopupHeader('Add New Collection');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+  const collectionNameDiv = document.createElement('div');
+  collectionNameDiv.classList.add('collection-name');
+  const labelName = document.createElement('label');
+  labelName.textContent = 'Name:';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.placeholder = 'enter collection name';
+  nameInput.setAttribute('id', 'collection-name-input-box');
+  collectionNameDiv.appendChild(labelName);
+  collectionNameDiv.appendChild(nameInput);
+  popupBody.appendChild(collectionNameDiv);
+
+  const makeCollectionButton = document.createElement('button');
+  makeCollectionButton.classList.add('popup-button');
+  makeCollectionButton.textContent = 'Make Collection';
+  makeCollectionButton.addEventListener('click', () => {
+    void (async () => {
+      const colName = nameInput.value;
+      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
+      if (collectionNames) {
+        populateCollections(collectionNames);
+        closePopup();
+      } else {
+        //throw error to user
+      }
+    })();
+  });
+  popupBody.appendChild(makeCollectionButton);
+}
+
+/**
+ * This function populates the popup when the user asks to edit a document.
+ * The popup after consists of a title, a close button, a collection of input
+ * text fields to edit document field values, a button to add an extra field
+ * and a button to save changes.
+ *
+ * @param doc the document to be changed
+ * @param docDiv the container in which the document is represented
+ */
+export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
+  populatePopupHeader('Edit Document');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+  const documentId = getIdValueOfDocument(doc);
+
+  doc.forEach((field) => {
+    if (field.name !== 'id') {
+      const editField = document.createElement('div');
+      editField.classList.add('edit-field');
+      const label = document.createElement('label');
+      label.textContent = field.name + ':';
+      label.setAttribute('for', 'field-edit-input-box-' + field.name);
+      const fieldInput = document.createElement('input');
+      fieldInput.type = 'text';
+      fieldInput.placeholder = field.value.toString();
+      fieldInput.classList.add('field-edit-input-box');
+      fieldInput.setAttribute('id', 'field-edit-input-box-' + field.name);
+      editField.appendChild(label);
+      editField.appendChild(fieldInput);
+
+      const deleteFieldButton = document.createElement('button');
+      deleteFieldButton.classList.add('small-button');
+      deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+      deleteFieldButton.addEventListener('click', () => {
+        void (async () => {
+          const documentId = getIdValueOfDocument(doc);
+          const collectionName = getActiveCollectionName();
+          const fieldName = field.name;
+          await fetchDeleteField(documentId, collectionName, fieldName);
+          popupBody.removeChild(editField);
+        })();
+      });
+      editField.appendChild(deleteFieldButton);
+      popupBody.appendChild(editField);
+    }
+  });
+
+  const addFieldButton = document.createElement('button');
+  addFieldButton.classList.add('popup-button');
+  addFieldButton.textContent = 'Add New Field';
+  addFieldButton.addEventListener('click', () => {
+    const addField = document.createElement('div');
+    addField.classList.add('add-field');
+    const fieldNameInput = document.createElement('input');
+    fieldNameInput.type = 'text';
+    fieldNameInput.placeholder = 'enter field name';
+    fieldNameInput.classList.add('add-field-name-input-box');
+    const fieldValueInput = document.createElement('input');
+    fieldValueInput.type = 'text';
+    fieldValueInput.placeholder = 'enter field value';
+    fieldValueInput.classList.add('add-field-value-input-box');
+    const deleteFieldButton = document.createElement('button');
+    deleteFieldButton.classList.add('small-button');
+    deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+    deleteFieldButton.addEventListener('click', () => {
+      popupBody.removeChild(addField);
+    });
+    addField.appendChild(fieldNameInput);
+    addField.appendChild(fieldValueInput);
+    addField.appendChild(deleteFieldButton);
+    popupBody.insertBefore(addField, addFieldButton);
+  });
+  popupBody.appendChild(addFieldButton);
+
+  const applyChangesButton = document.createElement('button') as HTMLInputElement;
+  applyChangesButton.classList.add('popup-button');
+  applyChangesButton.textContent = 'Change Fields';
+  applyChangesButton.addEventListener('click', () => {
+    void (async () => {
+      //update the documents
+      const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc);
+      const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
+      const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
+      updateDocumentFields(docDiv, newDoc);
+      await updateFields();
+      closePopup();
+    })();
+  });
+  popupBody.appendChild(applyChangesButton);
+}
+
+/**
+ * This function populates the header of the popup.
+ * The header will consist of a title and a close button.
+ *
+ * @param titleString the string to be chosen as title
+ */
+export function populatePopupHeader(titleString: string): void {
+  const popupHeader = document.getElementById('popup-header') as HTMLDivElement;
+  popupHeader.innerHTML = '';
+  //add title
+  const title = document.createElement('h4');
+  title.textContent = titleString;
+  popupHeader.appendChild(title);
+  //add close button
+  const closePopupButton = document.createElement('button') as HTMLInputElement;
+  closePopupButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  closePopupButton.classList.add('small-button');
+  closePopupButton.addEventListener('click', closePopup);
+  popupHeader.appendChild(closePopupButton);
+}
+
+/**
+ * This function adds the buttons to delete and edit a document
+ * to the representation of a document.
+ *
+ * @param doc the document the buttons will be changing
+ * @param docDiv the container of the document
+ * @param buttonsDiv the container for the buttons
+ * this container is a child of docDiv
+ * @param documentList the list all documents live
+ * in, this container is a parent of docDiv
+ */
+export function populateDocumentButtons(
+  doc: Array<Field>,
+  docDiv: HTMLDivElement,
+  buttonsDiv: HTMLDivElement,
+  documentList: HTMLDivElement,
+): void {
+  buttonsDiv.innerHTML = '';
+  const editDoc = document.createElement('button');
+  editDoc.classList.add('small-button');
+  editDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
+  editDoc.addEventListener('click', () => {
+    openPopup();
+    populateEditDocument(doc, docDiv);
+  });
+  buttonsDiv.appendChild(editDoc);
+  buttonsDiv.classList.add('document-button-container');
+
+  const deleteDoc = document.createElement('button');
+  deleteDoc.classList.add('small-button');
+  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  deleteDoc.addEventListener('click', () => {
+    void (async () => {
+      documentList.removeChild(docDiv);
+      await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
+      await updateFields();
+    })();
+  });
+  buttonsDiv.appendChild(deleteDoc);
+
+  docDiv.appendChild(buttonsDiv);
+}
+
+/**
+ * This function populates the popup when the user wants to add
+ * a document. The popup after consists of a title, a close button
+ * a field text input to give the value for id and a save changes button.
+ */
+export function populateAddDocument(): void {
+  populatePopupHeader('Add Document');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+
+  const label = document.createElement('label');
+  label.textContent = 'id:';
+  label.setAttribute('for', 'add-doc-id-input-box');
+  const fieldInput = document.createElement('input');
+  fieldInput.type = 'text';
+  fieldInput.placeholder = 'enter document id here';
+  fieldInput.classList.add('field-edit-input-box');
+  fieldInput.setAttribute('id', 'add-doc-id-input-box');
+  const button = document.createElement('button');
+  button.classList.add('popup-button');
+  button.textContent = 'Make Document';
+  button.addEventListener('click', () => {
+    void (async () => {
+      const collectionName = getActiveCollectionName();
+      const documentId = idFieldStringToStringOrNumber(fieldInput.value);
+      const newDoc: Field = { name: 'id', value: documentId };
+      const doc = await fetchAddDocument(newDoc, collectionName);
+      if (doc) {
+        const documentList = document.getElementById('document-list') as HTMLDivElement;
+        populateDocument(documentList, doc);
+        closePopup();
+      } else {
+        //throw error to user
+      }
+    })();
+  });
+
+  popupBody.appendChild(label);
+  popupBody.appendChild(fieldInput);
+  popupBody.appendChild(button);
+}
+
+/**
+ * This function updates the documents the fields when a user clicks on
+ * one of the collections.
+ *
+ * @param element this is the button of the collection
+ * which was clicked
+ * @param documents these are the documents of that collection
+ * @param fields these are the fields that the user want to see
+ *  */
+export function handleCollectionClick(
+  element: HTMLButtonElement,
+  documents: Array<Array<Field>>,
+  fields: string[],
+): void {
+  const collectionsDiv = document.getElementById('collections') as HTMLUListElement;
+  Array.from(collectionsDiv.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    button.setAttribute('active', 'false');
+  });
+  element.setAttribute('active', 'true');
+
+  populateFields(fields);
+  updateView(documents);
+}
+
+/**
+ * This function updates the document header and document list.
+ *
+ * @param currentCollectionDocs the documents of the current collection
+ *  */
+export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
+  populateHeader();
+  populateDocuments(currentCollectionDocs);
+}
+
+/**
+ * This function opens the popup
+ */
+export function openPopup() {
+  const overlay = document.getElementById('overlay') as HTMLDivElement;
+  overlay.removeAttribute('view');
+}
+
+/**
+ * This function closes the popup
+ */
+export function closePopup() {
+  const overlay = document.getElementById('overlay') as HTMLDivElement;
+  overlay.setAttribute('view', 'hidden');
+}
+
+/**
+ * This function checks the field boxes that have the
+ * names given.
+ *
+ * @param fields an array containing all  the field boxes
+ * that should be checked.
+ */
+export function checkFieldBoxes(fields: Array<string>): void {
+  const setOfFields = new Set<string>();
+  fields.forEach((fieldName) => setOfFields.add(fieldName));
+  const fieldsContainer = document.getElementById('fields') as HTMLDivElement;
+  Array.from(fieldsContainer.getElementsByTagName('div')).forEach((div) => {
+    const label = div.getElementsByTagName('label')[0];
+    const temp = label.getAttribute('id');
+    const id = temp ? temp : '';
+    if (setOfFields.has(id)) {
+      const inputBox = div.getElementsByTagName('input')[0];
+      inputBox.checked = true;
+    }
+  });
+}
