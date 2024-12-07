@@ -246,12 +246,14 @@ describe('test joining', () => {
     await db.createEmptyCollection('coll1');
     await db.createEmptyCollection('coll2');
 
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 1)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
+
     await db.createDocument(createDocument(createField('id', 1), createField('val2', 2)), 'coll2');
     await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2');
     await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2');
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 1)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
+
 
     const resultCollection = {
       name: 'coll1 join coll2',
