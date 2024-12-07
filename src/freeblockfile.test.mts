@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-12-2
+// @date 2024-12-7
 
 import { describe, expect, test } from 'vitest';
 import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
@@ -120,9 +120,13 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await expect(() => blockFile.read(BLOCK_SIZE)).rejects.toThrow(); // outside file
       blockFile = await c.open(mockFile, debug, undefined, undefined, true); // Broken after error
       await expect(() => blockFile.read(1)).rejects.toThrow(); // offset
+      blockFile = await c.open(mockFile, debug, undefined, undefined, true);
       await expect(() => blockFile.free(0)).rejects.toThrow(); // 0-block
-      const a1 = await blockFile.alloc(50);
+      blockFile = await c.open(mockFile, debug, undefined, undefined, true);
+      let a1 = await blockFile.alloc(50);
       await expect(() => blockFile.free(a1 + 1)).rejects.toThrow(); // offset
+      blockFile = await c.open(mockFile, debug, undefined, undefined, true);
+      a1 = await blockFile.alloc(50);
       const test = 'test';
       await blockFile.write(a1 + 10, Buffer.from(test) as ByteString);
       const res1 = await blockFile.read(a1 + 10, 4);
@@ -146,13 +150,22 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       // Operations on multiple blocks / across block boudaries are not allowed
       const mockFile = new MockFile();
       await mockFile.open();
-      const blockFile = await c.open(mockFile, 0);
+      let blockFile = await c.open(mockFile, 0);
       await expect(() => blockFile.alloc(BLOCK_SIZE + 1)).rejects.toThrow();
+      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
       expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
       await expect(() => blockFile.read(0, BLOCK_SIZE + 1)).rejects.toThrow();
+      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
+      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
       await expect(() => blockFile.read(BLOCK_SIZE - 1, 2)).rejects.toThrow();
+      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
+      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
       await expect(() => blockFile.write(0, Buffer.alloc(BLOCK_SIZE + 1))).rejects.toThrow();
+      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
+      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
       await expect(() => blockFile.write(BLOCK_SIZE - 1, Buffer.alloc(2))).rejects.toThrow();
+      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
+      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
       expect(await blockFile.alloc()).toBe(2 * BLOCK_SIZE);
       await expect(() => blockFile.free(BLOCK_SIZE, BLOCK_SIZE + 1)).rejects.toThrow();
     });
@@ -364,6 +377,7 @@ describe('PageTableFile', () => {
     let blockFile = await PageTableFile.open(mockFile, 0, 32);
     await blockFile.commit();
     await expect(() => blockFile.read(1)).rejects.toThrow(); // offset
+    blockFile = await PageTableFile.open(mockFile, 0, 32);
     await expect(() => blockFile.read((0 * 64 + 0 * 16 + 0 * 4 + 1) * 32)).rejects.toThrow(); // wrong address
     blockFile = await PageTableFile.open(mockFile, 0, 32);
     await expect(() => blockFile.read((0 * 64 + 0 * 16 + 1 * 4 + 0) * 32)).rejects.toThrow();
@@ -373,6 +387,7 @@ describe('PageTableFile', () => {
     await expect(() => blockFile.read((1 * 64 + 0 * 16 + 0 * 4 + 0) * 32)).rejects.toThrow();
     blockFile = await PageTableFile.open(mockFile, 0, 32);
     await expect(() => blockFile.free(0)).rejects.toThrow(); // zero block
+    blockFile = await PageTableFile.open(mockFile, 0, 32);
     await expect(() => blockFile.free((0 * 64 + 0 * 16 + 0 * 4 + 1) * 32)).rejects.toThrow();
     blockFile = await PageTableFile.open(mockFile, 0, 32, undefined, true);
     await expect(() => blockFile.free((0 * 64 + 0 * 16 + 1 * 4 + 0) * 32)).rejects.toThrow();
@@ -391,8 +406,11 @@ describe('PageTableFile', () => {
     await expect(() => blockFile.write((1 * 64 + 0 * 16 + 0 * 4 + 0) * 32, buf)).rejects.toThrow();
     blockFile = await PageTableFile.open(mockFile, 0, 32, undefined, true);
     await expect(() => blockFile.alloc(1, false, 33)).rejects.toThrow(); // misaligned
+    blockFile = await PageTableFile.open(mockFile, 0, 32, undefined, true);
     await blockFile.alloc(undefined, undefined, 32);
     await expect(() => blockFile.free(33)).rejects.toThrow(); // misaligned
+    blockFile = await PageTableFile.open(mockFile, 0, 32, undefined, true);
+    await blockFile.alloc(undefined, undefined, 32);
     await expect(() => blockFile.alloc(undefined, undefined, 32)).rejects.toThrow(); // already in use
   });
 });
