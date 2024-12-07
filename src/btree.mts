@@ -410,21 +410,22 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
 
   /**
    * @param targetNode Internal node to write to.
-   * @param p Pointers to child nodes (should be the same length as k).
-   * @param k Keys (should be the same length as p).
+   * @param p Pointers to child nodes (should have one element more than p).
+   * @param k Keys (should have one element less than p).
    */
   private async internalWriteContents(targetNode: Node, p: Node[], k: Key[]) {
-    const toWrite = new Array<ByteString>(2 * p.length + 1);
+    const toWrite = new Array<ByteString>(2 * k.length + 2);
 
     const metadata = Buffer.alloc(2);
     metadata[0] = 1;
     metadata[1] = k.length;
     toWrite[0] = metadata as ByteString;
 
-    for (let i = 0; i < p.length; i++) {
+    for (let i = 0; i < k.length; i++) {
       toWrite[2 * i + 1] = this.addressToBytes(p[i]);
       toWrite[2 * i + 2] = this.config.keyToBytes(k[i]);
     }
+    toWrite[2 * k.length + 1] = this.addressToBytes(p[p.length - 1]);
 
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
@@ -439,7 +440,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     if (await this.isLeaf(node)) return node;
     const [p, k] = await this.internalGetContents(node);
     if (!key) return await this.findLeaf(p[reverseIteration ? p.length - 1 : 0], undefined, reverseIteration); // find smallest (resp. biggest) value
-    for (let i = 0; i < k.length; i++) {
+    for (let i = 0; i < k.length - 1; i++) {
       if (reverseIteration) {
         if (this.config.compareKeys(k[i], key) < 0 && this.config.compareKeys(key, k[i + 1]) <= 0)
           return await this.findLeaf(p[i + 1], key, true);
@@ -1126,21 +1127,22 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
 
   /**
    * @param targetNode Internal node to write to.
-   * @param p Pointers to child nodes (should be the same length as k).
-   * @param k Keys (should be the same length as p).
+   * @param p Pointers to child nodes (should have one element more than p).
+   * @param k Keys (should have one element less than p).
    */
   private async internalWriteContents(targetNode: Node, p: Node[], k: Key[]) {
-    const toWrite = new Array<ByteString>(2 * p.length + 1);
+    const toWrite = new Array<ByteString>(2 * k.length + 2);
 
     const metadata = Buffer.alloc(2);
     metadata[0] = 1;
     metadata[1] = k.length;
     toWrite[0] = metadata as ByteString;
 
-    for (let i = 0; i < p.length; i++) {
+    for (let i = 0; i < k.length; i++) {
       toWrite[2 * i + 1] = this.addressToBytes(p[i]);
       toWrite[2 * i + 2] = this.config.keyToBytes(k[i]);
     }
+    toWrite[2 * k.length + 1] = this.addressToBytes(p[p.length - 1]);
 
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
   }
@@ -1622,7 +1624,7 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
 }
 
 export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
-  private MAX_DATA_BYTES = BLOCK_SIZE - 4;
+  private MAX_DATA_BYTES = BLOCK_SIZE - 5;
 
   /**
    * @param config BTreeConfig for this BTree
@@ -1752,21 +1754,30 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   }
 
   private async dataBytes(node: Node): Promise<number> {
-    const buffer = await this.file.read(node, 4);
-    return (buffer[2] << 8) + buffer[3];
+    const buffer = await this.file.read(node, 5);
+    return this.readInt2LE(buffer, 3);
   }
 
   private newDataBytes(key: Key, value?: Value): number {
     return this.config.keyToBytes(key).length + (value ? this.config.valueToBytes(value).length : 0);
   }
 
+  private readInt2LE(b: ByteString, startIndex: number): number {
+    return (b[startIndex] << 8) + b[startIndex + 1];
+  }
+
+  private writeInt2LE(b: Buffer, startIndex: number, data: number): void {
+    b[startIndex] = data >> 8;
+    b[startIndex + 1] = 0xff & data;
+  }
+
   /*
    * NODE METADATA
    *
    * First byte: 0 if leaf, 1 if interior
-   * Second byte: number of keys that follow
-   * 3-4 byte: number of bytes occupied afterwards (little endian)
-   * From 5rd byte: data
+   * 2-3 byte: number of keys that follow
+   * 4-5 byte: number of bytes occupied afterwards (little endian)
+   * From 6th byte: data
    */
 
   private async isLeaf(node: Node): Promise<boolean> {
@@ -1774,7 +1785,8 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   }
 
   private async numberOfKeys(node: Node): Promise<number> {
-    return (await this.file.read(node, 2))[1];
+    const b = await this.file.read(node, 3);
+    return this.readInt2LE(b, 1);
   }
 
   /* GETTING CONTENTS
@@ -1797,7 +1809,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     if (nK === 0) return [[], [], 0]; // empty root
     const resultP = new Array<Value>(nK);
     const resultK = new Array<Key>(nK);
-    let nodeBuffer: ByteString = await this.file.read(node + 4, BLOCK_SIZE - 4);
+    let nodeBuffer: ByteString = await this.file.read(node + 5, BLOCK_SIZE - 5);
     for (let i = 0; i < nK; i++) {
       let bytesRead: number;
       [resultP[i], bytesRead] = this.config.bytesToValue(nodeBuffer);
@@ -1816,7 +1828,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     const nK = await this.numberOfKeys(node);
     const resultP = new Array<Node>(nK + 1);
     const resultK = new Array<Key>(nK);
-    let nodeBuffer: ByteString = await this.file.read(node + 4, BLOCK_SIZE - 4);
+    let nodeBuffer: ByteString = await this.file.read(node + 5, BLOCK_SIZE - 5);
     for (let i = 0; i < nK; i++) {
       let bytesRead: number;
       [resultP[i], bytesRead] = this.bytesToAddress(nodeBuffer);
@@ -1850,9 +1862,9 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   ): Promise<boolean> {
     const toWrite = new Array<ByteString>(2 * p.length + 2);
 
-    const metadata = Buffer.alloc(4);
+    const metadata = Buffer.alloc(5);
     metadata[0] = 0;
-    metadata[1] = k.length;
+    this.writeInt2LE(metadata, 1, k.length);
     toWrite[0] = metadata as ByteString;
 
     for (let i = 0; i < p.length; i++) {
@@ -1862,9 +1874,8 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
 
     toWrite[2 * p.length + 1] = this.addressToBytes(next);
 
-    const size = Buffer.concat(toWrite as Buffer[]).length - 4;
-    metadata[2] = size >> 8;
-    metadata[3] = 0xff & size;
+    const size = Buffer.concat(toWrite as Buffer[]).length - 5;
+    this.writeInt2LE(metadata, 3, size);
 
     if ((minBytes && size < minBytes) || (maxBytes && maxBytes < size)) return false;
 
@@ -1888,21 +1899,21 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     minBytes?: number,
     maxBytes?: number,
   ): Promise<boolean> {
-    const toWrite = new Array<ByteString>(2 * p.length + 1);
-
-    const metadata = Buffer.alloc(4);
+    const toWrite = new Array<ByteString>(2 * k.length + 2);
+    const metadata = Buffer.alloc(5);
     metadata[0] = 1;
-    metadata[1] = k.length;
+    this.writeInt2LE(metadata, 1, k.length);
+
     toWrite[0] = metadata as ByteString;
 
-    for (let i = 0; i < p.length; i++) {
+    for (let i = 0; i < k.length; i++) {
       toWrite[2 * i + 1] = this.addressToBytes(p[i]);
       toWrite[2 * i + 2] = this.config.keyToBytes(k[i]);
     }
+    toWrite[2 * k.length + 1] = this.addressToBytes(p[p.length - 1]);
 
-    const size = Buffer.concat(toWrite as Buffer[]).length - 4;
-    metadata[2] = size >> 8;
-    metadata[3] = 0xff & size;
+    const size = Buffer.concat(toWrite as Buffer[]).length - 5;
+    this.writeInt2LE(metadata, 3, size);
 
     if ((minBytes && size < minBytes) || (maxBytes && maxBytes < size)) return false;
 
@@ -2007,7 +2018,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
    */
   private async internalInsertNonFull(targetNode: Node, key: Key, childNode: Node): Promise<boolean> {
     const [p, k] = await this.internalGetContentsWithNew(targetNode, key, childNode);
-    return await this.internalWriteContents(targetNode, p, k);
+    return await this.internalWriteContents(targetNode, p, k, undefined, this.MAX_DATA_BYTES);
   }
 
   /**
@@ -2160,7 +2171,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       targetNode,
       p,
       k,
-      (await this.getRootNode()) === targetNode ? 1 : this.MAX_DATA_BYTES / 3,
+      (await this.getRootNode()) === targetNode ? 9 : this.MAX_DATA_BYTES / 3,
     );
   }
 
@@ -2407,4 +2418,4 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   }
 }
 
-export class BTree<Key, Value> extends TwoThreeBTree<Key, Value> {}
+export class BTree<Key, Value> extends OptimallyFilledBPlusTree<Key, Value> {}

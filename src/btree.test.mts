@@ -164,15 +164,15 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
       btreeLocation,
     );
 
-    // generate 1000 random keys
-    const nKeys = 1000;
+    // generate 2000 random keys
+    const nKeys = 2000;
     const uniqueKeysSet = new Set<number>();
     while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
     const uniqueKeys = Array.from(uniqueKeysSet);
 
     // insert them in btree
     for (const key of uniqueKeys) {
-      await btree.insert(key, 'text' + key.toString());
+      await btree.insert(key, 'text'.repeat(Math.floor(key / 5000)) + key.toString());
     }
 
     // iterate over all elements
@@ -203,7 +203,10 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     let getCount = 0;
     while (getCount++ < 100) {
       const idx = Math.floor(Math.random() * nKeys);
-      expect(await btree.get(uniqueKeys[idx])).toEqual('text' + uniqueKeys[idx].toString());
+      expect(await btree.get(uniqueKeys[idx])).toEqual(
+        'text'.repeat(Math.floor(uniqueKeys[idx] / 5000)) + uniqueKeys[idx].toString(),
+        // 'text' + uniqueKeys[idx].toString(),
+      );
     }
 
     // shuffle keys
@@ -212,10 +215,10 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
       [uniqueKeys[i], uniqueKeys[j]] = [uniqueKeys[j], uniqueKeys[i]]; // Swap elements
     }
 
-    // remove ~80% of keys
+    // remove ~99% of keys
     const remainingUniqueKeys: number[] = [];
     for (const key of uniqueKeys) {
-      if (Math.random() > 0.2) await btree.remove(key);
+      if (Math.random() > 0.01) await btree.remove(key);
       else remainingUniqueKeys.push(key);
     }
 
@@ -239,7 +242,7 @@ describe('TwoThreeBTree', () => {
     await realFile.open();
     const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
-    const btree = new BTree(
+    const btree = new TwoThreeBTree(
       new (class implements BTreeConfig<number, string> {
         compareKeys(key1: number, key2: number): number {
           return key1 - key2;
