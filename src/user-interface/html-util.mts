@@ -14,7 +14,8 @@ export function getVisibleFields(): string[] {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   const output: string[] = ['id'];
 
-  Array.from(fieldsContainer.getElementsByTagName('input')).forEach((field) => {
+  Array.from(fieldsContainer.getElementsByTagName('div')).forEach((div) => {
+    const field = div.getElementsByTagName('input')[0];
     if (field.checked) {
       const temp = field.getAttribute('value');
       if (temp) output.push(temp);
@@ -32,7 +33,8 @@ export function getFields(): Set<string> {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   const output = new Set<string>();
 
-  Array.from(fieldsContainer.getElementsByTagName('input')).forEach((field) => {
+  Array.from(fieldsContainer.getElementsByTagName('div')).forEach((div) => {
+    const field = div.getElementsByTagName('input')[0];
     const temp = field.getAttribute('value');
     if (temp) output.add(temp);
   });

@@ -95,6 +95,8 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   newFields.forEach((field) => {
     if (field !== 'id') {
+      const fieldDiv = document.createElement('div');
+      fieldDiv.classList.add('field-div');
       const label: HTMLLabelElement = document.createElement('label');
       label.setAttribute('id', field);
       const checkbox: HTMLInputElement = document.createElement('input');
@@ -102,8 +104,9 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
       checkbox.setAttribute('name', 'field');
       checkbox.setAttribute('value', field);
       label.innerHTML = label.innerHTML + field;
-      label.appendChild(checkbox);
-      fieldsContainer.appendChild(label);
+      fieldDiv.appendChild(checkbox);
+      fieldDiv.appendChild(label);
+      fieldsContainer.appendChild(fieldDiv);
     }
   });
 }
@@ -117,7 +120,10 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   fields.forEach((field) => {
     const label = document.getElementById(field) as HTMLElement;
-    fieldsContainer.removeChild(label);
+    const fieldDiv = label.parentNode;
+    if (fieldDiv) {
+      fieldsContainer.removeChild(fieldDiv);
+    }
   });
 }
 
@@ -157,7 +163,11 @@ export function populateHeader(): void {
 
   documentHeader.innerHTML = '';
   getVisibleFields().forEach((field) => {
-    documentHeader.innerHTML += '<span class="field">' + field + '</span>';
+    if (field === 'id') {
+      documentHeader.innerHTML += '<span class="field">Document</span>';
+    } else {
+      documentHeader.innerHTML += '<span class="field">' + field + '</span>';
+    }
   });
   documentHeader.innerHTML += '<span class="dummy-span"></span>';
 }
@@ -177,7 +187,7 @@ export function populateDocuments(documents: Array<Array<Field>>): void {
     populateDocument(documentList, doc);
   });
   const addDoc = document.createElement('button');
-  addDoc.textContent = 'Add document';
+  addDoc.textContent = '+ Add document';
   addDoc.addEventListener('click', () => {
     openPopup();
     populateAddDocument();
@@ -260,6 +270,7 @@ export function populateAddCollection(): void {
   popupBody.appendChild(collectionNameDiv);
 
   const makeCollectionButton = document.createElement('button');
+  makeCollectionButton.classList.add('popup-button');
   makeCollectionButton.textContent = 'Make Collection';
   makeCollectionButton.addEventListener('click', () => {
     void (async () => {
@@ -324,6 +335,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
   });
 
   const addFieldButton = document.createElement('button');
+  addFieldButton.classList.add('popup-button');
   addFieldButton.textContent = 'Add New Field';
   addFieldButton.addEventListener('click', () => {
     const addField = document.createElement('div');
@@ -350,6 +362,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
   popupBody.appendChild(addFieldButton);
 
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
+  applyChangesButton.classList.add('popup-button');
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('click', () => {
     void (async () => {
@@ -380,8 +393,8 @@ export function populatePopupHeader(titleString: string): void {
   popupHeader.appendChild(title);
   //add close button
   const closePopupButton = document.createElement('button') as HTMLInputElement;
-  closePopupButton.textContent = 'x';
-  closePopupButton.classList.add('close-button');
+  closePopupButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  closePopupButton.classList.add('small-button');
   closePopupButton.addEventListener('click', closePopup);
   popupHeader.appendChild(closePopupButton);
 }
@@ -406,7 +419,7 @@ export function populateDocumentButtons(
   buttonsDiv.innerHTML = '';
   const editDoc = document.createElement('button');
   editDoc.classList.add('small-button');
-  editDoc.innerHTML = '<img src="images/modify.svg" id="delete-icon">';
+  editDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
   editDoc.addEventListener('click', () => {
     openPopup();
     populateEditDocument(doc, docDiv);
@@ -448,6 +461,7 @@ export function populateAddDocument(): void {
   fieldInput.classList.add('field-edit-input-box');
   fieldInput.setAttribute('id', 'add-doc-id-input-box');
   const button = document.createElement('button');
+  button.classList.add('popup-button');
   button.textContent = 'Make Document';
   button.addEventListener('click', () => {
     void (async () => {
@@ -532,12 +546,12 @@ export function checkFieldBoxes(fields: Array<string>): void {
   const setOfFields = new Set<string>();
   fields.forEach((fieldName) => setOfFields.add(fieldName));
   const fieldsContainer = document.getElementById('fields') as HTMLDivElement;
-  Array.from(fieldsContainer.getElementsByTagName('label')).forEach((label) => {
+  Array.from(fieldsContainer.getElementsByTagName('div')).forEach((div) => {
+    const label = div.getElementsByTagName('label')[0];
     const temp = label.getAttribute('id');
     const id = temp ? temp : '';
     if (setOfFields.has(id)) {
-      console.log(id);
-      const inputBox = label.getElementsByTagName('input')[0];
+      const inputBox = div.getElementsByTagName('input')[0];
       inputBox.checked = true;
     }
   });
