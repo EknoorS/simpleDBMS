@@ -12,7 +12,7 @@ h3 {
 }
 
 h4 {
-  color:rgb(16, 14, 84);
+  color: rgb(16, 14, 84);
 }
 
 label {
@@ -36,7 +36,7 @@ span {
 }
 
 .navbar label {
-  margin-right:30px;
+  margin-right: 30px;
 }
 
 /* Main layout */
@@ -238,14 +238,14 @@ ul {
   align-items: center;
 }
 
-.field-div label{
+.field-div label {
   margin-left: 30px;
   margin-bottom: 0px;
 }
 
-input[type="checkbox"] {
+input[type='checkbox'] {
   margin: 0px;
-  accent-color:rgb(16, 14, 84);
+  accent-color: rgb(16, 14, 84);
 }
 
 img {
