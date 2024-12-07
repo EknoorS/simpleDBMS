@@ -1,8 +1,9 @@
 // @author Vladislav Morozov
-// @date 2024-12-2
+// @date 2024-12-7
 
 import type { ByteString } from './bytestring.mjs';
 import type { File } from './file.mjs';
+import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
 
 // mock implementation
 export const BLOCK_SIZE = 4096;
@@ -179,6 +180,10 @@ export class PageTableFile {
   private realFileSize: NumberOfBytes; // Only call stat() once, then keep track ourselves. Trimming the file up will be done in increments of 2MB to save on calls
   private realFile: File;
 
+  private writeLock: AsyncLock = [];
+  private multiuserReadLock: Promise<void> = Promise.resolve();
+  private nUsersReadLock: number = 0;
+
   private BLOCK_SIZE: NumberOfBytes;
   private OFFSET_MASK: number;
   private ENTRIES_PER_PAGE: number;
@@ -296,6 +301,95 @@ export class PageTableFile {
     return [blockId, offset];
   }
 
+  // These functions make it so that multiple functions can aquire the same mutex of the write lock, then all run in 'parallel', then release the mutex.
+  // Something like C++ smart pointers
+  private acquireReadLockMultiuser(): Promise<void> {
+    if (this.nUsersReadLock === 0) {
+      this.multiuserReadLock = lockAcquire(this.writeLock);
+    }
+    this.nUsersReadLock++;
+    return this.multiuserReadLock;
+  }
+
+  private releaseReadLockMultiuser(): void {
+    /* c8 ignore next unreachable */
+    if (this.nUsersReadLock === 0) throw new Error('Overreleased');
+    this.nUsersReadLock--;
+    if (this.nUsersReadLock === 0) lockRelease(this.writeLock);
+  }
+
+  /**
+   * ! Cannot only use the result before next call to getPTCached !
+   */
+  private async getPTCached(pBlockId: PhysicalBlockId): Promise<[Buffer, dirty: boolean]> {
+    if (this.vtCache.size >= this.MAX_BLOCK_CACHE_SIZE) {
+      await this.flushPTCache();
+      this.vtCache.clear();
+    }
+    let ptCached = this.vtCache.get(pBlockId);
+    if (ptCached === undefined) {
+      const buf = Buffer.allocUnsafeSlow(this.BLOCK_SIZE);
+      await this.realFile.read(buf, pBlockId * this.BLOCK_SIZE);
+      ptCached = [buf, false];
+      this.vtCache.set(pBlockId, ptCached);
+    }
+    return ptCached;
+  }
+
+  private flushPTCache() {
+    const promises: Promise<void>[] = [];
+    for (const [pBlockId, ptCached] of this.vtCache.entries()) {
+      if (ptCached[1]) {
+        promises.push(this.realFile.write(ptCached[0], pBlockId * this.BLOCK_SIZE));
+        ptCached[1] = false;
+      }
+    }
+    return Promise.all(promises);
+  }
+
+  private async getBrCached(
+    neighbouringBlockId: PhysicalBlockId,
+  ): Promise<[[Buffer, dirty: boolean], nIdOffsetBytes: number]> {
+    if (this.brCache.size > this.MAX_BLOCK_CACHE_SIZE) {
+      await this.flushBrCache();
+      this.brCache.clear();
+    }
+    const offsetInEntries = neighbouringBlockId % this.ENTRIES_PER_PAGE;
+    const backrefPBlockId = neighbouringBlockId - offsetInEntries + 1;
+    let brCached = this.brCache.get(backrefPBlockId);
+    if (brCached === undefined) {
+      const buf = Buffer.allocUnsafeSlow(this.BLOCK_SIZE);
+      await this.realFile.read(buf, backrefPBlockId * this.BLOCK_SIZE);
+      brCached = [buf, false];
+      this.brCache.set(backrefPBlockId, brCached);
+    }
+    return [brCached, offsetInEntries * 8];
+  }
+
+  private flushBrCache() {
+    const promises: Promise<void>[] = [];
+    for (const [pBlockId, brCached] of this.brCache.entries()) {
+      if (brCached[1]) {
+        promises.push(this.realFile.write(brCached[0], pBlockId * this.BLOCK_SIZE));
+        brCached[1] = false;
+      }
+    }
+    return Promise.all(promises);
+  }
+
+  /**
+   * Normally all operations don't write to the file system to improve average speed.
+   * This makes the performance of the unlucky operations that happen to finish filling the cache slow.
+   * To avoid unexpectedly slow operations, call flush when there is free time.
+   */
+  public async flush() {
+    await this.acquireReadLockMultiuser(); // Can technically run in 'parallel' with read or flush
+    const p1 = this.flushPTCache().then();
+    await this.flushBrCache();
+    await p1;
+    this.releaseReadLockMultiuser();
+  }
+
   /**
    * Invalidates vtCache
    */
@@ -366,75 +460,6 @@ export class PageTableFile {
     }
     return pagePBlockId;
   }
-  /**
-   * ! Cannot only use the result before next call to getPTCached !
-   */
-  private async getPTCached(pBlockId: PhysicalBlockId): Promise<[Buffer, dirty: boolean]> {
-    if (this.vtCache.size >= this.MAX_BLOCK_CACHE_SIZE) {
-      await this.flushPTCache();
-      this.vtCache.clear();
-    }
-    let ptCached = this.vtCache.get(pBlockId);
-    if (ptCached === undefined) {
-      const buf = Buffer.allocUnsafeSlow(this.BLOCK_SIZE);
-      await this.realFile.read(buf, pBlockId * this.BLOCK_SIZE);
-      ptCached = [buf, false];
-      this.vtCache.set(pBlockId, ptCached);
-    }
-    return ptCached;
-  }
-
-  private flushPTCache() {
-    const promises: Promise<void>[] = [];
-    for (const [pBlockId, ptCached] of this.vtCache.entries()) {
-      if (ptCached[1]) {
-        promises.push(this.realFile.write(ptCached[0], pBlockId * this.BLOCK_SIZE));
-        ptCached[1] = false;
-      }
-    }
-    return Promise.all(promises);
-  }
-
-  private async getBrCached(
-    neighbouringBlockId: PhysicalBlockId,
-  ): Promise<[[Buffer, dirty: boolean], nIdOffsetBytes: number]> {
-    if (this.brCache.size > this.MAX_BLOCK_CACHE_SIZE) {
-      await this.flushBrCache();
-      this.brCache.clear();
-    }
-    const offsetInEntries = neighbouringBlockId % this.ENTRIES_PER_PAGE;
-    const backrefPBlockId = neighbouringBlockId - offsetInEntries + 1;
-    let brCached = this.brCache.get(backrefPBlockId);
-    if (brCached === undefined) {
-      const buf = Buffer.allocUnsafeSlow(this.BLOCK_SIZE);
-      await this.realFile.read(buf, backrefPBlockId * this.BLOCK_SIZE);
-      brCached = [buf, false];
-      this.brCache.set(backrefPBlockId, brCached);
-    }
-    return [brCached, offsetInEntries * 8];
-  }
-
-  private flushBrCache() {
-    const promises: Promise<void>[] = [];
-    for (const [pBlockId, brCached] of this.brCache.entries()) {
-      if (brCached[1]) {
-        promises.push(this.realFile.write(brCached[0], pBlockId * this.BLOCK_SIZE));
-        brCached[1] = false;
-      }
-    }
-    return Promise.all(promises);
-  }
-
-  /**
-   * Normally all operations don't write to the file system to improve average speed.
-   * This makes the performance of the unlucky operations that happen to finish filling the cache slow.
-   * To avoid unexpectedly slow operations, call flush when there is free time.
-   */
-  public async flush() {
-    const p1 = this.flushPTCache().then();
-    await this.flushBrCache();
-    await p1;
-  }
 
   private getPTE(pBlock: [Buffer, dirty: boolean], pA: number) {
     const pte = pBlock[0].readDoubleLE(pA * 8);
@@ -466,6 +491,9 @@ export class PageTableFile {
     if (!lengthInBytes && offset !== 0)
       throw new Error(`Attempted to read whole block @${address} with non-zero offset ${offset}`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
+
+    await this.acquireReadLockMultiuser(); // reads can run in parallel because they don't change the file
+
     const p0BlockId = this.root;
 
     const page0 = await this.getPTCached(p0BlockId);
@@ -490,6 +518,8 @@ export class PageTableFile {
     const pte3 = this.getPTE(page3, p3A);
     if (!pte3.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A}, ${p3A} <- here + ${offset})`);
+
+    this.releaseReadLockMultiuser(); // The problematic getPTCached will not be called anymore
 
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
@@ -555,6 +585,9 @@ export class PageTableFile {
     if (offset) throw new Error(`Attempted to free @${address} with non-zero offset ${address & OFFSET_MASK}`);
     if (vBlockId === 0) throw new Error('Cannot free the 0th block');
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
+
+    await lockAcquire(this.writeLock);
+
     let p0BlockId = this.root;
 
     let page0 = await this.getPTCached(p0BlockId);
@@ -639,6 +672,8 @@ export class PageTableFile {
       }
     }
 
+    lockRelease(this.writeLock);
+
     /* c8 ignore next debug */
     if (this.debug > 0) console.log(`Freed ~${vBlockId} -> ${pBlockId}`);
   }
@@ -716,6 +751,9 @@ export class PageTableFile {
     if (lengthinBytes && lengthinBytes > this.BLOCK_SIZE) throw new Error('Unimplemented');
     if (vAddress && vAddress % this.BLOCK_SIZE !== 0)
       throw new Error(`Tried allocating at non-zero offset ${vAddress % this.BLOCK_SIZE}`);
+
+    await lockAcquire(this.writeLock);
+
     if (this.root === 0) this.root = await this.allocPTBlock(0);
     const p0Block = await this.getPTCached(this.root);
     const vBlockId = vAddress ? vAddress / this.BLOCK_SIZE : await this.findPTSlotRec(p0Block[0]);
@@ -770,6 +808,8 @@ export class PageTableFile {
         }
       }
     }
+
+    lockRelease(this.writeLock);
 
     /* c8 ignore next 2 debug */
     if (this.debug > 0)
@@ -907,6 +947,9 @@ export class PageTableFile {
     const [vBlockId, offset] = this.decomposeAddress(address);
     if (lengthToWriteInBytes + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
+
+    await lockAcquire(this.writeLock);
+
     let p0BlockId = this.root;
     if (!this.writable.has(p0BlockId)) {
       p0BlockId = await this.duplicateForWriting(p0BlockId, address, true);
@@ -943,6 +986,8 @@ export class PageTableFile {
       pte3.pBlockId = await this.duplicateForWriting(pte3.pBlockId, address, false);
       this.updatePTE(page3, p3BlockId, p3A, pte3.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
     }
+
+    lockRelease(this.writeLock);
 
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
@@ -1010,6 +1055,7 @@ export class PageTableFile {
    * Apply all changes made to the file since previous commit.
    */
   public async commit(): Promise<void> {
+    await lockAcquire(this.writeLock);
     /* c8 ignore next debug */
     if (this.debug === -2) await this.printDiagram('before commit', false);
     // Can already trim the file, carefully ensuring freeList will fit
@@ -1041,7 +1087,8 @@ export class PageTableFile {
     this.freereadonly = new Set(blocksForFreeList);
 
     await this.writeFreeList([...this.freewritable], blocksForFreeList);
-    await this.flush();
+    await this.flushPTCache();
+    await this.flushBrCache();
 
     const buf = Buffer.allocUnsafe(24);
     buf.writeDoubleLE(this.root * this.BLOCK_SIZE, 0);
@@ -1059,6 +1106,7 @@ export class PageTableFile {
     if (this.debug === -1 || this.debug === -2) {
       await this.printDiagram('Commited', this.debug === -1);
     }
+    lockRelease(this.writeLock);
   }
 
   /* c8 ignore start debug */
