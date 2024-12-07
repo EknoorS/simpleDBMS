@@ -86,8 +86,8 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number) {
 }
 
 // Run benchmarks
-const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 }, { n: 100 }, { n: 1000 }, { n: 10000 }];
-describe.skipIf(true).sequential.each(benchmarks1)(
+const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 } /*{ n: 100 } , { n: 1000 }, { n: 10000 }*/];
+describe.skipIf(false).sequential.each(benchmarks1)(
   `Compare creating and deleting a Collection, Database already having "n" Collections`,
   async ({ n }) => {
     const d = await createDatabaseCollectionsForMutating(n);
