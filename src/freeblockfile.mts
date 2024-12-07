@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-12-2
+// @date 2024-12-7
 
 import type { ByteString } from './bytestring.mjs';
 import type { File } from './file.mjs';
@@ -303,18 +303,15 @@ export class PageTableFile {
 
   // These functions make it so that multiple functions can aquire the same mutex of the write lock, then all run in 'parallel', then release the mutex.
   // Something like C++ smart pointers
-  private acquireWriteLockMultiuser(): Promise<void> {
+  private acquireReadLockMultiuser(): Promise<void> {
     if (this.nUsersReadLock === 0) {
-      const locked = lockAcquire(this.writeLock);
-      this.nUsersReadLock = 1;
-      return locked;
-    } else {
-      this.nUsersReadLock++;
-      return this.multiuserReadLock;
+      this.multiuserReadLock = lockAcquire(this.writeLock);
     }
+    this.nUsersReadLock++;
+    return this.multiuserReadLock;
   }
 
-  private releaseWriteLockMultiuser(): void {
+  private releaseReadLockMultiuser(): void {
     /* c8 ignore next unreachable */
     if (this.nUsersReadLock === 0) throw new Error('Overreleased');
     this.nUsersReadLock--;
@@ -386,11 +383,11 @@ export class PageTableFile {
    * To avoid unexpectedly slow operations, call flush when there is free time.
    */
   public async flush() {
-    await this.acquireWriteLockMultiuser(); // Can technically run in 'parallel' with read or flush
+    await this.acquireReadLockMultiuser(); // Can technically run in 'parallel' with read or flush
     const p1 = this.flushPTCache().then();
     await this.flushBrCache();
     await p1;
-    this.releaseWriteLockMultiuser();
+    this.releaseReadLockMultiuser();
   }
 
   /**
@@ -495,7 +492,7 @@ export class PageTableFile {
       throw new Error(`Attempted to read whole block @${address} with non-zero offset ${offset}`);
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
 
-    await this.acquireWriteLockMultiuser(); // reads can run in parallel because they don't change the file
+    await this.acquireReadLockMultiuser(); // reads can run in parallel because they don't change the file
 
     const p0BlockId = this.root;
 
@@ -522,7 +519,7 @@ export class PageTableFile {
     if (!pte3.valid)
       throw new Error(`Address ${address} is invalid! (${p0A}, ${p1A}, ${p2A}, ${p3A} <- here + ${offset})`);
 
-    this.releaseWriteLockMultiuser(); // The problematic getPTCached will not be called anymore
+    this.releaseReadLockMultiuser(); // The problematic getPTCached will not be called anymore
 
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
