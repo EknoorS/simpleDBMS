@@ -123,7 +123,7 @@ export async function startServer(databaseFile: File) {
 
     // Validate and populate the Set with fields
     for (const item of requestBody) {
-      if (item.name && item.value !== undefined) {
+      if (item.name !== undefined && item.value !== undefined) {
         const field: Field = { name: item.name, value: item.value };
         fieldSet.add(field);
       } else {
