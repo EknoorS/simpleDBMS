@@ -999,11 +999,11 @@ describe('test helper functions', () => {
   });
 });
 
-function fieldsEqual(field1: Field, field2: Field): boolean {
+export function fieldsEqual(field1: Field, field2: Field): boolean {
   return field1.name === field2.name && field1.value === field2.value;
 }
 
-function documentsEqual(document1: Document, document2: Document): boolean {
+export function documentsEqual(document1: Document, document2: Document): boolean {
   if (document1.size !== document2.size) {
     return false;
   }
@@ -1021,7 +1021,7 @@ function documentsEqual(document1: Document, document2: Document): boolean {
   return true;
 }
 
-function collectionContainsDocument(collection: Collection, document: Document): boolean {
+export function collectionContainsDocument(collection: Collection, document: Document): boolean {
   for (const doc of collection.documents) {
     if (documentsEqual(doc, document)) {
       return true;
@@ -1030,7 +1030,7 @@ function collectionContainsDocument(collection: Collection, document: Document):
   return false;
 }
 
-function collectionsEqual(collection1: Collection, collection2: Collection): boolean {
+export function collectionsEqual(collection1: Collection, collection2: Collection): boolean {
   if (collection1.name !== collection2.name) {
     return false;
   }
