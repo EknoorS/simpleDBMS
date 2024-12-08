@@ -26,15 +26,13 @@ export async function startServer(databaseFile: File) {
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
 
-  const realFile = databaseFile;
-
   try {
-    await realFile.open();
+    await databaseFile.open();
   } catch {
-    await realFile.create();
+    await databaseFile.create();
   }
 
-  const db: Database = await Database.open(realFile);
+  const db: Database = await Database.open(databaseFile);
 
   /**
    *  GET REQUEST DONE
@@ -259,9 +257,9 @@ export async function startServer(databaseFile: File) {
   // Cleanup logic
   const cleanup = async () => {
     console.log('Cleaning up...');
-    if (realFile) {
+    if (databaseFile) {
       try {
-        await realFile.close();
+        await databaseFile.close();
         console.log('File closed');
       } catch (err) {
         console.error('Error closing file:', err);
