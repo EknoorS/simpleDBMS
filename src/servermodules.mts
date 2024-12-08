@@ -246,7 +246,7 @@ export async function joinOnTraversables(
   while (!((cursor1.isDoneTraversing() && currentValue1 !== currentValue2) || cursor2.isDoneTraversing())) {
     oldDoc1 = currentDoc1 as Document;
 
-    if(!cursor1.isDoneTraversing()) {
+    if (!cursor1.isDoneTraversing()) {
       currentDoc1 = (await cursor1.retrieveDocument()) as Document;
       currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
     }

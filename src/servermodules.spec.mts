@@ -253,8 +253,6 @@ describe('test joining', () => {
     await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2');
     await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2');
 
-
-
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
@@ -306,7 +304,6 @@ describe('test joining', () => {
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
-
 
   it('joining collections on non-traversables', async () => {
     const setup = await setupDatabase();
