@@ -1,5 +1,5 @@
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Rik Robben
+// @date 2024-12-8
 
 import type { Field, Value } from '../simpledbms.mjs';
 
