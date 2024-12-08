@@ -111,12 +111,19 @@ describe('test joining', () => {
     ).toBeTruthy();
   });
 
-  // TO-DO: ADD ERROR TESTING
-  // it('throw error when fieldnames non existent', () => {
-  //   let joinMap = new Map<string, string>();
-  //   joinMap.set('sid', 'nonExistentFieldName');
-  //   expect(servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap)).toThrow();
-  // })
+  it('throw error when fieldnames non existent', () => {
+    const joinMap1 = new Map<string, string>();
+    joinMap1.set('pid', 'nonExistentFieldName');
+    expect(() => {
+      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap1);
+    }).toThrowError();
+
+    const joinMap2 = new Map<string, string>();
+    joinMap2.set('nonExistentFieldName', 'id');
+    expect(() => {
+      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap2);
+    }).toThrowError();
+  });
 
   it('joining collections on traversables with unique values', async () => {
     const setup = await setupDatabase();
@@ -132,7 +139,14 @@ describe('test joining', () => {
     await db.createDocument(salaryDoc2, 'salaries');
     await db.createDocument(salaryDoc3, 'salaries');
 
-    const personJoinSalary = await servermodules.joinOnTraversables(db, 'people', 'salaries', 'pid', 'id');
+    const personJoinSalary = await servermodules.joinOnTraversables(
+      db,
+      'people',
+      'salaries',
+      'pid',
+      'id',
+      new Map<string, string>(),
+    );
 
     expect(
       collectionsEqual(personJoinSalary, {
@@ -187,7 +201,14 @@ describe('test joining', () => {
       ]),
     };
 
-    const joinedCollection = await servermodules.joinOnTraversables(db, 'coll1', 'coll2', 'val1', 'val2');
+    const joinedCollection = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
@@ -201,21 +222,60 @@ describe('test joining', () => {
     await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
     await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
     await db.createDocument(createDocument(createField('id', 3), createField('val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('val1', 3)), 'coll1');
 
+    // Collection2 has less Documents
     await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
     await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 3), createField('val2', 5)), 'coll2');
 
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
         createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
         createDocument(createField('id', 3), createField('id_2', 2), createField('val1', 3)),
+        createDocument(createField('id', 4), createField('id_2', 2), createField('val1', 3)),
       ]),
     };
 
-    const joinedCollection = await servermodules.joinOnTraversables(db, 'coll1', 'coll2', 'val1', 'val2');
+    const joinedCollection1 = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
 
-    expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
+    expect(collectionsEqual(joinedCollection1, resultCollection)).toBeTruthy();
+
+    // Collection2 has equal amount of Documents
+    await db.createDocument(createDocument(createField('id', 4), createField('val2', 6)), 'coll2');
+
+    const joinedCollection2 = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
+
+    expect(collectionsEqual(joinedCollection2, resultCollection)).toBeTruthy();
+
+    // Collection2 has more Documents
+    await db.createDocument(createDocument(createField('id', 5), createField('val2', 6)), 'coll2');
+
+    const joinedCollection3 = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
+
+    expect(collectionsEqual(joinedCollection3, resultCollection)).toBeTruthy();
   });
 
   it('joining collections on traversables with consecutive equal values in the other collection', async () => {
@@ -225,22 +285,93 @@ describe('test joining', () => {
     await db.createEmptyCollection('coll1');
     await db.createEmptyCollection('coll2');
 
+    // Collection1 has less Documents
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 1)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 3), createField('val1', 5)), 'coll1');
+
     await db.createDocument(createDocument(createField('id', 1), createField('val2', 2)), 'coll2');
     await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2');
     await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2');
-
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 1)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('val2', 3)), 'coll2');
 
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
         createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
         createDocument(createField('id', 2), createField('id_2', 3), createField('val1', 3)),
+        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3)),
       ]),
     };
 
-    const joinedCollection = await servermodules.joinOnTraversables(db, 'coll1', 'coll2', 'val1', 'val2');
+    const joinedCollection1 = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
+
+    expect(collectionsEqual(joinedCollection1, resultCollection)).toBeTruthy();
+
+    // Collection1 has equal amount of Documents
+    await db.createDocument(createDocument(createField('id', 4), createField('val1', 6)), 'coll1');
+
+    const joinedCollection2 = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
+
+    expect(collectionsEqual(joinedCollection2, resultCollection)).toBeTruthy();
+
+    // Collection1 has more Documents
+    await db.createDocument(createDocument(createField('id', 5), createField('val1', 6)), 'coll1');
+
+    const joinedCollection3 = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'val1',
+      'val2',
+      new Map<string, string>(),
+    );
+
+    expect(collectionsEqual(joinedCollection3, resultCollection)).toBeTruthy();
+  });
+
+  it('joining collections on multiple fields with one traversable', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+
+    await db.createEmptyCollection('coll1');
+    await db.createEmptyCollection('coll2');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 1)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 2)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2');
+
+    const resultCollection = {
+      name: 'coll1 join coll2',
+      documents: new Set<Document>([createDocument(createField('id', 2), createField('_val1', 3))]),
+    };
+
+    const joinedCollection = await servermodules.joinOnTraversables(
+      db,
+      'coll1',
+      'coll2',
+      'id',
+      'id',
+      new Map<string, string>([['_val2', '_val1']]),
+    );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
   });
@@ -301,7 +432,14 @@ describe('test joining', () => {
     ).rejects.toThrow();
 
     void expect(
-      servermodules.joinOnTraversables(db, 'non-existent-collection1', 'non-existent-collection2', 'field1', 'field2'),
+      servermodules.joinOnTraversables(
+        db,
+        'non-existent-collection1',
+        'non-existent-collection2',
+        'field1',
+        'field2',
+        new Map<string, string>(),
+      ),
     ).rejects.toThrow();
   });
 
@@ -312,7 +450,9 @@ describe('test joining', () => {
     await db.createEmptyCollection('a');
     await db.createEmptyCollection('b');
 
-    void expect(servermodules.joinOnTraversables(db, 'a', 'b', 'field1', 'field2')).rejects.toThrow();
+    void expect(
+      servermodules.joinOnTraversables(db, 'a', 'b', 'field1', 'field2', new Map<string, string>()),
+    ).rejects.toThrow();
   });
   it('return empty when given field not in collection for non-traversable join', async () => {
     const setup = await setupDatabase();
@@ -796,6 +936,66 @@ describe('test helper functions', () => {
 
   it('collections equal', () => {
     expect(collectionsEqual(coll, servermodules.deepCloneCollection(coll))).toBeTruthy();
+  });
+
+  it('get value of field', () => {
+    expect(servermodules.getValueOfField(doc1, 'id')).toBe('Paris');
+    expect(servermodules.getValueOfField(doc1, 'nonExistentField')).toBe(undefined);
+  });
+
+  it('document values matching', () => {
+    expect(
+      servermodules.documentValuesMatching(
+        doc1,
+        doc2,
+        new Map<string, string>([
+          ['id', 'id'],
+          ['Population', 'Population'],
+        ]),
+      ),
+    ).toBeTruthy();
+    expect(
+      servermodules.documentValuesMatching(
+        doc1,
+        doc2,
+        new Map<string, string>([
+          ['id', 'id'],
+          ['Population', 'Population'],
+          ['Is_capital', 'Is_capital'],
+        ]),
+      ),
+    ).toBeFalsy();
+  });
+
+  it('deepclones', () => {
+    const field: Field = { name: 'number', value: 5 };
+    const fieldClone: Field = servermodules.cloneField(field);
+    expect(field === fieldClone).toBeFalsy();
+    expect(fieldsEqual(field, fieldClone)).toBeTruthy();
+
+    const doc1Clone: Document = servermodules.deepCloneDocument(doc1);
+    expect(doc1 === doc1Clone).toBeFalsy();
+    expect(documentsEqual(doc1, doc1Clone)).toBeTruthy();
+    for (const originalField of doc1) {
+      for (const cloneField of doc1Clone) {
+        expect(originalField === cloneField).toBeFalsy();
+      }
+    }
+
+    const collClone: Collection = servermodules.deepCloneCollection(coll);
+    expect(coll === collClone).toBeFalsy();
+    expect(collectionsEqual(coll, collClone)).toBeTruthy();
+    expect(coll.name).toBe(collClone.name);
+    for (const originalDocument of coll.documents) {
+      for (const cloneDocument of collClone.documents) {
+        expect(originalDocument === cloneDocument).toBeFalsy();
+        for (const originalField of originalDocument) {
+          for (const cloneField of cloneDocument) {
+            expect(originalField === cloneField).toBeFalsy();
+          }
+        }
+      }
+    }
   });
 });
 
