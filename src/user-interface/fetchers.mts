@@ -8,21 +8,31 @@ type ApiResponse = {
 };
 
 /**
+ * Casts response of fetch to a given endpoint to a given type and returns
+ *
+ * @param endpoint The endpoint to which a fetch is made
+ * @param init Init argument to pass to fetch
+ * @returns The result as the given Type or void if an error occured
+ */
+async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<Type | void> {
+  const response = await fetch(endpoint, init);
+  if (!response.ok) {
+    const error = (await response.json()) as Error;
+    console.log(error);
+    return;
+  }
+  const result = (await response.json()) as Type;
+  return result;
+}
+
+/**
  * This function fetches the names of the collections
  * of the database from the daemon.
  *
  * @returns the names of the collections
  */
 export async function fetchCollectionNames(): Promise<string[] | void> {
-  const response = await fetch('/api/collection-names');
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const collections = (await response.json()) as Array<string>;
-    return collections;
-  }
+  return fetchToType<Array<string>>('/api/collection-names');
 }
 
 /**
@@ -33,15 +43,7 @@ export async function fetchCollectionNames(): Promise<string[] | void> {
  * @returns the documents of the collection
  */
 export async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>> | void> {
-  const response = await fetch(`/api/collection/${colName}`);
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const documents = (await response.json()) as Array<Array<Field>>;
-    return documents;
-  }
+  return fetchToType<Array<Array<Field>>>(`/api/collection/${colName}`);
 }
 
 /**
@@ -53,15 +55,7 @@ export async function fetchDocumentsFromCollection(colName: string): Promise<Arr
  * @returns the names of the collections
  */
 export async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string> | void> {
-  const response = await fetch(`/api/new-collection/${colName}`);
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const collections = (await response.json()) as Array<string>;
-    return collections;
-  }
+  return fetchToType<Array<string>>(`/api/new-collection/${colName}`);
 }
 
 /**
@@ -71,17 +65,10 @@ export async function fetchCollectionNamesAfterAddingCollection(colName: string)
  * we want to delete
  */
 export async function fetchDeleteCollection(collectionName: string): Promise<void> {
-  const response = await fetch(`api/delete-collection/${collectionName}`, {
+  const result = await fetchToType<ApiResponse>(`api/delete-collection/${collectionName}`, {
     method: 'delete',
   });
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const result = (await response.json()) as ApiResponse;
-    console.log(result.message);
-  }
+  console.log(result!.message);
 }
 
 /**
@@ -93,19 +80,11 @@ export async function fetchDeleteCollection(collectionName: string): Promise<voi
  * @returns the document added to the collection
  */
 export async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field> | void> {
-  const response = await fetch(`api/insert/${collectionName}`, {
+  return fetchToType<Array<Field>>(`api/insert/${collectionName}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId]),
   });
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const documents = (await response.json()) as Array<Field>;
-    return documents;
-  }
 }
 
 /**
@@ -117,19 +96,12 @@ export async function fetchAddDocument(documentId: Field, collectionName: string
  * which the document lives
  */
 export async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
-  const response = await fetch('api/delete-documents', {
+  const result = await fetchToType<ApiResponse>('api/delete-documents', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName]),
   });
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const result = (await response.json()) as ApiResponse;
-    console.log(result.message);
-  }
+  console.log(result!.message);
 }
 
 /**
@@ -147,18 +119,12 @@ export async function fetchAddField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  const response = await fetch('/api/add-field', {
+  const result = await fetchToType<ApiResponse>('/api/add-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
   });
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-  } else {
-    const result = (await response.json()) as ApiResponse;
-    console.log(result.message);
-  }
+  console.log(result!.message);
 }
 
 /**
@@ -176,19 +142,12 @@ export async function fetchChangeField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  const response = await fetch('/api/mutate-field', {
+  const result = await fetchToType<ApiResponse>('/api/mutate-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
   });
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const result = (await response.json()) as ApiResponse;
-    console.log(result.message);
-  }
+  console.log(result!.message);
 }
 
 /**
@@ -199,19 +158,12 @@ export async function fetchChangeField(
  * @param fieldName the name of the to be deleted field
  */
 export async function fetchDeleteField(documentId: Value, collectionName: string, fieldName: string): Promise<void> {
-  const response = await fetch('api/delete-field', {
+  const message = await fetchToType<string>('api/delete-field', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName, fieldName]),
   });
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const message = (await response.json()) as string;
-    console.log(message);
-  }
+  console.log(message);
 }
 
 /**
@@ -221,13 +173,6 @@ export async function fetchDeleteField(documentId: Value, collectionName: string
  * changes are lost.
  */
 export async function fetchCommit(): Promise<void> {
-  const response = await fetch('api/commit');
-  if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
-    return;
-  } else {
-    const result = (await response.json()) as ApiResponse;
-    console.log(result.message);
-  }
+  const result = await fetchToType<ApiResponse>('api/commit');
+  console.log(result!.message);
 }
