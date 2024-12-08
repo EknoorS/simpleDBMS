@@ -1,4 +1,4 @@
-// @author Arnaud Vauterin, ChatGPT
+// @author Arnaud Vauterin
 // @date 2024-12-2
 
 import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
