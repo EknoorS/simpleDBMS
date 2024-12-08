@@ -1,5 +1,5 @@
 // @author ChatGPT [Rik Robben], Vladislav Morozov
-// @date 2024-11-28
+// @date 2024-12-7
 
 // Almost all code from ChatGPT.
 import { describe, it, beforeEach, afterEach, expect } from 'vitest';
@@ -243,6 +243,46 @@ describe('MockFile crash behavior', () => {
     // Simulate a crash before sync
     mockFile.crash();
     await expect(async () => await mockFile.sync()).rejects.toThrow();
+
+    // After crash, check if sectors contain initial or new data (or a mix)
+    const sector1 = Buffer.alloc(sectorSize);
+    const sector2 = Buffer.alloc(sectorSize);
+
+    // Reopen file after crash
+    await mockFile.open();
+
+    // Read back each sector and check if it matches either the initial or new data
+    await mockFile.read(sector1, 0);
+    await mockFile.read(sector2, sectorSize);
+
+    expect([initialData, newData1].some((buf) => buf.equals(sector1))).toBe(true);
+    expect([initialData, newData2].some((buf) => buf.equals(sector2))).toBe(true);
+  });
+  it('should retain only a subset of writes after a crash (on write)', async () => {
+    await mockFile.create();
+
+    // Write initial data to fill two sectors
+    const initialData = Buffer.alloc(sectorSize, 'A');
+    await mockFile.writev([initialData], 0);
+    await mockFile.writev([initialData], sectorSize);
+    await mockFile.sync();
+
+    // Verify initial data is correctly written and synced
+    const readBuffer = Buffer.alloc(sectorSize);
+    await mockFile.read(readBuffer, 0);
+    expect(readBuffer.equals(initialData)).toBe(true);
+    await mockFile.read(readBuffer, sectorSize);
+    expect(readBuffer.equals(initialData)).toBe(true);
+
+    // Queue new writes without syncing
+    const newData1 = Buffer.alloc(sectorSize, 'B');
+    const newData2 = Buffer.alloc(sectorSize, 'C');
+    await mockFile.writev([newData1], 0); // Write "B" to the first sector
+    await mockFile.writev([newData2], sectorSize); // Write "C" to the second sector
+
+    // Simulate a crash before sync
+    mockFile.crash(1);
+    await expect(async () => await mockFile.writev([], 0)).rejects.toThrow();
 
     // After crash, check if sectors contain initial or new data (or a mix)
     const sector1 = Buffer.alloc(sectorSize);

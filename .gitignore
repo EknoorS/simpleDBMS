@@ -18,3 +18,7 @@ vscode-profile*
 merge-branch.sh
 
 assets/test/random1M.bin
+
+*.db
+*.test
+file.txt
