@@ -14,7 +14,7 @@ type ApiResponse = {
 const mockfile = new MockFile();
 
 await startServer(mockfile).catch((error) => {
-  console.log('Error while trying to start server in server.spec.ts: ', error);
+  console.log('Error while trying to start server in server.test.ts: ', error);
 });
 
 describe('API Endpoints', () => {
