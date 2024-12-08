@@ -86,12 +86,15 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number) {
 }
 
 // Run benchmarks
-const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 }, { n: 100 }, { n: 1000 } /*{ n: 10000 }*/];
+const benchmarks1 = [{ n: 0 }, { n: 1 }, { n: 10 }, { n: 100 } /*,{ n: 1000 } ,{ n: 10000 }*/];
 describe.sequential.each(benchmarks1)(
   `Compare creating and deleting a Collection, Database already having "n" Collections`,
-  async ({ n }) => {
-    const d = await createDatabaseCollectionsForMutating(n);
+  ({ n }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}`, async () => {
+      await createDatabaseCollectionsForMutating(n);
+    });
     bench(`Create + delete Collection ; n=${n}`, async () => {
+      const d = await createDatabaseCollectionsForMutating(n);
       await d.createEmptyCollection('name');
       await d.deleteCollection('name');
     });
@@ -100,9 +103,12 @@ describe.sequential.each(benchmarks1)(
 
 describe.sequential.each(benchmarks1)(
   `Compare creating and deleting a Document, Database already having "n" Documennts in the Collection`,
-  async ({ n }) => {
-    const { database: d, document: doc } = await createDatabaseDocumentsForMutating(n);
+  ({ n }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}`, async () => {
+      await createDatabaseDocumentsForMutating(n);
+    });
     bench(`Create + delete Document ; n=${n}`, async () => {
+      const { database: d, document: doc } = await createDatabaseDocumentsForMutating(n);
       await d.createDocument(doc, 'name');
       await d.deleteDocument(n.toString(), 'name');
     });
@@ -111,9 +117,12 @@ describe.sequential.each(benchmarks1)(
 
 describe.sequential.each(benchmarks1)(
   `Compare adding and deleting a traversable Field, Database already having "n" Documents in the Collection that have that Field`,
-  async ({ n }) => {
-    const d = await createDatabaseFieldsForMutating(n);
+  ({ n }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}`, async () => {
+      await createDatabaseFieldsForMutating(n);
+    });
     bench(`Create + delete Field ; n=${n}`, async () => {
+      const d = await createDatabaseFieldsForMutating(n);
       await d.addField('name', (n - 1).toString(), { name: 'new', value: true });
       await d.deleteField('name', (n - 1).toString(), 'new');
     });
@@ -123,10 +132,13 @@ describe.sequential.each(benchmarks1)(
 let globalValue = 0;
 describe.sequential.each(benchmarks1)(
   `Compare changing value of traversable Field, Database already having "n" Documents in the Collection that have that Field`,
-  async ({ n }) => {
+  ({ n }) => {
     globalValue = 0;
-    const d = await createDatabaseFieldsForMutating(n);
+    bench(`/!/ TO BE EXLCUDED ; n=${n}`, async () => {
+      await createDatabaseFieldsForMutating(n);
+    });
     bench(`Change Field value ; n=${n}`, async () => {
+      const d = await createDatabaseFieldsForMutating(n);
       await d.changeFieldValue('name', (n - 1).toString(), 'population', globalValue);
       globalValue++;
     });
@@ -137,15 +149,18 @@ const benchmarks2 = [
   { n: 0, m: 20, l: 5 },
   { n: 1, m: 20, l: 5 },
   { n: 10, m: 20, l: 5 },
-  { n: 100, m: 20, l: 5 },
+  { n: 20, m: 20, l: 5 },
   /*{ n: 1000, m: 20, l: 5 },
   { n: 10000, m: 20, l: 5 },*/
 ];
 describe.sequential.each(benchmarks2)(
   `Compare getting Database, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const d = await createDatabaseForGetting(n, m, l);
+  ({ n, m, l }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}, m=${m}, l=${l}`, async () => {
+      await createDatabaseForGetting(n, m, l);
+    });
     bench(`Get Database ; n=${n}, m=${m}, l=${l}`, async () => {
+      const d = await createDatabaseForGetting(n, m, l);
       await d.getDatabase();
     });
   },
@@ -155,15 +170,18 @@ const benchmarks3 = [
   { n: 10, m: 0, l: 5 },
   { n: 10, m: 1, l: 5 },
   { n: 10, m: 10, l: 5 },
-  { n: 10, m: 100, l: 5 },
+  { n: 10, m: 50, l: 5 },
   /*{ n: 10, m: 1000, l: 5 },
   { n: 10, m: 10000, l: 5 },*/
 ];
 describe.sequential.each(benchmarks3)(
   `Compare getting Collection, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const d = await createDatabaseForGetting(n, m, l);
+  ({ n, m, l }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}, m=${m}, l=${l}`, async () => {
+      await createDatabaseForGetting(n, m, l);
+    });
     bench(`Get Collection ; n=${n}, m=${m}, l=${l}`, async () => {
+      const d = await createDatabaseForGetting(n, m, l);
       await d.getCollection('0');
     });
   },
@@ -173,20 +191,23 @@ const benchmarks4 = [
   { n: 10, m: 0, l: 5 },
   { n: 10, m: 1, l: 5 },
   { n: 10, m: 10, l: 5 },
-  { n: 10, m: 100, l: 5 },
+  { n: 10, m: 50, l: 5 },
   /*{ n: 10, m: 1000, l: 5 },
   { n: 10, m: 10000, l: 5 },*/
   { n: 10, m: 20, l: 1 },
   { n: 10, m: 20, l: 5 },
   { n: 10, m: 20, l: 10 },
-  /*{ n: 10, m: 20, l: 20 },
-  { n: 10, m: 20, l: 50 },*/
+  { n: 10, m: 20, l: 20 },
+  /*{ n: 10, m: 20, l: 50 },*/
 ];
 describe.sequential.each(benchmarks4)(
   `Compare getting Document, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const d = await createDatabaseForGetting(n, m, l);
+  ({ n, m, l }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}, m=${m}, l=${l}`, async () => {
+      await createDatabaseForGetting(n, m, l);
+    });
     bench(`Get Document ; n=${n}, m=${m}, l=${l}`, async () => {
+      const d = await createDatabaseForGetting(n, m, l);
       await d.getDocument('0', '0');
     });
   },
@@ -202,9 +223,12 @@ const benchmarks5 = [
 ];
 describe.sequential.each(benchmarks5)(
   `Compare getting Field, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const d = await createDatabaseForGetting(n, m, l);
+  ({ n, m, l }) => {
+    bench(`/!/ TO BE EXLCUDED ; n=${n}, m=${m}, l=${l}`, async () => {
+      await createDatabaseForGetting(n, m, l);
+    });
     bench(`Get Field ; n=${n}, m=${m}, l=${l}`, async () => {
+      const d = await createDatabaseForGetting(n, m, l);
       await d.getDocument('0', '0');
     });
   },
