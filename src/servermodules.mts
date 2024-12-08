@@ -244,8 +244,6 @@ export async function joinOnTraversables(
   let cursor2Moved: boolean = false;
 
   while (!((cursor1.isDoneTraversing() && currentValue1 !== currentValue2) || cursor2.isDoneTraversing())) {
-
-
     if (!cursor1.isDoneTraversing()) {
       currentDoc1 = (await cursor1.retrieveDocument()) as Document;
       currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
@@ -276,7 +274,9 @@ export async function joinOnTraversables(
       // If consecutive values for collection2 are equal, join all of the documents with this value to oldDoc1
       while (currentValue2 === oldValue2 && !cursor2.isDoneTraversing()) {
         if (documentValuesMatching(currentDoc2 as Document, oldDoc1 as Document, otherFieldNameMap)) {
-          joinedCollection.documents.add(joinDocumentsOn(oldDoc1 as Document, currentDoc2 as Document, allFieldNameMap));
+          joinedCollection.documents.add(
+            joinDocumentsOn(oldDoc1 as Document, currentDoc2 as Document, allFieldNameMap),
+          );
         }
         await cursor2.advanceCursor();
         currentDoc2 = await cursor2.retrieveDocument();

@@ -114,12 +114,16 @@ describe('test joining', () => {
   it('throw error when fieldnames non existent', () => {
     const joinMap1 = new Map<string, string>();
     joinMap1.set('pid', 'nonExistentFieldName');
-    expect(() => {servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap1)}).toThrowError();
+    expect(() => {
+      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap1);
+    }).toThrowError();
 
     const joinMap2 = new Map<string, string>();
     joinMap2.set('nonExistentFieldName', 'id');
-    expect(() => {servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap2)}).toThrowError();
-  })
+    expect(() => {
+      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap2);
+    }).toThrowError();
+  });
 
   it('joining collections on traversables with unique values', async () => {
     const setup = await setupDatabase();
@@ -230,7 +234,7 @@ describe('test joining', () => {
       documents: new Set<Document>([
         createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
         createDocument(createField('id', 3), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 2), createField('val1', 3))
+        createDocument(createField('id', 4), createField('id_2', 2), createField('val1', 3)),
       ]),
     };
 
@@ -247,7 +251,6 @@ describe('test joining', () => {
 
     // Collection2 has equal amount of Documents
     await db.createDocument(createDocument(createField('id', 4), createField('val2', 6)), 'coll2');
-
 
     const joinedCollection2 = await servermodules.joinOnTraversables(
       db,
@@ -297,7 +300,7 @@ describe('test joining', () => {
       documents: new Set<Document>([
         createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
         createDocument(createField('id', 2), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3))
+        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3)),
       ]),
     };
 
@@ -936,40 +939,59 @@ describe('test helper functions', () => {
   });
 
   it('get value of field', () => {
-    expect(servermodules.getValueOfField(doc1, 'id')).toBe("Paris");
+    expect(servermodules.getValueOfField(doc1, 'id')).toBe('Paris');
     expect(servermodules.getValueOfField(doc1, 'nonExistentField')).toBe(undefined);
   });
 
   it('document values matching', () => {
-    expect(servermodules.documentValuesMatching(doc1, doc2, new Map<string, string>([["id", "id"],["Population", "Population"]]))).toBeTruthy();
-    expect(servermodules.documentValuesMatching(doc1, doc2, new Map<string, string>([["id", "id"],["Population", "Population"],["Is_capital", "Is_capital"]]))).toBeFalsy();
+    expect(
+      servermodules.documentValuesMatching(
+        doc1,
+        doc2,
+        new Map<string, string>([
+          ['id', 'id'],
+          ['Population', 'Population'],
+        ]),
+      ),
+    ).toBeTruthy();
+    expect(
+      servermodules.documentValuesMatching(
+        doc1,
+        doc2,
+        new Map<string, string>([
+          ['id', 'id'],
+          ['Population', 'Population'],
+          ['Is_capital', 'Is_capital'],
+        ]),
+      ),
+    ).toBeFalsy();
   });
 
   it('deepclones', () => {
-    const field: Field = {name: 'number', value: 5};
+    const field: Field = { name: 'number', value: 5 };
     const fieldClone: Field = servermodules.cloneField(field);
-    expect(field === fieldClone).toBeFalsy()
-    expect(fieldsEqual(field, fieldClone)).toBeTruthy()
+    expect(field === fieldClone).toBeFalsy();
+    expect(fieldsEqual(field, fieldClone)).toBeTruthy();
 
     const doc1Clone: Document = servermodules.deepCloneDocument(doc1);
-    expect(doc1 === doc1Clone).toBeFalsy()
-    expect(documentsEqual(doc1, doc1Clone)).toBeTruthy()
+    expect(doc1 === doc1Clone).toBeFalsy();
+    expect(documentsEqual(doc1, doc1Clone)).toBeTruthy();
     for (const originalField of doc1) {
       for (const cloneField of doc1Clone) {
-        expect(originalField === cloneField).toBeFalsy()
+        expect(originalField === cloneField).toBeFalsy();
       }
     }
 
     const collClone: Collection = servermodules.deepCloneCollection(coll);
-    expect(coll === collClone).toBeFalsy()
-    expect(collectionsEqual(coll, collClone)).toBeTruthy()
+    expect(coll === collClone).toBeFalsy();
+    expect(collectionsEqual(coll, collClone)).toBeTruthy();
     expect(coll.name).toBe(collClone.name);
     for (const originalDocument of coll.documents) {
       for (const cloneDocument of collClone.documents) {
-        expect(originalDocument === cloneDocument).toBeFalsy()
+        expect(originalDocument === cloneDocument).toBeFalsy();
         for (const originalField of originalDocument) {
           for (const cloneField of cloneDocument) {
-            expect(originalField === cloneField).toBeFalsy()
+            expect(originalField === cloneField).toBeFalsy();
           }
         }
       }
