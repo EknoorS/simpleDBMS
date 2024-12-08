@@ -221,7 +221,7 @@ export async function joinOnTraversables(
   otherFieldNameMap: Map<string, string>,
 ): Promise<Collection> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
-  let cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey, true);
+  const cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey, true);
   const cursor2 = await db.createCursor(collectionName2, travFieldName2, btreeKey, true);
   const allFieldNameMap: Map<string, string> = new Map(otherFieldNameMap);
   allFieldNameMap.set(travFieldName2, travFieldName1);
@@ -231,86 +231,56 @@ export async function joinOnTraversables(
     documents: new Set<Document>(),
   };
 
-  let oldDoc1: Document | undefined = undefined;
-  let oldValue1: Value | undefined = undefined;
-  let oldValue2: Value | undefined = undefined;
-  let currentValue1: Value | undefined = undefined;
-  let currentValue2: Value | undefined = undefined;
+  let currentDoc1: Document | undefined = await cursor1.retrieveDocument();
+  let currentDoc2: Document | undefined = await cursor2.retrieveDocument();
+  let currentValue1: Value = getValueOfField(currentDoc1 as Document, travFieldName1) as Value;
+  let currentValue2: Value = getValueOfField(currentDoc2 as Document, travFieldName2) as Value;
 
-  let currentDoc1: Document | undefined = undefined;
-  let currentDoc2: Document | undefined = undefined;
-
-  let cursor1Moved: boolean = false;
-  let cursor2Moved: boolean = false;
-
-  while (!((cursor1.isDoneTraversing() && currentValue1 !== currentValue2) || cursor2.isDoneTraversing())) {
-    if (!cursor1.isDoneTraversing()) {
-      currentDoc1 = (await cursor1.retrieveDocument()) as Document;
-      currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
-    }
-    currentDoc2 = (await cursor2.retrieveDocument()) as Document;
-    currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
-
-    if (currentValue1 === oldValue1 && cursor1Moved) {
-      cursor1Moved = false;
-      cursor2Moved = false;
-      // if consecutive values for collection1 are equal, join all of the documents with this value to currentDoc2, advance cursor2 and create a new cursor1 at the beginning of this value
-      while (currentValue1 === oldValue1 && !cursor1.isDoneTraversing()) {
-        if (documentValuesMatching(currentDoc2, currentDoc1 as Document, otherFieldNameMap)) {
-          joinedCollection.documents.add(joinDocumentsOn(currentDoc1 as Document, currentDoc2, allFieldNameMap));
-        }
-        await cursor1.advanceCursor();
-        currentDoc1 = await cursor1.retrieveDocument();
-        if (currentDoc1 !== undefined) {
-          currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
-        }
+  while (!(cursor1.isDoneTraversing() || cursor2.isDoneTraversing())) {
+    const compare: number = compareValues(currentValue1, currentValue2);
+    if (compare < 0) {
+      // First value is smaller, advance first cursor
+      await cursor1.advanceCursor();
+      currentDoc1 = await cursor1.retrieveDocument();
+      if (currentDoc1 !== undefined) {
+        currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
       }
-      const btreeKeyConsecVal: FieldBTreeKey = { value: oldValue1 as Value, id: false }; // FieldBTreeKey placing cursor at the beginning of this value
-      cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKeyConsecVal, true);
-      oldValue2 = currentValue2;
+    } else if (compare > 0) {
+      // Second value is smaller, advance second cursor
       await cursor2.advanceCursor();
-    } else if (currentValue2 === oldValue2 && cursor2Moved) {
-      cursor2Moved = false;
-      // If consecutive values for collection2 are equal, join all of the documents with this value to oldDoc1
-      while (currentValue2 === oldValue2 && !cursor2.isDoneTraversing()) {
-        if (documentValuesMatching(currentDoc2 as Document, oldDoc1 as Document, otherFieldNameMap)) {
-          joinedCollection.documents.add(
-            joinDocumentsOn(oldDoc1 as Document, currentDoc2 as Document, allFieldNameMap),
-          );
-        }
-        await cursor2.advanceCursor();
-        currentDoc2 = await cursor2.retrieveDocument();
-        if (currentDoc2 !== undefined) {
-          currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
-        }
+      currentDoc2 = await cursor2.retrieveDocument();
+      if (currentDoc2 !== undefined) {
+        currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
       }
     } else {
-      const compare: number = compareValues(currentValue1 as Value, currentValue2);
-      if (compare < 0) {
-        // First value is smaller, advance first cursor
+      const compValue = currentValue1;
+      const equalDocuments1 = new Set<Document>([]);
+      const equalDocuments2 = new Set<Document>([]);
+
+      while (currentValue1 === compValue && !cursor1.isDoneTraversing()) {
+        equalDocuments1.add(currentDoc1!);
         await cursor1.advanceCursor();
         currentDoc1 = await cursor1.retrieveDocument();
         if (currentDoc1 !== undefined) {
           currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
         }
-      } else if (compare > 0) {
-        // Second value is smaller, advance second cursor
-        oldValue2 = currentValue2;
+      }
+
+      while (currentValue2 === compValue && !cursor2.isDoneTraversing()) {
+        equalDocuments2.add(currentDoc2!);
         await cursor2.advanceCursor();
         currentDoc2 = await cursor2.retrieveDocument();
         if (currentDoc2 !== undefined) {
           currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
         }
-        cursor2Moved = true;
-      } else {
-        // Values are equal, add to joined collection
-        if (documentValuesMatching(currentDoc2, currentDoc1 as Document, otherFieldNameMap)) {
-          joinedCollection.documents.add(joinDocumentsOn(currentDoc1 as Document, currentDoc2, allFieldNameMap));
+      }
+
+      for (const doc1 of equalDocuments1) {
+        for (const doc2 of equalDocuments2) {
+          if (documentValuesMatching(doc2, doc1, otherFieldNameMap)) {
+            joinedCollection.documents.add(joinDocumentsOn(doc1, doc2, allFieldNameMap));
+          }
         }
-        oldValue1 = currentValue1;
-        oldDoc1 = currentDoc1 as Document;
-        await cursor1.advanceCursor();
-        cursor1Moved = true;
       }
     }
   }
