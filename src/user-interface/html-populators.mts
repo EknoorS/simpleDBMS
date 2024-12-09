@@ -9,6 +9,7 @@ import {
   fetchDeleteDocument,
   fetchAddDocument,
   fetchStartIterator,
+  fetchNextIterator,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -559,20 +560,29 @@ export async function handleIterateClick() {
   }
   const startValueInputBox = document.getElementById('iterate-start-value-input-box') as HTMLInputElement;
   const startValue = stringToValue(startValueInputBox.value);
-  try {
-    const doc = await fetchStartIterator(colName, startValue, fieldName, sortOrder);
-    if (doc) {
-      populateDocument(documentList, doc);
-    }
-  } catch {
-    console.log('jaja');
+  const doc = await fetchStartIterator(colName, startValue, fieldName, sortOrder);
+  if (doc) {
+    populateDocument(documentList, doc);
   }
 
   //add next button
   const nextButton = document.createElement('button');
   nextButton.textContent = 'Next';
   nextButton.addEventListener('mousedown', () => {
-    console.log('next clicked');
+    void (async () => {
+      const doc = await fetchNextIterator();
+      documentList.innerHTML = '';
+      if (doc) {
+        if (typeof doc !== 'string') {
+          populateDocument(documentList, doc);
+        } else {
+          const docs = await fetchDocumentsFromCollection(getActiveCollectionName());
+          if (docs) {
+            populateDocuments(docs);
+          }
+        }
+      }
+    })();
   });
   addDocButtonDiv.appendChild(nextButton);
 }

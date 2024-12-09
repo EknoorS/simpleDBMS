@@ -8,6 +8,11 @@ type ApiResponse = {
   message: string;
 };
 
+type NextIteratorResponse = {
+  message: string;
+  document: Array<Field>;
+};
+
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
  *
@@ -191,4 +196,17 @@ export async function fetchStartIterator(
       SortOrder: SortOrder,
     }),
   });
+}
+
+export async function fetchNextIterator(): Promise<Array<Field> | string | void> {
+  const response = await fetchToType<NextIteratorResponse>('api/traverse/next');
+  if (response) {
+    if (response.message === 'There is a next') {
+      return response.document;
+    } else {
+      return response.message;
+    }
+  } else {
+    return response;
+  }
 }
