@@ -44,7 +44,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
    *
    */
   app.get('/', (_req, res) => {
-    res.sendFile('index.html', { root: path.join(__dirname, '../src/user-interface') }); // Adjust path to locate index.html
+    res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
   });
 
   /** get collection-name
