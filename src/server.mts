@@ -246,7 +246,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
     try {
       const document = await db.getDocument(documentId, collectionName);
-      if (document instanceof Set) {
+      if (document) {
         res.json([...document]);
         return;
       } else {
@@ -263,6 +263,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     fieldName: string;
     sortOrder: boolean; // or string, depending on the application
   }
+
   let globalCursor: Cursor | undefined = undefined; //global?
   app.post('/api/traverse/start', async (req, res) => {
     const body = req.body as RequestBody;
@@ -274,7 +275,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const btreeKey: FieldBTreeKey = { value: startValue, id: false };
     globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
     const result = await globalCursor.retrieveDocument();
-    if (result instanceof Set) {
+    if (result) {
       res.json([...result]);
       return;
     } else {
@@ -283,11 +284,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
   });
   app.get('/api/traverse/next', async (_req, res) => {
     if (globalCursor !== undefined) {
+      await globalCursor.advanceCursor();
       if (!globalCursor.isDoneTraversing()) {
-        await globalCursor.advanceCursor();
         const result = await globalCursor.retrieveDocument();
 
-        if (result instanceof Document) {
+        if (result) {
           res.json({ document: [...result], message: 'There is a next' });
           return;
         } else {

@@ -283,4 +283,12 @@ describe('API Endpoints', () => {
     const message = (await response.json()) as ApiResponse;
     expect(message.message).toContain(`commit made`);
   });
+
+  it('should create a new collection for traversing', async () => {
+    const collectionName = 'traverseCollection';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(201);
+    const updatedCollectionNames = await response.json();
+    expect(updatedCollectionNames).toContain(collectionName);
+  });
 });
