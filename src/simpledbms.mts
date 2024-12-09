@@ -427,6 +427,7 @@ export class Database {
         );
     }
   }
+  /* c8 ignore next */
   /* Cursor */
   /**
    * Creates a Cursor object to traverse a certain field of a certain collection
