@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-10-21
+// @date 2024-12-2
 
 import type { ByteString } from './bytestring.mjs';
 import type { VirtualAddress } from './freeblockfile.mjs';
@@ -22,4 +22,30 @@ export function pointerToBytes(value: VirtualAddress): ByteString {
 
 export function bytesToPointer(startBuffer: ByteString): VirtualAddress {
   return startBuffer.readDoubleLE();
+}
+
+/**
+ * Usage:
+ * const lock: AsyncLock = [];
+ *
+ * In async function:
+ *  await lockAcquire(lock);
+ *  problematic code ...
+ *  lockRelease(lock);
+ */
+export type AsyncLock = (() => void)[]; // Fully released lock is just an empty array
+
+const nothing = () => {};
+
+export function lockAcquire(l: AsyncLock): Promise<void> {
+  if (l.length === 0) {
+    l.push(nothing);
+    return undefined as unknown as Promise<void>;
+  } else {
+    return new Promise((res, _rej) => l.push(res));
+  }
+}
+
+export function lockRelease(l: AsyncLock): void {
+  l.pop()!(); // Error if released before aquirings
 }
