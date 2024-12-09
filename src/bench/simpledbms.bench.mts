@@ -172,7 +172,7 @@ describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
   );
 });
 
-describe.each([1, 10, 100, 1000, 10000])(`get database (#colls)`, (n) => {
+describe.each([1, 10, 100, 1000])(`get database (#colls)`, (n) => {
   bench(
     `get database (#colls) n=${n}`,
     () => {
