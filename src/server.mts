@@ -6,7 +6,20 @@ import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
-import { type File } from './file.mjs';
+import { RealFile, type File } from './file.mjs';
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
+  const __dirname = path.dirname(__filename); // get the name of the directory
+  const tempFilePath = path.join(__dirname, 'database.db');
+  const realFile = new RealFile(tempFilePath);
+
+  while (true) {
+    await startServer(realFile).catch((error) => {
+      console.log('Error running the server ', error);
+    });
+  }
+}
 
 export type traverseBody = {
   startValue: Value; // or the expected type, e.g., number
