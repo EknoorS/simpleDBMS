@@ -598,6 +598,40 @@ export class Database {
     }
     return result;
   }
+  /* Visualize */
+  /**
+   * Get all the names of all the collections in the DataBase, without their contents
+   *
+   * @returns a set of collection names
+   */
+  public async visualizeBTrees(): Promise<void> {
+    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
+    console.log(`Collection BTree\n`);
+    console.log(await collectionsBTree.visualize());
+    let collectionKeyValue = await collectionsBTree.next();
+    while (collectionKeyValue !== undefined) {
+      const collectionName = collectionKeyValue[0];
+      const collectionZeroBlockAddress = collectionKeyValue[1];
+      if (collectionZeroBlockAddress === undefined)
+        /* c8 ignore next */
+        throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+      const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
+
+      const indexBTreeRoot = bytesToPointer(
+        collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
+      );
+      const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
+      console.log(`Index BTree of Collection "${collectionName}"\n`);
+      console.log(await indexBTree.visualize());
+      const documentBTreeRoot = bytesToPointer(collectionZeroBlockData.subarray(0, VIRTUAL_ADDRESS_LENGTH));
+      const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+      console.log(`Document BTree of Collection "${collectionName}"\n`);
+      console.log(await documentBTree.visualize());
+
+      const hint = collectionKeyValue[2];
+      collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
+    }
+  }
   /* Private methods - BTree helper functions */
   /**
    * Delete a BTree of a traversable Field

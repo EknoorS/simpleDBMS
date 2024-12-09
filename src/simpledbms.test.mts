@@ -884,6 +884,23 @@ describe('Database: edge cases', () => {
     await cursor2.advanceCursor();
     await cursor3.advanceCursor();
   });
+  test('different end values of cursor object', async () => {
+    const file = new MockFile();
+    await file.open();
+    const database = await Database.open(file);
+
+    for (let i = 0; i < 20; i++) {
+      await database.createEmptyCollection(i.toString());
+
+      for (let j = 0; j < 20; j++) {
+        const field = { name: 'id', value: j.toString() };
+        const doc = new Set<Field>();
+        doc.add(field);
+        await database.createDocument(doc, i.toString());
+      }
+    }
+    await database.visualizeBTrees();
+  });
 });
 
 // This to skip lines:
