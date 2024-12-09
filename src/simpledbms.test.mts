@@ -10,8 +10,9 @@ import {
   type Field,
   type Value,
 } from './simpledbms.mjs';
-import { MockFile } from './file.mjs';
+import { MockFile, RealFile } from './file.mjs';
 import { PageTableFile } from './freeblockfile.mjs';
+import path from 'node:path';
 
 // Helper functions
 const createField = (name: string, value: Value): Field => ({ name, value });
@@ -900,6 +901,58 @@ describe('Database: edge cases', () => {
       }
     }
     await database.visualizeBTrees();
+  });
+  test('create delete repeat', async () => {
+    const filePath = path.join(__dirname, 'bench-file-1.test');
+    const file = new RealFile(filePath);
+    await file.create();
+    await file.truncate(0);
+
+    const database = await Database.open(file);
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
   });
 });
 
