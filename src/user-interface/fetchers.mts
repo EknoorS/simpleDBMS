@@ -7,7 +7,7 @@ import { AlertUser } from './html-populators.mjs';
 type ApiResponse = {
   message: string;
 };
-type NextIteratorResponse = {
+export type NextIteratorResponse = {
   message: string;
   document: Array<Field>;
 };

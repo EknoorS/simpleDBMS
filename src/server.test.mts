@@ -3,9 +3,10 @@
 
 import { describe, it, expect, afterAll } from 'vitest';
 import fetch from 'node-fetch';
-import { startServer } from './server.mjs';
+import { startServer, type traverseBody } from './server.mjs';
 import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
+import type { NextIteratorResponse } from './user-interface/fetchers.mjs';
 
 type ApiResponse = {
   message: string;
@@ -290,5 +291,72 @@ describe('API Endpoints', () => {
     expect(response.status).toBe(201);
     const updatedCollectionNames = await response.json();
     expect(updatedCollectionNames).toContain(collectionName);
+  });
+
+  it('should insert 10 document into a collection', async () => {
+    const collectionName = 'traverseCollection';
+
+    for (let i = 0; i < 10; i++) {
+      const document: Array<Field> = [
+        { name: 'id', value: i },
+        { name: 'Population', value: i * 100 },
+      ];
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('traverse', async () => {
+    const requestBody: traverseBody = {
+      startValue: 5,
+      collectionName: 'traverseCollection',
+      fieldName: 'id',
+      sortOrder: true, // dit zal stijgend zijn
+    };
+
+    const response = await fetch(`${baseUrl}/api/traverse/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(200);
+    const serverResponse = await response.json();
+
+    // Act
+    const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([5, 'traverseCollection']),
+    });
+    const document = (await responseForDocument.json()) as Array<Field>;
+
+    expect(serverResponse).toEqual(expect.arrayContaining(document));
+  });
+
+  it('next', async () => {
+    for (let i = 6; i < 10; i++) {
+      const response = await fetch(`${baseUrl}/api/traverse/next`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(response.status).toBe(200);
+      const serverResponse = (await response.json()) as NextIteratorResponse;
+
+      // Act
+      const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify([i, 'traverseCollection']),
+      });
+      const document = (await responseForDocument.json()) as Array<Field>;
+
+      expect(serverResponse.document).toEqual(expect.arrayContaining(document));
+    }
   });
 });
