@@ -14,6 +14,7 @@ export interface File {
    * The maximum N such that writes of size N at offsets that are multiples of N are atomic.
    */
   readonly sectorSize: number;
+  isOpen(): boolean;
   /**
    * Creates file for reading and writing
    */
@@ -83,6 +84,10 @@ export class RealFile implements File {
   public constructor(filePath: string) {
     this.filePath = filePath;
     this.fileHandle = null;
+  }
+
+  public isOpen() {
+    return this.fileHandle !== null;
   }
 
   public async create() {
@@ -164,6 +169,10 @@ export class MockFile implements File {
     this.sectorSize = sectorSize;
     this.size = 0;
     this.opened = false;
+  }
+
+  public isOpen() {
+    return this.opened;
   }
 
   public create() {

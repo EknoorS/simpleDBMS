@@ -5,10 +5,12 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Database, type Field, type Value } from './simpledbms.mjs';
+import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
 import { type File } from './file.mjs';
 
 export async function startServer(databaseFile: File) {
+  //let finish: ()=>void;
+  //const finishP = new Promise<void>((res, _rej)=> finish = res)
   const app = express();
   const port = 3000;
 
@@ -26,12 +28,13 @@ export async function startServer(databaseFile: File) {
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
 
-  try {
-    await databaseFile.open();
-  } catch {
-    await databaseFile.create();
+  if (!databaseFile.isOpen()) {
+    try {
+      await databaseFile.open();
+    } catch {
+      await databaseFile.create();
+    }
   }
-
   const db: Database = await Database.open(databaseFile);
 
   /**
@@ -58,6 +61,7 @@ export async function startServer(databaseFile: File) {
     } catch (error) {
       console.error('Error fetching collection names:', error);
       res.status(400).json({ error: 'Failed to fetch collection names' });
+     
     }
   });
 
@@ -81,6 +85,7 @@ export async function startServer(databaseFile: File) {
     } catch (error) {
       console.error('Error fetching collection documents: ', error);
       res.status(500).json({ error: 'Failed to fetch collection documents' });
+     
     }
   });
 
@@ -103,6 +108,7 @@ export async function startServer(databaseFile: File) {
       res.status(201).json(Array.from(collectionNames));
     } catch (error) {
       res.status(400).json({ message: error });
+      
     }
   });
 
@@ -137,6 +143,7 @@ export async function startServer(databaseFile: File) {
       res.status(200).json(Array.from(fieldSet));
     } catch (error) {
       res.status(500).json({ message: error });
+      
     }
   });
 
@@ -168,6 +175,7 @@ export async function startServer(databaseFile: File) {
       res.json({ message: 'Field added succesfully' });
     } catch (error) {
       res.status(400).json({ message: error });
+     
     }
   });
 
@@ -179,6 +187,7 @@ export async function startServer(databaseFile: File) {
       res.json({ message: `Collection ${collectionName} deleted succesfully` });
     } catch (error) {
       res.status(400).json({ message: error });
+      
     }
   });
 
@@ -194,6 +203,7 @@ export async function startServer(databaseFile: File) {
       res.json({ message: 'Documents deleted successfully' });
     } catch (error) {
       res.status(400).json({ message: error });
+      
     }
   });
 
@@ -227,6 +237,7 @@ export async function startServer(databaseFile: File) {
           .json({ message: `field retrieved ${storedValue} from database after changing the value to ${newValue}` });
     } catch (error) {
       res.status(400).json({ message: error });
+     
     }
     return;
   });
@@ -251,8 +262,64 @@ export async function startServer(databaseFile: File) {
       }
     } catch (error) {
       res.status(400).json({ message: error });
+     
     }
   });
+
+  interface RequestBody {
+    startValue: string; // or the expected type, e.g., number
+    collectionName: string;
+    fieldName: string;
+    sortOrder: boolean; // or string, depending on the application
+  }
+  let globalCursor: Cursor | undefined = undefined; //global?
+  app.post('/api/traverse/start', async (req, res) => {
+    const body = req.body as RequestBody;
+    const startValue = body.startValue;
+    const collectionName = body.collectionName;
+    const fieldName = body.fieldName;
+    const sortOrder = body.sortOrder;
+
+    const btreeKey: FieldBTreeKey = { value: startValue, id: false };
+    globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+    const result = await globalCursor.retrieveDocument();
+    if (result instanceof Set) {
+      res.json([...result]);
+      return;
+    } else {
+      res.status(400).json({ message: 'Document is invalid' });
+    }
+  });
+  app.get('/api/traverse/next', async (_req, res) => {
+    if (globalCursor !== undefined) {
+      if (!globalCursor.isDoneTraversing()) {
+        await globalCursor.advanceCursor();
+        const result = await globalCursor.retrieveDocument();
+
+        if (result instanceof Document) {
+          res.json([...result]);
+          return;
+        } else {
+          res.status(400).json({ message: 'Document is invalid' });
+          return;
+        }
+      } else {
+        res.json({ message: 'Done traversing' });
+        return;
+      }
+    } else {
+      res.status(400).json({ message: 'cursor not initialised' });
+      return;
+    }
+  });
+
+  /*
+  // maak een error handler. Dit wordt opgeroepen na  door express zelf. Daarin moet ik server.close oproepen en in de close moet ik finish() executen om server.ts opnieuw laten uitvoeren
+  () => {
+    // send error to client (pbb automatic)
+    // print error to console
+    finish();
+  }*/
 
   // Cleanup logic
   const cleanup = async () => {
@@ -285,4 +352,5 @@ export async function startServer(databaseFile: File) {
       process.exit(1);
     });
   });
+  //return finishP;
 }

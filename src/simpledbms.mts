@@ -690,7 +690,7 @@ export class Database {
     throw new Error("Field with given name doesn't exist");
   }
 }
-class Cursor {
+export class Cursor {
   private collectionName: string;
   private btree: BTree<FieldBTreeKey, void>;
   private current?: FieldBTreeKey;
