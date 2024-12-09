@@ -61,7 +61,6 @@ export async function startServer(databaseFile: File) {
     } catch (error) {
       console.error('Error fetching collection names:', error);
       res.status(400).json({ error: 'Failed to fetch collection names' });
-     
     }
   });
 
@@ -85,7 +84,6 @@ export async function startServer(databaseFile: File) {
     } catch (error) {
       console.error('Error fetching collection documents: ', error);
       res.status(500).json({ error: 'Failed to fetch collection documents' });
-     
     }
   });
 
@@ -108,7 +106,6 @@ export async function startServer(databaseFile: File) {
       res.status(201).json(Array.from(collectionNames));
     } catch (error) {
       res.status(400).json({ message: error });
-      
     }
   });
 
@@ -143,7 +140,6 @@ export async function startServer(databaseFile: File) {
       res.status(200).json(Array.from(fieldSet));
     } catch (error) {
       res.status(500).json({ message: error });
-      
     }
   });
 
@@ -175,7 +171,6 @@ export async function startServer(databaseFile: File) {
       res.json({ message: 'Field added succesfully' });
     } catch (error) {
       res.status(400).json({ message: error });
-     
     }
   });
 
@@ -187,7 +182,6 @@ export async function startServer(databaseFile: File) {
       res.json({ message: `Collection ${collectionName} deleted succesfully` });
     } catch (error) {
       res.status(400).json({ message: error });
-      
     }
   });
 
@@ -203,7 +197,6 @@ export async function startServer(databaseFile: File) {
       res.json({ message: 'Documents deleted successfully' });
     } catch (error) {
       res.status(400).json({ message: error });
-      
     }
   });
 
@@ -237,7 +230,6 @@ export async function startServer(databaseFile: File) {
           .json({ message: `field retrieved ${storedValue} from database after changing the value to ${newValue}` });
     } catch (error) {
       res.status(400).json({ message: error });
-     
     }
     return;
   });
@@ -262,7 +254,6 @@ export async function startServer(databaseFile: File) {
       }
     } catch (error) {
       res.status(400).json({ message: error });
-     
     }
   });
 
