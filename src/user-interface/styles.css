@@ -73,6 +73,11 @@ body {
   padding: 5px;
 }
 
+.field-value[empty='true'] {
+  padding: 5px;
+  background-color: #aaaaaa;
+}
+
 .fields-section label {
   display: block;
   margin-bottom: 5px;
@@ -226,7 +231,7 @@ button[active='true'] {
   margin: 0.2rem 0;
   padding: 0.5rem;
   width: 100%;
-  background-color: #a8a8a8;
+  background-color: #aaaaaa;
   border: 1px solid #ccc;
   cursor: pointer;
 }
