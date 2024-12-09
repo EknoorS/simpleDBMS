@@ -1,11 +1,11 @@
 // @author Petar Vitorac
 // @date 2024-10-21
 
-import { describe, bench, beforeEach, test } from 'vitest';
-import { BPlusTree, MockBTree, OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from '../btree.mjs';
+import { describe, bench } from 'vitest';
+import { OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from '../btree.mjs';
 import { BLOCK_SIZE, PageTableFile, type BlockFile } from '../freeblockfile.mjs';
 import type { ByteString } from '../bytestring.mjs';
-import { MockFile, RealFile } from '../file.mjs';
+import { RealFile } from '../file.mjs';
 import type { BTreeInterface } from '../btree.mjs';
 
 function lattice(
@@ -75,16 +75,16 @@ describe.each(lattice([TwoThreeBTree, OptimallyFilledBPlusTree], [100, 1000, 100
   });
 
   bench(`50 times next on ${t.name} with ${n} elements`, async () => {
-    let [key, value, hint]: [string?, string?, number?] = [undefined, undefined, undefined];
+    let [key, _, hint]: [string?, string?, number?] = [undefined, undefined, undefined];
     for (let i = 0; i < 100; i++) {
-      [key, value, hint] = await tree.next(key, hint);
+      [key, _, hint] = await tree.next(key, hint);
     }
   });
 
   bench(`50 times prev on ${t.name} with ${n} elements`, async () => {
-    let [key, value, hint]: [string?, string?, number?] = [undefined, undefined, undefined];
+    let [key, _, hint]: [string?, string?, number?] = [undefined, undefined, undefined];
     for (let i = 0; i < 100; i++) {
-      [key, value, hint] = await tree.prev(key, hint);
+      [key, _, hint] = await tree.prev(key, hint);
     }
   });
 
