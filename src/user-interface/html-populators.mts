@@ -113,13 +113,12 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
       fieldDiv.appendChild(checkbox);
       fieldDiv.appendChild(label);
       fieldsContainer.appendChild(fieldDiv);
-
-      const fieldOption = document.createElement('option');
-      fieldOption.setAttribute('id', 'field-option-iterate-' + field);
-      fieldOption.setAttribute('value', field);
-      fieldOption.textContent = field;
-      fieldsSelectorIterate.appendChild(fieldOption);
     }
+    const fieldOption = document.createElement('option');
+    fieldOption.setAttribute('id', 'field-option-iterate-' + field);
+    fieldOption.setAttribute('value', field);
+    fieldOption.textContent = field;
+    fieldsSelectorIterate.appendChild(fieldOption);
   });
 }
 
@@ -550,10 +549,11 @@ export async function handleIterateClick() {
   const colName = getActiveCollectionName();
   const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
   const fieldName = fieldsSelectorIterate.value;
+  checkFieldBox(fieldName);
   const ADSelectorIterate = document.getElementById('a-d-iterate') as HTMLSelectElement;
   const AD = ADSelectorIterate.value;
   let sortOrder = true;
-  if (AD === 'Ascending') {
+  if (AD === 'ascending') {
     sortOrder = true;
   } else {
     sortOrder = false;
@@ -570,11 +570,11 @@ export async function handleIterateClick() {
   nextButton.textContent = 'Next';
   nextButton.addEventListener('mousedown', () => {
     void (async () => {
-      const doc = await fetchNextIterator();
+      const response = await fetchNextIterator();
       documentList.innerHTML = '';
-      if (doc) {
-        if (typeof doc !== 'string') {
-          populateDocument(documentList, doc);
+      if (response) {
+        if (typeof response !== 'string') {
+          populateDocument(documentList, response);
         } else {
           const docs = await fetchDocumentsFromCollection(getActiveCollectionName());
           if (docs) {
@@ -629,6 +629,19 @@ export function checkFieldBoxes(fields: Array<string>): void {
     const temp = label.getAttribute('id');
     const id = temp ? temp : '';
     if (setOfFields.has(id)) {
+      const inputBox = div.getElementsByTagName('input')[0];
+      inputBox.checked = true;
+    }
+  });
+}
+
+export function checkFieldBox(field: string): void {
+  const fieldsContainer = document.getElementById('fields') as HTMLDivElement;
+  Array.from(fieldsContainer.getElementsByTagName('div')).forEach((div) => {
+    const label = div.getElementsByTagName('label')[0];
+    const temp = label.getAttribute('id');
+    const id = temp ? temp : '';
+    if (id === field) {
       const inputBox = div.getElementsByTagName('input')[0];
       inputBox.checked = true;
     }

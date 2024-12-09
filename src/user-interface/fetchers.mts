@@ -7,7 +7,6 @@ import { AlertUser } from './html-populators.mjs';
 type ApiResponse = {
   message: string;
 };
-
 type NextIteratorResponse = {
   message: string;
   document: Array<Field>;
@@ -184,7 +183,7 @@ export async function fetchStartIterator(
   colName: string,
   startValue: Value,
   fieldName: string,
-  SortOrder: boolean,
+  sortOrder: boolean,
 ): Promise<Array<Field> | void> {
   return fetchToType<Array<Field>>('/api/traverse/start', {
     method: 'POST',
@@ -193,7 +192,7 @@ export async function fetchStartIterator(
       collectionName: colName,
       fieldName: fieldName,
       startValue: startValue,
-      SortOrder: SortOrder,
+      sortOrder: sortOrder,
     }),
   });
 }
