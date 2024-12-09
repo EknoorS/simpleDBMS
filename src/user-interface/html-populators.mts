@@ -164,7 +164,7 @@ export function populateHeader(): void {
   documentHeader.innerHTML = '';
   getVisibleFields().forEach((field) => {
     if (field === 'id') {
-      documentHeader.innerHTML += '<span class="field">Document</span>';
+      documentHeader.innerHTML += '<span class="field">id</span>';
     } else {
       documentHeader.innerHTML += '<span class="field">' + field + '</span>';
     }
@@ -187,7 +187,7 @@ export function populateDocuments(documents: Array<Array<Field>>): void {
     populateDocument(documentList, doc);
   });
   const addDoc = document.createElement('button');
-  addDoc.textContent = '+ Add document';
+  addDoc.textContent = '+ Add document...';
   addDoc.addEventListener('click', () => {
     openPopup();
     populateAddDocument();
@@ -215,7 +215,7 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
       }
     });
     if (!documentHasField) {
-      div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
+      div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '" empty="true"></span>';
     }
   });
   const buttonsDiv = document.createElement('div');
@@ -239,6 +239,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
       newDoc.forEach((field) => {
         if (field.name === key) newValue = field.value;
       });
+      if (span.getAttribute('empty') === 'true') span.removeAttribute('empty');
       span.textContent = newValue.toString();
     }
   });
