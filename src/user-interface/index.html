@@ -20,6 +20,27 @@
           <div id="fields"></div>
           <button id="lock-in">Apply</button>
         </div>
+        <div class="iterate-documents-section">
+          <h3>Iterate</h3>
+          <div id="iterate-documents-menus" class="menu-div">
+            <div id="field-selector-iterate-div">
+              <label for="field-selector-iterate">Field to Iterate on:</label>
+              <select id="field-selector-iterate"></select>
+            </div>
+            <div id="start-value-iterate-div">
+              <label for="iterate-start-value-input-box">Start Value:</label>
+              <input type="text" placeholder="enter a start value" id="iterate-start-value-input-box" />
+            </div>
+            <div id="a-d-iterate-div" class="menu-div">
+              <label for="a-d-iterate">Direction:</label>
+              <select id="a-d-iterate">
+                <option value="ascending">Ascending</option>
+                <option value="descending">Descending</option>
+              </select>
+            </div>
+            <button id="iterate-start-button">Start</button>
+          </div>
+        </div>
       </div>
 
       <div class="middle-section">
@@ -37,6 +58,6 @@
     </div>
 
     <!-- Include the JavaScript file -->
-    <script src="script.mjs" type="module"></script>
+    <script src="script.js" type="module"></script>
   </body>
 </html>
