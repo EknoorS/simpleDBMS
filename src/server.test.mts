@@ -3,7 +3,7 @@
 
 import { describe, it, expect, afterAll } from 'vitest';
 import fetch from 'node-fetch';
-import { startServer } from './server.mjs';
+import { startServer, type traverseBody } from './server.mjs';
 import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
 
@@ -284,6 +284,9 @@ describe('API Endpoints', () => {
     expect(message.message).toContain(`commit made`);
   });
 
+
+
+
   it('should create a new collection for traversing', async () => {
     const collectionName = 'traverseCollection';
     const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
@@ -291,4 +294,50 @@ describe('API Endpoints', () => {
     const updatedCollectionNames = await response.json();
     expect(updatedCollectionNames).toContain(collectionName);
   });
+
+  it('should insert 10 documents into a collection', async () => {
+    const collectionName = 'traverseCollection';
+
+    for (let i = 0; i < 10; i++) {
+      const document: Array<Field> = [
+        { name: 'id', value: i },
+        { name: 'Population', value: i*100 },
+      ];
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+
+  });
+
+
+  it('traverse', async () => {
+    const requestBody : traverseBody = {
+      startValue : 5,
+      collectionName : 'traverseCollection',
+      fieldName : 'id',
+      sortOrder : true // dit zal stijgend zijn
+    }
+
+    const response = await fetch(`${baseUrl}/api/traverse/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(200);
+    const serverResponse = (await response.json());
+    expect(response.status).toBe(200);
+  });
+
+
+
+
+
+
+
 });

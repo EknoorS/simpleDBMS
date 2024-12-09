@@ -8,6 +8,13 @@ import path from 'path';
 import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
 import { type File } from './file.mjs';
 
+export type traverseBody =  {
+  startValue: Value; // or the expected type, e.g., number
+  collectionName: string;
+  fieldName: string;
+  sortOrder: boolean; // or string, depending on the application
+}
+
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
@@ -57,7 +64,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       const collectionNamesSet = await db.getCollectionNames(); // returns a set
       const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
-      res.json(collectionNamesArray); // Send as JSON array
+      res.json({collections : collectionNamesArray, message : "ok"}); // Send as JSON array
     } catch (error) {
       console.error('Error fetching collection names:', error);
       res.status(400).json({ error: 'Failed to fetch collection names' });
@@ -257,22 +264,17 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  interface RequestBody {
-    startValue: string; // or the expected type, e.g., number
-    collectionName: string;
-    fieldName: string;
-    sortOrder: boolean; // or string, depending on the application
-  }
+
 
   let globalCursor: Cursor | undefined = undefined; //global?
   app.post('/api/traverse/start', async (req, res) => {
-    const body = req.body as RequestBody;
+    const body = req.body as traverseBody;
     const startValue = body.startValue;
     const collectionName = body.collectionName;
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey = { value: startValue, id: false };
+    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
     globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
     const result = await globalCursor.retrieveDocument();
     if (result) {
