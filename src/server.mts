@@ -14,10 +14,6 @@ export type traverseBody = {
   fieldName: string;
   sortOrder: boolean; // or string, depending on the application
 };
-export type getCollectionNamesBody = {
-  collections: Value;
-  message: string;
-};
 
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
   let finish: () => void;
@@ -68,7 +64,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       const collectionNamesSet = await db.getCollectionNames(); // returns a set
       const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
-      res.json({ collections: collectionNamesArray, message: 'ok' }); // Send as JSON array
+      res.json(collectionNamesArray); // Send as JSON array
     } catch (error) {
       console.error('Error fetching collection names:', error);
       res.status(400).json({ error: 'Failed to fetch collection names' });
