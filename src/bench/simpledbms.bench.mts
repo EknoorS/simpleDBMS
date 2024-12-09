@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen
-// @date 2024-12-06
+// @date 2024-12-09
 
 import { describe, bench } from 'vitest';
 import { RealFile } from '../file.mjs';
@@ -82,181 +82,218 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: 
 }
 
 // Run benchmarks
-const benchmarks1a = [/*{ n: 0 },*/ { n: 1 }, { n: 10 }, { n: 100 } /*,{ n: 1000 } ,{ n: 10000 }*/];
-describe.sequential.each(benchmarks1a)(
-  `Compare creating and deleting a Collection, Database already having "n" Collections`,
-  async ({ n }) => {
-    const filePath = path.join(__dirname, 'database-file-1.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const d = await createDatabaseCollectionsForMutating(n, file);
+describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n) => {
+  bench(
+    `create delete collection (#colls) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-1.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseCollectionsForMutating(n, file);
+        task.fn = async () => {
+          await d.createEmptyCollection('name');
+          await d.deleteCollection('name');
+        };
+      },
+    },
+  );
+});
 
-    bench(`Create + delete Collection ; n=${n}`, async () => {
-      await sleep(20);
-      await d.createEmptyCollection('name');
-      await d.deleteCollection('name');
-    });
-  },
-);
-
-describe.sequential.each(benchmarks1a)(
-  `Compare creating and deleting a Document, Database already having "n" Documennts in the Collection`,
-  async ({ n }) => {
-    const filePath = path.join(__dirname, 'database-file-2.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const { database: d, document: doc } = await createDatabaseDocumentsForMutating(n, file);
-
-    bench(`Create + delete Document ; n=${n}`, async () => {
-      await sleep(20);
-      await d.createDocument(doc, 'name');
-      await d.deleteDocument(n.toString(), 'name');
-    });
-  },
-);
-const benchmarks1b = [{ n: 1 }, { n: 10 }, { n: 100 } /*,{ n: 1000 } ,{ n: 10000 }*/];
-describe.sequential.each(benchmarks1b)(
-  `Compare adding and deleting a traversable Field, Database already having "n" Documents in the Collection that have that Field`,
-  async ({ n }) => {
-    const filePath = path.join(__dirname, 'database-file-3.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const d = await createDatabaseFieldsForMutating(n, file);
-
-    bench(`Create + delete Field ; n=${n}`, async () => {
-      await sleep(20);
-      await d.addField('name', (n - 1).toString(), { name: 'new', value: true });
-      await d.deleteField('name', (n - 1).toString(), 'new');
-    });
-  },
-);
+describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) => {
+  bench(
+    `create delete document (#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-2.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const { database: d, document: doc } = await createDatabaseDocumentsForMutating(n, file);
+        task.fn = async () => {
+          await d.createDocument(doc, 'name');
+          await d.deleteDocument(n.toString(), 'name');
+        };
+      },
+    },
+  );
+});
+describe.each([1, 10, 100, 1000, 10000])(`add delete field (#docs)`, (n) => {
+  bench(
+    `add delete field (#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-3.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseFieldsForMutating(n, file);
+        task.fn = async () => {
+          await d.addField('name', (n - 1).toString(), { name: 'new', value: true });
+          await d.deleteField('name', (n - 1).toString(), 'new');
+        };
+      },
+    },
+  );
+});
 
 let globalValue = 0;
-describe.sequential.each(benchmarks1b)(
-  `Compare changing value of traversable Field, Database already having "n" Documents in the Collection that have that Field`,
-  async ({ n }) => {
-    const filePath = path.join(__dirname, 'database-file-4.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
+describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
+  bench(
+    `modify field (#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-4.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
 
-    const d = await createDatabaseFieldsForMutating(n, file);
-    globalValue = 0;
+        const d = await createDatabaseFieldsForMutating(n, file);
+        globalValue = 0;
+        task.fn = async () => {
+          await d.changeFieldValue('name', (n - 1).toString(), 'population', globalValue);
+          globalValue++;
+        };
+      },
+    },
+  );
+});
 
-    bench(`Change Field value ; n=${n}`, async () => {
-      await sleep(20);
-      await d.changeFieldValue('name', (n - 1).toString(), 'population', globalValue);
-      globalValue++;
-    });
-  },
-);
+describe.each([1, 10, 100, 1000, 10000])(`get database (#colls)`, (n) => {
+  bench(
+    `get database (#colls) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-5.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseForGetting(n, 20, 5, file);
+        task.fn = async () => {
+          await d.getDatabase();
+        };
+      },
+    },
+  );
+});
 
-const benchmarks2 = [
-  { n: 0, m: 20, l: 5 },
-  { n: 1, m: 20, l: 5 },
-  { n: 10, m: 20, l: 5 },
-  { n: 20, m: 20, l: 5 },
-  /*{ n: 1000, m: 20, l: 5 },
-  { n: 10000, m: 20, l: 5 },*/
-];
-describe.sequential.each(benchmarks2)(
-  `Compare getting Database, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const filePath = path.join(__dirname, 'database-file-5.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const d = await createDatabaseForGetting(n, m, l, file);
-    bench(`Get Database ; n=${n}, m=${m}, l=${l}`, async () => {
-      await sleep(20);
-      await d.getDatabase();
-    });
-  },
-);
+describe.each([1, 10, 100, 1000, 10000])(`get collection (#colls)`, (n) => {
+  bench(
+    `get collection (#colls) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-6.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseForGetting(n, 10, 5, file);
+        task.fn = async () => {
+          await d.getCollection('0');
+        };
+      },
+    },
+  );
+});
 
-const benchmarks3 = [
-  { n: 10, m: 0, l: 5 },
-  { n: 10, m: 1, l: 5 },
-  { n: 10, m: 10, l: 5 },
-  { n: 10, m: 50, l: 5 },
-  /*{ n: 10, m: 1000, l: 5 },
-  { n: 10, m: 10000, l: 5 },*/
-];
-describe.sequential.each(benchmarks3)(
-  `Compare getting Collection, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const filePath = path.join(__dirname, 'database-file-6.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const d = await createDatabaseForGetting(n, m, l, file);
-    bench(`Get Collection ; n=${n}, m=${m}, l=${l}`, async () => {
-      await sleep(20);
-      await d.getCollection('0');
-    });
-  },
-);
+describe.each([1, 10, 100, 1000, 10000])(`get collection (#docs)`, (n) => {
+  bench(
+    `get collection (#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-7.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseForGetting(1, n, 5, file);
+        task.fn = async () => {
+          await d.getCollection('0');
+        };
+      },
+    },
+  );
+});
 
-const benchmarks4 = [
-  { n: 10, m: 1, l: 5 },
-  { n: 10, m: 10, l: 5 },
-  { n: 10, m: 50, l: 5 },
-  /*{ n: 10, m: 1000, l: 5 },
-  { n: 10, m: 10000, l: 5 },*/
-  { n: 10, m: 20, l: 1 },
-  { n: 10, m: 20, l: 5 },
-  { n: 10, m: 20, l: 10 },
-  { n: 10, m: 20, l: 20 },
-  /*{ n: 10, m: 20, l: 50 },*/
-];
-function sleep(tms: number) {
-  return new Promise((res, _rej) => setTimeout(res, tms));
-}
+describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
+  bench(
+    `get document (#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-8.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseForGetting(1, n, 5, file);
+        task.fn = async () => {
+          await d.getDocument('0', '0');
+        };
+      },
+    },
+  );
+});
 
-describe.sequential.each(benchmarks4)(
-  `Compare getting Document, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const filePath = path.join(__dirname, 'database1-file.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const d = await createDatabaseForGetting(n, m, l, file);
+describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
+  bench(
+    `get document (#fields) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-9.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseForGetting(10, 20, n, file);
+        task.fn = async () => {
+          await d.getDocument('0', '0');
+        };
+      },
+    },
+  );
+});
 
-    bench(`Get Document ; n=${n}, m=${m}, l=${l}`, async () => {
-      await sleep(20);
-      await d.getDocument('0', '0');
-    });
-  },
-);
-
-const benchmarks5 = [
-  { n: 10, m: 20, l: 1 },
-  { n: 10, m: 20, l: 5 },
-  { n: 10, m: 20, l: 10 },
-  { n: 10, m: 20, l: 20 },
-  /* { n: 10, m: 20, l: 50 },
-  { n: 10, m: 20, l: 100 },*/
-];
-describe.sequential.each(benchmarks5)(
-  `Compare getting Field, Database with "n" Collections and "m" Documents per Collection and "l" Fields per Documents`,
-  async ({ n, m, l }) => {
-    const filePath = path.join(__dirname, 'database1-file.test');
-    const file = new RealFile(filePath);
-    await file.create();
-    await file.truncate(0);
-    const d = await createDatabaseForGetting(n, m, l, file);
-    bench(`Get Field ; n=${n}, m=${m}, l=${l}`, async () => {
-      await sleep(20);
-      await d.getDocument('0', '0');
-    });
-  },
-);
-
-describe.sequential(`wait`, () => {
-  bench(`wait`, async () => {
-    await sleep(20);
-  });
+describe.each([1, 5, 10, 20, 50, 100])(`get field`, (n) => {
+  bench(
+    `get field n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        const filePath = path.join(__dirname, 'database-file-10.test');
+        const file = new RealFile(filePath);
+        await file.create();
+        await file.truncate(0);
+        const d = await createDatabaseForGetting(10, 20, n, file);
+        task.fn = async () => {
+          await d.getDocument('0', '0');
+        };
+      },
+    },
+  );
 });
