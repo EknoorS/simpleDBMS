@@ -20,3 +20,7 @@ merge-branch.sh
 *bench_plot.png
 
 assets/test/
+
+*.db
+*.test
+file.txt

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Documents Viewer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="navbar" id="navbar"><label>Documents Viewer</label></div>
+    <div class="main-container">
+      <div class="sidebar">
+        <div class="collections-section">
+          <h3>Collections</h3>
+          <ul id="collections"></ul>
+          <button id="add-collection">+ Add Collection...</button>
+        </div>
+        <div class="fields-section">
+          <h3>Fields</h3>
+          <div id="fields"></div>
+          <button id="lock-in">Apply</button>
+        </div>
+        <div class="iterate-documents-section">
+          <h3>Iterate</h3>
+          <div id="iterate-documents-menus" class="menu-div">
+            <div id="field-selector-iterate-div">
+              <label for="field-selector-iterate">Field to Iterate on:</label>
+              <select id="field-selector-iterate"></select>
+            </div>
+            <div id="start-value-iterate-div">
+              <label for="iterate-start-value-input-box">Start Value:</label>
+              <input type="text" placeholder="enter a start value" id="iterate-start-value-input-box" />
+            </div>
+            <div id="a-d-iterate-div" class="menu-div">
+              <label for="a-d-iterate">Direction:</label>
+              <select id="a-d-iterate">
+                <option value="ascending">Ascending</option>
+                <option value="descending">Descending</option>
+              </select>
+            </div>
+            <button id="iterate-start-button">Start</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="middle-section">
+        <div id="document-header" class="document-header"></div>
+        <div id="document-list" class="document-list"></div>
+        <div id="add-document-div"></div>
+      </div>
+
+      <div id="overlay" class="overlay" view="hidden">
+        <div class="popup-window" id="popup-window">
+          <div id="popup-header" class="popup-header"></div>
+          <div id="popup-body" class="popup-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Include the JavaScript file -->
+    <script src="script.js" type="module"></script>
+  </body>
+</html>
