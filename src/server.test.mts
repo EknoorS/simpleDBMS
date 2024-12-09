@@ -3,7 +3,7 @@
 
 import { describe, it, expect, afterAll } from 'vitest';
 import fetch from 'node-fetch';
-import { startServer, type getCollectionNamesBody} from './server.mjs';
+import { startServer, type getCollectionNamesBody } from './server.mjs';
 import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
 
@@ -101,7 +101,7 @@ describe('API Endpoints', () => {
   it('should fetch all collection names', async () => {
     const response = await fetch(`${baseUrl}/api/collection-names`);
     expect(response.status).toBe(200);
-    const collectionNames : getCollectionNamesBody = await response.json() as getCollectionNamesBody;
+    const collectionNames: getCollectionNamesBody = (await response.json()) as getCollectionNamesBody;
     expect(collectionNames.collections).toEqual(['Cities']);
   });
 
@@ -291,10 +291,4 @@ describe('API Endpoints', () => {
     const updatedCollectionNames = await response.json();
     expect(updatedCollectionNames).toContain(collectionName);
   });
-
-
-
-
-
-
 });
