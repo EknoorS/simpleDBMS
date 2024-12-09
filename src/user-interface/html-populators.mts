@@ -8,6 +8,7 @@ import {
   fetchDeleteField,
   fetchDeleteDocument,
   fetchAddDocument,
+  fetchStartIterator,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -17,6 +18,7 @@ import {
   getVisibleFields,
   getIdValueOfDocument,
   idFieldStringToStringOrNumber,
+  stringToValue,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 
@@ -414,6 +416,18 @@ export function populatePopupHeader(titleString: string): void {
   popupHeader.appendChild(closePopupButton);
 }
 
+export function populatePopupBody(message: string): void {
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+  popupBody.innerHTML = '<span>' + message + '</span>';
+}
+
+export function AlertUser(title: string, body: string): void {
+  populatePopupHeader(title);
+  populatePopupBody(body);
+  openPopup();
+}
+
 /**
  * This function adds the buttons to delete and edit a document
  * to the representation of a document.
@@ -524,7 +538,7 @@ export function handleCollectionClick(
   updateView(documents);
 }
 
-export function handleIterateClick() {
+export async function handleIterateClick() {
   //first clear table
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   documentList.innerHTML = '';
@@ -537,7 +551,22 @@ export function handleIterateClick() {
   const fieldName = fieldsSelectorIterate.value;
   const ADSelectorIterate = document.getElementById('a-d-iterate') as HTMLSelectElement;
   const AD = ADSelectorIterate.value;
-  console.log('iterate requested on collection and field: ' + colName + ', ' + fieldName + '. In a ' + AD + ' manner.');
+  let sortOrder = true;
+  if (AD === 'Ascending') {
+    sortOrder = true;
+  } else {
+    sortOrder = false;
+  }
+  const startValueInputBox = document.getElementById('iterate-start-value-input-box') as HTMLInputElement;
+  const startValue = stringToValue(startValueInputBox.value);
+  try {
+    const doc = await fetchStartIterator(colName, startValue, fieldName, sortOrder);
+    if (doc) {
+      populateDocument(documentList, doc);
+    }
+  } catch {
+    console.log('jaja');
+  }
 
   //add next button
   const nextButton = document.createElement('button');

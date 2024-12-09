@@ -50,7 +50,9 @@ async function main() {
 
   const iterateButton = document.getElementById('iterate-start-button') as HTMLInputElement;
   iterateButton.addEventListener('mousedown', () => {
-    handleIterateClick();
+    void (async () => {
+      await handleIterateClick();
+    })();
   });
 }
 main().catch(console.error);
