@@ -2,15 +2,15 @@
 // @date 2024-12-01
 
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
 import { type File } from './file.mjs';
 
 export async function startServer(databaseFile: File) {
-  //let finish: ()=>void;
-  //const finishP = new Promise<void>((res, _rej)=> finish = res)
+  let finish: () => void;
+  const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
   const port = 3000;
 
@@ -288,14 +288,14 @@ export async function startServer(databaseFile: File) {
         const result = await globalCursor.retrieveDocument();
 
         if (result instanceof Document) {
-          res.json([...result]);
+          res.json({ document: [...result], message: 'There is a next' });
           return;
         } else {
           res.status(400).json({ message: 'Document is invalid' });
           return;
         }
       } else {
-        res.json({ message: 'Done traversing' });
+        res.json({ document: undefined, message: 'Done traversing' });
         return;
       }
     } else {
@@ -343,5 +343,18 @@ export async function startServer(databaseFile: File) {
       process.exit(1);
     });
   });
-  //return finishP;
+
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('CLOSING SERVER BECAUSE AN ERROR OCCURRED:', err.message);
+
+    // Optionally send an error response to the client
+    res.status(500).json({ error: 'An internal server error occurred' });
+
+    // Gracefully close the server
+    server.close(() => {
+      console.log('Server has been closed');
+      finish();
+    });
+  });
+  return finishP;
 }

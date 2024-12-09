@@ -8,6 +8,8 @@ const __dirname = path.dirname(__filename); // get the name of the directory
 const tempFilePath = path.join(__dirname, 'database.db');
 const realFile = new RealFile(tempFilePath);
 
-await startServer(realFile).catch((error) => {
-  console.log('Error running the server ', error);
-});
+while (true) {
+  await startServer(realFile).catch((error) => {
+    console.log('Error running the server ', error);
+  });
+}
