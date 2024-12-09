@@ -6,8 +6,8 @@ import { RealFile } from '../file.mjs';
 import { BLOCK_SIZE, PageTableFile, type BlockFile } from '../freeblockfile.mjs';
 import type { ByteString } from '../bytestring.mjs';
 import { constants, copyFile } from 'node:fs/promises';
-/* awrf */
-describe.each([0, 1, 10, 100, 1000])('Test', (n) => {
+
+describe.each([1, 10, 100, 1000])('AWRF', (n) => {
   let fbf: BlockFile;
   bench(
     `AWRF n=${n}`,
@@ -33,19 +33,36 @@ describe.each([0, 1, 10, 100, 1000])('Test', (n) => {
       },
     },
   );
-
-  bench(`AWRFC n=${n}`, async () => {
-    const a = await fbf.alloc();
-    await fbf.write(a, Buffer.from('1'));
-    await fbf.commit();
-    const ans = await fbf.read(a, 1);
-    if (ans.toString() !== '1') throw new Error(`${ans.toString()} == 1`);
-    await fbf.free(a);
-    await fbf.commit();
-  });
 });
-/**/
-/* commit */
+describe.each([1, 10, 100, 1000])('AWCRFC', (n) => {
+  let fbf: BlockFile;
+  bench(
+    `AWCRFC n=${n}`,
+    async () => {
+      const a = await fbf.alloc();
+      await fbf.write(a, Buffer.from('1'));
+      await fbf.commit();
+      const ans = await fbf.read(a, 1);
+      if (ans.toString() !== '1') throw new Error(`${ans.toString()} == 1`);
+      await fbf.free(a);
+      await fbf.commit();
+    },
+    {
+      setup: async () => {
+        if (fbf === undefined) {
+          const file = new RealFile(`./assets/test/fbfbench.dat`);
+          await file.create();
+          await file.truncate(0);
+          fbf = await PageTableFile.open(file);
+          for (let i = 0; i < n; i++) {
+            await fbf.alloc();
+          }
+          await fbf.commit();
+        }
+      },
+    },
+  );
+});
 const file = new RealFile(`./assets/test/fbfbench2o.dat`);
 await file.create();
 await file.truncate(0);
@@ -72,7 +89,7 @@ for (const a of a15Shuffled) await blockFile.write(a, buf);
 await blockFile.commit();
 await blockFile.commit();
 
-describe.each([1, 10, 100, 1000])('Test', (n) => {
+describe.each([1, 10, 100, 1000])('commit', (n) => {
   bench(
     `commit n=${n}`,
     () => {
@@ -106,4 +123,3 @@ describe.each([1, 10, 100, 1000])('Test', (n) => {
     },
   );
 });
-/**/
