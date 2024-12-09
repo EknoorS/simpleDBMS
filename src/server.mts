@@ -8,7 +8,7 @@ import path from 'path';
 import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
 import { type File } from './file.mjs';
 
-export async function startServer(databaseFile: File) {
+export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
@@ -356,5 +356,8 @@ export async function startServer(databaseFile: File) {
       finish();
     });
   });
-  return finishP;
+  if (wait) {
+    await finishP;
+  }
+  return () => server.close();
 }

@@ -1,7 +1,7 @@
 // @author Eknoor Singh
 // @date 2024-12-7
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import fetch from 'node-fetch';
 import { startServer } from './server.mjs';
 import { MockFile } from './file.mjs';
@@ -16,13 +16,15 @@ type ApiResponse = {
 
 const mockfile = new MockFile();
 
-await startServer(mockfile).catch((error) => {
+const close = await startServer(mockfile, false).catch((error) => {
   console.log('Error while trying to start server in server.test.ts: ', error);
+  throw error;
 });
 
 describe('API Endpoints', () => {
   const baseUrl = 'http://localhost:3000';
 
+  afterAll(close);
   it('should serve the homepage', async () => {
     const response = await fetch(`${baseUrl}/`);
     expect(response.status).toBe(200);
