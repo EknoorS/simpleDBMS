@@ -7,7 +7,7 @@ import { PageTableFile } from '../freeblockfile.mjs';
 import { Database, type Document, type Field } from '../simpledbms.mjs';
 import * as path from 'node:path';
 
-const filePath = path.join(__dirname, 'database-file.test');
+const filePath = path.join(__dirname, 'database1-file.test');
 const file = new RealFile(filePath);
 await file.create();
 await file.truncate(0);

@@ -447,6 +447,7 @@ export class Database {
     startValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
     traversingOrder?: boolean,
+    hint?: number,
   ): Promise<Cursor> {
     this.validateCollectionName(collectionName);
     if (fieldName.startsWith('_')) throw new Error(`Cursor objects can only be made of traversable Fields`);
@@ -468,7 +469,7 @@ export class Database {
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     if (traversingOrder === undefined) traversingOrder = true;
-    return new Cursor(collectionName, fieldBTree, this, traversingOrder, startValue, endValue);
+    return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue);
   }
   /* Commiting */
   /**
@@ -604,10 +605,12 @@ export class Database {
    *
    * @returns a set of collection names
    */
-  public async visualizeBTrees(): Promise<void> {
+  /* c8 ignore start */
+  public async visualizeBTrees(): Promise<string> {
+    let result = ``;
     const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    console.log(`Collection BTree\n`);
-    console.log(await collectionsBTree.visualize());
+    result += `Collection BTree\n`;
+    result += await collectionsBTree.visualize();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       const collectionName = collectionKeyValue[0];
@@ -621,17 +624,19 @@ export class Database {
         collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
       );
       const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
-      console.log(`Index BTree of Collection "${collectionName}"\n`);
-      console.log(await indexBTree.visualize());
+      result += `Index BTree of Collection "${collectionName}"\n`;
+      result += await indexBTree.visualize();
       const documentBTreeRoot = bytesToPointer(collectionZeroBlockData.subarray(0, VIRTUAL_ADDRESS_LENGTH));
       const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-      console.log(`Document BTree of Collection "${collectionName}"\n`);
-      console.log(await documentBTree.visualize());
+      result += `Document BTree of Collection "${collectionName}"\n`;
+      result += await documentBTree.visualize();
 
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
+    return result;
   }
+  /* c8 ignore end */
   /* Private methods - BTree helper functions */
   /**
    * Delete a BTree of a traversable Field
@@ -770,7 +775,7 @@ export class Database {
  * Cursor class to traverse a certain traversable Field in a given Collection
  * Cursor objects can be obtained through the `createCursor()` method in class Database
  */
-class Cursor {
+export class Cursor {
   private collectionName: string;
   private btree: BTree<FieldBTreeKey, void>;
   private current?: FieldBTreeKey;
@@ -794,6 +799,7 @@ class Cursor {
     collectionName: string,
     btree: BTree<FieldBTreeKey, void>,
     database: Database,
+    hint: number | undefined,
     traversingOrder: boolean,
     startingValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
@@ -805,7 +811,7 @@ class Cursor {
     this.isDone = false;
     this.traversingOrder = traversingOrder;
     this.database = database;
-    this.hint = undefined;
+    this.hint = hint;
     this.end = endValue;
   }
   /**
@@ -827,7 +833,7 @@ class Cursor {
    * Advance the Cursor
    * @returns true if has a next value, returns false if traversing has ended
    */
-  public async advanceCursor(): Promise<boolean> {
+  public async advanceCursor(): Promise<[boolean, number | undefined]> {
     this.firstTimeRetrieving = false;
     let next = undefined;
     if (this.traversingOrder) {
@@ -837,23 +843,23 @@ class Cursor {
     }
     if (next === undefined) {
       this.isDone = true;
-      return false;
+      return [false, this.hint];
     } else if (this.end !== undefined) {
       this.current = next[0];
       this.hint = next[2];
       if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
         this.isDone = true;
-        return false;
+        return [false, this.hint];
       } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
         this.isDone = true;
-        return false;
+        return [false, this.hint];
       } else {
-        return true;
+        return [true, this.hint];
       }
     } else {
       this.current = next[0];
       this.hint = next[2];
-      return true;
+      return [true, this.hint];
     }
   }
   /**
@@ -865,6 +871,7 @@ class Cursor {
   }
 
   private compareKeys(key1: FieldBTreeKey, key2: FieldBTreeKey): number {
+    /* c8 ignore next 4 */
     const compareValues = (v1: Value, v2: Value): number => {
       if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
       else if (typeof v1 === 'number') return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : v1 - v2;
