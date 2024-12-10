@@ -7,6 +7,15 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
+import {
+  filterNonTraversable,
+  filterTraversable,
+  joinOnNonTraversables,
+  joinOnTraversables,
+  project,
+  sortNonTraversable,
+  sortTraversable,
+} from './servermodules.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -318,13 +327,149 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  /*
-  // maak een error handler. Dit wordt opgeroepen na  door express zelf. Daarin moet ik server.close oproepen en in de close moet ik finish() executen om server.ts opnieuw laten uitvoeren
-  () => {
-    // send error to client (pbb automatic)
-    // print error to console
-    finish();
-  }*/
+  type sortBody = {
+    collectionName: string;
+    fieldName: string;
+    ascending: boolean;
+  };
+  type serverResponse = {
+    result: undefined | Array<Array<Field>>;
+    succesfull: boolean;
+    message: string;
+  };
+  app.post('/api/sort', async (req, res) => {
+    const body = req.body as sortBody;
+    const collectionName: string = body.collectionName;
+    const fieldName: string = body.fieldName;
+    const ascending: boolean = body.ascending;
+
+    let result: undefined | Array<Array<Field>> = undefined;
+    try {
+      if (fieldName.startsWith('_')) {
+        result = (await sortTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
+      } else {
+        result = (await sortNonTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
+      }
+      res.json({ result: result, succesfull: true, message: 'sorted succesfull' } as serverResponse);
+    } catch (error) {
+      res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+    }
+  });
+
+  type filterBody = {
+    collectionName: string;
+    fieldName: string;
+    startValue: Value;
+    endValue: Value;
+  };
+
+  app.post('/api/filter', async (req, res) => {
+    const body = req.body as filterBody;
+    const collectionName: string = body.collectionName;
+    const fieldName: string = body.fieldName;
+    const startValue: Value = body.startValue;
+    const endValue: Value = body.endValue;
+
+    let result: undefined | Array<Array<Field>> = undefined;
+    try {
+      if (fieldName.startsWith('_')) {
+        result = (await filterTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
+          Array.from(x),
+        );
+      } else {
+        result = (await filterNonTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
+          Array.from(x),
+        );
+      }
+      res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse);
+    } catch (error) {
+      res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+    }
+  });
+
+  type joinBody = {
+    collectionName1: string;
+    collectionName2: string;
+    fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
+    otherFieldNameMap: [string, string] | undefined; // undefined when traversing on
+  };
+  app.post('/api/join', async (req, res) => {
+    const body = req.body as joinBody;
+    const collectionName1: string = body.collectionName1;
+    const collectionName2: string = body.collectionName2;
+    const fieldNames: [string, string] = body.fieldNames;
+    const otherFieldNameMap: undefined | [string, string] = body.otherFieldNameMap;
+
+    let result: undefined | Array<Array<Field>> = undefined;
+    try {
+      if (fieldNames[0].startsWith('_') && fieldNames[1].startsWith('_') && otherFieldNameMap !== undefined) {
+        const collection = await joinOnTraversables(
+          db,
+          collectionName1,
+          collectionName2,
+          fieldNames[0],
+          fieldNames[1],
+          new Map([
+            ['field1', otherFieldNameMap[0]],
+            ['field2', otherFieldNameMap[1]],
+          ]),
+        );
+        const documentsSet = collection.documents;
+        result = Array.from(documentsSet).map((x) => Array.from(x));
+      } else {
+        const collection = await joinOnNonTraversables(
+          db,
+          collectionName1,
+          collectionName2,
+          new Map([
+            ['field1', fieldNames[0]],
+            ['field2', fieldNames[1]],
+          ]),
+        );
+        const documentsSet = collection.documents;
+        result = Array.from(documentsSet).map((x) => Array.from(x));
+      }
+      if (result) {
+        res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
+      } else {
+        res
+          .status(500)
+          .json({
+            result: result,
+            succesfull: false,
+            message: 'result is undefined, internal server error occured',
+          } as serverResponse);
+      }
+      return;
+    } catch (error) {
+      res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+    }
+  });
+
+  type projectBody = {
+    collectionName: string;
+    fieldNames: Array<string>;
+  };
+  app.post('/api/project', async (req, res) => {
+    const body = req.body as projectBody;
+    const collectionName = body.collectionName;
+    const fieldNames = body.fieldNames;
+
+    try {
+      const collection = await db.getCollection(collectionName);
+      if (!collection) {
+        res
+          .status(400)
+          .json({ result: undefined, succesfull: false, message: 'collection not found' } as serverResponse);
+        return;
+      }
+      const projectedCollection = project(collection, new Set(fieldNames));
+      const result = Array.from(projectedCollection.documents).map((x) => Array.from(x));
+      res.json({ result: result, succesfull: true, message: 'collection not found' } as serverResponse);
+    } catch (error) {
+      res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+    }
+  });
 
   // Cleanup logic
   const cleanup = async () => {
