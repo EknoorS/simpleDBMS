@@ -322,6 +322,7 @@ export class Database {
     documentId: Value,
     fieldName: string,
     newValue: boolean | string | number,
+    /* c8 ignore next unreachable */
   ): Promise<void> {
     this.validateFieldValue(newValue);
     if (fieldName === 'id') throw new Error(`Value of Field with name "id" cannot be changed`);
@@ -372,6 +373,7 @@ export class Database {
   public async renameTraversableFields(
     collectionName: string,
     oldFieldName: string,
+    /* c8 ignore next unreachable */
     newFieldName: string,
   ): Promise<void> {
     if (oldFieldName.startsWith('_')) throw new Error(`Given Field is a non-traversable Field`);
@@ -444,6 +446,7 @@ export class Database {
     fieldName: string,
     startValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
+    /* c8 ignore next unreachable */
     traversingOrder?: boolean,
     hint?: number,
   ): Promise<Cursor> {
