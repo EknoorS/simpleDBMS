@@ -55,6 +55,12 @@ export type filterBody = {
   startValue: Value;
   endValue: Value;
 };
+export type joinBody = {
+  collectionName1: string;
+  collectionName2: string;
+  fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
+  otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
+};
 
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
   let finish: () => void;
@@ -389,22 +395,15 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  type joinBody = {
-    collectionName1: string;
-    collectionName2: string;
-    fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
-    otherFieldNameMap: [string, string] | undefined; // undefined when traversing on
-  };
   app.post('/api/join', async (req, res) => {
     const body = req.body as joinBody;
     const collectionName1: string = body.collectionName1;
     const collectionName2: string = body.collectionName2;
     const fieldNames: [string, string] = body.fieldNames;
-    const otherFieldNameMap: undefined | [string, string] = body.otherFieldNameMap;
-    console.log(otherFieldNameMap);
+    const otherFieldNameMap: undefined | Map<string, string> = body.otherFieldNameMap;
     let result: undefined | Array<Array<Field>> = undefined;
     try {
-      if (fieldNames[0].startsWith('_') && fieldNames[1].startsWith('_')) {
+      if (fieldNames[0].startsWith('_') || fieldNames[1].startsWith('_')) {
         const collection = await joinOnNonTraversables(
           db,
           collectionName1,
@@ -413,14 +412,14 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         );
         const documentsSet = collection.documents;
         result = Array.from(documentsSet).map((x) => Array.from(x));
-      } else {
+      } else if (otherFieldNameMap) {
         const collection = await joinOnTraversables(
           db,
           collectionName1,
           collectionName2,
           fieldNames[0],
           fieldNames[1],
-          new Map<string, string>(),
+          otherFieldNameMap ? otherFieldNameMap : new Map<string, string>(),
         );
         const documentsSet = collection.documents;
         result = Array.from(documentsSet).map((x) => Array.from(x));
