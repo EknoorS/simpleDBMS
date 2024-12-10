@@ -351,7 +351,7 @@ describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection 
     {
       setup: async (task) => {
         if (d === undefined) {
-          const filePath = path.join(__dirname, 'database-file-10.test');
+          const filePath = path.join(__dirname, 'database-file-11.test');
           const file = new RealFile(filePath);
           await file.create();
           await file.truncate(0);
