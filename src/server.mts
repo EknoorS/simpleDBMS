@@ -37,6 +37,25 @@ export type traverseBody = {
   sortOrder: boolean; // or string, depending on the application
 };
 
+export type sortBody = {
+  collectionName: string;
+  fieldName: string;
+  ascending: boolean;
+};
+
+export type serverResponse = {
+  result: undefined | Array<Array<Field>>;
+  succesfull: boolean;
+  message: string;
+};
+
+export type filterBody = {
+  collectionName: string;
+  fieldName: string;
+  startValue: Value;
+  endValue: Value;
+};
+
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
@@ -327,16 +346,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  type sortBody = {
-    collectionName: string;
-    fieldName: string;
-    ascending: boolean;
-  };
-  type serverResponse = {
-    result: undefined | Array<Array<Field>>;
-    succesfull: boolean;
-    message: string;
-  };
   app.post('/api/sort', async (req, res) => {
     const body = req.body as sortBody;
     const collectionName: string = body.collectionName;
@@ -346,22 +355,15 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     let result: undefined | Array<Array<Field>> = undefined;
     try {
       if (fieldName.startsWith('_')) {
-        result = (await sortTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
-      } else {
         result = (await sortNonTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
+      } else {
+        result = (await sortTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
       }
       res.json({ result: result, succesfull: true, message: 'sorted succesfull' } as serverResponse);
     } catch (error) {
       res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
     }
   });
-
-  type filterBody = {
-    collectionName: string;
-    fieldName: string;
-    startValue: Value;
-    endValue: Value;
-  };
 
   app.post('/api/filter', async (req, res) => {
     const body = req.body as filterBody;
@@ -373,11 +375,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     let result: undefined | Array<Array<Field>> = undefined;
     try {
       if (fieldName.startsWith('_')) {
-        result = (await filterTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
+        result = (await filterNonTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
           Array.from(x),
         );
       } else {
-        result = (await filterNonTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
+        result = (await filterTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
           Array.from(x),
         );
       }
@@ -399,32 +401,26 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const collectionName2: string = body.collectionName2;
     const fieldNames: [string, string] = body.fieldNames;
     const otherFieldNameMap: undefined | [string, string] = body.otherFieldNameMap;
-
+    console.log(otherFieldNameMap);
     let result: undefined | Array<Array<Field>> = undefined;
     try {
-      if (fieldNames[0].startsWith('_') && fieldNames[1].startsWith('_') && otherFieldNameMap !== undefined) {
+      if (fieldNames[0].startsWith('_') && fieldNames[1].startsWith('_')) {
+        const collection = await joinOnNonTraversables(
+          db,
+          collectionName1,
+          collectionName2,
+          new Map([[fieldNames[1], fieldNames[0]]]),
+        );
+        const documentsSet = collection.documents;
+        result = Array.from(documentsSet).map((x) => Array.from(x));
+      } else {
         const collection = await joinOnTraversables(
           db,
           collectionName1,
           collectionName2,
           fieldNames[0],
           fieldNames[1],
-          new Map([
-            ['field1', otherFieldNameMap[0]],
-            ['field2', otherFieldNameMap[1]],
-          ]),
-        );
-        const documentsSet = collection.documents;
-        result = Array.from(documentsSet).map((x) => Array.from(x));
-      } else {
-        const collection = await joinOnNonTraversables(
-          db,
-          collectionName1,
-          collectionName2,
-          new Map([
-            ['field1', fieldNames[0]],
-            ['field2', fieldNames[1]],
-          ]),
+          new Map<string, string>(),
         );
         const documentsSet = collection.documents;
         result = Array.from(documentsSet).map((x) => Array.from(x));
