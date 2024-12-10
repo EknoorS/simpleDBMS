@@ -84,12 +84,14 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
       valueEnd = byteString.indexOf(0x00, 1) + 1; // Include the null termination byte
       if (valueEnd <= 0) throw new Error('Invalid string value: no null termination found');
     } else if (valueType === 1) {
+      /* c8 ignore next unreachable */
       // Number type: fixed length (1 type byte + 8 bytes for the number)
       valueEnd = 9;
     } else if (valueType === 2) {
       // Boolean type: fixed length (1 type byte + 1 byte for the boolean)
       valueEnd = 2;
     } else {
+      /* c8 ignore next 4 unreachable */
       throw new Error(`Unknown type for value: ${valueType}`);
     }
 

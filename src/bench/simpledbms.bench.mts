@@ -54,14 +54,25 @@ async function createDatabaseDocumentsForMutating(amountOfDocuments: number, fil
     doc.add(field1).add(field2);
     await db.createDocument(doc, 'name');
   }
-  const field1 = { name: 'id', value: amountOfDocuments.toString() };
-  const field2 = { name: 'population', value: amountOfDocuments };
-  const doc = new Set<Field>() as Document;
-  doc.add(field1).add(field2);
-  return { database: db, document: doc };
+  return db;
 }
 
 async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: RealFile) {
+  await file.truncate(0);
+  const blockFile = await PageTableFile.open(file);
+  const db: Database = Database.openFromBlockfile(blockFile);
+
+  await db.createEmptyCollection('name');
+  for (let i = 0; i <= amountOfDocuments; i++) {
+    const field1 = { name: 'id', value: i.toString() };
+    const field2 = { name: 'population', value: i };
+    const doc = new Set<Field>();
+    doc.add(field1).add(field2);
+    await db.createDocument(doc, 'name');
+  }
+  return db;
+}
+async function createDatabaseForTraversing(amountOfDocuments: number, file: RealFile) {
   await file.truncate(0);
   const blockFile = await PageTableFile.open(file);
   const db: Database = Database.openFromBlockfile(blockFile);
@@ -79,6 +90,7 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: 
 
 // Run benchmarks
 describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n) => {
+  let d: Database;
   bench(
     `create_delete_empty_collection_(#collection) n=${n}`,
     () => {
@@ -86,11 +98,13 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-1.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseCollectionsForMutating(n, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-1.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseCollectionsForMutating(n, file);
+        }
         task.fn = async () => {
           await d.createEmptyCollection('name');
           await d.deleteCollection('name');
@@ -101,6 +115,8 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n
 });
 
 describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) => {
+  let d: Database;
+  let doc: Document;
   bench(
     `create_delete_document_(#docs) n=${n}`,
     () => {
@@ -108,20 +124,29 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) =
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-2.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const { database: d, document: doc } = await createDatabaseDocumentsForMutating(n, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-2.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseDocumentsForMutating(n, file);
+        }
+        if (doc === undefined) {
+          const field1 = { name: 'id', value: true };
+          const field2 = { name: 'population', value: true };
+          doc = new Set<Field>() as Document;
+          doc.add(field1).add(field2);
+        }
         task.fn = async () => {
           await d.createDocument(doc, 'name');
-          await d.deleteDocument(n.toString(), 'name');
+          await d.deleteDocument(true, 'name');
         };
       },
     },
   );
 });
 describe.each([1, 10, 100, 1000, 10000])(`add delete field (#docs)`, (n) => {
+  let d: Database;
   bench(
     `add_delete_field_(#docs) n=${n}`,
     () => {
@@ -129,11 +154,13 @@ describe.each([1, 10, 100, 1000, 10000])(`add delete field (#docs)`, (n) => {
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-3.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseFieldsForMutating(n, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-3.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseFieldsForMutating(n, file);
+        }
         task.fn = async () => {
           await d.addField('name', (n - 1).toString(), { name: 'new', value: true });
           await d.deleteField('name', (n - 1).toString(), 'new');
@@ -145,6 +172,7 @@ describe.each([1, 10, 100, 1000, 10000])(`add delete field (#docs)`, (n) => {
 
 let globalValue = 0;
 describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
+  let d: Database;
   bench(
     `modify_field_(#docs) n=${n}`,
     () => {
@@ -152,12 +180,13 @@ describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-4.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-
-        const d = await createDatabaseFieldsForMutating(n, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-4.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseFieldsForMutating(n, file);
+        }
         globalValue = 0;
         task.fn = async () => {
           await d.changeFieldValue('name', (n - 1).toString(), 'population', globalValue);
@@ -169,6 +198,7 @@ describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
 });
 
 describe.each([1, 10, 100, 1000])(`get database (#colls)`, (n) => {
+  let d: Database;
   bench(
     `get_database_(#colls) n=${n}`,
     () => {
@@ -176,11 +206,13 @@ describe.each([1, 10, 100, 1000])(`get database (#colls)`, (n) => {
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-5.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseForGetting(n, 20, 5, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-5.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForGetting(n, 20, 5, file);
+        }
         task.fn = async () => {
           await d.getDatabase();
         };
@@ -190,6 +222,7 @@ describe.each([1, 10, 100, 1000])(`get database (#colls)`, (n) => {
 });
 
 describe.each([1, 10, 100, 1000, 10000])(`get collection (#colls)`, (n) => {
+  let d: Database;
   bench(
     `get_collection_(#colls) n=${n}`,
     () => {
@@ -197,11 +230,13 @@ describe.each([1, 10, 100, 1000, 10000])(`get collection (#colls)`, (n) => {
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-6.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseForGetting(n, 10, 5, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-6.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForGetting(n, 10, 5, file);
+        }
         task.fn = async () => {
           await d.getCollection('0');
         };
@@ -211,6 +246,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get collection (#colls)`, (n) => {
 });
 
 describe.each([1, 10, 100, 1000, 10000])(`get collection (#docs)`, (n) => {
+  let d: Database;
   bench(
     `get_collection_(#docs) n=${n}`,
     () => {
@@ -218,11 +254,13 @@ describe.each([1, 10, 100, 1000, 10000])(`get collection (#docs)`, (n) => {
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-7.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseForGetting(1, n, 5, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-7.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForGetting(1, n, 5, file);
+        }
         task.fn = async () => {
           await d.getCollection('0');
         };
@@ -232,6 +270,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get collection (#docs)`, (n) => {
 });
 
 describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
+  let d: Database;
   bench(
     `get_document_(#docs) n=${n}`,
     () => {
@@ -239,11 +278,13 @@ describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-8.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseForGetting(1, n, 5, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-8.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForGetting(1, n, 5, file);
+        }
         task.fn = async () => {
           await d.getDocument('0', '0');
         };
@@ -252,7 +293,8 @@ describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
   );
 });
 
-describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
+describe.each([1, 5, 10 /*, 20, 50, 100*/])(`get document (#fields)`, (n) => {
+  let d: Database;
   bench(
     `get_document_(#fields) n=${n}`,
     () => {
@@ -260,11 +302,13 @@ describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) 
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-9.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseForGetting(10, 20, n, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-9.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForGetting(10, 20, n, file);
+        }
         task.fn = async () => {
           await d.getDocument('0', '0');
         };
@@ -273,21 +317,57 @@ describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) 
   );
 });
 
-describe.each([1, 5, 10, 20, 50, 100])(`get field`, (n) => {
+describe.each([1, 5, 10, 20, 50, 100])(`get field (#fields)`, (n) => {
+  let d: Database;
   bench(
-    `get_field n=${n}`,
+    `get_field_(#fields) n=${n}`,
     () => {
       console.error('unreachable');
     },
     {
       setup: async (task) => {
-        const filePath = path.join(__dirname, 'database-file-10.test');
-        const file = new RealFile(filePath);
-        await file.create();
-        await file.truncate(0);
-        const d = await createDatabaseForGetting(10, 20, n, file);
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-10.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForGetting(10, 20, n, file);
+        }
         task.fn = async () => {
           await d.getDocument('0', '0');
+        };
+      },
+    },
+  );
+});
+
+describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection (#docs with field)`, (n) => {
+  let d: Database;
+  bench(
+    `taverse_collection_(#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-10.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForTraversing(n, file);
+        }
+
+        task.fn = async () => {
+          const c = await d.createCursor(
+            'name',
+            'population',
+            { value: -1, id: false },
+            { value: n + 1, id: true },
+            true,
+            undefined,
+          );
+          while ((await c.advanceCursor())[0]) await c.retrieveDocument();
         };
       },
     },
