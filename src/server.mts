@@ -432,13 +432,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       if (result) {
         res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
       } else {
-        res
-          .status(500)
-          .json({
-            result: result,
-            succesfull: false,
-            message: 'result is undefined, internal server error occured',
-          } as serverResponse);
+        res.status(500).json({
+          result: result,
+          succesfull: false,
+          message: 'result is undefined, internal server error occured',
+        } as serverResponse);
       }
       return;
     } catch (error) {
