@@ -43,7 +43,7 @@ for lines in vitest_bench_out:
         r = list(filter(lambda x: x.strip() != '' and x != 'slowest' and x != 'fastest',r.split(' ')))
         names = r[:-n]
         data_list = r[-n:]
-        data_list[0] = data_list[0].replace(',','')
+        data_list = [i.replace(',', '') for i in data_list]
         data_list[-2] = data_list[-2][1:-1] # remove ± and %
         data_list = list(map(eval, data_list))
         data_map = {}
