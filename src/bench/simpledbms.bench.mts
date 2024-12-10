@@ -47,7 +47,7 @@ async function createDatabaseDocumentsForMutating(amountOfDocuments: number, fil
   const db: Database = Database.openFromBlockfile(blockFile);
 
   await db.createEmptyCollection('name');
-  for (let i = 0; i < amountOfDocuments; i++) {
+  for (let i = 0; i <= amountOfDocuments; i++) {
     const field1 = { name: 'id', value: i.toString() };
     const field2 = { name: 'population', value: i };
     const doc = new Set<Field>();
@@ -62,6 +62,21 @@ async function createDatabaseDocumentsForMutating(amountOfDocuments: number, fil
 }
 
 async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: RealFile) {
+  await file.truncate(0);
+  const blockFile = await PageTableFile.open(file);
+  const db: Database = Database.openFromBlockfile(blockFile);
+
+  await db.createEmptyCollection('name');
+  for (let i = 0; i <= amountOfDocuments; i++) {
+    const field1 = { name: 'id', value: i.toString() };
+    const field2 = { name: 'population', value: i };
+    const doc = new Set<Field>();
+    doc.add(field1).add(field2);
+    await db.createDocument(doc, 'name');
+  }
+  return db;
+}
+async function createDatabaseForTraversing(amountOfDocuments: number, file: RealFile) {
   await file.truncate(0);
   const blockFile = await PageTableFile.open(file);
   const db: Database = Database.openFromBlockfile(blockFile);
@@ -252,7 +267,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
   );
 });
 
-describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
+describe.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
   bench(
     `get_document_(#fields) n=${n}`,
     () => {
@@ -273,9 +288,9 @@ describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) 
   );
 });
 
-describe.each([1, 5, 10, 20, 50, 100])(`get field`, (n) => {
+describe.each([1, 5, 10, 20, 50, 100])(`get field (#fields)`, (n) => {
   bench(
-    `get_field n=${n}`,
+    `get_field_(#fields) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -288,6 +303,39 @@ describe.each([1, 5, 10, 20, 50, 100])(`get field`, (n) => {
         const d = await createDatabaseForGetting(10, 20, n, file);
         task.fn = async () => {
           await d.getDocument('0', '0');
+        };
+      },
+    },
+  );
+});
+
+describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection (#docs with field)`, (n) => {
+  let d: Database;
+  bench(
+    `taverse_collection_(#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-10.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForTraversing(n, file);
+        }
+
+        task.fn = async () => {
+          const c = await d.createCursor(
+            'name',
+            'population',
+            { value: -1, id: false },
+            { value: n + 1, id: true },
+            true,
+            undefined,
+          );
+          while ((await c.advanceCursor())[0]) await c.retrieveDocument();
         };
       },
     },
