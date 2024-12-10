@@ -293,7 +293,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
   );
 });
 
-describe.each([1, 5, 10 /*, 20, 50, 100*/])(`get document (#fields)`, (n) => {
+describe.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
   let d: Database;
   bench(
     `get_document_(#fields) n=${n}`,
@@ -344,7 +344,7 @@ describe.each([1, 5, 10, 20, 50, 100])(`get field (#fields)`, (n) => {
 describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection (#docs with field)`, (n) => {
   let d: Database;
   bench(
-    `taverse_collection_(#docs) n=${n}`,
+    `taverse_collection_up_(#docs) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -365,6 +365,39 @@ describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection 
             { value: -1, id: false },
             { value: n + 1, id: true },
             true,
+            undefined,
+          );
+          while ((await c.advanceCursor())[0]) await c.retrieveDocument();
+        };
+      },
+    },
+  );
+});
+
+describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection down (#docs with field)`, (n) => {
+  let d: Database;
+  bench(
+    `taverse_collection_down_(#docs) n=${n}`,
+    () => {
+      console.error('unreachable');
+    },
+    {
+      setup: async (task) => {
+        if (d === undefined) {
+          const filePath = path.join(__dirname, 'database-file-10.test');
+          const file = new RealFile(filePath);
+          await file.create();
+          await file.truncate(0);
+          d = await createDatabaseForTraversing(n, file);
+        }
+
+        task.fn = async () => {
+          const c = await d.createCursor(
+            'name',
+            'population',
+            { value: -1, id: false },
+            { value: n + 1, id: true },
+            false,
             undefined,
           );
           while ((await c.advanceCursor())[0]) await c.retrieveDocument();
