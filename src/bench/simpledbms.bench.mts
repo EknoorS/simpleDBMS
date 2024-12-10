@@ -74,17 +74,13 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: 
     doc.add(field1).add(field2);
     await db.createDocument(doc, 'name');
   }
-  const field1 = { name: 'id', value: amountOfDocuments.toString() };
-  const field2 = { name: 'population', value: amountOfDocuments };
-  const doc = new Set<Field>() as Document;
-  doc.add(field1).add(field2);
   return db;
 }
 
 // Run benchmarks
 describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n) => {
   bench(
-    `create delete collection (#colls) n=${n}`,
+    `create_delete_empty_collection_(#collection) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -106,7 +102,7 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n
 
 describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) => {
   bench(
-    `create delete document (#docs) n=${n}`,
+    `create_delete_document_(#docs) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -127,7 +123,7 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) =
 });
 describe.each([1, 10, 100, 1000, 10000])(`add delete field (#docs)`, (n) => {
   bench(
-    `add delete field (#docs) n=${n}`,
+    `add_delete_field_(#docs) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -150,7 +146,7 @@ describe.each([1, 10, 100, 1000, 10000])(`add delete field (#docs)`, (n) => {
 let globalValue = 0;
 describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
   bench(
-    `modify field (#docs) n=${n}`,
+    `modify_field_(#docs) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -174,7 +170,7 @@ describe.each([1, 10, 100, 1000, 10000])(`modify field (#docs)`, (n) => {
 
 describe.each([1, 10, 100, 1000])(`get database (#colls)`, (n) => {
   bench(
-    `get database (#colls) n=${n}`,
+    `get_database_(#colls) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -195,7 +191,7 @@ describe.each([1, 10, 100, 1000])(`get database (#colls)`, (n) => {
 
 describe.each([1, 10, 100, 1000, 10000])(`get collection (#colls)`, (n) => {
   bench(
-    `get collection (#colls) n=${n}`,
+    `get_collection_(#colls) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -216,7 +212,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get collection (#colls)`, (n) => {
 
 describe.each([1, 10, 100, 1000, 10000])(`get collection (#docs)`, (n) => {
   bench(
-    `get collection (#docs) n=${n}`,
+    `get_collection_(#docs) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -237,7 +233,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get collection (#docs)`, (n) => {
 
 describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
   bench(
-    `get document (#docs) n=${n}`,
+    `get_document_(#docs) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -258,7 +254,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
 
 describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
   bench(
-    `get document (#fields) n=${n}`,
+    `get_document_(#fields) n=${n}`,
     () => {
       console.error('unreachable');
     },
@@ -279,7 +275,7 @@ describe.sequential.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) 
 
 describe.each([1, 5, 10, 20, 50, 100])(`get field`, (n) => {
   bench(
-    `get field n=${n}`,
+    `get_field n=${n}`,
     () => {
       console.error('unreachable');
     },
