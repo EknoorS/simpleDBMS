@@ -712,9 +712,7 @@ export class Database {
     /* c8 ignore next unreachable */
     if (endi === -1) throw new Error('Invalid document format: Missing null terminator');
     const sector = buf.toString(undefined, 0, endi);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const doc = JSON.parse(sector);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    const doc = JSON.parse(sector) as Document;
     return new Set<Field>(doc);
   }
   /**

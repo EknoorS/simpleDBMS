@@ -132,14 +132,14 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) =
           d = await createDatabaseDocumentsForMutating(n, file);
         }
         if (doc === undefined) {
-          const field1 = { name: 'id', value: n.toString() };
-          const field2 = { name: 'population', value: n };
-          const doc = new Set<Field>() as Document;
+          const field1 = { name: 'id', value: true };
+          const field2 = { name: 'population', value: true };
+          doc = new Set<Field>() as Document;
           doc.add(field1).add(field2);
         }
         task.fn = async () => {
           await d.createDocument(doc, 'name');
-          await d.deleteDocument(n.toString(), 'name');
+          await d.deleteDocument(true, 'name');
         };
       },
     },
@@ -293,7 +293,7 @@ describe.each([1, 10, 100, 1000, 10000])(`get document (#docs)`, (n) => {
   );
 });
 
-describe.each([1, 5, 10, 20, 50, 100])(`get document (#fields)`, (n) => {
+describe.each([1, 5, 10 /*, 20, 50, 100*/])(`get document (#fields)`, (n) => {
   let d: Database;
   bench(
     `get_document_(#fields) n=${n}`,
