@@ -87,16 +87,27 @@ describe.sequential.each(benchmarks)(`Filtering`, async ({ n }) => {
     await servermodules.filterNonTraversable(db, 'coll1', 'val1', minVal / 2, maxVal / 2);
   });
 });
+describe.sequential.each(benchmarks)(`Filtering one value`, async ({ n }) => {
+  const setup = await setupDatabase();
+  const db = setup.database;
+  await db.createEmptyCollection('coll1');
+  await db.createEmptyCollection('coll2');
+  for (let i = 0; i <= n; i++) {
+    await db.createDocument(
+      createDocument(createField('id', i), createField('val1', getRandomInt(minVal, maxVal))),
+      'coll1',
+    );
+  }
 
-describe('Filtering one value bench', () => {
-  bench('filter traversable', async () => {
+  bench('filter one value traversable n:' + n, async () => {
     await servermodules.filterTraversable(db, 'coll1', 'val1', minVal / 2, minVal / 2);
   });
 
-  bench('filter non-traversable', async () => {
+  bench('filter one value non-traversable n:' + n, async () => {
     await servermodules.filterNonTraversable(db, 'coll1', 'val1', minVal / 2, minVal / 2);
   });
 });
+
 
 function getRandomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
