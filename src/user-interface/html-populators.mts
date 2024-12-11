@@ -24,6 +24,7 @@ import {
   idFieldStringToStringOrNumber,
   stringToValue,
   activateCollection,
+  signalChange,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 
@@ -66,6 +67,7 @@ export async function populateCollections(collections: Array<string>): Promise<v
     deleteDoc.addEventListener('mousedown', () => {
       void (async () => {
         await deleteCollection(colName);
+        signalChange();
         colHTMLEl.removeChild(li);
       })();
     });
@@ -87,6 +89,12 @@ export async function populateCollections(collections: Array<string>): Promise<v
   await handleCollectionSelectorChange(2);
 }
 
+/**
+ * This function deletes a collection and changes a lot of
+ * things in the sidebar because the collection has been deleted.
+ *
+ * @param colName the name of the collection
+ */
 export async function deleteCollection(colName: string) {
   await fetchDeleteCollection(colName);
   if (colName === getActiveCollectionName()) {
@@ -304,6 +312,17 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
   documentList.appendChild(div);
 }
 
+/**
+ * This function populates the documentsin the table
+ * but doesnt care about what fields are visible, it populates
+ * them with a given fields array. It also doesnt add a delete
+ * edit button for the documents. This function is used to
+ * show collections that are immutable.
+ *
+ * @param documentList The htmlelement in which the documents go
+ * @param docs an array of documents
+ * @param fields an array of fields the documents should be populated with
+ */
 export function populateDocumentsWithAllFields(
   documentList: HTMLDivElement,
   docs: Array<Array<Field>>,
@@ -389,6 +408,7 @@ export function populateAddCollection(): void {
         const oldActiveColName = getActiveCollectionName();
         await populateCollections(collectionNames);
         activateCollection(oldActiveColName);
+        signalChange();
         closePopup();
       } else {
         //throw error to user
@@ -437,6 +457,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
           const collectionName = getActiveCollectionName();
           const fieldName = field.name;
           await fetchDeleteField(documentId, collectionName, fieldName);
+          signalChange();
           popupBody.removeChild(editField);
         })();
       });
@@ -484,6 +505,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
       const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
       updateDocumentFields(docDiv, newDoc);
+      signalChange();
       await updateFields();
       closePopup();
     })();
@@ -512,12 +534,23 @@ export function populatePopupHeader(titleString: string): void {
   popupHeader.appendChild(closePopupButton);
 }
 
+/**
+ * This function populates the body of the popup with a simpel
+ * string message
+ * @param message message to be shown
+ */
 export function populatePopupBody(message: string): void {
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
   popupBody.innerHTML = '<span>' + message + '</span>';
 }
 
+/**
+ * This function populates the entire popup with a simple string
+ * message for the popup title and for the popup body
+ * @param title title to be shown
+ * @param body body message to be shown
+ */
 export function AlertUser(title: string, body: string): void {
   populatePopupHeader(title);
   populatePopupBody(body);
@@ -558,6 +591,7 @@ export function populateDocumentButtons(
   deleteDoc.addEventListener('mousedown', () => {
     void (async () => {
       documentList.removeChild(docDiv);
+      signalChange();
       await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
       await updateFields();
     })();
@@ -597,6 +631,7 @@ export function populateAddDocument(): void {
       if (doc) {
         const documentList = document.getElementById('document-list') as HTMLDivElement;
         populateDocument(documentList, doc);
+        signalChange();
         closePopup();
       } else {
         //throw error to user
@@ -634,6 +669,11 @@ export function handleCollectionClick(
   updateView(documents);
 }
 
+/**
+ * This function handles things when the user starts an iterator
+ * request. It fetches the starting document and sets the document table
+ * up so that the user can press next (for the rest of the iteration).
+ */
 export async function handleIterateClick() {
   //make request to server
   const colName = getActiveCollectionName();
@@ -681,6 +721,10 @@ export async function handleIterateClick() {
   }
 }
 
+/**
+ * This function populates the document table with the right sorted
+ * list based on user inputs from the sidebar sort menu.
+ */
 export async function handleSortClick() {
   const colName = getActiveCollectionName();
   const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
@@ -698,6 +742,10 @@ export async function handleSortClick() {
   if (docs) populateDocuments(docs);
 }
 
+/**
+ * This function populates the document table with the right filtered
+ * list based on user inputs from the sidebar filter menu.
+ */
 export async function handleFilterClick() {
   const colName = getActiveCollectionName();
   const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;
@@ -711,6 +759,14 @@ export async function handleFilterClick() {
   if (docs) populateDocuments(docs);
 }
 
+/**
+ * This function changes the fields of the field selectors for the join menu.
+ * When a different collection is pressed, different fields must be shown in the
+ * field selector.
+ * @param index index of what collection selector was presssed
+ * @param fields the fields that the user wants to add to the field selector.
+ * if left empty a fetch will happen to get fields (which is bad complexity).
+ */
 export async function handleCollectionSelectorChange(index: number, fields: Array<string> | undefined = undefined) {
   if (fields) {
     const fieldSelector = document.getElementById('field-selector-join-' + index) as HTMLSelectElement;
@@ -741,6 +797,10 @@ export async function handleCollectionSelectorChange(index: number, fields: Arra
   }
 }
 
+/**
+ * This function populates the document table with the right joined
+ * documents based on user inputs from the sidebar join menu.
+ */
 export async function handleJoinClick() {
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
@@ -808,6 +868,10 @@ export function checkFieldBoxes(fields: Array<string>): void {
   });
 }
 
+/**
+ * This function checks the checkbox of one field in the field section.
+ * @param field the name of the to be checked field
+ */
 export function checkFieldBox(field: string): void {
   const fieldsContainer = document.getElementById('fields') as HTMLDivElement;
   Array.from(fieldsContainer.getElementsByTagName('div')).forEach((div) => {

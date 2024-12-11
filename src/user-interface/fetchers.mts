@@ -180,6 +180,16 @@ export async function fetchCommit(): Promise<void> {
   AlertUser('Message', result!.message);
 }
 
+/**
+ * This function asks the daemon to start an iterator over
+ * all documents of a collection.
+ * @param colName collection name to iterate over
+ * @param startValue starting value of the field we are iterating over
+ * @param fieldName field name we are iterating over
+ * @param sortOrder true = sort in ascending manner, false = descending
+ * @returns the first document of the iterator, or void if there are no documents
+ * that can be iterated over with given inputs
+ */
 export async function fetchStartIterator(
   colName: string,
   startValue: Value,
@@ -205,6 +215,11 @@ export async function fetchStartIterator(
   }
 }
 
+/**
+ * This function asks the daemon to get the next document of an existing iterator.
+ * @returns the next document, or a string which says that there are
+ * no new documents, or void if the response did not go through.
+ */
 export async function fetchNextIterator(): Promise<Array<Field> | string | void> {
   const response = await fetchToType<NextIteratorResponse>('api/traverse/next');
   if (response) {
@@ -218,6 +233,15 @@ export async function fetchNextIterator(): Promise<Array<Field> | string | void>
   }
 }
 
+/**
+ * This function asks the daemon to sort the documents of
+ * a collection.
+ * @param colName name of the collection
+ * @param fieldName name of the field to sort on
+ * @param sortOrder true = sort in an ascending manner, false = descending
+ * @returns the array of sorted documents, or void if the response
+ * did not go through.
+ */
 export async function fetchSort(
   colName: string,
   fieldName: string,
@@ -239,6 +263,16 @@ export async function fetchSort(
   }
 }
 
+/**
+ * This function asks the daemon to filter the documents of
+ * a collection.
+ * @param colName name of the collection
+ * @param fieldName name of the field to filter on
+ * @param startValue the value the filtering should start on (inclusive)
+ * @param endValue the value the filtering should en on (inclusive)
+ * @returns the array of filtered documents, or void if the response
+ * did not go through.
+ */
 export async function fetchFilter(
   colName: string,
   fieldName: string,
@@ -262,6 +296,16 @@ export async function fetchFilter(
   }
 }
 
+/**
+ * This function asks the daemon to join
+ * two collections.
+ * @param colName1 name of first collection
+ * @param colName2 name of second collection
+ * @param fieldName1 name of first field to join on
+ * @param fieldName2 name of second field to join on
+ * @returns an array of documents which are joined, or
+ * void if the response did not go through
+ */
 export async function fetchJoin(
   colName1: string,
   colName2: string,

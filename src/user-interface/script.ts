@@ -13,7 +13,7 @@ import {
   handleCollectionSelectorChange,
   handleJoinClick,
 } from './html-populators.mjs';
-import { getActiveCollectionName } from './html-util.mjs';
+import { getActiveCollectionName, signalChangeSaved } from './html-util.mjs';
 
 /**
  * Main function to be run by html
@@ -26,6 +26,7 @@ async function main() {
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
       await fetchCommit();
+      signalChangeSaved();
     })();
   });
   navbar.appendChild(commitButton);
