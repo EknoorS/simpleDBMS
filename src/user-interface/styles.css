@@ -65,12 +65,18 @@ body {
 }
 
 .field {
-  text-align: left;
+  text-align: center;
   padding: 5px;
 }
 
 .field-value {
+  text-align: center;
   padding: 5px;
+}
+
+.field-value[empty='true'] {
+  padding: 5px;
+  background-color: #aaaaaa;
 }
 
 .fields-section label {
@@ -81,7 +87,7 @@ body {
 .popup-window {
   background: white;
   height: auto;
-  width: 50%;
+  width: 40%;
   padding: 10px;
   border-radius: 8px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
@@ -226,7 +232,7 @@ button[active='true'] {
   margin: 0.2rem 0;
   padding: 0.5rem;
   width: 100%;
-  background-color: #a8a8a8;
+  background-color: #aaaaaa;
   border: 1px solid #ccc;
   cursor: pointer;
 }

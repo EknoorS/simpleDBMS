@@ -2,13 +2,35 @@
 // @date 2024-12-01
 
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Database, type Field, type Value } from './simpledbms.mjs';
-import { type File } from './file.mjs';
+import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
+import { RealFile, type File } from './file.mjs';
 
-export async function startServer(databaseFile: File) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
+  const __dirname = path.dirname(__filename); // get the name of the directory
+  const tempFilePath = path.join(__dirname, 'database.db');
+  const realFile = new RealFile(tempFilePath);
+
+  while (true) {
+    await startServer(realFile).catch((error) => {
+      console.log('Error running the server ', error);
+    });
+  }
+}
+
+export type traverseBody = {
+  startValue: Value; // or the expected type, e.g., number
+  collectionName: string;
+  fieldName: string;
+  sortOrder: boolean; // or string, depending on the application
+};
+
+export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
+  let finish: () => void;
+  const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
   const port = 3000;
 
@@ -26,12 +48,13 @@ export async function startServer(databaseFile: File) {
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
 
-  try {
-    await databaseFile.open();
-  } catch {
-    await databaseFile.create();
+  if (!databaseFile.isOpen()) {
+    try {
+      await databaseFile.open();
+    } catch {
+      await databaseFile.create();
+    }
   }
-
   const db: Database = await Database.open(databaseFile);
 
   /**
@@ -41,7 +64,7 @@ export async function startServer(databaseFile: File) {
    *
    */
   app.get('/', (_req, res) => {
-    res.sendFile('index.html', { root: path.join(__dirname, '../src/user-interface') }); // Adjust path to locate index.html
+    res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
   });
 
   /** get collection-name
@@ -123,7 +146,7 @@ export async function startServer(databaseFile: File) {
 
     // Validate and populate the Set with fields
     for (const item of requestBody) {
-      if (item.name && item.value !== undefined) {
+      if (item.name !== undefined && item.value !== undefined) {
         const field: Field = { name: item.name, value: item.value };
         fieldSet.add(field);
       } else {
@@ -243,7 +266,7 @@ export async function startServer(databaseFile: File) {
 
     try {
       const document = await db.getDocument(documentId, collectionName);
-      if (document instanceof Set) {
+      if (document) {
         res.json([...document]);
         return;
       } else {
@@ -253,6 +276,55 @@ export async function startServer(databaseFile: File) {
       res.status(400).json({ message: error });
     }
   });
+
+  let globalCursor: Cursor | undefined = undefined; //global?
+  app.post('/api/traverse/start', async (req, res) => {
+    const body = req.body as traverseBody;
+    const startValue = body.startValue;
+    const collectionName = body.collectionName;
+    const fieldName = body.fieldName;
+    const sortOrder = body.sortOrder;
+
+    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
+    globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+    const result = await globalCursor.retrieveDocument();
+    if (result) {
+      res.json([...result]);
+      return;
+    } else {
+      res.status(400).json({ message: 'Document is invalid' });
+    }
+  });
+  app.get('/api/traverse/next', async (_req, res) => {
+    if (globalCursor !== undefined) {
+      await globalCursor.advanceCursor();
+      if (!globalCursor.isDoneTraversing()) {
+        const result = await globalCursor.retrieveDocument();
+
+        if (result) {
+          res.json({ document: [...result], message: 'There is a next' });
+          return;
+        } else {
+          res.status(400).json({ message: 'Document is invalid' });
+          return;
+        }
+      } else {
+        res.json({ document: undefined, message: 'Done traversing' });
+        return;
+      }
+    } else {
+      res.status(400).json({ message: 'cursor not initialised' });
+      return;
+    }
+  });
+
+  /*
+  // maak een error handler. Dit wordt opgeroepen na  door express zelf. Daarin moet ik server.close oproepen en in de close moet ik finish() executen om server.ts opnieuw laten uitvoeren
+  () => {
+    // send error to client (pbb automatic)
+    // print error to console
+    finish();
+  }*/
 
   // Cleanup logic
   const cleanup = async () => {
@@ -285,4 +357,21 @@ export async function startServer(databaseFile: File) {
       process.exit(1);
     });
   });
+
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('CLOSING SERVER BECAUSE AN ERROR OCCURRED:', err.message);
+
+    // Optionally send an error response to the client
+    res.status(500).json({ error: 'An internal server error occurred' });
+
+    // Gracefully close the server
+    server.close(() => {
+      console.log('Server has been closed');
+      finish();
+    });
+  });
+  if (wait) {
+    await finishP;
+  }
+  return () => server.close();
 }

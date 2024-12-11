@@ -2,9 +2,14 @@
 // @date 2024-12-8
 
 import type { Field, Value } from '../simpledbms.mjs';
+import { AlertUser } from './html-populators.mjs';
 
 type ApiResponse = {
   message: string;
+};
+export type NextIteratorResponse = {
+  message: string;
+  document: Array<Field>;
 };
 
 /**
@@ -68,7 +73,7 @@ export async function fetchDeleteCollection(collectionName: string): Promise<voi
   const result = await fetchToType<ApiResponse>(`api/delete-collection/${collectionName}`, {
     method: 'delete',
   });
-  console.log(result!.message);
+  AlertUser('Message', result!.message);
 }
 
 /**
@@ -101,7 +106,7 @@ export async function fetchDeleteDocument(documentId: Value, collectionName: str
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName]),
   });
-  console.log(result!.message);
+  AlertUser('Message', result!.message);
 }
 
 /**
@@ -119,12 +124,11 @@ export async function fetchAddField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  const result = await fetchToType<ApiResponse>('/api/add-field', {
+  await fetchToType<ApiResponse>('/api/add-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
   });
-  console.log(result!.message);
 }
 
 /**
@@ -142,12 +146,11 @@ export async function fetchChangeField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  const result = await fetchToType<ApiResponse>('/api/mutate-field', {
+  await fetchToType<ApiResponse>('/api/mutate-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
   });
-  console.log(result!.message);
 }
 
 /**
@@ -158,12 +161,11 @@ export async function fetchChangeField(
  * @param fieldName the name of the to be deleted field
  */
 export async function fetchDeleteField(documentId: Value, collectionName: string, fieldName: string): Promise<void> {
-  const message = await fetchToType<string>('api/delete-field', {
+  await fetchToType<string>('api/delete-field', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId, collectionName, fieldName]),
   });
-  console.log(message);
 }
 
 /**
@@ -174,5 +176,36 @@ export async function fetchDeleteField(documentId: Value, collectionName: string
  */
 export async function fetchCommit(): Promise<void> {
   const result = await fetchToType<ApiResponse>('api/commit');
-  console.log(result!.message);
+  AlertUser('Message', result!.message);
+}
+
+export async function fetchStartIterator(
+  colName: string,
+  startValue: Value,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Field> | void> {
+  return fetchToType<Array<Field>>('/api/traverse/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName: colName,
+      fieldName: fieldName,
+      startValue: startValue,
+      sortOrder: sortOrder,
+    }),
+  });
+}
+
+export async function fetchNextIterator(): Promise<Array<Field> | string | void> {
+  const response = await fetchToType<NextIteratorResponse>('api/traverse/next');
+  if (response) {
+    if (response.message === 'There is a next') {
+      return response.document;
+    } else {
+      return response.message;
+    }
+  } else {
+    return response;
+  }
 }

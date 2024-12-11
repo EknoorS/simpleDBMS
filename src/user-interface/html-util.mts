@@ -145,20 +145,24 @@ export async function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value):
 export function fieldStringToValue(newFieldName: string, newFieldString: string): Field {
   const newField: Field = { name: newFieldName, value: '' };
   if (newFieldString !== '') {
-    if (newFieldString === 'true') {
-      newField.value = true;
-    } else if (newFieldString === 'false') {
-      newField.value = false;
-    } else {
-      const numericValue = Number(newFieldString);
-      if (!isNaN(numericValue)) {
-        newField.value = numericValue;
-      } else {
-        newField.value = newFieldString;
-      }
-    }
+    newField.value = stringToValue(newFieldString);
   }
   return newField;
+}
+
+export function stringToValue(fieldString: string): Value {
+  if (fieldString === 'true') {
+    return true;
+  } else if (fieldString === 'false') {
+    return false;
+  } else {
+    const numericValue = Number(fieldString);
+    if (!isNaN(numericValue)) {
+      return numericValue;
+    } else {
+      return fieldString;
+    }
+  }
 }
 
 /**
