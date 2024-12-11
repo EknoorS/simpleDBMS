@@ -142,13 +142,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const collectionName = req.params['collectionName'];
 
     // Create a Set to store Field objects
-    const fieldSet = new Set<Field>();
+    const fieldMap = new Map<string, Value>();
 
     // Validate and populate the Set with fields
     for (const item of requestBody) {
       if (item.name !== undefined && item.value !== undefined) {
-        const field: Field = { name: item.name, value: item.value };
-        fieldSet.add(field);
+        fieldMap.set(item.name, item.value);
       } else {
         res.status(400).json({ message: 'Invalid Field format' });
         return; // Exit the app.post function
@@ -156,8 +155,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
     // insert the document
     try {
-      await db.createDocument(fieldSet, collectionName);
-      res.status(200).json(Array.from(fieldSet));
+      await db.createDocument(fieldMap, collectionName);
+      res.status(200).json(Array.from(fieldMap));
     } catch (error) {
       res.status(500).json({ message: error });
     }
