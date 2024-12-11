@@ -828,6 +828,11 @@ describe('Database: edge cases', () => {
     await expect(database.addField('collection1', 1, { name: '', value: 1 })).rejects.toThrow();
     await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' })).rejects.toThrow();
   });
+  test('add field with empty name', async () => {
+    const doc1 = createDocument({ name: 'id', value: 1 });
+    await database.createDocument(doc1, 'collection1');
+    await expect(database.renameTraversableFields('collection1', '_oldnameDoesntExist', 'ja')).rejects.toThrow();
+  });
   test('different end values of cursor object', async () => {
     const file = new MockFile();
     await file.open();
