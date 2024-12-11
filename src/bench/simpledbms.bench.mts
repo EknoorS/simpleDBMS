@@ -4,7 +4,7 @@
 import { describe, bench } from 'vitest';
 import { RealFile } from '../file.mjs';
 import { PageTableFile } from '../freeblockfile.mjs';
-import { Database, type Document, type Field } from '../simpledbms.mjs';
+import { Database, type Document, type Value } from '../simpledbms.mjs';
 import * as path from 'node:path';
 
 async function createDatabaseForGetting(
@@ -17,12 +17,10 @@ async function createDatabaseForGetting(
   const names = await db.getCollectionNames();
   for (const collection of names) {
     for (let i = 0; i < amountOfDocuments; i++) {
-      const field = { name: 'id', value: i.toString() };
-      const doc = new Set<Field>();
-      doc.add(field);
+      const doc = new Map<string, Value>() as Document;
+      doc.set('id', i.toString());
       for (let j = 0; j < amountOfFields - 1; j++) {
-        const f = { name: j.toString(), value: j };
-        doc.add(f);
+        doc.set(j.toString(), j);
       }
       await db.createDocument(doc, collection);
     }
@@ -48,10 +46,9 @@ async function createDatabaseDocumentsForMutating(amountOfDocuments: number, fil
 
   await db.createEmptyCollection('name');
   for (let i = 0; i < amountOfDocuments; i++) {
-    const field1 = { name: 'id', value: i.toString() };
-    const field2 = { name: 'population', value: i };
-    const doc = new Set<Field>();
-    doc.add(field1).add(field2);
+    const doc = new Map<string, Value>() as Document;
+    doc.set('id', i.toString());
+    doc.set('population', i);
     await db.createDocument(doc, 'name');
   }
   return db;
@@ -64,10 +61,9 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: 
 
   await db.createEmptyCollection('name');
   for (let i = 0; i <= amountOfDocuments; i++) {
-    const field1 = { name: 'id', value: i.toString() };
-    const field2 = { name: 'population', value: i };
-    const doc = new Set<Field>();
-    doc.add(field1).add(field2);
+    const doc = new Map<string, Value>() as Document;
+    doc.set('id', i.toString());
+    doc.set('population', i);
     await db.createDocument(doc, 'name');
   }
   return db;
@@ -79,10 +75,9 @@ async function createDatabaseForTraversing(amountOfDocuments: number, file: Real
 
   await db.createEmptyCollection('name');
   for (let i = 0; i < amountOfDocuments; i++) {
-    const field1 = { name: 'id', value: i.toString() };
-    const field2 = { name: 'population', value: i };
-    const doc = new Set<Field>();
-    doc.add(field1).add(field2);
+    const doc = new Map<string, Value>() as Document;
+    doc.set('id', i.toString());
+    doc.set('population', i);
     await db.createDocument(doc, 'name');
   }
   return db;
@@ -132,10 +127,9 @@ describe.each([1, 10, 100, 1000, 10000])(`create delete document (#docs)`, (n) =
           d = await createDatabaseDocumentsForMutating(n, file);
         }
         if (doc === undefined) {
-          const field1 = { name: 'id', value: true };
-          const field2 = { name: 'population', value: true };
-          doc = new Set<Field>() as Document;
-          doc.add(field1).add(field2);
+          doc = new Map<string, Value>() as Document;
+          doc.set('id', true);
+          doc.set('population', true);
         }
         task.fn = async () => {
           await d.createDocument(doc, 'name');
