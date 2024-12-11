@@ -16,7 +16,7 @@ const setupDatabase = async () => {
 const minVal = -1000;
 const maxVal = 1000;
 
-const benchmarks = [{ n: 10 }, { n: 100 }, {n: 500}, { n: 1000 }];
+const benchmarks = [{ n: 10 }, { n: 100 }, { n: 500 }, { n: 1000 }];
 
 describe.sequential.each(benchmarks)(`Joining`, async ({ n }) => {
   const setup = await setupDatabase();
@@ -63,8 +63,6 @@ describe.sequential.each(benchmarks)(`Sorting`, async ({ n }) => {
   bench('sort traversable n:' + n, async () => {
     await servermodules.sortTraversable(db, 'coll1', 'val1', true);
   });
-
-
 });
 
 describe.sequential.each(benchmarks)(`Filtering`, async ({ n }) => {
@@ -107,7 +105,6 @@ describe.sequential.each(benchmarks)(`Filtering one value`, async ({ n }) => {
     await servermodules.filterNonTraversable(db, 'coll1', 'val1', minVal / 2, minVal / 2);
   });
 });
-
 
 function getRandomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
