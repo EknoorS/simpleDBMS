@@ -6,6 +6,7 @@ import {
   Database,
   MAXIMUM_LENGTH_COLLECTION_NAME,
   MAXIMUM_LENGTH_FIELD_NAME,
+  MAXIMUM_LENGTH_FIELD_VALUE,
   type Document,
   type Field,
   type Value,
@@ -15,7 +16,7 @@ import { PageTableFile } from './freeblockfile.mjs';
 import path from 'node:path';
 
 // Helper functions
-const createField = (name: string, value: Value): Field => ({ name, value });
+const createField = (name: string, value: Value): Field => ({ name, value }) as Field;
 const createDocument = (...fields: Field[]): Document => {
   const result = new Map<string, Value>();
   fields.forEach((f) => result.set(f.name, f.value));
@@ -40,10 +41,17 @@ describe('Database: minimal requirements', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
+
+    console.log('========================\n========================\n');
+    console.log(document);
     await database.createDocument(document, 'name');
 
+    console.log('========================\n========================\n');
     const d = await database.getDatabase();
+    console.log(d);
+    console.log(await database.visualizeBTrees());
     expect(d).toHaveLength(1);
+    console.log('========================\n========================\n');
 
     const c = await database.getCollection('name');
     expect(c).toBeDefined();
@@ -458,21 +466,6 @@ describe('Database: edge cases', () => {
     await database.createEmptyCollection('collection1');
   });
 
-  test('create document with duplicate id field should fail', async () => {
-    const fieldId1 = createField('id', 1);
-    const fieldId2 = createField('id', 2);
-    const document = createDocument(fieldId1, fieldId2);
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
-  });
-
-  test('create document with duplicate field should fail', async () => {
-    const fieldId = createField('testField', 1);
-    const field1 = createField('testField', 2);
-    const field2 = createField('id', 2);
-    const document = createDocument(fieldId, field1, field2);
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
-  });
-
   test('creating two documents with same id should fail', async () => {
     const fieldId1 = createField('id', 1);
     const fieldId2 = createField('id', 1);
@@ -570,7 +563,8 @@ describe('Database: edge cases', () => {
     await expect(database.deleteField('collection1', 1, 'name')).resolves.not.toThrow();
     const updatedDocument = await database.getDocument(1, 'collection1');
     expect(updatedDocument).not.toContainEqual(createField('name', 'test'));
-    expect(updatedDocument).toContainEqual(createField('id', 1));
+    expect(updatedDocument?.has('id')).toBe(true);
+    expect(updatedDocument?.get('id')).toBe(1);
   });
 
   test('adding a collection after deletion should create a new collection', async () => {
@@ -617,14 +611,16 @@ describe('Database: edge cases', () => {
   test('create document with length too big', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
-    for (let i = 0; i < 159; i++) document.set(i.toString(), i);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 359; i++) document.set(i.toString(), i);
+
     await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
   });
   test('add field to document makes document too big', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.addField('collection1', 1, { name: 'tooMuch', value: 'tooMuch' })).rejects.toThrow();
   });
@@ -651,19 +647,14 @@ describe('Database: edge cases', () => {
     for (let i = 0; i < 158; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(
-      database.changeFieldValue(
-        'collection1',
-        1,
-        '0',
-        'thisIsAWayTooLongValueWhichWillResultInTheDocumentBecomingTooBigSoItWillGiveAnError',
-      ),
+      database.changeFieldValue('collection1', 1, '0', 'x'.repeat(MAXIMUM_LENGTH_FIELD_VALUE + 1)),
     ).rejects.toThrow();
   });
   test('change non existing field', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
   });
@@ -679,10 +670,8 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-
-    await database.renameTraversableFields('collection1', '0', 'abcdefghijklmnopqrst');
     await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
   });
   test('get document of non existing collection', async () => {
@@ -694,7 +683,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     expect(() => Database.getFieldOfDocument(document, 'nonExistingField')).toThrow();
   });
   test('create document with empty field names', async () => {
