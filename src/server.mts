@@ -286,7 +286,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const sortOrder = body.sortOrder;
 
     const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
-    globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+    globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
     const result = await globalCursor.retrieveDocument();
     if (result) {
       res.json([...result]);
