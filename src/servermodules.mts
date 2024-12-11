@@ -520,6 +520,7 @@ export async function getJoinFieldNames(
     }
     resultFieldNames.add(fieldName);
   }
+  resultFieldNames.delete('id_2');
   return resultFieldNames;
 }
 

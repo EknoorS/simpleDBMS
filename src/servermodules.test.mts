@@ -591,7 +591,7 @@ describe('test joining', () => {
     await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2');
 
     const result = await servermodules.getJoinFieldNames(db, 'coll1', 'coll2', new Set<string>(['val2']));
-    const expected = new Set<string>(['id', 'id_2', 'val1', 'val3', 'val3_2']);
+    const expected = new Set<string>(['id', 'val1', 'val3', 'val3_2']);
     expect(eqSetStrings(expected, result)).toBeTruthy();
   });
 
