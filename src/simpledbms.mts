@@ -31,10 +31,9 @@ export type Field = { name: string; value: Value };
  */
 export type Document = Set<Field>;
 
-// /!\ following values aren't definite, should be discussed /!\
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
-export const MAXIMUM_LENGTH_FIELD_NAME = 20;
-export const MAXIMUM_LENGTH_FIELD_VALUE = 64;
+export const MAXIMUM_LENGTH_FIELD_NAME = 30;
+export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 

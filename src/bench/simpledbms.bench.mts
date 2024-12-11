@@ -88,7 +88,7 @@ async function createDatabaseForTraversing(amountOfDocuments: number, file: Real
   return db;
 }
 
-// Run benchmarks
+//Run benchmarks
 describe.each([1, 10, 100, 1000, 10000])(`create delete collection (#colls)`, (n) => {
   let d: Database;
   bench(
@@ -395,8 +395,8 @@ describe.each([1, 5, 10, 50, 100, 500, 1000, 5000, 10000])(`traverse collection 
           const c = await d.createCursor(
             'name',
             'population',
-            { value: -1, id: false },
-            { value: n + 1, id: true },
+            { value: n + 1, id: false },
+            { value: -1, id: true },
             false,
             undefined,
           );
