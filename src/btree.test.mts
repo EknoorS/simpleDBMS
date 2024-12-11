@@ -7,6 +7,7 @@ import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
 import assert from 'node:assert';
+import { randomBytes } from 'node:crypto';
 
 describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('BTree', (Tree) => {
   test('works with default config for number keys', async () => {
@@ -161,17 +162,15 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     const file = await PageTableFile.open(realFile);
     const btreeLocation = await file.alloc(BLOCK_SIZE);
     const btree = new Tree(
-      new (class implements BTreeConfig<number, string> {
-        compareKeys(key1: number, key2: number): number {
+      new (class implements BTreeConfig<string, string> {
+        compareKeys(key1: string, key2: string): number {
           assert(key1 !== undefined && key2 !== undefined);
-          return key1 - key2;
+          return key1.localeCompare(key2);
         }
 
-        keyToBytes(key: number): ByteString {
+        keyToBytes(key: string): ByteString {
           assert(key !== undefined);
-          const b = Buffer.allocUnsafe(8);
-          b.writeDoubleLE(key);
-          return b as ByteString;
+          return Buffer.from(key + '\u0000') as ByteString;
         }
 
         valueToBytes(value: string): ByteString {
@@ -179,9 +178,10 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
           return Buffer.from(value + '\u0000') as ByteString;
         }
 
-        bytesToKey(startBuffer: ByteString): [number, number] {
+        bytesToKey(startBuffer: ByteString): [string, number] {
           assert(startBuffer !== undefined);
-          return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
         }
 
         bytesToValue(startBuffer: ByteString): [string, number] {
@@ -194,19 +194,20 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
       btreeLocation,
     );
 
-    // generate 5000 random keys
-    const nKeys = 5000;
-    const uniqueKeysSet = new Set<number>();
-    while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(Math.floor(Math.random() * 1e6));
+    // generate 1000 random keys
+    const nKeys = 1000;
+
+    const uniqueKeysSet = new Set<string>();
+    while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(randomBytes(Math.floor(Math.random() * 500)).toString('hex'));
     const uniqueKeys = Array.from(uniqueKeysSet);
 
     // insert them in btree
     for (const key of uniqueKeys) {
-      await btree.insert(key, 'text'.repeat(key % 200) + key.toString());
+      await btree.insert(key, 'text' + key[0]);
     }
 
     // iterate over all elements
-    const readFromBtree: number[] = [];
+    const readFromBtree: string[] = [];
     let result = await btree.next();
     while (result) {
       const [k, _, h] = result;
@@ -215,7 +216,7 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     }
 
     // expect result to match
-    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a - b));
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => a.localeCompare(b)));
 
     // no errors in visualization
     await btree.visualize();
@@ -230,15 +231,13 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     }
 
     // expect result to match
-    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b - a));
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b.localeCompare(a)));
 
     // test get
     let getCount = 0;
     while (getCount++ < 100) {
       const idx = Math.floor(Math.random() * nKeys);
-      expect(await btree.get(uniqueKeys[idx])).toEqual(
-        'text'.repeat(uniqueKeys[idx] % 200) + uniqueKeys[idx].toString(),
-      );
+      expect(await btree.get(uniqueKeys[idx])).toEqual('text' + uniqueKeys[idx][0]);
     }
 
     // shuffle keys
@@ -248,10 +247,11 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     }
 
     // remove ~99% of keys
-    const remainingUniqueKeys: number[] = [];
+    const remainingUniqueKeys: string[] = [];
     for (const key of uniqueKeys) {
-      if (Math.random() > 0.01) await btree.remove(key);
-      else remainingUniqueKeys.push(key);
+      if (Math.random() > 0.01) {
+        await btree.remove(key);
+      } else remainingUniqueKeys.push(key);
     }
 
     // iterate over all elements
@@ -264,7 +264,7 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     }
 
     // expect result to match
-    expect(readFromBtree).toEqual(remainingUniqueKeys.sort((a, b) => a - b));
+    expect(readFromBtree).toEqual(remainingUniqueKeys.sort((a, b) => a.localeCompare(b)));
   });
 });
 
