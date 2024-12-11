@@ -723,6 +723,10 @@ export class Database {
     if (typeof value === 'string') {
       if (value.length > MAXIMUM_LENGTH_FIELD_VALUE) throw new Error(`Field value too large. Received "${value}"`);
       if (value.length === 0) throw new Error(`Field value empty. Received ""`);
+    } else if (Buffer.isBuffer(value)) {
+      if (value.byteLength > MAXIMUM_LENGTH_FIELD_VALUE)
+        throw new Error(`Field value too large. Received "${value.toString()}"`);
+      if (value.byteLength === 0) throw new Error(`Field value empty. Received "${value.toString()}"`);
     }
   }
   private validateLengthSerializedDocument(stringifyOfDocument: string) {

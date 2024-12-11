@@ -157,7 +157,7 @@ describe('DocumentBTreeConfig', () => {
     expect(deserializedKey).toBe(key1);
     expect(length).toBe(1 /** type byte */ + key1.length + 1 /** zero terminating byte */);
 
-    const unvalidType = Buffer.from([0x03]);
+    const unvalidType = Buffer.from([0x04]);
     const bufferText = Buffer.from('text');
     const bytesWithUnvalidType = Buffer.concat([unvalidType, bufferText]);
     expect(() => btreeConfig.bytesToKey(bytesWithUnvalidType)).toThrow();

@@ -14,7 +14,8 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
   compareKeys(key1: FieldBTreeKey, key2: FieldBTreeKey): number {
     const compareValues = (v1: Value, v2: Value): number => {
       if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
-      else if (typeof v1 === 'number') return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : v1 - v2;
+      else if (typeof v1 === 'number')
+        return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
       else return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
     };
 
@@ -35,9 +36,15 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
         typeBytes[0] = 1;
         valueBytes = Buffer.alloc(8);
         valueBytes.writeDoubleLE(value);
-      } else {
+      } else if (typeof value === 'boolean') {
         typeBytes[0] = 2;
         valueBytes = Buffer.from([value ? 0xff : 0x00]);
+      } else {
+        typeBytes[0] = 3;
+        const numberOfBytes = value.byteLength;
+        const numberOfBytesBuffer = Buffer.alloc(1);
+        numberOfBytesBuffer.writeDoubleLE(numberOfBytes);
+        valueBytes = Buffer.concat([numberOfBytesBuffer, value]);
       }
 
       return Buffer.concat([typeBytes, valueBytes]);
@@ -90,6 +97,9 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
     } else if (valueType === 2) {
       // Boolean type: fixed length (1 type byte + 1 byte for the boolean)
       valueEnd = 2;
+    } else if (valueType === 3) {
+      // Buffer type: fixed length (1 type byte + 1 byte for the Buffer length + Buffer length)
+      valueEnd = 2 + byteString[1];
     } else {
       /* c8 ignore next 4 unreachable */
       throw new Error(`Unknown type for value: ${valueType}`);
@@ -113,6 +123,9 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
     } else if (idType === 2) {
       // Boolean type
       idEnd = valueEnd + 1 + 1; // Type byte + 1 byte for the boolean
+    } else if (valueType === 3) {
+      // Buffer type: fixed length (1 type byte + 1 byte for the Buffer length + Buffer length)
+      idEnd = valueEnd + 2 + byteString[1];
     } else throw new Error(`Unknown type for ID: ${idType}`);
 
     // Parse the ID buffer
@@ -157,7 +170,8 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
   compareKeys(key1: Value, key2: Value): number {
     const compareIds = (id1: Value, id2: Value): number => {
       if (typeof id1 === 'string') return typeof id2 === 'string' ? id1.localeCompare(id2) : 1;
-      if (typeof id1 === 'number') return typeof id2 === 'string' ? -1 : typeof id2 === 'boolean' ? 1 : id1 - id2;
+      if (typeof id1 === 'number')
+        return typeof id2 === 'string' ? -1 : typeof id2 === 'boolean' ? 1 : Buffer.isBuffer(id2) ? 1 : id1 - id2;
       return typeof id2 === 'boolean' ? (id1 ? 1 : 0) - (id2 ? 1 : 0) : -1;
     };
     return compareIds(key1, key2);
@@ -166,6 +180,7 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     const toBuffer = (value: Value): Buffer => {
       const typeBytes = Buffer.alloc(1);
       let valueBytes;
+
       if (typeof value === 'string') {
         typeBytes[0] = 0;
         const bufferNull = Buffer.from([0x00]);
@@ -174,9 +189,15 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
         typeBytes[0] = 1;
         valueBytes = Buffer.alloc(8);
         valueBytes.writeDoubleLE(value);
-      } else {
+      } else if (typeof value === 'boolean') {
         typeBytes[0] = 2;
         valueBytes = Buffer.from([value ? 0xff : 0x00]);
+      } else {
+        typeBytes[0] = 3;
+        const numberOfBytes = value.byteLength;
+        const numberOfBytesBuffer = Buffer.alloc(1);
+        numberOfBytesBuffer.writeDoubleLE(numberOfBytes);
+        valueBytes = Buffer.concat([numberOfBytesBuffer, value]);
       }
       return Buffer.concat([typeBytes, valueBytes]);
     };
@@ -199,7 +220,10 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
         return Number(valueBytes.readDoubleLE());
       } else if (type === 2) {
         return valueBytes[0] === 0xff;
-      } /* c8 ignore next 2 unreachable */ else {
+      } /* c8 ignore next 2 unreachable */ else if (type === 3) {
+        const length = buffer[1];
+        return valueBytes.subarray(1, length) as Buffer;
+      } else {
         throw new Error(`Unknown type: ${type}`);
       }
     };
@@ -218,6 +242,8 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     } else if (valueType === 2) {
       // Boolean type: fixed length (1 type byte + 1 byte for the boolean)
       valueEnd = 2;
+    } else if (valueType === 3) {
+      valueEnd = byteString[1] + 2;
     } else {
       throw new Error(`Unknown type for value: ${valueType}`);
     }
