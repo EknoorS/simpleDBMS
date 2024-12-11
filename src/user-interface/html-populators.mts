@@ -13,6 +13,7 @@ import {
   fetchSort,
   fetchFilter,
   fetchJoin,
+  fetchGroup,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -41,6 +42,8 @@ export async function populateCollections(collections: Array<string>): Promise<v
   collectionSelector1.innerHTML = '';
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
   collectionSelector2.innerHTML = '';
+  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
+  collectionSelector3.innerHTML = '';
   collections.forEach((colName) => {
     const div: HTMLDivElement = document.createElement('div');
     div.classList.add('collection');
@@ -82,11 +85,16 @@ export async function populateCollections(collections: Array<string>): Promise<v
     collectionOption1.textContent = colName;
     const collectionOption2 = collectionOption1.cloneNode(true) as HTMLOptionElement;
     collectionOption2.setAttribute('id', 'collection-option-2-' + colName);
+    const collectionOption3 = collectionOption1.cloneNode(true) as HTMLOptionElement;
+    collectionOption3.setAttribute('id', 'collection-option-group-' + colName);
     collectionSelector1.appendChild(collectionOption1);
     collectionSelector2.appendChild(collectionOption2);
+    collectionSelector3.appendChild(collectionOption3);
   });
-  await handleCollectionSelectorChange(1);
-  await handleCollectionSelectorChange(2);
+  await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
+  await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
+  await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
+  await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
 }
 
 /**
@@ -107,10 +115,13 @@ export async function deleteCollection(colName: string) {
   }
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
+  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   const collectionOption1 = document.getElementById('collection-option-1-' + colName) as HTMLOptionElement;
   const collectionOption2 = document.getElementById('collection-option-2-' + colName) as HTMLOptionElement;
+  const collectionOption3 = document.getElementById('collection-option-group-' + colName) as HTMLOptionElement;
   collectionSelector1.removeChild(collectionOption1);
   collectionSelector2.removeChild(collectionOption2);
+  collectionSelector3.removeChild(collectionOption3);
 }
 
 /**
@@ -229,10 +240,16 @@ export async function updateFields(): Promise<void> {
     });
 
     const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
-    if (collectionSelector1.value === collectionName) await handleCollectionSelectorChange(1, newFields);
+    if (collectionSelector1.value === collectionName)
+      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1', newFields);
     const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
-    if (collectionSelector2.value === collectionName) await handleCollectionSelectorChange(2, newFields);
-
+    if (collectionSelector2.value === collectionName)
+      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2', newFields);
+    const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
+    if (collectionSelector3.value === collectionName) {
+      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1', newFields);
+      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2', newFields);
+    }
     populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
     populateHeader();
@@ -696,8 +713,9 @@ export async function handleIterateClick() {
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    populateDocument(documentList, doc);
     checkFieldBox(fieldName);
+    populateDocument(documentList, doc);
+    populateHeader();
     //add next button
     const nextButton = document.createElement('button');
     nextButton.textContent = 'Next';
@@ -763,33 +781,38 @@ export async function handleFilterClick() {
  * This function changes the fields of the field selectors for the join menu.
  * When a different collection is pressed, different fields must be shown in the
  * field selector.
- * @param index index of what collection selector was presssed
+ * @param idColSel id of the collection selector
+ * @param idFieldSel id of the corresponding field selector
  * @param fields the fields that the user wants to add to the field selector.
  * if left empty a fetch will happen to get fields (which is bad complexity).
  */
-export async function handleCollectionSelectorChange(index: number, fields: Array<string> | undefined = undefined) {
+export async function handleCollectionSelectorChange(
+  idColSel: string,
+  idFieldSel: string,
+  fields: Array<string> | undefined = undefined,
+) {
   if (fields) {
-    const fieldSelector = document.getElementById('field-selector-join-' + index) as HTMLSelectElement;
+    const fieldSelector = document.getElementById(idFieldSel) as HTMLSelectElement;
     fieldSelector.innerHTML = '';
     fields.forEach((fieldName) => {
       const fieldOption = document.createElement('option');
       fieldOption.textContent = fieldName;
-      fieldOption.setAttribute('id', 'field-option-join-1-' + index + '-' + fieldName);
+      fieldOption.setAttribute('id', idFieldSel + '-' + fieldName);
       fieldOption.setAttribute('value', fieldName);
       fieldSelector.appendChild(fieldOption);
     });
   } else {
-    const collectionSelector = document.getElementById('join-collection-selector-' + index) as HTMLSelectElement;
+    const collectionSelector = document.getElementById(idColSel) as HTMLSelectElement;
     const colName = collectionSelector.value;
     const docs = await fetchDocumentsFromCollection(colName);
     if (docs) {
       const fields = getFieldNamesFromDocuments(docs);
-      const fieldSelector = document.getElementById('field-selector-join-' + index) as HTMLSelectElement;
+      const fieldSelector = document.getElementById(idFieldSel) as HTMLSelectElement;
       fieldSelector.innerHTML = '';
       fields.forEach((fieldName) => {
         const fieldOption = document.createElement('option');
         fieldOption.textContent = fieldName;
-        fieldOption.setAttribute('id', 'field-option-join-1-' + index + '-' + fieldName);
+        fieldOption.setAttribute('id', idFieldSel + '-' + fieldName);
         fieldOption.setAttribute('value', fieldName);
         fieldSelector.appendChild(fieldOption);
       });
@@ -811,12 +834,37 @@ export async function handleJoinClick() {
   const fieldName1 = fieldSelector1.value;
   const fieldName2 = fieldSelector2.value;
   const docs = await fetchJoin(colName1, colName2, fieldName1, fieldName2);
-  const documentList = document.getElementById('document-list') as HTMLDivElement;
-  documentList.innerHTML = '';
   if (docs) {
+    const documentList = document.getElementById('document-list') as HTMLDivElement;
+    documentList.innerHTML = '';
     const fieldNames = getFieldNamesFromDocuments(docs);
     populateHeaderWithFields(fieldNames);
     populateDocumentsWithAllFields(documentList, docs, fieldNames);
+  }
+}
+
+export async function handleGroupClick() {
+  const collectionSelector = document.getElementById('group-collection-selector') as HTMLSelectElement;
+  const colName = collectionSelector.value;
+  const fieldSelector1 = document.getElementById('field-selector-group-1') as HTMLSelectElement;
+  const fieldName1 = fieldSelector1.value;
+  const fieldSelector2 = document.getElementById('field-selector-group-2') as HTMLSelectElement;
+  const fieldName2 = fieldSelector2.value;
+  const operatorInputBox = document.getElementById('operator-input-box') as HTMLInputElement;
+  const operator = operatorInputBox.value;
+  if (fieldName1 === fieldName2) {
+    AlertUser('Message', 'Cannot group and operate on the same field');
+  } else if (!(operator === 'MIN' || operator === 'MAX' || operator === 'SUM' || operator === 'COUNT')) {
+    AlertUser('Message', 'Unidentified operator');
+  } else {
+    const docs = await fetchGroup(colName, fieldName1, fieldName2, operator);
+    if (docs) {
+      const documentList = document.getElementById('document-list') as HTMLDivElement;
+      documentList.innerHTML = '';
+      const fieldNames = getFieldNamesFromDocuments(docs);
+      populateHeaderWithFields(fieldNames);
+      populateDocumentsWithAllFields(documentList, docs, fieldNames);
+    }
   }
 }
 

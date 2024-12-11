@@ -13,6 +13,8 @@ export type NextIteratorResponse = {
   document: Array<Field>;
 };
 
+type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
+
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
  *
@@ -309,8 +311,8 @@ export async function fetchFilter(
 export async function fetchJoin(
   colName1: string,
   colName2: string,
-  fieldName1: Value,
-  fieldName2: Value,
+  fieldName1: string,
+  fieldName2: string,
 ): Promise<Array<Array<Field>> | void> {
   const result = await fetchToType<serverResponse>('/api/join', {
     method: 'POST',
@@ -319,6 +321,39 @@ export async function fetchJoin(
       collectionName1: colName1,
       collectionName2: colName2,
       fieldNames: [fieldName1, fieldName2],
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to join
+ * two collections.
+ * @param colName1 name of first collection
+ * @param colName2 name of second collection
+ * @param fieldName1 name of first field to join on
+ * @param fieldName2 name of second field to join on
+ * @returns an array of documents which are joined, or
+ * void if the response did not go through
+ */
+export async function fetchGroup(
+  colName1: string,
+  groupFieldName: string,
+  operatorFieldName: string,
+  operator: Operator,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/group', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName1: colName1,
+      groupFieldName: groupFieldName,
+      operatorFieldName: operatorFieldName,
+      operator: operator,
     }),
   });
   if (result) {

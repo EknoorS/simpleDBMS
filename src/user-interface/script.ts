@@ -12,6 +12,7 @@ import {
   handleFilterClick,
   handleCollectionSelectorChange,
   handleJoinClick,
+  handleGroupClick,
 } from './html-populators.mjs';
 import { getActiveCollectionName, signalChangeSaved } from './html-util.mjs';
 
@@ -81,17 +82,32 @@ async function main() {
     })();
   });
 
+  const groupButton = document.getElementById('group-button') as HTMLInputElement;
+  groupButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleGroupClick();
+    })();
+  });
+
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   collectionSelector1.addEventListener('change', () => {
     void (async () => {
-      await handleCollectionSelectorChange(1);
+      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
     })();
   });
 
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
   collectionSelector2.addEventListener('change', () => {
     void (async () => {
-      await handleCollectionSelectorChange(2);
+      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
+    })();
+  });
+
+  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
+  collectionSelector3.addEventListener('change', () => {
+    void (async () => {
+      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
+      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
     })();
   });
 }
