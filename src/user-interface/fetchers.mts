@@ -198,7 +198,7 @@ export async function fetchStartIterator(
   fieldName: string,
   sortOrder: boolean,
 ): Promise<Array<Field> | void> {
-  const result = await fetchToType<serverResponse>('/api/traverse/start', {
+  const result = await fetchToType<Array<Field>>('/api/traverse/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -209,11 +209,9 @@ export async function fetchStartIterator(
     }),
   });
   if (result) {
-    if (result.succesfull && result.result) {
-      return result.result[0];
-    } else {
-      AlertUser('Message', result.message);
-    }
+    return result;
+  } else {
+    AlertUser('Message', 'No documents with fields in given interval');
   }
 }
 

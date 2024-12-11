@@ -328,10 +328,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const result = await globalCursor.retrieveDocument();
 
     if (result) {
-      res.json({ result: [Array.from(result)], succesfull: true, message: 'ok' });
+      res.json([...result]);
       return;
     } else {
-      res.json({ succesfull: false, message: 'No documents with fields in given interval' });
+      res.status(400).json({ message: 'Document is invalid' });
     }
   });
   app.get('/api/traverse/next', async (_req, res) => {
