@@ -10,8 +10,9 @@ import {
   type Field,
   type Value,
 } from './simpledbms.mjs';
-import { MockFile } from './file.mjs';
+import { MockFile, RealFile } from './file.mjs';
 import { PageTableFile } from './freeblockfile.mjs';
+import path from 'node:path';
 
 // Helper functions
 const createField = (name: string, value: Value): Field => ({ name, value });
@@ -81,7 +82,7 @@ describe('Database: minimal requirements', () => {
     expect(f2!.value).toEqual(3980);
     expect(f3!.value).toEqual(3980);
 
-    expect(await database.createCursor('name', 'length', { value: 0, id: false }, true)).toBeDefined();
+    expect(await database.createCursor('name', 'length', { value: 0, id: false }, undefined, true)).toBeDefined();
 
     await database.deleteField('name', 2, 'length');
     await expect(database.getField('name', 2, 'size')).resolves.toBeUndefined();
@@ -176,7 +177,7 @@ describe('Database: use cases', () => {
       document.add(fieldId).add(fieldPopulation);
       await database.createDocument(document, 'name');
     }
-    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, true); //with starting value + with traversing order (from low to high values)
+    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
     expect(cursor1.isDoneTraversing()).toBe(false);
     let retrieveDocument = await cursor1.retrieveDocument();
@@ -191,12 +192,12 @@ describe('Database: use cases', () => {
     expect(await cursor1.retrieveDocument()).toBeUndefined();
     expect(cursor1.isDoneTraversing()).toBe(true);
 
-    const cursor2 = await database.createCursor('name', 'population', { value: 10, id: false }, false); //with starting value + with traversing order (from high to low values)
+    const cursor2 = await database.createCursor('name', 'population', { value: 10, id: false }, undefined, false); //with starting value + with traversing order (from high to low values)
     retrieveDocument = await cursor2.retrieveDocument();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
-    const cursor3 = await database.createCursor('name', 'population', { value: 0, id: false }, true); //with starting value + with no traversing order (should have same behavior as cursor1)
+    const cursor3 = await database.createCursor('name', 'population', { value: 0, id: false }, undefined, true); //with starting value + with no traversing order (should have same behavior as cursor1)
     expect(cursor3).toBeDefined();
     expect(cursor3.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor3.retrieveDocument();
@@ -207,7 +208,7 @@ describe('Database: use cases', () => {
     expect(cursor3.isDoneTraversing()).toBe(true);
     expect(await cursor3.retrieveDocument()).toBeUndefined();
 
-    const cursor4 = await database.createCursor('name', 'population', undefined, true); //with no starting value + with traversing order (from low to high values)
+    const cursor4 = await database.createCursor('name', 'population', undefined, undefined, true); //with no starting value + with traversing order (from low to high values)
     expect(cursor4).toBeDefined();
     expect(cursor4.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor4.retrieveDocument();
@@ -218,12 +219,12 @@ describe('Database: use cases', () => {
     expect(cursor4.isDoneTraversing()).toBe(true);
     expect(await cursor4.retrieveDocument()).toBeUndefined();
 
-    const cursor5 = await database.createCursor('name', 'population', undefined, false); //with no starting value + with traversing order (from high to low values)
+    const cursor5 = await database.createCursor('name', 'population', undefined, undefined, false); //with no starting value + with traversing order (from high to low values)
     retrieveDocument = await cursor5.retrieveDocument();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
-    const cursor6 = await database.createCursor('name', 'population', undefined, true); //with no starting value + with no traversing order (should have same behavior as cursor4)
+    const cursor6 = await database.createCursor('name', 'population', undefined, undefined, true); //with no starting value + with no traversing order (should have same behavior as cursor4)
     expect(cursor6).toBeDefined();
     expect(cursor6.isDoneTraversing()).toBe(false);
     retrieveDocument = await cursor6.retrieveDocument();
@@ -233,6 +234,44 @@ describe('Database: use cases', () => {
     for (let i = 1; i <= 10; i++) await cursor6.advanceCursor();
     expect(cursor6.isDoneTraversing()).toBe(true);
     expect(await cursor6.retrieveDocument()).toBeUndefined();
+
+    const cursor7 = await database.createCursor('name', 'population', undefined, { value: 7, id: false }, undefined); //with end value + with no traversing order (from low to high values)
+    expect(cursor7).toBeDefined();
+    expect(cursor7.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor7.retrieveDocument();
+    expect(retrieveDocument).toBeDefined();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
+    for (let i = 1; i <= 5; i++) await cursor7.advanceCursor();
+    expect(cursor7.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor7.retrieveDocument();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('6');
+    await cursor7.advanceCursor();
+    expect(cursor7.isDoneTraversing()).toBe(true);
+    expect(await cursor7.retrieveDocument()).toBeUndefined();
+
+    const cursor8 = await database.createCursor(
+      'name',
+      'population',
+      { value: 5, id: false },
+      { value: 2, id: 'aaaaaaaaaaaaaaaaa' },
+      false,
+    ); //with end value + with traversing order (from low to high values)
+    expect(cursor8).toBeDefined();
+    expect(cursor8.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor8.retrieveDocument();
+    expect(retrieveDocument).toBeDefined();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
+    await cursor8.advanceCursor();
+    expect(cursor8.isDoneTraversing()).toBe(false);
+    retrieveDocument = await cursor8.retrieveDocument();
+    assert(retrieveDocument);
+    expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('3');
+    await cursor8.advanceCursor();
+    expect(cursor8.isDoneTraversing()).toBe(true);
+    expect(await cursor8.retrieveDocument()).toBeUndefined();
   });
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
@@ -252,14 +291,14 @@ describe('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const blockFile = await PageTableFile.open(dbFile);
-    const database = Database.openBlockfile(blockFile);
+    const database = Database.openFromBlockfile(blockFile);
     await database.createEmptyCollection('name');
     await database.createDocument(createDocument(createField('id', 0)), 'name');
     await database.commit();
 
     // check that changes have been saved
     const blockFile2 = await PageTableFile.open(dbFile);
-    const database2 = Database.openBlockfile(blockFile2);
+    const database2 = Database.openFromBlockfile(blockFile2);
     expect(await database2.getCollectionNames()).toContain('name');
     expect(await database2.getDocument(0, 'name')).toBeDefined();
     await database2.createDocument(createDocument(createField('id', 1)), 'name');
@@ -267,7 +306,7 @@ describe('Database: use cases', () => {
     // check that uncommitted changes are not saved
 
     const blockFile3 = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    const database3 = Database.openBlockfile(blockFile3);
+    const database3 = Database.openFromBlockfile(blockFile3);
     expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
   test('delete collection', async () => {
@@ -559,7 +598,7 @@ describe('Database: edge cases', () => {
   test('cursor traversal beyond limits should return undefined', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1');
-    const cursor = await database.createCursor('collection1', 'id', { value: 1, id: 1 }, true);
+    const cursor = await database.createCursor('collection1', 'id', { value: 1, id: 1 }, undefined, true);
     await cursor.advanceCursor();
     await expect(cursor.retrieveDocument()).resolves.toBeUndefined();
   });
@@ -700,11 +739,9 @@ describe('Database: edge cases', () => {
     await expect(database.createCursor('collection1', '_nonTraversableField')).rejects.toThrow();
   });
   test('create cursor of non existing collection', async () => {
-    await expect(
-      database.createCursor('nonExistingCollection', 'nonExistingFieldButDoesntMatterForThisTest'),
-    ).rejects.toThrow();
+    await expect(database.createCursor('nonExistingCollection', 'nonExistingField')).rejects.toThrow();
   });
-  test('create cursor of non existing collection', async () => {
+  test('create cursor of non existing field', async () => {
     await expect(database.createCursor('collection1', 'nonExistingField')).rejects.toThrow();
   });
   test('create document with collection name empty or too long or non existing', async () => {
@@ -813,12 +850,109 @@ describe('Database: edge cases', () => {
     document.add(fieldId).add(fieldPopulation);
     await database.createDocument(document, 'name');
 
-    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, true); //with starting value + with traversing order (from low to high values)
+    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
     expect(cursor1.isDoneTraversing()).toBe(false);
     const retrieveDocument = await cursor1.retrieveDocument();
     expect(retrieveDocument).toBeUndefined();
     expect(cursor1.isDoneTraversing()).toBe(true);
+  });
+  test('add field with empty name', async () => {
+    const doc1 = createDocument({ name: 'id', value: 1 });
+    await database.createDocument(doc1, 'collection1');
+    await expect(database.addField('collection1', 1, { name: '', value: 1 })).rejects.toThrow();
+    await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' })).rejects.toThrow();
+  });
+  test('different end values of cursor object', async () => {
+    const file = new MockFile();
+    await file.open();
+    const database = await Database.open(file);
+    await database.createEmptyCollection('name');
+
+    const fieldId = { name: 'id', value: '1' };
+    const fieldPopulation = { name: 'population', value: 1 };
+    const document = new Set<Field>() as Document;
+    document.add(fieldId).add(fieldPopulation);
+    await database.createDocument(document, 'name');
+
+    const cursor1 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
+    const cursor2 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
+    const cursor3 = await database.createCursor('name', 'population', undefined, { value: 3, id: '0' }, true);
+    expect(cursor1).toBeDefined();
+    expect(cursor2).toBeDefined();
+    expect(cursor3).toBeDefined();
+    await cursor1.advanceCursor();
+    await cursor2.advanceCursor();
+    await cursor3.advanceCursor();
+  });
+  test('different end values of cursor object', async () => {
+    const file = new MockFile();
+    await file.open();
+    const database = await Database.open(file);
+
+    for (let i = 0; i < 20; i++) {
+      await database.createEmptyCollection(i.toString());
+
+      for (let j = 0; j < 20; j++) {
+        const field = { name: 'id', value: j.toString() };
+        const doc = new Set<Field>();
+        doc.add(field);
+        await database.createDocument(doc, i.toString());
+      }
+    }
+    await database.visualizeBTrees();
+  });
+  test('create delete repeat', async () => {
+    const filePath = path.join(__dirname, 'bench-file-1.test');
+    const file = new RealFile(filePath);
+    await file.create();
+    await file.truncate(0);
+
+    const database = await Database.open(file);
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1');
+    await database.deleteCollection('collection1');
   });
 });
 
