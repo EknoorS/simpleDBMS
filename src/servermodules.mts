@@ -466,10 +466,10 @@ export function joinDocumentsOn(
   const idField1 = getField(targetDoc, 'id');
   const idField2 = getField(targetDoc, 'id_2');
   if (idField1 !== undefined && idField2 !== undefined) {
-    const concatID = idField1.value.toString() + " - " + idField2.value.toString();
+    const concatID = idField1.value.toString() + ' - ' + idField2.value.toString();
     targetDoc.delete(idField1);
     targetDoc.delete(idField2);
-    targetDoc.add({name: 'id', value: concatID});
+    targetDoc.add({ name: 'id', value: concatID });
   }
 
   return targetDoc;
