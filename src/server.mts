@@ -5,7 +5,7 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
+import { Cursor, Database, type Collection, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
 import {
   filterNonTraversable,
@@ -60,6 +60,10 @@ export type joinBody = {
   collectionName2: string;
   fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
   otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
+};
+export type projectBody = {
+  collectionName: string;
+  fieldNames: Array<string>;
 };
 
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
@@ -391,7 +395,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
       res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse);
     } catch (error) {
-      res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+      res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
     }
   });
 
@@ -412,8 +416,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         );
         const documentsSet = collection.documents;
         result = Array.from(documentsSet).map((x) => Array.from(x));
-      } else if (otherFieldNameMap) {
-        const collection = await joinOnTraversables(
+      } else {
+        const collection: Collection = await joinOnTraversables(
           db,
           collectionName1,
           collectionName2,
@@ -421,9 +425,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           fieldNames[1],
           otherFieldNameMap ? otherFieldNameMap : new Map<string, string>(),
         );
+
         const documentsSet = collection.documents;
         result = Array.from(documentsSet).map((x) => Array.from(x));
       }
+
       if (result) {
         res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
       } else {
@@ -439,14 +445,20 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  type projectBody = {
-    collectionName: string;
-    fieldNames: Array<string>;
-  };
   app.post('/api/project', async (req, res) => {
     const body = req.body as projectBody;
     const collectionName = body.collectionName;
     const fieldNames = body.fieldNames;
+
+    const collectionNamesDB = await db.getCollectionNames();
+    if (!collectionNamesDB.has(collectionName)) {
+      res.status(400).json({
+        result: undefined,
+        succesfull: false,
+        message: `Collection ${collectionName} does not exist `,
+      } as serverResponse);
+      return;
+    }
 
     try {
       const collection = await db.getCollection(collectionName);
