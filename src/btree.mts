@@ -651,7 +651,7 @@ export class TwoThreeBTree<Key, Value> implements BTreeInterface<Key, Value> {
     const giverNode = await this.redistributionSource(targetNode, parentNode);
     if (giverNode) {
       await this.leafRemoveAndRedistribute(targetNode, key, parentNode, giverNode);
-      if (next) await this.replaceKeyInPath(pathToTarget, key, next[0]); // fix keys in path
+      if (next) await this.replaceKeyInPath(pathToTarget, key, (await this.leafGetContents(targetNode))[1][0]); // fix keys in path
       return;
     }
 
@@ -1395,7 +1395,7 @@ export class BPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
     const giverNode = await this.redistributionSource(targetNode, parentNode);
     if (giverNode) {
       await this.leafRemoveAndRedistribute(targetNode, key, parentNode, giverNode);
-      if (next) await this.replaceKeyInPath(pathToTarget, key, next[0]); // fix keys in path
+      if (next) await this.replaceKeyInPath(pathToTarget, key, (await this.leafGetContents(targetNode))[1][0]); // fix keys in path
       return;
     }
 
