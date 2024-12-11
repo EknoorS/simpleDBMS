@@ -159,7 +159,7 @@ export class Database {
     }
     // Store document and update document b-tree
     const documentBlockAddress = await this.file.alloc();
-    const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
+    const serializedDocument = JSON.stringify(JSON.stringify([...document])) + '\x00';
     this.validateLengthSerializedDocument(serializedDocument);
     await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
     await documentBTree.insert(idValue, documentBlockAddress);
@@ -236,7 +236,7 @@ export class Database {
     }
 
     document.set(field.name, field.value);
-    const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
+    const serializedDocument = JSON.stringify([...document]);
     this.validateLengthSerializedDocument(serializedDocument);
     await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
 
@@ -274,7 +274,7 @@ export class Database {
     if (valueFromDocument !== undefined) {
       document.delete(fieldName);
 
-      const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
+      const serializedDocument = JSON.stringify(JSON.stringify([...document])) + '\x00';
       this.validateLengthSerializedDocument(serializedDocument);
       await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
     } else {
@@ -324,7 +324,7 @@ export class Database {
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
       document.set(fieldName, newValue);
-      const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
+      const serializedDocument = JSON.stringify(JSON.stringify([...document])) + '\x00';
       await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
     } else {
       throw new Error(
@@ -390,7 +390,7 @@ export class Database {
       if (valueFromDocument !== undefined) {
         document.delete(oldFieldName);
         document.set(newFieldName, valueFromDocument);
-        const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
+        const serializedDocument = JSON.stringify(JSON.stringify([...document])) + '\x00';
         this.validateLengthSerializedDocument(serializedDocument);
         await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
       } else {
@@ -503,7 +503,7 @@ export class Database {
       return undefined;
     }
     const document = await this.addressToDocument(documentKeyValue);
-    return document;                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    
+    return document;
   }
   /**
    * Get a value of a given field of a given document in a given collection
@@ -652,7 +652,9 @@ export class Database {
     /* c8 ignore next unreachable */
     if (endi === -1) throw new Error('Invalid document format: Missing null terminator');
     const sector = buf.toString(undefined, 0, endi);
-    return JSON.parse(sector) as Document;
+    const result = new Map<string, number>(JSON.parse(sector) as [string, number][]) as Document;
+    console.log(result);
+    return result;
   }
   /**
    * Delete a Document from a given address
