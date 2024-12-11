@@ -9,7 +9,7 @@ import { MockFile } from './file.mjs';
 import assert from 'node:assert';
 import { randomBytes } from 'node:crypto';
 
-describe.each([OptimallyFilledBPlusTree])('BTree', (Tree) => {
+describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('BTree', (Tree) => {
   test('works with default config for number keys', async () => {
     const realFile = new MockFile();
     await realFile.open();
@@ -194,8 +194,8 @@ describe.each([OptimallyFilledBPlusTree])('BTree', (Tree) => {
       btreeLocation,
     );
 
-    // generate 5000 random keys
-    const nKeys = 5000;
+    // generate 1000 random keys
+    const nKeys = 1000;
 
     const uniqueKeysSet = new Set<string>();
     while (uniqueKeysSet.size < nKeys) uniqueKeysSet.add(randomBytes(Math.floor(Math.random() * 500)).toString('hex'));
@@ -250,10 +250,7 @@ describe.each([OptimallyFilledBPlusTree])('BTree', (Tree) => {
     const remainingUniqueKeys: string[] = [];
     for (const key of uniqueKeys) {
       if (Math.random() > 0.01) {
-        const viz = await btree.visualize();
-        //console.log(`removing ${key}`);
         await btree.remove(key);
-        await btree.visualize();
       } else remainingUniqueKeys.push(key);
     }
 

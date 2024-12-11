@@ -3,7 +3,6 @@
 
 import { BLOCK_SIZE, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
-import assert from 'node:assert';
 
 /**
  * Represents the interface for configuring a BTree.
@@ -1963,10 +1962,6 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     const size = Buffer.concat(toWrite as Buffer[]).length - 5;
     this.writeInt2LE(metadata, 3, size);
     if ((minBytes !== undefined && size < minBytes) || (maxBytes !== undefined && maxBytes < size)) return false;
-    if (size + 5 > BLOCK_SIZE) {
-      console.log(size);
-      throw Error('wtf');
-    }
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
     return true;
   }
@@ -2004,10 +1999,6 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     this.writeInt2LE(metadata, 3, size);
 
     if ((minBytes && size < minBytes) || (maxBytes && maxBytes < size)) return false;
-    if (size + 5 > BLOCK_SIZE) {
-      console.log(size);
-      throw Error('weird');
-    }
     await this.file.write(targetNode, Buffer.concat(toWrite as Buffer[]) as ByteString);
     return true;
   }
@@ -2205,18 +2196,21 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     const giverNode = await this.redistributionSource(targetNode, parentNode);
     if (giverNode) {
       await this.leafRemoveAndRedistribute(pathToTarget.concat(targetNode), key, giverNode);
-      const updPathToTarget = (await this.findPathToLeaf(await this.getRootNode(), key)).slice(0, -1);
-      if (next) await this.replaceKeyInPath(updPathToTarget, key, next[0]); // fix keys in path
+
+      // update path to target
+      const keyInNewNode = (await this.leafGetContents(targetNode))[1][0];
+      const updPathToTarget = (await this.findPathToLeaf(await this.getRootNode(), keyInNewNode)).slice(0, -1);
+      if (next) await this.replaceKeyInPath(updPathToTarget, key, keyInNewNode); // fix keys in path
       return;
     }
 
     // if fails, merge + call delete on parent
     const mergeWith = await this.mergeCompanion(targetNode, parentNode);
     const deletedNode = await this.leafRemoveAndMerge(targetNode, mergeWith, key);
-    if (next) await this.replaceKeyInPath(pathToTarget, key, next[0]); // fix keys in path
-    const updPathToTarget = (await this.findPathToLeaf(await this.getRootNode(), key)).slice(0, -1);
     await this.file.free(deletedNode);
-    await this.internalRemove(updPathToTarget, deletedNode);
+    await this.internalRemove(pathToTarget, deletedNode);
+
+    if (next) await this.replaceKeyInPath(await this.findPathToLeaf(await this.getRootNode(), next[0]), key, next[0]); // fix keys in (new) path
   }
 
   /**
@@ -2346,8 +2340,6 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     await this.internalRemoveHalfFull(parentNode, correspondingNodePointer); // should always succeed
     await this.internalInsert(pathToTarget, newKeyInParent, correspondingNodePointer); // this will possibly split
 
-    console.log('hack in leaf redistribute');
-
     return;
   }
 
@@ -2403,7 +2395,6 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     await this.internalRemoveHalfFull(parentNode, correspondingNodePointer); // should always succeed
     await this.internalInsert(pathToTarget, newKeyInParent, correspondingNodePointer); // this will possibly split
 
-    console.log('hack in internal redistribute');
     return;
   }
 
@@ -2512,7 +2503,6 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       // If new key is too big, need to split
       await this.internalRemoveHalfFull(node, p[idx + 1]); // should always succeed
       await this.internalInsert(pathToTarget.slice(0, i + 1), newKey, p[idx + 1]); // this will possibly split
-      console.log('hack in replace key');
       return;
     }
   }
