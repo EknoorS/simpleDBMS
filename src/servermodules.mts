@@ -462,6 +462,16 @@ export function joinDocumentsOn(
   if (count !== fieldNames.size) {
     throw new Error('source document did not have required fieldname for join');
   }
+
+  const idField1 = getField(targetDoc, 'id');
+  const idField2 = getField(targetDoc, 'id_2');
+  if (idField1 !== undefined && idField2 !== undefined) {
+    const concatID = idField1.value.toString() + " - " + idField2.value.toString();
+    targetDoc.delete(idField1);
+    targetDoc.delete(idField2);
+    targetDoc.add({name: 'id', value: concatID});
+  }
+
   return targetDoc;
 }
 
@@ -524,17 +534,21 @@ function compareValues(v1: Value, v2: Value): number {
   return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
 }
 
+function getField(doc: Document, fieldName: string): Field | undefined {
+  for (const field of doc) {
+    if (field.name === fieldName) {
+      return field;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Returns the value linked to the given fieldname inside a document, or undefined
  * if the document doesn't contain this field
  */
 export function getValueOfField(doc: Document, fieldName: string): Value | undefined {
-  for (const field of doc) {
-    if (field.name === fieldName) {
-      return field.value;
-    }
-  }
-  return undefined;
+  return getField(doc, fieldName)?.value;
 }
 
 export function documentValuesMatching(doc1: Document, doc2: Document, fieldNamePairs: Map<string, string>): boolean {

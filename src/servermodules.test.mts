@@ -175,6 +175,53 @@ describe('test joining', () => {
     ).toBeTruthy();
   });
 
+  it('joining documents on non-id fields concatenates ids', () => {
+    const doc1: Document = new Set([
+      { name: 'id', value: 100 },
+      { name: 'sid', value: 1 },
+    ]);
+    const doc2: Document = new Set([
+      { name: 'id', value: 'string' },
+      { name: 'sid', value: 1 },
+    ]);
+    const doc3: Document = new Set([
+      { name: 'id', value: true },
+      { name: 'sid', value: 1 },
+    ]);
+    const joinMap = new Map<string, string>();
+    joinMap.set('sid', 'sid');
+    const joinedDoc1 = servermodules.joinDocumentsOn(doc1, doc2, joinMap);
+    const joinedDoc2 = servermodules.joinDocumentsOn(doc2, doc3, joinMap);
+    const joinedDoc3 = servermodules.joinDocumentsOn(doc1, doc3, joinMap);
+    expect(
+      documentsEqual(
+        joinedDoc1,
+        new Set([
+          { name: 'id', value: '100 - string' },
+          { name: 'sid', value: 1 },
+        ]),
+      ),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(
+        joinedDoc2,
+        new Set([
+          { name: 'id', value: 'string - true' },
+          { name: 'sid', value: 1 },
+        ]),
+      ),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(
+        joinedDoc3,
+        new Set([
+          { name: 'id', value: '100 - true' },
+          { name: 'sid', value: 1 },
+        ]),
+      ),
+    ).toBeTruthy();
+  });
+
   it('joining documents on different differently named field should return empty', () => {
     const joinMap = new Map<string, string>();
     joinMap.set('id', 'pid');
@@ -300,13 +347,13 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 1), createField('id_2', 2), createField('val1', 2)),
-        createDocument(createField('id', 2), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 4), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 4), createField('val1', 3)),
+        createDocument(createField('id', '1 - 2'), createField('val1', 2)),
+        createDocument(createField('id', '2 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 4'), createField('val1', 3)),
+        createDocument(createField('id', '3 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '3 - 4'), createField('val1', 3)),
+        createDocument(createField('id', '4 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '4 - 4'), createField('val1', 3)),
       ]),
     };
 
@@ -341,9 +388,9 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 2), createField('val1', 3)),
+        createDocument(createField('id', '2 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '3 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '4 - 2'), createField('val1', 3)),
       ]),
     };
 
@@ -407,9 +454,9 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3)),
+        createDocument(createField('id', '2 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 4'), createField('val1', 3)),
       ]),
     };
 
@@ -507,13 +554,13 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 1), createField('id_2', 2), createField('_val1', 2)),
-        createDocument(createField('id', 2), createField('id_2', 3), createField('_val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('_val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 3), createField('_val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 4), createField('_val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 3), createField('_val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 4), createField('_val1', 3)),
+        createDocument(createField('id', '1 - 2'), createField('_val1', 2)),
+        createDocument(createField('id', '2 - 3'), createField('_val1', 3)),
+        createDocument(createField('id', '2 - 4'), createField('_val1', 3)),
+        createDocument(createField('id', '3 - 3'), createField('_val1', 3)),
+        createDocument(createField('id', '3 - 4'), createField('_val1', 3)),
+        createDocument(createField('id', '4 - 3'), createField('_val1', 3)),
+        createDocument(createField('id', '4 - 4'), createField('_val1', 3)),
       ]),
     };
 
@@ -543,11 +590,9 @@ describe('test joining', () => {
     await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2');
     await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2');
 
-    const result = await servermodules.getJoinFieldNames(db, 'coll1', 'coll2', new Set<string>(['val2']))
+    const result = await servermodules.getJoinFieldNames(db, 'coll1', 'coll2', new Set<string>(['val2']));
     const expected = new Set<string>(['id', 'id_2', 'val1', 'val3', 'val3_2']);
-    expect(
-      eqSetStrings(expected, result),
-    ).toBeTruthy();
+    expect(eqSetStrings(expected, result)).toBeTruthy();
   });
 
   it('error when given non-existent collection', async () => {
