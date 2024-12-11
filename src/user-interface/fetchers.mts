@@ -3,6 +3,7 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { AlertUser } from './html-populators.mjs';
+import type { serverResponse } from '../server.mjs';
 
 type ApiResponse = {
   message: string;
@@ -185,7 +186,7 @@ export async function fetchStartIterator(
   fieldName: string,
   sortOrder: boolean,
 ): Promise<Array<Field> | void> {
-  return fetchToType<Array<Field>>('/api/traverse/start', {
+  const result = await fetchToType<serverResponse>('/api/traverse/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -195,6 +196,13 @@ export async function fetchStartIterator(
       sortOrder: sortOrder,
     }),
   });
+  if (result) {
+    if (result.succesfull && result.result) {
+      return result.result[0];
+    } else {
+      AlertUser('Message', result.message);
+    }
+  }
 }
 
 export async function fetchNextIterator(): Promise<Array<Field> | string | void> {
@@ -207,5 +215,71 @@ export async function fetchNextIterator(): Promise<Array<Field> | string | void>
     }
   } else {
     return response;
+  }
+}
+
+export async function fetchSort(
+  colName: string,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/sort', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName: colName,
+      fieldName: fieldName,
+      ascending: sortOrder,
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
+  }
+}
+
+export async function fetchFilter(
+  colName: string,
+  fieldName: string,
+  startValue: Value,
+  endValue: Value,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/filter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName: colName,
+      fieldName: fieldName,
+      startValue: startValue,
+      endValue: endValue,
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
+  }
+}
+
+export async function fetchJoin(
+  colName1: string,
+  colName2: string,
+  fieldName1: Value,
+  fieldName2: Value,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName1: colName1,
+      collectionName2: colName2,
+      fieldNames: [fieldName1, fieldName2],
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
   }
 }

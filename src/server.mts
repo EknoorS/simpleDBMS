@@ -326,11 +326,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
     globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
     const result = await globalCursor.retrieveDocument();
+
     if (result) {
-      res.json([...result]);
+      res.json({ result: [Array.from(result)], succesfull: true, message: 'ok' });
       return;
     } else {
-      res.status(400).json({ message: 'Document is invalid' });
+      res.json({ succesfull: false, message: 'No documents with fields in given interval' });
     }
   });
   app.get('/api/traverse/next', async (_req, res) => {

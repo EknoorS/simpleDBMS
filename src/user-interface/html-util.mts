@@ -236,3 +236,14 @@ export function getIdValueOfDocument(doc: Array<Field>): Value {
   });
   return output;
 }
+
+export function activateCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('active', 'true');
+    }
+  });
+}

@@ -8,6 +8,10 @@ import {
   openPopup,
   updateView,
   handleIterateClick,
+  handleSortClick,
+  handleFilterClick,
+  handleCollectionSelectorChange,
+  handleJoinClick,
 } from './html-populators.mjs';
 import { getActiveCollectionName } from './html-util.mjs';
 
@@ -39,7 +43,7 @@ async function main() {
 
   const collections = await fetchCollectionNames();
   if (collections) {
-    populateCollections(collections);
+    await populateCollections(collections);
   }
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
@@ -52,6 +56,41 @@ async function main() {
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
       await handleIterateClick();
+    })();
+  });
+
+  const sortButton = document.getElementById('sort-button') as HTMLInputElement;
+  sortButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleSortClick();
+    })();
+  });
+
+  const filterButton = document.getElementById('filter-button') as HTMLInputElement;
+  filterButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleFilterClick();
+    })();
+  });
+
+  const joinButton = document.getElementById('join-button') as HTMLInputElement;
+  joinButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleJoinClick();
+    })();
+  });
+
+  const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
+  collectionSelector1.addEventListener('change', () => {
+    void (async () => {
+      await handleCollectionSelectorChange(1);
+    })();
+  });
+
+  const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
+  collectionSelector2.addEventListener('change', () => {
+    void (async () => {
+      await handleCollectionSelectorChange(2);
     })();
   });
 }
