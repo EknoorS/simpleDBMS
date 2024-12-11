@@ -10,7 +10,7 @@ import { type File } from './file.mjs';
 /**
  * Type for values of Field objects
  */
-export type Value = string | boolean | number;
+export type Value = string | boolean | number | Buffer;
 /**
  * Type for collections of a database
  */
@@ -36,7 +36,10 @@ export type DoubleVirtualAddress = { virtualAddress1: VirtualAddress; virtualAdd
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
-export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
+export const MAXIMUM_LENGTH_FIELD_VALUE =
+  (BLOCK_SIZE - 13) / 8 -
+  4 /* this value comes from btree.mts */ -
+  2; /* 1 byte for type and 1 extra for (potential) zero terminating character*/
 export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
@@ -153,12 +156,13 @@ export class Database {
       this.validateFieldValue(document.get(key)!);
     }
 
-    const idValue = document.get('id')!;
+    let idValue = document.get('id')!;
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     // Check if document id is unique
     if ((await documentBTree.get(idValue)) !== undefined) {
+      if (Buffer.isBuffer(idValue)) idValue = idValue.toString();
       throw new Error(
         `A document with the ID "${idValue}" already exists in the collection "${collectionName}", ID should be unique.`,
       );
@@ -198,6 +202,7 @@ export class Database {
     const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentBTree.get(documentId);
     if (documentAddressInFile === undefined) {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
     }
     const document = await this.deleteDocumentFromAddress(documentBTree, documentId, documentAddressInFile);
@@ -231,14 +236,19 @@ export class Database {
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
-    if (documentAddressInFile === undefined)
+    if (documentAddressInFile === undefined) {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    }
 
     // Load document
     const document: Document = await this.addressToDocument(documentAddressInFile);
     if (document.has(field.name)) {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
+      let toPrint = document.get(field.name);
+      if (Buffer.isBuffer(toPrint)) toPrint = toPrint.toString();
       throw new Error(
-        `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
+        `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${toPrint}"`,
       );
     }
 
@@ -273,8 +283,10 @@ export class Database {
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
-    if (documentAddressInFile === undefined)
+    if (documentAddressInFile === undefined) {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    }
     const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
@@ -285,6 +297,7 @@ export class Database {
       this.validateLengthSerializedDocument(serializedDocument);
       await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
     } else {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
@@ -324,8 +337,10 @@ export class Database {
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
-    if (documentAddressInFile === undefined)
+    if (documentAddressInFile === undefined) {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    }
     const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
@@ -334,6 +349,7 @@ export class Database {
       const serializedDocument = JSON.stringify([...document]) + '\x00';
       await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
     } else {
+      if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
@@ -380,15 +396,17 @@ export class Database {
     while (retrievedFromBTree !== undefined) {
       const keyFromBTree = retrievedFromBTree[0];
       const hint = retrievedFromBTree[2];
-      const documentId = keyFromBTree.id;
+      let documentId = keyFromBTree.id;
       retrievedFromBTree = await fieldBTree.next(keyFromBTree, hint);
 
       // Find document with given id in BTree of all documents
       const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
       const documentAddressInFile = await documentsBTree.get(documentId);
       /* c8 ignore next 2 */
-      if (documentAddressInFile === undefined)
+      if (documentAddressInFile === undefined) {
+        if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
         throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+      }
 
       // Load document
       const document: Document = await this.addressToDocument(documentAddressInFile);
@@ -401,6 +419,7 @@ export class Database {
         this.validateLengthSerializedDocument(serializedDocument);
         await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
       } /* c8 ignore next 3 unreachable*/ else {
+        if (Buffer.isBuffer(documentId)) documentId = documentId.toString();
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );
@@ -816,7 +835,8 @@ export class Cursor {
     /* c8 ignore next 4 */
     const compareValues = (v1: Value, v2: Value): number => {
       if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
-      else if (typeof v1 === 'number') return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : v1 - v2;
+      else if (typeof v1 === 'number')
+        return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
       else return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
     };
 
