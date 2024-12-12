@@ -43,7 +43,7 @@ for lines in vitest_bench_out:
         r = list(filter(lambda x: x.strip() != '' and x != 'slowest' and x != 'fastest',r.split(' ')))
         names = r[:-n]
         data_list = r[-n:]
-        data_list[0] = data_list[0].replace(',','')
+        data_list = [i.replace(',', '') for i in data_list]
         data_list[-2] = data_list[-2][1:-1] # remove ± and %
         data_list = list(map(eval, data_list))
         data_map = {}
@@ -96,7 +96,7 @@ for name, pvlist in function_name_to_data.items():
 
     for is_x_log, is_t_log in logplots_x_t:
         fig = plt.figure()#(figsize=[3*width, 1.5*height])
-        #fig.suptitle(f"Performance of {name}")
+        fig.suptitle(f"Performance of {name.replace('_', ' ')}")
         cheight = -1
         for paramv in [1]:#paramc[secondaryp]:
             cheight += 1
@@ -107,8 +107,8 @@ for name, pvlist in function_name_to_data.items():
                 ax = plt.subplot2grid((height, width), (cheight, cwidth), fig=fig)
                 #if cheight == 0:
                     #ax.set_title(metric)
-                ax.set_xlabel(f"log({primaryp})" if is_x_log else primaryp)
-                yls = "log(time), log(ms)" if is_t_log else "time, ms"
+                ax.set_xlabel(primaryp)
+                yls = "time, ms"
                 if cwidth == 0:
                     ax.set_ylabel(f"{yls}")
                 else:
@@ -123,18 +123,10 @@ for name, pvlist in function_name_to_data.items():
                         if found:
                             data_list = found[0][1]
                             iy = data_list[metric]
-                            if is_x_log:
-                                x.append(log10(i))
-                            else:
-                                x.append(i)
-                            if is_t_log:
-                                y.append(log10(iy))
-                                dy = iy*data_list['rme']/100
-                                yerr.append((log10(iy+dy)-log10(iy-dy))/2)
-                            else:
-                                y.append(iy)
-                                dy = iy*data_list['rme']/100
-                                yerr.append(dy)
+                            x.append(i)
+                            y.append(iy)
+                            dy = iy*data_list['rme']/100
+                            yerr.append(dy)
                         elif c==1 or c==ce:
                             x.append(log2(i) if is_x_log else i)
                             y.append(0)
@@ -143,6 +135,10 @@ for name, pvlist in function_name_to_data.items():
                     fmt = '.-'
                     if ver in colors: fmt+=colors[ver]
                     ax.errorbar(x,y,yerr if errorbars else [0]*len(y),[0]*len(x),fmt, label=ver)
+                    if is_x_log:
+                        ax.set_xscale('log')
+                    if is_t_log:
+                        ax.set_yscale('log')
                 if not is_t_log: ax.set_ylim(bottom=0)
                 #ax.legend(fontsize="5")
         print(f"plot {name}{'_xlog' if is_x_log else ''}{'_tlog' if is_t_log else ''}")
