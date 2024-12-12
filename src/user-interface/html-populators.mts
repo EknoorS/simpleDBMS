@@ -1,5 +1,5 @@
 // @author Arnaud Vauterin
-// @date 2024-12-2
+// @date 2024-12-12
 
 import {
   fetchDocumentsFromCollection,
@@ -109,6 +109,7 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
       checkbox.setAttribute('type', 'checkbox');
       checkbox.setAttribute('name', 'field');
       checkbox.setAttribute('value', field);
+      checkbox.checked = true;
       label.innerHTML = label.innerHTML + field;
       fieldDiv.appendChild(checkbox);
       fieldDiv.appendChild(label);
