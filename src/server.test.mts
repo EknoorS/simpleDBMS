@@ -698,18 +698,16 @@ describe('API Endpoints', () => {
     expect(serverRes.succesfull);
 
     expect(serverRes.result).toContainEqual([
-      { name: 'id', value: '2' },
       { name: 'name', value: 'Bob' },
       { name: 'department', value: 'Engineering' },
-      { name: 'id_2', value: 'B' },
+      { name: 'id', value: '2 - B' },
       { name: 'location', value: 'Building 2' },
     ]);
 
     expect(serverRes.result).toContainEqual([
-      { name: 'id', value: '1' },
       { name: 'name', value: 'Alice' },
       { name: 'department', value: 'HR' },
-      { name: 'id_2', value: 'A' },
+      { name: 'id', value: '1 - A' },
       { name: 'location', value: 'Building 1' },
     ]);
   });
