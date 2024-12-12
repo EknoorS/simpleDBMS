@@ -2,7 +2,7 @@
 // @date 2024-12-11
 
 import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
-
+export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 /**
  * Projects collection onto new collection with documents containing only the desired fields
  * @param collection The original collection which will be projected
@@ -184,7 +184,7 @@ export async function joinOnNonTraversables(
   if (collection1 !== undefined && collection2 !== undefined) {
     for (const doc1 of collection1.documents) {
       for (const doc2 of collection2.documents) {
-        const joinedDoc = joinDocumentsOn(doc1, doc2, fieldNames);
+        const joinedDoc = joinDocumentsOn(doc1, doc2, collectionName1, collectionName2, fieldNames);
         if (joinedDoc.size > 0) {
           joinedCollection.documents.add(joinedDoc);
         }
@@ -254,11 +254,11 @@ export async function joinOnTraversables(
       }
     } else {
       const compValue = currentValue1;
-      const equalDocuments1 = new Set<Document>([]);
-      const equalDocuments2 = new Set<Document>([]);
+      const equalDocuments1 = new Array<Document>();
+      const equalDocuments2 = new Array<Document>();
 
       while (currentValue1 === compValue && !cursor1.isDoneTraversing()) {
-        equalDocuments1.add(currentDoc1!);
+        equalDocuments1.push(currentDoc1!);
         await cursor1.advanceCursor();
         currentDoc1 = await cursor1.retrieveDocument();
         if (currentDoc1 !== undefined) {
@@ -267,7 +267,7 @@ export async function joinOnTraversables(
       }
 
       while (currentValue2 === compValue && !cursor2.isDoneTraversing()) {
-        equalDocuments2.add(currentDoc2!);
+        equalDocuments2.push(currentDoc2!);
         await cursor2.advanceCursor();
         currentDoc2 = await cursor2.retrieveDocument();
         if (currentDoc2 !== undefined) {
@@ -278,13 +278,143 @@ export async function joinOnTraversables(
       for (const doc1 of equalDocuments1) {
         for (const doc2 of equalDocuments2) {
           if (documentValuesMatching(doc2, doc1, otherFieldNameMap)) {
-            joinedCollection.documents.add(joinDocumentsOn(doc1, doc2, allFieldNameMap));
+            joinedCollection.documents.add(
+              joinDocumentsOn(doc1, doc2, collectionName1, collectionName2, allFieldNameMap),
+            );
           }
         }
       }
     }
   }
   return joinedCollection;
+}
+
+export async function groupOnTraversable(
+  db: Database,
+  collectionName: string,
+  groupFieldName: string,
+  operateFieldName: string,
+  operation: Operation,
+): Promise<Array<Document>> {
+  const btreeKey: FieldBTreeKey = { value: false, id: false };
+  const cursor = await db.createCursor(collectionName, groupFieldName, btreeKey, undefined, true);
+  const groupedCollection: Array<Document> = new Array<Document>();
+
+  let groupingValue: Value | undefined = undefined;
+  let operationResult: number | undefined = undefined;
+  while (!cursor.isDoneTraversing()) {
+    const currentDoc: Document = (await cursor.retrieveDocument()) as Document;
+    const currentGroup: Value = getValueOfField(currentDoc, groupFieldName) as Value;
+    const currentValue: Value | undefined = getValueOfField(currentDoc, operateFieldName);
+    if (groupingValue === undefined) {
+      groupingValue = currentGroup;
+    } else if (currentGroup !== groupingValue) {
+      if (operationResult !== undefined) {
+        groupedCollection.push(
+          new Map<string, Value>([
+            ['id', groupingValue],
+            [operation, operationResult],
+          ]),
+        );
+      }
+      groupingValue = currentGroup;
+      operationResult = undefined;
+    }
+    if (currentValue !== undefined) {
+      if (operation === 'COUNT') {
+        if (operationResult === undefined) {
+          operationResult = 1;
+        } else {
+          operationResult++;
+        }
+      } else if (typeof currentValue === 'number') {
+        if (operationResult === undefined) {
+          operationResult = currentValue;
+        } else {
+          switch (operation) {
+            case 'MIN':
+              if (currentValue < operationResult) {
+                operationResult = currentValue;
+              }
+              break;
+            case 'MAX':
+              if (currentValue > operationResult) {
+                operationResult = currentValue;
+              }
+              break;
+            case 'SUM':
+              operationResult += currentValue;
+              break;
+          }
+        }
+      }
+    }
+
+    await cursor.advanceCursor();
+  }
+
+  if (operationResult !== undefined && groupingValue !== undefined) {
+    groupedCollection.push(
+      new Map<string, Value>([
+        ['id', groupingValue],
+        [operation, operationResult],
+      ]),
+    );
+  }
+
+  return groupedCollection;
+}
+
+export async function groupOnNonTraversable(
+  db: Database,
+  collectionName: string,
+  groupFieldName: string,
+  operateFieldName: string,
+  operation: Operation,
+): Promise<Array<Document>> {
+  const groupMap: Map<Value, number> = new Map<Value, number>();
+  const coll: Collection = (await db.getCollection(collectionName)) as Collection;
+  for (const doc of coll.documents) {
+    const currentGroupVal: Value | undefined = getValueOfField(doc, groupFieldName);
+    const currentOpVal: Value | undefined = getValueOfField(doc, operateFieldName);
+    if (currentGroupVal !== undefined && currentOpVal !== undefined) {
+      if (operation === 'COUNT') {
+        groupMap.set(currentGroupVal, (groupMap.get(currentGroupVal) ?? 0) + 1);
+      } else if (typeof currentOpVal === 'number') {
+        if (!groupMap.has(currentGroupVal)) {
+          groupMap.set(currentGroupVal, currentOpVal);
+        } else {
+          const prevValue = groupMap.get(currentGroupVal) as number;
+          switch (operation) {
+            case 'MIN':
+              if (currentOpVal < prevValue) {
+                groupMap.set(currentGroupVal, currentOpVal);
+              }
+              break;
+            case 'MAX':
+              if (currentOpVal > prevValue) {
+                groupMap.set(currentGroupVal, currentOpVal);
+              }
+              break;
+            case 'SUM':
+              groupMap.set(currentGroupVal, prevValue + currentOpVal);
+              break;
+          }
+        }
+      }
+    }
+  }
+  const resultDocs = new Array<Document>();
+  for (const keyValue of groupMap) {
+    resultDocs.push(
+      new Map<string, Value>([
+        ['id', keyValue[0]],
+        [operation, keyValue[1]],
+      ]),
+    );
+  }
+
+  return resultDocs;
 }
 
 /**
@@ -296,22 +426,37 @@ export async function joinOnTraversables(
  * @param targetDocInput The document of the join operation of which all fieldnames are kept
  * @param sourceDocInput The document of the join operation of which joining fieldnames are
  * discarded and duplicate fieldnames are altered
- * @param fieldNames A map of fieldnames of sourceDoc onto targetDoc, representing
+ * @param fieldNamesClone A map of fieldnames of sourceDoc onto targetDoc, representing
  * all pairs of fields by which to join the two documents
  * @returns The joined document of targetDocInput and sourceDocInput
  */
 export function joinDocumentsOn(
   targetDocInput: Document,
   sourceDocInput: Document,
+  targetCollName: string,
+  sourceCollName: string,
   fieldNames: Map<string, string>,
 ): Document {
   const targetDoc = deepCloneDocument(targetDocInput);
   const sourceDoc = deepCloneDocument(sourceDocInput);
+  const fieldNamesClone = new Map<string, string>(fieldNames);
   let count = 0;
+  const noIdJoin: boolean = !fieldNamesClone.has('id') && fieldNamesClone.values().every((value) => value !== 'id');
+  // If there is no joining on either document's id, ids are concatenated to ensure id uniqueness
+  if (noIdJoin) {
+    const idVal1 = targetDoc.get('id');
+    const idVal2 = sourceDoc.get('id');
+    if (idVal1 !== undefined && idVal2 !== undefined) {
+      const concatID = idVal1.toString() + ' - ' + idVal2.toString();
+      targetDoc.delete('id');
+      sourceDoc.delete('id');
+      targetDoc.set('id', concatID);
+    }
+  }
 
   for (const sourceField of sourceDoc) {
-    if (fieldNames.has(sourceField[0])) {
-      const mappedFieldName = fieldNames.get(sourceField[0]) as string;
+    if (fieldNamesClone.has(sourceField[0])) {
+      const mappedFieldName = fieldNamesClone.get(sourceField[0]) as string;
       const targetFieldValue = targetDoc.get(mappedFieldName);
       if (targetFieldValue !== undefined) {
         if (targetFieldValue !== sourceField[1]) {
@@ -323,20 +468,97 @@ export function joinDocumentsOn(
 
       count++;
     } else {
-      while (documentContainsFieldName(targetDoc, sourceField[0])) {
-        sourceField[0] = sourceField[0] + '_2';
+      if (documentContainsFieldName(targetDoc, sourceField[0])) {
+        let newSourceFieldName = sourceCollName + '-' + sourceField[0];
+        let newTargetFieldName = targetCollName + '-' + sourceField[0];
+        while (documentContainsFieldName(targetDoc, newSourceFieldName)) {
+          newSourceFieldName += '_2';
+        }
+        while (documentContainsFieldName(targetDoc, newTargetFieldName)) {
+          newTargetFieldName += '_2';
+        }
+        for (const keyVal of fieldNamesClone) {
+          if (keyVal[1] === sourceField[0]) {
+            fieldNamesClone.set(keyVal[0], newTargetFieldName);
+          }
+        }
+        targetDoc.set(newTargetFieldName, targetDoc.get(sourceField[0]) as Value);
+        targetDoc.delete(sourceField[0]);
+        sourceField[0] = newSourceFieldName;
       }
       targetDoc.set(sourceField[0], sourceField[1]);
     }
   }
-  if (count !== fieldNames.size) {
+  if (count !== fieldNamesClone.size) {
     return new Map<string, Value>();
   }
+
   return targetDoc;
 }
 
+/**
+ * Return true if a Document contains the given fieldName
+ */
 function documentContainsFieldName(doc: Document, fieldName: string): boolean {
   return doc.has(fieldName);
+}
+
+/**
+ * Returns the set of all field names present in a given collection
+ */
+export async function getCollectionFieldNames(db: Database, collectionName: string): Promise<Set<string>> {
+  const coll: Collection = (await db.getCollection(collectionName)) as Collection;
+  const fieldNames = new Set<string>();
+  for (const doc of coll.documents) {
+    for (const key of doc.keys()) {
+      fieldNames.add(key);
+    }
+  }
+  return fieldNames;
+}
+
+/**
+ * Returns the set of all field names which would be obtained after performing a join operation between the given collections
+ */
+export async function getJoinFieldNames(
+  db: Database,
+  targetCollectionName: string,
+  sourceCollectionName: string,
+  fieldNames: Map<string, string>,
+): Promise<Set<string>> {
+  const targetFieldNames = await getCollectionFieldNames(db, targetCollectionName);
+  const sourceFieldNames = await getCollectionFieldNames(db, sourceCollectionName);
+  const resultFieldNames = new Set<string>(targetFieldNames);
+
+  const noIdJoin: boolean = !fieldNames.has('id') && fieldNames.values().every((value) => value !== 'id');
+  // If there is no joining on either document's id, ids are concatenated to ensure id uniqueness
+  if (noIdJoin) {
+    resultFieldNames.add('id');
+    targetFieldNames.delete('id');
+    sourceFieldNames.delete('id');
+  }
+
+  for (const fieldName of sourceFieldNames) {
+    if (!fieldNames.has(fieldName)) {
+      if (resultFieldNames.has(fieldName)) {
+        let newSourceFieldName = sourceCollectionName + '-' + fieldName;
+        let newTargetFieldName = targetCollectionName + '-' + fieldName;
+        while (resultFieldNames.has(newSourceFieldName)) {
+          newSourceFieldName += '_2';
+        }
+        while (targetFieldNames.has(newTargetFieldName)) {
+          newTargetFieldName += '_2';
+        }
+        resultFieldNames.delete(fieldName);
+        resultFieldNames.add(newTargetFieldName);
+        resultFieldNames.add(newSourceFieldName);
+      } else {
+        resultFieldNames.add(fieldName);
+      }
+    }
+  }
+
+  return resultFieldNames;
 }
 
 /**
