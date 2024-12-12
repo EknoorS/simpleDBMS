@@ -830,32 +830,32 @@ describe('API Endpoints', () => {
     const documents = [
       [
         { name: 'id', value: 'A' },
-        { name: 'grade', value: '5' },
+        { name: 'grade', value: 5 },
         { name: 'class', value: '2C' },
       ],
       [
         { name: 'id', value: 'B' },
-        { name: 'grade', value: '7' },
+        { name: 'grade', value: 7 },
         { name: 'class', value: '2C' },
       ],
       [
         { name: 'id', value: 'C' },
-        { name: 'grade', value: '9' },
+        { name: 'grade', value: 9 },
         { name: 'class', value: '2C' },
       ],
       [
         { name: 'id', value: 'D' },
-        { name: 'grade', value: '4' },
+        { name: 'grade', value: 4 },
         { name: 'class', value: '2C' },
       ],
       [
         { name: 'id', value: 'E' },
-        { name: 'grade', value: '5' },
+        { name: 'grade', value: 5 },
         { name: 'class', value: '2C' },
       ],
       [
         { name: 'id', value: 'F' },
-        { name: 'grade', value: '5' },
+        { name: 'grade', value: 5 },
         { name: 'class', value: '2C' },
       ],
     ];
@@ -889,7 +889,37 @@ describe('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesfull);
+    console.log(serverResponse.result)
+    expect(serverResponse.result).toContainEqual([]);
+  });
+
+  it('group students avg', async () => {
+    const requestBody: groupBody = {
+      colName1: 'teachers',
+      groupFieldName: 'class',
+      operatorFieldName: 'grade',
+      operator: 'MAX',
+    };
+    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    const response = await fetch(`${baseUrl}/api/group`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.status).toBe(400);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesfull);
 
     console.log(serverResponse.result);
   });
+
+
+
+
+
+
+
+
+
 });
