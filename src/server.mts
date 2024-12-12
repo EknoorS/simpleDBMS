@@ -18,6 +18,8 @@ import { RealFile, type File } from './file.mjs';
 import {
   filterNonTraversable,
   filterTraversable,
+  groupOnNonTraversable,
+  groupOnTraversable,
   joinOnNonTraversables,
   joinOnTraversables,
   project,
@@ -74,6 +76,13 @@ export type joinBody = {
 export type projectBody = {
   collectionName: string;
   fieldNames: Array<string>;
+};
+
+export type groupBody = {
+  colName1: string;
+  groupFieldName: string;
+  operatorFieldName: string;
+  operator: Operator;
 };
 
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
@@ -514,17 +523,46 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
+  app.post('/api/group', async (req, res) => {
+    const body: groupBody = req.body as groupBody;
+    const colName1 = body.colName1;
+    const groupFieldName = body.groupFieldName;
+    const operatorFieldName = body.operatorFieldName;
+    const operator = body.operator;
 
-  type groupBody = {
-    colName1: string,
-    groupFieldName: string,
-    operatorFieldName: string,
-    operator: Operator,
-  
-  }
-  app.post('api/group', async (req, res) =>{
-    const body : groupBody = req.body as groupBody;
-  })
+    const collectionNamesDB = await db.getCollectionNames();
+    if (!collectionNamesDB.has(colName1)) {
+      res.status(400).json({
+        result: undefined,
+        succesfull: false,
+        message: `Collection ${colName1} does not exist `,
+      } as serverResponse);
+      return;
+    }
+
+    try {
+      let result = undefined;
+      if (groupFieldName.startsWith('_')) {
+        const docArray = await groupOnNonTraversable(db, colName1, groupFieldName, operatorFieldName, operator);
+        result = Array.from(docArray).map((x) => documentToArrayFields(x));
+      } else {
+        const docArray = await groupOnTraversable(db, colName1, groupFieldName, operatorFieldName, operator);
+        result = Array.from(docArray).map((x) => documentToArrayFields(x));
+      }
+
+      if (result) {
+        res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
+      } else {
+        res.status(500).json({
+          result: result,
+          succesfull: false,
+          message: 'result is undefined, internal server error occured',
+        } as serverResponse);
+      }
+    } catch (error) {
+      res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+    }
+  });
 
   // Cleanup logic
   const cleanup = async () => {

@@ -138,10 +138,6 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    let bool = false;
-    if (document.has('size')) {
-      bool = true;
-    }
     if (!document.has('id')) {
       throw new Error('Document must contain an "id" field.');
     }
