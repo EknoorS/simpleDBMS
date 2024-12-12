@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 2024-12-4
+// @date 2024-12-11
 
 import { it, expect, describe } from 'vitest';
 import * as servermodules from './servermodules.mjs';
@@ -7,95 +7,219 @@ import { Database, type Collection, type Document, type Field, type Value } from
 import { MockFile } from './file.mjs';
 
 // Helper functions
-const createField = (name: string, value: Value): Field => ({ name, value });
-const createDocument = (...fields: Field[]): Document => new Set(fields) as Document;
+const createField = (name: string, value: Value): Field => ({ name, value }) as Field;
+const createDocument = (...fields: Field[]): Document => {
+  const result = new Map<string, Value>();
+  fields.forEach((f) => result.set(f.name, f.value));
+  return result;
+};
 const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
   return { dbFile, database };
 };
+const eqSetStrings = (xs: Set<string>, ys: Set<string>) => xs.size === ys.size && [...xs].every((x) => ys.has(x));
+
+describe('test grouping traversable', async () => {
+  const setup = await setupDatabase();
+  const db = setup.database;
+
+  await db.createEmptyCollection('coll');
+
+  await db.createDocument(
+    createDocument(createField('id', 1), createField('subject', 'math'), createField('score', 10)),
+    'coll',
+  );
+  await db.createDocument(
+    createDocument(createField('id', 2), createField('subject', 'math'), createField('score', 5)),
+    'coll',
+  );
+  await db.createDocument(
+    createDocument(createField('id', 3), createField('subject', 'math'), createField('score', 15)),
+    'coll',
+  );
+  await db.createDocument(
+    createDocument(createField('id', 4), createField('subject', 'physics'), createField('score', 20)),
+    'coll',
+  );
+  await db.createDocument(
+    createDocument(createField('id', 5), createField('subject', 'physics'), createField('score', 2)),
+    'coll',
+  );
+  await db.createDocument(createDocument(createField('id', 6), createField('subject', 'physics')), 'coll');
+  await db.createDocument(createDocument(createField('id', 7), createField('score', 2)), 'coll');
+  it('grouping traversable', async () => {
+    const maxGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MAX');
+    const minGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MIN');
+    const countGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'COUNT');
+    const sumGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'SUM');
+
+    expect(
+      documentsEqual(maxGrouping[0], createDocument(createField('id', 'math'), createField('MAX', 15))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(maxGrouping[1], createDocument(createField('id', 'physics'), createField('MAX', 20))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(minGrouping[0], createDocument(createField('id', 'math'), createField('MIN', 5))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(minGrouping[1], createDocument(createField('id', 'physics'), createField('MIN', 2))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(countGrouping[0], createDocument(createField('id', 'math'), createField('COUNT', 3))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(countGrouping[1], createDocument(createField('id', 'physics'), createField('COUNT', 2))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(sumGrouping[0], createDocument(createField('id', 'math'), createField('SUM', 30))),
+    ).toBeTruthy();
+    expect(
+      documentsEqual(sumGrouping[1], createDocument(createField('id', 'physics'), createField('SUM', 22))),
+    ).toBeTruthy();
+  });
+  it('grouping non-traversable', async () => {
+    const maxGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MAX');
+    const minGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MIN');
+    const countGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'COUNT');
+    const sumGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'SUM');
+
+    expect(
+      maxGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'math'), createField('MAX', 15))),
+      ),
+    ).toBeTruthy();
+    expect(
+      maxGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'physics'), createField('MAX', 20))),
+      ),
+    ).toBeTruthy();
+    expect(
+      minGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'math'), createField('MIN', 5))),
+      ),
+    ).toBeTruthy();
+    expect(
+      minGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'physics'), createField('MIN', 2))),
+      ),
+    ).toBeTruthy();
+    expect(
+      sumGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'math'), createField('SUM', 30))),
+      ),
+    ).toBeTruthy();
+    expect(
+      sumGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'physics'), createField('SUM', 22))),
+      ),
+    ).toBeTruthy();
+    expect(
+      countGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'math'), createField('COUNT', 3))),
+      ),
+    ).toBeTruthy();
+    expect(
+      countGrouping.some((doc: Document) =>
+        documentsEqual(doc, createDocument(createField('id', 'physics'), createField('COUNT', 2))),
+      ),
+    ).toBeTruthy();
+  });
+});
 
 describe('test joining', () => {
-  const personDoc1: Document = new Set([
-    { name: 'id', value: 'Alice' },
-    { name: 'pid', value: 1 },
-    { name: 'age', value: 30 },
-  ]);
-  const personDoc2: Document = new Set([
-    { name: 'id', value: 'Bob' },
-    { name: 'pid', value: 2 },
-    { name: 'age', value: 45 },
-  ]);
-  const personDoc3: Document = new Set([
-    { name: 'id', value: 'Charlie' },
-    { name: 'pid', value: 3 },
-    { name: 'age', value: 50 },
-  ]);
-  const salaryDoc1: Document = new Set([
-    { name: 'salary', value: 1000 },
-    { name: 'id', value: 1 },
-  ]);
-  const salaryDoc2: Document = new Set([
-    { name: 'salary', value: 500 },
-    { name: 'id', value: 2 },
-  ]);
-  const salaryDoc3: Document = new Set([
-    { name: 'salary', value: 2000 },
-    { name: 'id', value: 4 },
-  ]);
-  const randomDoc: Document = new Set([
-    { name: 'city', value: 'Paris' },
-    { name: 'population', value: 100000 },
-  ]);
+  const personDoc1: Document = createDocument(
+    createField('id', 'Alice'),
+    createField('pid', 1),
+    createField('age', 30),
+  );
+  const personDoc2: Document = createDocument(createField('id', 'Bob'), createField('pid', 2), createField('age', 45));
+  const personDoc3: Document = createDocument(
+    createField('id', 'Charlie'),
+    createField('pid', 3),
+    createField('age', 50),
+  );
+  const salaryDoc1: Document = createDocument(createField('id', 1), createField('salary', 1000));
+  const salaryDoc2: Document = createDocument(createField('id', 2), createField('salary', 500));
+  const salaryDoc3: Document = createDocument(createField('id', 4), createField('salary', 2000));
+  const randomDoc: Document = createDocument(createField('city', 'Paris'), createField('population', 100000));
 
   it('joining documents on same differently named field should combine fields', () => {
     const joinMap = new Map<string, string>();
     joinMap.set('id', 'pid');
-    const joinedDoc = servermodules.joinDocumentsOn(personDoc1, salaryDoc1, joinMap);
+    const joinedDoc = servermodules.joinDocumentsOn(personDoc1, salaryDoc1, 'people', 'salaries', joinMap);
     expect(
       documentsEqual(
         joinedDoc,
-        new Set([
-          { name: 'id', value: 'Alice' },
-          { name: 'pid', value: 1 },
-          { name: 'age', value: 30 },
-          { name: 'salary', value: 1000 },
-        ]),
+        createDocument(
+          createField('id', 'Alice'),
+          createField('pid', 1),
+          createField('age', 30),
+          createField('salary', 1000),
+        ),
       ),
+    ).toBeTruthy();
+  });
+
+  it('joining documents on non-id fields concatenates ids', () => {
+    const doc1: Document = createDocument(createField('id', 100), createField('sid', 1));
+    const doc2: Document = createDocument(createField('id', 'string'), createField('sid', 1));
+    const doc3: Document = createDocument(createField('id', true), createField('sid', 1));
+
+    const joinMap = new Map<string, string>();
+    joinMap.set('sid', 'sid');
+
+    const joinedDoc1 = servermodules.joinDocumentsOn(doc1, doc2, 'coll1', 'coll2', joinMap);
+    const joinedDoc2 = servermodules.joinDocumentsOn(doc2, doc3, 'coll2', 'coll3', joinMap);
+    const joinedDoc3 = servermodules.joinDocumentsOn(doc1, doc3, 'coll1', 'coll3', joinMap);
+
+    expect(
+      documentsEqual(joinedDoc1, createDocument(createField('id', '100 - string'), createField('sid', 1))),
+    ).toBeTruthy();
+
+    expect(
+      documentsEqual(joinedDoc2, createDocument(createField('id', 'string - true'), createField('sid', 1))),
+    ).toBeTruthy();
+
+    expect(
+      documentsEqual(joinedDoc3, createDocument(createField('id', '100 - true'), createField('sid', 1))),
     ).toBeTruthy();
   });
 
   it('joining documents on different differently named field should return empty', () => {
     const joinMap = new Map<string, string>();
     joinMap.set('id', 'pid');
-    const joinedDoc = servermodules.joinDocumentsOn(personDoc1, salaryDoc2, joinMap);
+    const joinedDoc = servermodules.joinDocumentsOn(personDoc1, salaryDoc2, 'people', 'salaries', joinMap);
     expect(joinedDoc).toHaveLength(0);
   });
 
   it('joining documents on no field should combine all fields', () => {
     const joinMap = new Map<string, string>();
-    const joinedDoc = servermodules.joinDocumentsOn(personDoc1, randomDoc, joinMap);
+    const joinedDoc = servermodules.joinDocumentsOn(personDoc1, randomDoc, 'people', 'random', joinMap);
     expect(
       documentsEqual(
         joinedDoc,
-        new Set([
-          { name: 'id', value: 'Alice' },
-          { name: 'pid', value: 1 },
-          { name: 'age', value: 30 },
-          { name: 'city', value: 'Paris' },
-          { name: 'population', value: 100000 },
-        ]),
+        createDocument(
+          createField('id', 'Alice'),
+          createField('pid', 1),
+          createField('age', 30),
+          createField('city', 'Paris'),
+          createField('population', 100000),
+        ),
       ),
     ).toBeTruthy();
   });
 
-  it('joining documents with other equally named fields present should rename one field', () => {
+  it('joining documents with other equally named fields present should rename both fields', () => {
     const joinMap = new Map<string, string>();
     joinMap.set('id', 'pid');
     const joinedDoc = servermodules.joinDocumentsOn(
       personDoc1,
       createDocument(createField('age', 25), createField('id', 1)),
+      'people',
+      'ages',
       joinMap,
     );
     expect(
@@ -104,25 +228,25 @@ describe('test joining', () => {
         createDocument(
           createField('id', 'Alice'),
           createField('pid', 1),
-          createField('age', 30),
-          createField('age_2', 25),
+          createField('people-age', 30),
+          createField('ages-age', 25),
         ),
       ),
     ).toBeTruthy();
   });
 
-  it('throw error when fieldnames non existent', () => {
+  it('empty return when fieldnames non existent', () => {
     const joinMap1 = new Map<string, string>();
     joinMap1.set('pid', 'nonExistentFieldName');
     expect(() => {
-      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap1);
-    }).toThrowError();
+      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, 'salaries', 'people', joinMap1);
+    }).toHaveLength(0);
 
     const joinMap2 = new Map<string, string>();
     joinMap2.set('nonExistentFieldName', 'id');
     expect(() => {
-      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, joinMap2);
-    }).toThrowError();
+      servermodules.joinDocumentsOn(salaryDoc1, personDoc1, 'salaries', 'people', joinMap2);
+    }).toHaveLength(0);
   });
 
   it('joining collections on traversables with unique values', async () => {
@@ -139,7 +263,7 @@ describe('test joining', () => {
     await db.createDocument(salaryDoc2, 'salaries');
     await db.createDocument(salaryDoc3, 'salaries');
 
-    const personJoinSalary = await servermodules.joinOnTraversables(
+    const personJoinSalary1 = await servermodules.joinOnTraversables(
       db,
       'people',
       'salaries',
@@ -148,22 +272,53 @@ describe('test joining', () => {
       new Map<string, string>(),
     );
 
+    const personJoinSalary2 = await servermodules.joinOnTraversables(
+      db,
+      'salaries',
+      'people',
+      'id',
+      'pid',
+      new Map<string, string>(),
+    );
+
     expect(
-      collectionsEqual(personJoinSalary, {
+      collectionsEqual(personJoinSalary1, {
         name: 'people join salaries',
         documents: new Set<Document>([
-          new Set([
-            { name: 'id', value: 'Alice' },
-            { name: 'pid', value: 1 },
-            { name: 'age', value: 30 },
-            { name: 'salary', value: 1000 },
-          ]),
-          new Set([
-            { name: 'id', value: 'Bob' },
-            { name: 'pid', value: 2 },
-            { name: 'age', value: 45 },
-            { name: 'salary', value: 500 },
-          ]),
+          createDocument(
+            createField('id', 'Alice'),
+            createField('pid', 1),
+            createField('age', 30),
+            createField('salary', 1000),
+          ),
+
+          createDocument(
+            createField('id', 'Bob'),
+            createField('pid', 2),
+            createField('age', 45),
+            createField('salary', 500),
+          ),
+        ]),
+      }),
+    ).toBeTruthy();
+
+    expect(
+      collectionsEqual(personJoinSalary2, {
+        name: 'salaries join people',
+        documents: new Set<Document>([
+          createDocument(
+            createField('salaries-id', 1),
+            createField('people-id', 'Alice'),
+            createField('age', 30),
+            createField('salary', 1000),
+          ),
+
+          createDocument(
+            createField('salaries-id', 2),
+            createField('people-id', 'Bob'),
+            createField('age', 45),
+            createField('salary', 500),
+          ),
         ]),
       }),
     ).toBeTruthy();
@@ -191,13 +346,13 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 1), createField('id_2', 2), createField('val1', 2)),
-        createDocument(createField('id', 2), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 4), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 4), createField('val1', 3)),
+        createDocument(createField('id', '1 - 2'), createField('val1', 2)),
+        createDocument(createField('id', '2 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 4'), createField('val1', 3)),
+        createDocument(createField('id', '3 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '3 - 4'), createField('val1', 3)),
+        createDocument(createField('id', '4 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '4 - 4'), createField('val1', 3)),
       ]),
     };
 
@@ -232,9 +387,9 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 2), createField('val1', 3)),
+        createDocument(createField('id', '2 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '3 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '4 - 2'), createField('val1', 3)),
       ]),
     };
 
@@ -298,9 +453,9 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 2), createField('id_2', 2), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 3), createField('val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('val1', 3)),
+        createDocument(createField('id', '2 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 3'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 4'), createField('val1', 3)),
       ]),
     };
 
@@ -398,13 +553,13 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', 1), createField('id_2', 2), createField('_val1', 2)),
-        createDocument(createField('id', 2), createField('id_2', 3), createField('_val1', 3)),
-        createDocument(createField('id', 2), createField('id_2', 4), createField('_val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 3), createField('_val1', 3)),
-        createDocument(createField('id', 3), createField('id_2', 4), createField('_val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 3), createField('_val1', 3)),
-        createDocument(createField('id', 4), createField('id_2', 4), createField('_val1', 3)),
+        createDocument(createField('id', '1 - 2'), createField('_val1', 2)),
+        createDocument(createField('id', '2 - 3'), createField('_val1', 3)),
+        createDocument(createField('id', '2 - 4'), createField('_val1', 3)),
+        createDocument(createField('id', '3 - 3'), createField('_val1', 3)),
+        createDocument(createField('id', '3 - 4'), createField('_val1', 3)),
+        createDocument(createField('id', '4 - 3'), createField('_val1', 3)),
+        createDocument(createField('id', '4 - 4'), createField('_val1', 3)),
       ]),
     };
 
@@ -416,6 +571,33 @@ describe('test joining', () => {
     );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
+  });
+
+  it('getting join collection names', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+
+    await db.createEmptyCollection('coll1');
+    await db.createEmptyCollection('coll2');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('coll1-val3', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 5)), 'coll1');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2');
+
+    const result = await servermodules.getJoinFieldNames(
+      db,
+      'coll1',
+      'coll2',
+      new Map<string, string>([['val2', 'val1']]),
+    );
+    const expected = new Set<string>(['id', 'val1', 'coll1-val3', 'coll2-val3', 'coll1-val3_2']);
+    expect(eqSetStrings(expected, result)).toBeTruthy();
   });
 
   it('error when given non-existent collection', async () => {
@@ -476,25 +658,29 @@ describe('test joining', () => {
 describe('test sorting', async () => {
   const setup = await setupDatabase();
   const db = setup.database;
-  const doc1: Document = new Set([
-    { name: 'id', value: 5 },
-    { name: 'string', value: 'horse' },
-    { name: 'bool', value: false },
-    { name: 'mixed', value: 8 },
-    { name: 'unique', value: 1 },
-  ]);
-  const doc2: Document = new Set([
-    { name: 'id', value: 3 },
-    { name: 'string', value: 'dog' },
-    { name: 'bool', value: true },
-    { name: 'mixed', value: 'string' },
-  ]);
-  const doc3: Document = new Set([
-    { name: 'id', value: 8 },
-    { name: 'string', value: 'cat' },
-    { name: 'bool', value: true },
-    { name: 'mixed', value: false },
-  ]);
+
+  const doc1: Document = createDocument(
+    createField('id', 5),
+    createField('string', 'horse'),
+    createField('bool', false),
+    createField('mixed', 8),
+    createField('unique', 1),
+  );
+
+  const doc2: Document = createDocument(
+    createField('id', 3),
+    createField('string', 'dog'),
+    createField('bool', true),
+    createField('mixed', 'string'),
+  );
+
+  const doc3: Document = createDocument(
+    createField('id', 8),
+    createField('string', 'cat'),
+    createField('bool', true),
+    createField('mixed', false),
+  );
+
   await db.createEmptyCollection('sortCollection');
   await db.createDocument(doc1, 'sortCollection');
   await db.createDocument(doc2, 'sortCollection');
@@ -628,17 +814,19 @@ describe('test sorting', async () => {
 });
 
 describe('test projecting', () => {
-  const cityDoc1: Document = new Set([
-    { name: 'id', value: 'Paris' },
-    { name: 'Population', value: 1000000 },
-    { name: 'Is_capital', value: true },
-  ]);
-  const cityDoc2: Document = new Set([
-    { name: 'id', value: 'New-York' },
-    { name: 'Population', value: 1234567 },
-    { name: 'Is_capital', value: false },
-    { name: 'Park', value: 'Central Park' },
-  ]);
+  const cityDoc1: Document = createDocument(
+    createField('id', 'Paris'),
+    createField('Population', 1000000),
+    createField('Is_capital', true),
+  );
+
+  const cityDoc2: Document = createDocument(
+    createField('id', 'New-York'),
+    createField('Population', 1234567),
+    createField('Is_capital', false),
+    createField('Park', 'Central Park'),
+  );
+
   const collection: Collection = { name: 'Cities', documents: new Set<Document>([cityDoc1, cityDoc2]) };
 
   it('project on fields defined for all documents', () => {
@@ -648,10 +836,10 @@ describe('test projecting', () => {
     expect(projectedCollection1.documents).toHaveLength(2);
 
     expect(
-      collectionContainsDocument(projectedCollection1, new Set([{ name: 'Population', value: 1234567 }])),
+      collectionContainsDocument(projectedCollection1, createDocument(createField('Population', 1234567))),
     ).toBeTruthy();
     expect(
-      collectionContainsDocument(projectedCollection1, new Set([{ name: 'Population', value: 1000000 }])),
+      collectionContainsDocument(projectedCollection1, createDocument(createField('Population', 1000000))),
     ).toBeTruthy();
   });
 
@@ -667,20 +855,18 @@ describe('test projecting', () => {
     expect(
       collectionContainsDocument(
         projectedCollection2,
-        new Set([
-          { name: 'id', value: 'Paris' },
-          { name: 'Population', value: 1000000 },
-        ]),
+        createDocument(createField('id', 'Paris'), createField('Population', 1000000)),
       ),
     ).toBeTruthy();
+
     expect(
       collectionContainsDocument(
         projectedCollection2,
-        new Set([
-          { name: 'id', value: 'New-York' },
-          { name: 'Population', value: 1234567 },
-          { name: 'Park', value: 'Central Park' },
-        ]),
+        createDocument(
+          createField('id', 'New-York'),
+          createField('Population', 1234567),
+          createField('Park', 'Central Park'),
+        ),
       ),
     ).toBeTruthy();
   });
@@ -690,7 +876,7 @@ describe('test projecting', () => {
     expect(
       collectionsEqual(projectedCollection, {
         name: 'Cities',
-        documents: new Set<Document>([new Set<Field>(), new Set<Field>()]),
+        documents: new Set<Document>([createDocument(), createDocument()]),
       }),
     ).toBeTruthy();
   });
@@ -699,25 +885,29 @@ describe('test projecting', () => {
 describe('test filtering', async () => {
   const setup = await setupDatabase();
   const db = setup.database;
-  const doc1: Document = new Set([
-    { name: 'id', value: 5 },
-    { name: 'string', value: 'horse' },
-    { name: 'bool', value: false },
-    { name: 'mixed', value: 8 },
-    { name: 'unique', value: 1 },
-  ]);
-  const doc2: Document = new Set([
-    { name: 'id', value: 3 },
-    { name: 'string', value: 'dog' },
-    { name: 'bool', value: true },
-    { name: 'mixed', value: 'string' },
-  ]);
-  const doc3: Document = new Set([
-    { name: 'id', value: 8 },
-    { name: 'string', value: 'cat' },
-    { name: 'bool', value: true },
-    { name: 'mixed', value: false },
-  ]);
+
+  const doc1: Document = createDocument(
+    createField('id', 5),
+    createField('string', 'horse'),
+    createField('bool', false),
+    createField('mixed', 8),
+    createField('unique', 1),
+  );
+
+  const doc2: Document = createDocument(
+    createField('id', 3),
+    createField('string', 'dog'),
+    createField('bool', true),
+    createField('mixed', 'string'),
+  );
+
+  const doc3: Document = createDocument(
+    createField('id', 8),
+    createField('string', 'cat'),
+    createField('bool', true),
+    createField('mixed', false),
+  );
+
   await db.createEmptyCollection('filterCollection');
   await db.createDocument(doc1, 'filterCollection');
   await db.createDocument(doc2, 'filterCollection');
@@ -891,29 +1081,30 @@ describe('test filtering', async () => {
 });
 
 describe('test helper functions', () => {
-  const doc1 = new Set([
-    { name: 'id', value: 'Paris' },
-    { name: 'Population', value: 123456 },
-    { name: 'Is_capital', value: true },
-  ]);
-  const doc2 = new Set([
-    { name: 'id', value: 'Paris' }, // Not equal to doc1, different value
-    { name: 'Population', value: 123456 },
-    { name: 'Is_capital', value: false },
-  ]);
-  const doc3 = new Set([
-    // Not equal to doc1, extra field
-    { name: 'id', value: 'Paris' },
-    { name: 'Population', value: 123456 },
-    { name: 'Is_capital', value: true },
-    { name: 'River', value: 'Seine' },
-  ]);
-  const doc4 = new Set([
-    // Equal to doc1
-    { name: 'Population', value: 123456 },
-    { name: 'Is_capital', value: true },
-    { name: 'id', value: 'Paris' },
-  ]);
+  const doc1 = createDocument(
+    createField('id', 'Paris'),
+    createField('Population', 123456),
+    createField('Is_capital', true),
+  );
+
+  const doc2 = createDocument(
+    createField('id', 'Paris'), // Not equal to doc1, different value
+    createField('Population', 123456),
+    createField('Is_capital', false),
+  );
+
+  const doc3 = createDocument(
+    createField('id', 'Paris'),
+    createField('Population', 123456),
+    createField('Is_capital', true),
+    createField('River', 'Seine'), // Not equal to doc1, extra field
+  );
+
+  const doc4 = createDocument(
+    createField('Population', 123456),
+    createField('Is_capital', true),
+    createField('id', 'Paris'), // Equal to doc1, order doesn't matter
+  );
 
   const coll: Collection = { name: 'Cities', documents: new Set<Document>([doc1, doc2]) };
 
@@ -999,29 +1190,23 @@ describe('test helper functions', () => {
   });
 });
 
-function fieldsEqual(field1: Field, field2: Field): boolean {
+export function fieldsEqual(field1: Field, field2: Field): boolean {
   return field1.name === field2.name && field1.value === field2.value;
 }
 
-function documentsEqual(document1: Document, document2: Document): boolean {
+export function documentsEqual(document1: Document, document2: Document): boolean {
   if (document1.size !== document2.size) {
     return false;
   }
-  for (const field1 of document1) {
-    let hasField: boolean = false;
-    for (const field2 of document2) {
-      if (fieldsEqual(field1, field2)) {
-        hasField = true;
-      }
-    }
-    if (!hasField) {
+  for (const field of document1) {
+    if (!document2.has(field[0]) || document2.get(field[0]) !== field[1]) {
       return false;
     }
   }
   return true;
 }
 
-function collectionContainsDocument(collection: Collection, document: Document): boolean {
+export function collectionContainsDocument(collection: Collection, document: Document): boolean {
   for (const doc of collection.documents) {
     if (documentsEqual(doc, document)) {
       return true;
@@ -1030,7 +1215,7 @@ function collectionContainsDocument(collection: Collection, document: Document):
   return false;
 }
 
-function collectionsEqual(collection1: Collection, collection2: Collection): boolean {
+export function collectionsEqual(collection1: Collection, collection2: Collection): boolean {
   if (collection1.name !== collection2.name) {
     return false;
   }
