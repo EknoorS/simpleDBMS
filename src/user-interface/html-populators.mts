@@ -112,6 +112,8 @@ export async function deleteCollection(colName: string) {
     documentHeader.innerHTML = '';
     const documentList = document.getElementById('document-list') as HTMLDivElement;
     documentList.innerHTML = '';
+    const documentAddDiv = document.getElementById('add-document-div') as HTMLDivElement;
+    documentAddDiv.innerHTML = '';
   }
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
@@ -643,15 +645,18 @@ export function populateAddDocument(): void {
     void (async () => {
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
-      const newDoc: Field = { name: 'id', value: documentId };
-      const doc = await fetchAddDocument(newDoc, collectionName);
-      if (doc) {
-        const documentList = document.getElementById('document-list') as HTMLDivElement;
-        populateDocument(documentList, doc);
-        signalChange();
-        closePopup();
-      } else {
-        //throw error to user
+      if (documentId === '') AlertUser('Message', 'Document id cannot be empty');
+      else {
+        const newDoc: Field = { name: 'id', value: documentId };
+        const doc = await fetchAddDocument(newDoc, collectionName);
+        if (doc) {
+          const documentList = document.getElementById('document-list') as HTMLDivElement;
+          populateDocument(documentList, doc);
+          signalChange();
+          closePopup();
+        } else {
+          //throw error to user
+        }
       }
     })();
   });
