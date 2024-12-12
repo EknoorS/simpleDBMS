@@ -889,16 +889,32 @@ describe('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesfull);
-    console.log(serverResponse.result)
-    expect(serverResponse.result).toContainEqual([]);
+    console.log(serverResponse.result);
+    expect(serverResponse.result![0][1].value).toBe(9);
   });
 
-  it('group students avg', async () => {
+  it('group students 400', async () => {
     const requestBody: groupBody = {
       colName1: 'teachers',
       groupFieldName: 'class',
       operatorFieldName: 'grade',
-      operator: 'MAX',
+      operator: 'MIN',
+    };
+    const response = await fetch(`${baseUrl}/api/group`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('group students MIN', async () => {
+    const requestBody: groupBody = {
+      colName1: 'students',
+      groupFieldName: 'class',
+      operatorFieldName: 'grade',
+      operator: 'MIN',
     };
     console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group`, {
@@ -907,19 +923,9 @@ describe('API Endpoints', () => {
       body: JSON.stringify(requestBody),
     });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesfull);
-
-    console.log(serverResponse.result);
+    expect(serverResponse.result![0][1].value).toBe(4);
   });
-
-
-
-
-
-
-
-
-
 });
