@@ -426,7 +426,7 @@ export async function groupOnNonTraversable(
  * @param targetDocInput The document of the join operation of which all fieldnames are kept
  * @param sourceDocInput The document of the join operation of which joining fieldnames are
  * discarded and duplicate fieldnames are altered
- * @param fieldNames A map of fieldnames of sourceDoc onto targetDoc, representing
+ * @param fieldNamesClone A map of fieldnames of sourceDoc onto targetDoc, representing
  * all pairs of fields by which to join the two documents
  * @returns The joined document of targetDocInput and sourceDocInput
  */
@@ -439,8 +439,9 @@ export function joinDocumentsOn(
 ): Document {
   const targetDoc = deepCloneDocument(targetDocInput);
   const sourceDoc = deepCloneDocument(sourceDocInput);
+  const fieldNamesClone = new Map<string, string>(fieldNames);
   let count = 0;
-  const noIdJoin: boolean = !fieldNames.has('id') && fieldNames.values().every((value) => value !== 'id');
+  const noIdJoin: boolean = !fieldNamesClone.has('id') && fieldNamesClone.values().every((value) => value !== 'id');
   // If there is no joining on either document's id, ids are concatenated to ensure id uniqueness
   if (noIdJoin) {
     const idVal1 = targetDoc.get('id');
@@ -454,8 +455,8 @@ export function joinDocumentsOn(
   }
 
   for (const sourceField of sourceDoc) {
-    if (fieldNames.has(sourceField[0])) {
-      const mappedFieldName = fieldNames.get(sourceField[0]) as string;
+    if (fieldNamesClone.has(sourceField[0])) {
+      const mappedFieldName = fieldNamesClone.get(sourceField[0]) as string;
       const targetFieldValue = targetDoc.get(mappedFieldName);
       if (targetFieldValue !== undefined) {
         if (targetFieldValue !== sourceField[1]) {
@@ -476,6 +477,11 @@ export function joinDocumentsOn(
         while (documentContainsFieldName(targetDoc, newTargetFieldName)) {
           newTargetFieldName += '_2';
         }
+        for (const keyVal of fieldNamesClone) {
+          if (keyVal[1] === sourceField[0]) {
+            fieldNamesClone.set(keyVal[0], newTargetFieldName);
+          }
+        }
         targetDoc.set(newTargetFieldName, targetDoc.get(sourceField[0]) as Value);
         targetDoc.delete(sourceField[0]);
         sourceField[0] = newSourceFieldName;
@@ -483,7 +489,7 @@ export function joinDocumentsOn(
       targetDoc.set(sourceField[0], sourceField[1]);
     }
   }
-  if (count !== fieldNames.size) {
+  if (count !== fieldNamesClone.size) {
     return new Map<string, Value>();
   }
 
