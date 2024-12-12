@@ -399,9 +399,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     let result: undefined | Array<Array<Field>> = undefined;
     try {
       if (fieldName.startsWith('_')) {
-        result = (await sortNonTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
+        result = (await sortNonTraversable(db, collectionName, fieldName, ascending)).map((x) => documentToArrayFields(x));
       } else {
-        result = (await sortTraversable(db, collectionName, fieldName, ascending)).map((x) => Array.from(x));
+        result = (await sortTraversable(db, collectionName, fieldName, ascending)).map((x) => documentToArrayFields(x));
       }
       res.json({ result: result, succesfull: true, message: 'sorted succesfull' } as serverResponse);
     } catch (error) {
@@ -419,15 +419,13 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     let result: undefined | Array<Array<Field>> = undefined;
     try {
       if (fieldName.startsWith('_')) {
-        result = (await filterNonTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
-          Array.from(x),
-        );
+        result = (await filterNonTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) => documentToArrayFields(x));
+        
       } else {
-        result = (await filterTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) =>
-          Array.from(x),
-        );
+        result = (await filterTraversable(db, collectionName, fieldName, startValue, endValue)).map((x) => documentToArrayFields(x));
+        
       }
-      res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse);
+      res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse); 
     } catch (error) {
       res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
     }
@@ -449,7 +447,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           new Map([[fieldNames[1], fieldNames[0]]]),
         );
         const documentsSet = collection.documents;
-        result = Array.from(documentsSet).map((x) => Array.from(x));
+        result = Array.from(documentsSet).map((x) => documentToArrayFields(x));
       } else {
         const collection: Collection = await joinOnTraversables(
           db,
@@ -461,7 +459,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         );
 
         const documentsSet = collection.documents;
-        result = Array.from(documentsSet).map((x) => Array.from(x));
+        result = Array.from(documentsSet).map((x) => documentToArrayFields(x));
       }
 
       if (result) {
@@ -503,7 +501,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         return;
       }
       const projectedCollection = project(collection, new Set(fieldNames));
-      const result = Array.from(projectedCollection.documents).map((x) => Array.from(x));
+      const result = Array.from(projectedCollection.documents).map(((x) => documentToArrayFields(x)));
       res.json({ result: result, succesfull: true, message: 'collection not found' } as serverResponse);
     } catch (error) {
       res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
