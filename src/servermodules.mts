@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 2024-12-4
+// @date 2024-12-11
 
 import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 
@@ -13,8 +13,8 @@ export function project(collection: Collection, fieldNames: Set<string>): Collec
   const projectedCollection: Collection = deepCloneCollection(collection);
   for (const document of projectedCollection.documents) {
     for (const field of document) {
-      if (!fieldNames.has(field.name)) {
-        document.delete(field);
+      if (!fieldNames.has(field[0])) {
+        document.delete(field[0]);
       }
     }
   }
@@ -308,42 +308,35 @@ export function joinDocumentsOn(
   const targetDoc = deepCloneDocument(targetDocInput);
   const sourceDoc = deepCloneDocument(sourceDocInput);
   let count = 0;
+
   for (const sourceField of sourceDoc) {
-    if (fieldNames.has(sourceField.name)) {
-      let targetHasFieldName = false;
-      for (const targetField of targetDoc) {
-        if (targetField.name === fieldNames.get(sourceField.name)) {
-          if (targetField.value !== sourceField.value) {
-            return new Set<Field>(); // join fields not matching => empty join
-          }
-          targetHasFieldName = true;
-          break;
+    if (fieldNames.has(sourceField[0])) {
+      const mappedFieldName = fieldNames.get(sourceField[0]) as string;
+      const targetFieldValue = targetDoc.get(mappedFieldName);
+      if (targetFieldValue !== undefined) {
+        if (targetFieldValue !== sourceField[1]) {
+          return new Map<string, Value>();
         }
+      } else {
+        return new Map<string, Value>();
       }
-      if (!targetHasFieldName) {
-        throw new Error('target document did not have required fieldname for join');
-      }
+
       count++;
     } else {
-      while (documentContainsFieldName(targetDoc, sourceField.name)) {
-        sourceField.name = sourceField.name + '_2';
+      while (documentContainsFieldName(targetDoc, sourceField[0])) {
+        sourceField[0] = sourceField[0] + '_2';
       }
-      targetDoc.add(sourceField);
+      targetDoc.set(sourceField[0], sourceField[1]);
     }
   }
   if (count !== fieldNames.size) {
-    throw new Error('source document did not have required fieldname for join');
+    return new Map<string, Value>();
   }
   return targetDoc;
 }
 
 function documentContainsFieldName(doc: Document, fieldName: string): boolean {
-  for (const field of doc) {
-    if (field.name === fieldName) {
-      return true;
-    }
-  }
-  return false;
+  return doc.has(fieldName);
 }
 
 /**
@@ -353,8 +346,9 @@ function documentContainsFieldName(doc: Document, fieldName: string): boolean {
  */
 function compareValues(v1: Value, v2: Value): number {
   if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
-  if (typeof v1 === 'number') return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : v1 - v2;
-  return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
+  else if (typeof v1 === 'number')
+    return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
+  else return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
 }
 
 /**
@@ -362,12 +356,7 @@ function compareValues(v1: Value, v2: Value): number {
  * if the document doesn't contain this field
  */
 export function getValueOfField(doc: Document, fieldName: string): Value | undefined {
-  for (const field of doc) {
-    if (field.name === fieldName) {
-      return field.value;
-    }
-  }
-  return undefined;
+  return doc.get(fieldName) ?? undefined;
 }
 
 export function documentValuesMatching(doc1: Document, doc2: Document, fieldNamePairs: Map<string, string>): boolean {
@@ -396,9 +385,9 @@ export function deepCloneCollection(collection: Collection): Collection {
  * Creates a deepclone of a Document object
  */
 export function deepCloneDocument(document: Document): Document {
-  const cloneDocument: Document = new Set<Field>();
-  for (const field of document) {
-    cloneDocument.add(cloneField(field));
+  const cloneDocument: Document = new Map<string, Value>();
+  for (const nameValuePair of document) {
+    cloneDocument.set(nameValuePair[0], nameValuePair[1]);
   }
   return cloneDocument;
 }
