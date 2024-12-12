@@ -4,15 +4,18 @@ import { Database, type Document, type Field, type Value } from '../simpledbms.m
 import { MockFile } from '../file.mjs';
 
 // Helper functions
-const createField = (name: string, value: Value): Field => ({ name, value });
-const createDocument = (...fields: Field[]): Document => new Set(fields) as Document;
+const createField = (name: string, value: Value): Field => ({ name, value }) as Field;
+const createDocument = (...fields: Field[]): Document => {
+  const result = new Map<string, Value>();
+  fields.forEach((f) => result.set(f.name, f.value));
+  return result;
+};
 const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
   return { dbFile, database };
 };
-
 const minVal = -1000;
 const maxVal = 1000;
 

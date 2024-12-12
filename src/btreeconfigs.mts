@@ -5,7 +5,7 @@ import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
 import type { VirtualAddress } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
-import { VIRTUAL_ADDRESS_LENGTH, type FieldBTreeKey, type Value } from './simpledbms.mjs';
+import { VIRTUAL_ADDRESS_LENGTH, type FieldBTreeKey, type Value, type DoubleVirtualAddress } from './simpledbms.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -84,12 +84,14 @@ export class FieldBTreeConfig implements BTreeConfig<FieldBTreeKey, void> {
       valueEnd = byteString.indexOf(0x00, 1) + 1; // Include the null termination byte
       if (valueEnd <= 0) throw new Error('Invalid string value: no null termination found');
     } else if (valueType === 1) {
+      /* c8 ignore next unreachable */
       // Number type: fixed length (1 type byte + 8 bytes for the number)
       valueEnd = 9;
     } else if (valueType === 2) {
       // Boolean type: fixed length (1 type byte + 1 byte for the boolean)
       valueEnd = 2;
     } else {
+      /* c8 ignore next 4 unreachable */
       throw new Error(`Unknown type for value: ${valueType}`);
     }
 
@@ -226,5 +228,33 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
   }
   bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
     return [bytesToPointer(startBuffer.subarray(0, VIRTUAL_ADDRESS_LENGTH)), VIRTUAL_ADDRESS_LENGTH];
+  }
+}
+
+export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAddress> {
+  compareKeys(key1: string, key2: string): number {
+    return key1.localeCompare(key2);
+  }
+  keyToBytes(key: string): ByteString {
+    const keyBuffer = Buffer.from(key);
+    /* c8 ignore next unreachable */
+    if (keyBuffer.indexOf(0) !== -1) throw new Error(`String contains a null byte: ${keyBuffer.toString()}`);
+    const bufferNull = Buffer.from([0x00]);
+    return Buffer.concat([keyBuffer, bufferNull]);
+  }
+  valueToBytes(value: DoubleVirtualAddress): ByteString {
+    return Buffer.concat([
+      pointerToBytes(value.virtualAddress1) as Buffer,
+      pointerToBytes(value.virtualAddress2) as Buffer,
+    ]);
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0x00);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  bytesToValue(startBuffer: ByteString): [DoubleVirtualAddress, number] {
+    const va1 = bytesToPointer(startBuffer.subarray(0, 8));
+    const va2 = bytesToPointer(startBuffer.subarray(8, 16));
+    return [{ virtualAddress1: va1, virtualAddress2: va2 }, 16];
   }
 }

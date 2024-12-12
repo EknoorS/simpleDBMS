@@ -6,6 +6,7 @@ import fetch from 'node-fetch';
 import {
   startServer,
   type filterBody,
+  type groupBody,
   type joinBody,
   type projectBody,
   type serverResponse,
@@ -88,6 +89,37 @@ describe('API Endpoints', () => {
     expect(message.message).toBe('Invalid Field format');
   });
 
+  const citydocNoId = [
+    // has no id atrribute for testing purposes
+    { name: 'Population', value: 1000000 },
+    { name: 'Is_capital', value: true },
+  ];
+
+  it('should give error for  inserting no id into a collection', async () => {
+    const collectionName = 'Cities';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(citydocNoId),
+    });
+    expect(response.status).toBe(400);
+    const message = (await response.json()) as ApiResponse;
+    expect(message.message).toBe('Please provide an id for the document');
+  });
+
+  it('should give error for  inserting into a non existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc1),
+    });
+    expect(response.status).toBe(400);
+    const message = (await response.json()) as ApiResponse;
+    expect(message.message).toBe('Collectionname provided does not exist');
+  });
+
   const cityDoc2: Array<Field> = [
     { name: 'id', value: 'New-York' },
     { name: 'Population', value: 1896187 },
@@ -119,7 +151,7 @@ describe('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection/foo`);
     expect(response.status).toBe(400);
     const message = (await response.json()) as ApiResponse;
-    expect(message.error).toBe('Collection is undefined');
+    expect(message.message).toBe('Collectionname provided does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
@@ -667,19 +699,197 @@ describe('API Endpoints', () => {
     expect(serverRes.succesfull);
 
     expect(serverRes.result).toContainEqual([
-      { name: 'id', value: '2' },
       { name: 'name', value: 'Bob' },
       { name: 'department', value: 'Engineering' },
-      { name: 'id_2', value: 'B' },
+      { name: 'id', value: '2 - B' },
       { name: 'location', value: 'Building 2' },
     ]);
 
     expect(serverRes.result).toContainEqual([
-      { name: 'id', value: '1' },
       { name: 'name', value: 'Alice' },
       { name: 'department', value: 'HR' },
-      { name: 'id_2', value: 'A' },
+      { name: 'id', value: '1 - A' },
       { name: 'location', value: 'Building 1' },
     ]);
+  });
+  // make it non traversable
+
+  it('should create a new collection for joining', async () => {
+    const collectionName = '_joinCollection1';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(201);
+    const updatedCollectionNames = await response.json();
+    expect(updatedCollectionNames).toContain(collectionName);
+  });
+
+  it('should create a new collection for joining', async () => {
+    const collectionName = '_joinCollection2';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(201);
+    const updatedCollectionNames = await response.json();
+    expect(updatedCollectionNames).toContain(collectionName);
+  });
+
+  it('should insert document into joinCollection1', async () => {
+    const collectionName = '_joinCollection1';
+    const documents = [
+      [
+        { name: 'id', value: '1' },
+        { name: 'name', value: 'Alice' },
+        { name: '_department', value: 'HR' },
+      ],
+      [
+        { name: 'id', value: '2' },
+        { name: 'name', value: 'Bob' },
+        { name: '_department', value: 'Engineering' },
+      ],
+    ];
+
+    for (const document of documents) {
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('should insert documents into joinCollection2', async () => {
+    const collectionName = '_joinCollection2';
+    const documents = [
+      [
+        { name: 'id', value: 'A' },
+        { name: '_dept', value: 'HR' },
+        { name: 'location', value: 'Building 1' },
+      ],
+      [
+        { name: 'id', value: 'B' },
+        { name: '_dept', value: 'Engineering' },
+        { name: 'location', value: 'Building 2' },
+      ],
+    ];
+
+    for (const document of documents) {
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('Join collection', async () => {
+    const requestBody: joinBody = {
+      collectionName1: '_joinCollection1',
+      collectionName2: '_joinCollection2',
+      fieldNames: ['_department', '_dept'],
+      otherFieldNameMap: undefined,
+    };
+
+    const response = await fetch(`${baseUrl}/api/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    const serverRes = (await response.json()) as serverResponse;
+    expect(serverRes.succesfull);
+
+    expect(serverRes.result).toContainEqual([
+      { name: 'name', value: 'Bob' },
+      { name: '_department', value: 'Engineering' },
+      { name: 'id', value: '2 - B' },
+      { name: 'location', value: 'Building 2' },
+    ]);
+
+    expect(serverRes.result).toContainEqual([
+      { name: 'name', value: 'Alice' },
+      { name: '_department', value: 'HR' },
+      { name: 'id', value: '1 - A' },
+      { name: 'location', value: 'Building 1' },
+    ]);
+  });
+
+  // grouping test
+
+  it('should create a new collection for grouping', async () => {
+    const collectionName = 'students';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(201);
+    const updatedCollectionNames = await response.json();
+    expect(updatedCollectionNames).toContain(collectionName);
+  });
+
+  it('should insert documents into students (grouping)', async () => {
+    const collectionName = 'students';
+    const documents = [
+      [
+        { name: 'id', value: 'A' },
+        { name: 'grade', value: '5' },
+        { name: 'class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'B' },
+        { name: 'grade', value: '7' },
+        { name: 'class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'C' },
+        { name: 'grade', value: '9' },
+        { name: 'class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'D' },
+        { name: 'grade', value: '4' },
+        { name: 'class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'E' },
+        { name: 'grade', value: '5' },
+        { name: 'class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'F' },
+        { name: 'grade', value: '5' },
+        { name: 'class', value: '2C' },
+      ],
+    ];
+
+    for (const document of documents) {
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('group students avg', async () => {
+    const requestBody: groupBody = {
+      colName1: 'students',
+      groupFieldName: 'class',
+      operatorFieldName: 'grade',
+      operator: 'MAX',
+    };
+    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    const response = await fetch(`${baseUrl}/api/group`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.status).toBe(200);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesfull);
+
+    console.log(serverResponse.result);
   });
 });
