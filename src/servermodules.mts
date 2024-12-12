@@ -68,7 +68,7 @@ export async function sortTraversable(
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
   // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
-  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, sortOrder);
+  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
   const sortedCollection: Array<Document> = new Array<Document>();
 
   while (!cursor.isDoneTraversing()) {
@@ -139,7 +139,7 @@ export async function filterTraversable(
   }
 
   const btreeKey: FieldBTreeKey = { value: startValue, id: false };
-  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, true);
+  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, true);
   const filteredCollection: Array<Document> = new Array<Document>();
 
   while (!cursor.isDoneTraversing()) {
@@ -221,8 +221,8 @@ export async function joinOnTraversables(
   otherFieldNameMap: Map<string, string>,
 ): Promise<Collection> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
-  const cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey, true);
-  const cursor2 = await db.createCursor(collectionName2, travFieldName2, btreeKey, true);
+  const cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey, undefined, true);
+  const cursor2 = await db.createCursor(collectionName2, travFieldName2, btreeKey, undefined, true);
   const allFieldNameMap: Map<string, string> = new Map(otherFieldNameMap);
   allFieldNameMap.set(travFieldName2, travFieldName1);
 
