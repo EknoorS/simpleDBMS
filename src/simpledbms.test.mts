@@ -41,18 +41,9 @@ describe('Database: minimal requirements', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-
-    console.log('========================\n========================\n');
-    console.log(document);
     await database.createDocument(document, 'name');
-
-    console.log('========================\n========================\n');
     const d = await database.getDatabase();
-    console.log(d);
-    console.log(await database.visualizeBTrees());
     expect(d).toHaveLength(1);
-    console.log('========================\n========================\n');
-
     const c = await database.getCollection('name');
     expect(c).toBeDefined();
     expect(c!.documents).toHaveLength(1);

@@ -38,6 +38,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
 }
 
+type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
+
 export type traverseBody = {
   startValue: Value; // or the expected type, e.g., number
   collectionName: string;
@@ -511,6 +513,18 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
     }
   });
+
+
+  type groupBody = {
+    colName1: string,
+    groupFieldName: string,
+    operatorFieldName: string,
+    operator: Operator,
+  
+  }
+  app.post('api/group', async (req, res) =>{
+    const body : groupBody = req.body as groupBody;
+  })
 
   // Cleanup logic
   const cleanup = async () => {

@@ -16,6 +16,10 @@ import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
 import type { NextIteratorResponse } from './user-interface/fetchers.mjs';
 import { randomInt } from 'node:crypto';
+import { fork } from 'child_process';
+import { spawn } from 'child_process';
+
+import path from 'path';
 
 type ApiResponse = {
   message: string;
@@ -30,6 +34,81 @@ const close = await startServer(mockfile, false).catch((error) => {
   console.log('Error while trying to start server in server.test.ts: ', error);
   throw error;
 });
+
+
+describe('Cleanup logic', () => {
+
+
+  const databaseFile = 'test.db'; // Replace with the actual file or mock file path
+
+
+
+  it('should perform cleanup on SIGINT', () => {
+    let child = spawn('node', [
+      path.join(__dirname, 'path/to/your/server.js'),
+      databaseFile,
+    ]);
+
+    let output = '';
+
+    child.stdout.on('data', (data) => {
+      output += data.toString();
+    });
+
+    child.stderr.on('data', (data) => {
+      console.error(data.toString());
+    });
+
+    // Wait for the server to be ready
+    setTimeout(() => {
+      // Send SIGINT to the child process
+      child.kill('SIGINT');
+    }, 1000);
+
+    child.on('exit', (code) => {
+      // Validate that the server performed cleanup
+      expect(output).toContain('Cleaning up...');
+      expect(output).toContain('File closed');
+      expect(output).toContain('Server closed');
+      expect(code).toBe(0); // Ensure the process exited normally
+
+    });
+  });
+
+  it('should perform cleanup on SIGTERM', (done) => {
+    let child = spawn('node', [
+      path.join(__dirname, 'path/to/your/server.js'),
+      databaseFile,
+      
+    ]);
+
+    let output = '';
+
+    child.stdout.on('data', (data) => {
+      output += data.toString();
+    });
+
+    child.stderr.on('data', (data) => {
+      console.error(data.toString());
+    });
+
+    // Wait for the server to be ready
+    setTimeout(() => {
+      // Send SIGTERM to the child process
+      child.kill('SIGTERM');
+    }, 1000);
+
+    child.on('exit', (code) => {
+      // Validate that the server performed cleanup
+      expect(output).toContain('Cleaning up...');
+      expect(output).toContain('File closed');
+      expect(output).toContain('Server closed');
+      expect(code).toBe(0); // Ensure the process exited normally
+
+    });
+  });
+})
+
 
 describe('API Endpoints', () => {
   const baseUrl = 'http://localhost:3000';
@@ -634,11 +713,13 @@ describe('API Endpoints', () => {
         { name: 'id', value: '1' },
         { name: 'name', value: 'Alice' },
         { name: 'department', value: 'HR' },
+
       ],
       [
         { name: 'id', value: '2' },
         { name: 'name', value: 'Bob' },
         { name: 'department', value: 'Engineering' },
+
       ],
     ];
 
@@ -713,4 +794,111 @@ describe('API Endpoints', () => {
       { name: 'location', value: 'Building 1' },
     ]);
   });
+ // make it non traversable
+
+ it('should create a new collection for joining', async () => {
+  const collectionName = '_joinCollection1';
+  const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+  expect(response.status).toBe(201);
+  const updatedCollectionNames = await response.json();
+  expect(updatedCollectionNames).toContain(collectionName);
+});
+
+ it('should create a new collection for joining', async () => {
+  const collectionName = '_joinCollection2';
+  const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+  expect(response.status).toBe(201);
+  const updatedCollectionNames = await response.json();
+  expect(updatedCollectionNames).toContain(collectionName);
+});
+
+  it('should insert document into joinCollection1', async () => {
+    const collectionName = '_joinCollection1';
+    const documents = [
+      [
+        { name: 'id', value: '1' },
+        { name: 'name', value: 'Alice' },
+        { name: '_department', value: 'HR' },
+
+      ],
+      [
+        { name: 'id', value: '2' },
+        { name: 'name', value: 'Bob' },
+        { name: '_department', value: 'Engineering' },
+
+      ],
+    ];
+
+    for (const document of documents) {
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('should insert documents into joinCollection2', async () => {
+    const collectionName = '_joinCollection2';
+    const documents = [
+      [
+        { name: 'id', value: 'A' },
+        { name: '_dept', value: 'HR' },
+        { name: 'location', value: 'Building 1' },
+      ],
+      [
+        { name: 'id', value: 'B' },
+        { name: '_dept', value: 'Engineering' },
+        { name: 'location', value: 'Building 2' },
+      ],
+    ];
+
+    for (const document of documents) {
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = await response.json();
+      expect(insertedDocument).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('Join collection', async () => {
+    const requestBody: joinBody = {
+      collectionName1: '_joinCollection1',
+      collectionName2: '_joinCollection2',
+      fieldNames: ['_department', '_dept'],
+      otherFieldNameMap: undefined,
+    };
+
+    const response = await fetch(`${baseUrl}/api/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    const serverRes = (await response.json()) as serverResponse;
+    expect(serverRes.succesfull);
+
+    expect(serverRes.result).toContainEqual([
+      { name: 'id', value: '2' },
+      { name: 'name', value: 'Bob' },
+      { name: '_department', value: 'Engineering' },
+      { name: 'id_2', value: 'B' },
+      { name: 'location', value: 'Building 2' },
+    ]);
+
+    expect(serverRes.result).toContainEqual([
+      { name: 'id', value: '1' },
+      { name: 'name', value: 'Alice' },
+      { name: '_department', value: 'HR' },
+      { name: 'id_2', value: 'A' },
+      { name: 'location', value: 'Building 1' },
+    ]);
+  });
+
 });
