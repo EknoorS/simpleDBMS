@@ -37,7 +37,6 @@ describe('test joining', () => {
   const salaryDoc3: Document = createDocument(createField('id', 4), createField('salary', 2000));
   const randomDoc: Document = createDocument(createField('city', 'Paris'), createField('population', 100000));
 
-
   it('joining documents on same differently named field should combine fields', () => {
     const joinMap = new Map<string, string>();
     joinMap.set('id', 'pid');

@@ -308,7 +308,7 @@ export function joinDocumentsOn(
   const targetDoc = deepCloneDocument(targetDocInput);
   const sourceDoc = deepCloneDocument(sourceDocInput);
   let count = 0;
-  
+
   for (const sourceField of sourceDoc) {
     if (fieldNames.has(sourceField[0])) {
       const mappedFieldName = fieldNames.get(sourceField[0]) as string;

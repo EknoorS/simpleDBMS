@@ -5,7 +5,15 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Cursor, Database, type Field, type FieldBTreeKey, type Value, type Document, type Collection } from './simpledbms.mjs';
+import {
+  Cursor,
+  Database,
+  type Field,
+  type FieldBTreeKey,
+  type Value,
+  type Document,
+  type Collection,
+} from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -93,28 +101,27 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
    * @param collectionName the name of the collection user wants to retrieve
    */
   app.get('/api/collection/:collectionName', async (req, res) => {
-    const collectionName = req.params.collectionName
+    const collectionName = req.params.collectionName;
 
-    if(!(await db.getCollectionNames()).has(collectionName)){
-      res.status(400).json({message : "Collectionname provided does not exist"})
-      return
+    if (!(await db.getCollectionNames()).has(collectionName)) {
+      res.status(400).json({ message: 'Collectionname provided does not exist' });
+      return;
     }
 
     try {
-      const collection : Collection | undefined = await db.getCollection(collectionName) as Collection; // Assume this returns a Set
+      const collection: Collection | undefined = (await db.getCollection(collectionName)) as Collection; // Assume this returns a Set
       if (collection === undefined) {
         res.status(400).json({ message: 'Collection is undefined' });
         return;
       }
-      
+
       // convert collection of Set<Map<string, value>> to array<<Array<fields>>
       const documents = [];
       for (const element of collection.documents) {
-        const doc = await documentToArrayFields(element);
+        const doc = documentToArrayFields(element);
         documents.push(doc);
       }
-      
-      
+
       res.json(documents); // Send the transformed array of objects
     } catch (error) {
       console.error('Error fetching collection documents: ', error);
@@ -168,29 +175,26 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         return; // Exit the app.post function
       }
     }
-    if(!(await db.getCollectionNames()).has(collectionName)){
-      res.status(400).json({message : "Collectionname provided does not exist"})
-      return
+    if (!(await db.getCollectionNames()).has(collectionName)) {
+      res.status(400).json({ message: 'Collectionname provided does not exist' });
+      return;
     }
 
-    if (fieldMap.has('id')){
+    if (fieldMap.has('id')) {
       // insert the document
       try {
         await db.createDocument(fieldMap, collectionName);
         const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName);
-        const result = await documentToArrayFields(insertedDocument!)
+        const result = documentToArrayFields(insertedDocument!);
         res.status(200).json(result);
       } catch (error) {
         res.status(500).json({ message: error });
       }
-      return
+      return;
     } else {
-      res.status(400).json({message : "Please provide an id for the document"})
-      return
+      res.status(400).json({ message: 'Please provide an id for the document' });
+      return;
     }
-
-
-
   });
 
   // field verwijderen
@@ -297,7 +301,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       const document = await db.getDocument(documentId, collectionName);
       if (document) {
-        res.json(await documentToArrayFields(document));
+        res.json(documentToArrayFields(document));
         return;
       } else {
         res.status(400).json({ message: 'Document is invalid' });
@@ -319,7 +323,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
     const document = await globalCursor.retrieveDocument();
     if (document) {
-      res.json(await documentToArrayFields(document));
+      res.json(documentToArrayFields(document));
       return;
     } else {
       res.status(400).json({ message: 'Document is invalid' });
@@ -332,7 +336,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         const result = await globalCursor.retrieveDocument();
 
         if (result) {
-          res.json({ document: await documentToArrayFields(result), message: 'There is a next' });
+          res.json({ document: documentToArrayFields(result), message: 'There is a next' });
           return;
         } else {
           res.status(400).json({ message: 'Document is invalid' });
@@ -406,15 +410,15 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
   return () => server.close();
 }
 
-async function documentToArrayFields(document : Document) : Promise<Array<Field>> {
+function documentToArrayFields(document: Document): Array<Field> {
   // get all field names
-  const fieldNames = Array.from(document.keys())
-  // make result 
-  const result : Array<Field> = new Array();
+  const fieldNames = Array.from(document.keys());
+  // make result
+  const result: Field[] = [];
   // get all fieldnames and their corresponding value and push it in result
-  for (const fieldname of fieldNames){
-    const newField : Field = {name : fieldname, value : document.get(fieldname)! }
-    result.push(newField)
+  for (const fieldname of fieldNames) {
+    const newField: Field = { name: fieldname, value: document.get(fieldname)! };
+    result.push(newField);
   }
   return result;
 }

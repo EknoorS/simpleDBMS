@@ -79,7 +79,6 @@ describe('API Endpoints', () => {
     expect(message.message).toBe('Invalid Field format');
   });
 
-
   const citydocNoId = [
     // has no id atrribute for testing purposes
     { name: 'Population', value: 1000000 },
@@ -96,11 +95,8 @@ describe('API Endpoints', () => {
     });
     expect(response.status).toBe(400);
     const message = (await response.json()) as ApiResponse;
-    expect(message.message).toBe("Please provide an id for the document");
+    expect(message.message).toBe('Please provide an id for the document');
   });
-
-
-
 
   it('should give error for  inserting into a non existing collection', async () => {
     const collectionName = 'foo';
@@ -111,10 +107,8 @@ describe('API Endpoints', () => {
     });
     expect(response.status).toBe(400);
     const message = (await response.json()) as ApiResponse;
-    expect(message.message).toBe("Collectionname provided does not exist");
+    expect(message.message).toBe('Collectionname provided does not exist');
   });
-
-
 
   const cityDoc2: Array<Field> = [
     { name: 'id', value: 'New-York' },
@@ -147,7 +141,7 @@ describe('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection/foo`);
     expect(response.status).toBe(400);
     const message = (await response.json()) as ApiResponse;
-    expect(message.message).toBe("Collectionname provided does not exist");
+    expect(message.message).toBe('Collectionname provided does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
