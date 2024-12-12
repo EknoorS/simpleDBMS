@@ -538,13 +538,13 @@ export async function getJoinFieldNames(
       newFieldName = fieldPair[1] + '/' + fieldPair[0];
     }
     resultFieldNames.add(newFieldName);
-    sourceFieldNames.delete(fieldPair[0])
-    targetFieldNames.delete(fieldPair[1])
+    sourceFieldNames.delete(fieldPair[0]);
+    targetFieldNames.delete(fieldPair[1]);
   }
-  if(targetFieldNames.has('id') && sourceFieldNames.has('id')){
+  if (targetFieldNames.has('id') && sourceFieldNames.has('id')) {
     resultFieldNames.add('id');
-    sourceFieldNames.delete('id')
-    targetFieldNames.delete('id')
+    sourceFieldNames.delete('id');
+    targetFieldNames.delete('id');
   }
   for (const targetName of targetFieldNames) {
     let resultEntryFieldName = targetName;
@@ -555,7 +555,7 @@ export async function getJoinFieldNames(
         newSourceFieldName += '_2';
         newTargetFieldName += '_2';
       }
-      sourceFieldNames.delete(targetName)
+      sourceFieldNames.delete(targetName);
       sourceFieldNames.add(newSourceFieldName);
       resultEntryFieldName = newTargetFieldName;
     } else {
@@ -563,7 +563,7 @@ export async function getJoinFieldNames(
         resultEntryFieldName += '_2';
       }
     }
-    resultFieldNames.add(resultEntryFieldName)
+    resultFieldNames.add(resultEntryFieldName);
   }
   for (const sourceName of sourceFieldNames) {
     let resultEntryFieldName = sourceName;
@@ -572,7 +572,6 @@ export async function getJoinFieldNames(
     }
     resultFieldNames.add(resultEntryFieldName);
   }
-
 
   return resultFieldNames;
 }
