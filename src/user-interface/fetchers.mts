@@ -3,6 +3,7 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { AlertUser } from './html-populators.mjs';
+import type { serverResponse } from '../server.mjs';
 
 type ApiResponse = {
   message: string;
@@ -11,6 +12,8 @@ export type NextIteratorResponse = {
   message: string;
   document: Array<Field>;
 };
+
+type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
@@ -179,13 +182,23 @@ export async function fetchCommit(): Promise<void> {
   AlertUser('Message', result!.message);
 }
 
+/**
+ * This function asks the daemon to start an iterator over
+ * all documents of a collection.
+ * @param colName collection name to iterate over
+ * @param startValue starting value of the field we are iterating over
+ * @param fieldName field name we are iterating over
+ * @param sortOrder true = sort in ascending manner, false = descending
+ * @returns the first document of the iterator, or void if there are no documents
+ * that can be iterated over with given inputs
+ */
 export async function fetchStartIterator(
   colName: string,
   startValue: Value,
   fieldName: string,
   sortOrder: boolean,
 ): Promise<Array<Field> | void> {
-  return fetchToType<Array<Field>>('/api/traverse/start', {
+  const result = await fetchToType<Array<Field>>('/api/traverse/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -195,8 +208,18 @@ export async function fetchStartIterator(
       sortOrder: sortOrder,
     }),
   });
+  if (result) {
+    return result;
+  } else {
+    AlertUser('Message', 'No documents with fields in given interval');
+  }
 }
 
+/**
+ * This function asks the daemon to get the next document of an existing iterator.
+ * @returns the next document, or a string which says that there are
+ * no new documents, or void if the response did not go through.
+ */
 export async function fetchNextIterator(): Promise<Array<Field> | string | void> {
   const response = await fetchToType<NextIteratorResponse>('api/traverse/next');
   if (response) {
@@ -207,5 +230,133 @@ export async function fetchNextIterator(): Promise<Array<Field> | string | void>
     }
   } else {
     return response;
+  }
+}
+
+/**
+ * This function asks the daemon to sort the documents of
+ * a collection.
+ * @param colName name of the collection
+ * @param fieldName name of the field to sort on
+ * @param sortOrder true = sort in an ascending manner, false = descending
+ * @returns the array of sorted documents, or void if the response
+ * did not go through.
+ */
+export async function fetchSort(
+  colName: string,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/sort', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName: colName,
+      fieldName: fieldName,
+      ascending: sortOrder,
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to filter the documents of
+ * a collection.
+ * @param colName name of the collection
+ * @param fieldName name of the field to filter on
+ * @param startValue the value the filtering should start on (inclusive)
+ * @param endValue the value the filtering should en on (inclusive)
+ * @returns the array of filtered documents, or void if the response
+ * did not go through.
+ */
+export async function fetchFilter(
+  colName: string,
+  fieldName: string,
+  startValue: Value,
+  endValue: Value,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/filter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName: colName,
+      fieldName: fieldName,
+      startValue: startValue,
+      endValue: endValue,
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to join
+ * two collections.
+ * @param colName1 name of first collection
+ * @param colName2 name of second collection
+ * @param fieldName1 name of first field to join on
+ * @param fieldName2 name of second field to join on
+ * @returns an array of documents which are joined, or
+ * void if the response did not go through
+ */
+export async function fetchJoin(
+  colName1: string,
+  colName2: string,
+  fieldName1: string,
+  fieldName2: string,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName1: colName1,
+      collectionName2: colName2,
+      fieldNames: [fieldName1, fieldName2],
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to join
+ * two collections.
+ * @param colName1 name of first collection
+ * @param colName2 name of second collection
+ * @param fieldName1 name of first field to join on
+ * @param fieldName2 name of second field to join on
+ * @returns an array of documents which are joined, or
+ * void if the response did not go through
+ */
+export async function fetchGroup(
+  colName1: string,
+  groupFieldName: string,
+  operatorFieldName: string,
+  operator: Operator,
+): Promise<Array<Array<Field>> | void> {
+  const result = await fetchToType<serverResponse>('/api/group', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      collectionName1: colName1,
+      groupFieldName: groupFieldName,
+      operatorFieldName: operatorFieldName,
+      operator: operator,
+    }),
+  });
+  if (result) {
+    if (result.succesfull) {
+      return result.result;
+    }
   }
 }

@@ -236,3 +236,38 @@ export function getIdValueOfDocument(doc: Array<Field>): Value {
   });
   return output;
 }
+
+/**
+ * This function activates a collection in the collection
+ * list. It changes active = false to active = true in the html
+ * of the given collection.
+ * @param colName name of collection to be activated
+ */
+export function activateCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('active', 'true');
+    }
+  });
+}
+
+/**
+ * This function adds a circle to the title to signal
+ * to the user that there are unsaved changes.
+ */
+export function signalChange() {
+  const titleSpan = document.getElementById('title') as HTMLSpanElement;
+  titleSpan.textContent = '• Documents Viewer';
+}
+
+/**
+ * This function removes the circle in the title to signal
+ * that changes were saved.
+ */
+export function signalChangeSaved() {
+  const titleSpan = document.getElementById('title') as HTMLSpanElement;
+  titleSpan.textContent = 'Documents Viewer';
+}
