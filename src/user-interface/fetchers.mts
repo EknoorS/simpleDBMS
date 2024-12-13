@@ -3,65 +3,28 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { AlertUser } from './html-populators.mjs';
-//import type {} from '../server.mjs';
-
-type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
-type traverseRequest = {
-  startValue: Value; // or the expected type, e.g., number
-  collectionName: string;
-  fieldName: string;
-  sortOrder: boolean; // or string, depending on the application
-};
-type sortRequest = {
-  collectionName: string;
-  fieldName: string;
-  ascending: boolean;
-};
-type serverResponse = {
-  result: undefined | Array<Array<Field>>;
-  succesfull: boolean;
-  message: string;
-};
-type filterRequest = {
-  collectionName: string;
-  fieldName: string;
-  startValue: Value;
-  endValue: Value;
-};
-type joinRequest = {
-  collectionName1: string;
-  collectionName2: string;
-  fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
-  otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
-};
-/*type projectRequest = {
-  collectionName: string;
-  fieldNames: Array<string>;
-};*/
-type groupRequest = {
-  colName1: string;
-  groupFieldName: string;
-  operatorFieldName: string;
-  operator: Operator;
-};
-type response = {
-  succesful: boolean;
-  message: string;
-};
-//type errorResponse = response & { result: undefined };
-type collectionsNamesResponse = response & { result: string[] };
-type newCollectionResponse = response & { result: string[] };
-type insertResponse = response & { result: Field[] };
-type addFieldResponse = response & { result: Field };
-type deleteFieldResponse = response & { result: undefined };
-type deleteCollectionResponse = response & { result: undefined };
-type deleteDocuementResponse = response & { result: undefined };
-type mutateFieldResponse = response & { result: Field };
-type commitResponse = response & { result: undefined };
-//type getDocumentResponse = response & { result: Field[] };
-type traverseStartResponse = response & { result: Field[]; done: boolean };
-type traverseNextResponse = response & { result: Field[]; done: boolean };
-type collectionResponse = response & { result: Field[][] };
+import type {
+  Operator,
+  traverseNextResponse,
+  traverseRequest,
+  traverseStartResponse,
+  sortRequest,
+  serverResponse,
+  filterRequest,
+  joinRequest,
+  groupRequest,
+  collectionResponse,
+  collectionsNamesResponse,
+  commitResponse,
+  insertResponse,
+  addFieldResponse,
+  deleteCollectionResponse,
+  deleteDocuementResponse,
+  deleteFieldResponse,
+  mutateFieldResponse,
+  newCollectionResponse,
+  errorResponse,
+} from '../server.mjs';
 
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
@@ -73,8 +36,8 @@ type collectionResponse = response & { result: Field[][] };
 async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<Type | void> {
   const response = await fetch(endpoint, init);
   if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
+    const error = (await response.json()) as errorResponse;
+    AlertUser('Error', error.message);
     return;
   }
   const result = (await response.json()) as Type;
