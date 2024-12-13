@@ -91,10 +91,12 @@ export async function populateCollections(collections: Array<string>): Promise<v
     collectionSelector2.appendChild(collectionOption2);
     collectionSelector3.appendChild(collectionOption3);
   });
-  await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
-  await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
-  await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
-  await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
+  if (collections.length !== 0) {
+    await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
+    await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
+    await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
+    await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
+  }
 }
 
 /**
