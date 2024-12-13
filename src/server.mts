@@ -569,6 +569,19 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('CLOSING SERVER BECAUSE AN ERROR OCCURRED:', err.message);
+
+    // Optionally send an error response to the client
+    res.status(500).json({ error: 'An internal server error occurred' });
+
+    // Gracefully close the server
+    server.close(() => {
+      console.log('Server has been closed');
+      finish();
+    });
+  });
+
   // Cleanup logic
   const cleanup = async () => {
     console.log('Cleaning up...');
@@ -601,22 +614,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     });
   });
 
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('CLOSING SERVER BECAUSE AN ERROR OCCURRED:', err.message);
-
-    // Optionally send an error response to the client
-    res.status(500).json({ error: 'An internal server error occurred' });
-
-    // Gracefully close the server
-    server.close(() => {
-      console.log('Server has been closed');
-      finish();
-    });
-  });
   if (wait) {
     await finishP;
   }
-  return () => server.close();
+  return () => server.close(finish);
 }
 
 function documentToArrayFields(document: Document): Array<Field> {
