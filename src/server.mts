@@ -95,7 +95,7 @@ export type groupRequest = {
 
 type response  = {
   succesful : boolean,
-  message : string | unknown,
+  message : string,
 }
 
 export type errorResponse = response & {result : undefined}
@@ -209,7 +209,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       res.json(response); // Send the transformed array of objects
 
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
         server.close(finish)
     }
@@ -234,7 +234,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const response : newCollectionResponse = {result : Array.from(collectionNames), succesful : true, message: "TODO" }
       res.status(201).json(response);
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
     }
@@ -283,7 +283,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         const response : insertResponse = {result : result, succesful : true, message: "TODO" }
         res.status(200).json(response);
       } catch (error) {
-        const response : errorResponse =  {result : undefined, succesful : false, message : error};
+        const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
         res.status(500).json(response);
         server.close(finish)
         return
@@ -326,7 +326,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const response : addFieldResponse = {result : newField, succesful : true, message: "Field added succesfully" }
       res.status(200).json(response);
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
     }
@@ -341,7 +341,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       res.status(200).json(response);
 
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
       return
@@ -360,7 +360,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const response : deleteDocuementResponse = {result : undefined, succesful : true, message:`Document deleted succesfully` }
       res.status(200).json(response);
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
       return
@@ -402,7 +402,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
         
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
     }
@@ -415,7 +415,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const response : commitResponse = {result : undefined, succesful : true, message: `commit made`}
       res.status(200).json(response);
     } catch (error) { 
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(500).json(response);
     }
 
@@ -441,7 +441,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
       }
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
     }
@@ -519,7 +519,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
       res.json({ result: result, succesfull: true, message: 'sorted succesfull' } as serverResponse);
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
 
@@ -546,7 +546,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
       res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse);
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(500).json(response);
       server.close(finish)
 
@@ -594,7 +594,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
       return;
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(400).json(response);
       server.close(finish)
 
@@ -626,7 +626,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const result = Array.from(projectedCollection.documents).map((x) => documentToArrayFields(x));
       res.json({ result: result, succesfull: true, message: 'collection not found' } as serverResponse);
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(500).json(response);
       server.close(finish)
     }
@@ -667,7 +667,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
       }
     } catch (error) {
-      const response : errorResponse =  {result : undefined, succesful : false, message : error};
+      const response : errorResponse =  {result : undefined, succesful : false, message : error as string};
       res.status(500).json(response);
       server.close(finish)
 
