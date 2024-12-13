@@ -357,6 +357,7 @@ describe.sequential('API Endpoints', () => {
 
       console.log("con log1: ", serverResponse.document)
       console.log("con log2: ", expect.arrayContaining(document.result))
+      
       expect(serverResponse.document).toContainEqual(expect.arrayContaining(document.result));
     }
   });
