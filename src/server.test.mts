@@ -5,17 +5,22 @@ import { describe, it, expect, afterAll } from 'vitest';
 import fetch from 'node-fetch';
 import {
   startServer,
+  type addFieldRequest,
   type addFieldResponse,
   type collectionResponse,
   type collectionsNamesResponse,
   type commitResponse,
   type deleteCollectionResponse,
+  type deleteDocumentRequest,
+  type deleteFieldRequest,
   type deleteFieldResponse,
   type filterRequest,
+  type getDocumentRequest,
   type getDocumentResponse,
   type groupRequest,
   type insertResponse,
   type joinRequest,
+  type mutateFieldRequest,
   type mutateFieldResponse,
   type newCollectionResponse,
   type projectRequest,
@@ -143,10 +148,16 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('should delete a field from a document', async () => {
+    const body: deleteFieldRequest = {
+      documentId: 'TestCity',
+      collectionName: 'TestCollection',
+      fieldName: 'Population',
+    };
     const response = await fetch(`${baseUrl}/api/delete-field`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(['TestCity', 'TestCollection', 'Population']),
+
+      body: JSON.stringify(body),
     });
     expect(response.status).toBe(200);
     const message = (await response.json()) as deleteFieldResponse;
@@ -154,10 +165,14 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('should delete a document from a collection', async () => {
+    const body: deleteDocumentRequest = {
+      documentId: 'TestCity',
+      collectionName: 'TestCollection',
+    };
     const response = await fetch(`${baseUrl}/api/delete-documents`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(['TestCity', 'TestCollection']),
+      body: JSON.stringify(body),
     });
     expect(response.status).toBe(200);
     const message = (await response.json()) as deleteFieldResponse;
@@ -176,7 +191,12 @@ describe.sequential('API Endpoints', () => {
 
   it('should update the field value of a document in a collection', async () => {
     // Arrange
-    const requestBody = ['Paris', 'Cities', 'Population', 1];
+    const requestBody: mutateFieldRequest = {
+      documentId: 'Paris',
+      collectionName: 'Cities',
+      fieldName: 'Population',
+      newValue: 1,
+    };
 
     // Act
     const response = await fetch(`${baseUrl}/api/mutate-field`, {
@@ -194,8 +214,12 @@ describe.sequential('API Endpoints', () => {
 
   it('should update the field value of a document in a collection', async () => {
     // Arrange
-    const requestBody = ['Paris', 'Cities', 'Population', 1000000];
-
+    const requestBody: mutateFieldRequest = {
+      documentId: 'Paris',
+      collectionName: 'Cities',
+      fieldName: 'Population',
+      newValue: 1000000,
+    };
     // Act
     const response = await fetch(`${baseUrl}/api/mutate-field`, {
       method: 'POST',
@@ -226,7 +250,10 @@ describe.sequential('API Endpoints', () => {
 
   it('retrieve a document', async () => {
     // Arrange
-    const requestBody = ['Paris', 'Cities'];
+    const requestBody: getDocumentRequest = {
+      documentId: 'Paris',
+      collectionName: 'Cities',
+    };
 
     // Act
     const response = await fetch(`${baseUrl}/api/get-document`, {
@@ -261,7 +288,12 @@ describe.sequential('API Endpoints', () => {
 
   it('add a field', async () => {
     // Arrange
-    const requestBody = ['Paris', 'Cities', 'Mayor', 'Anne Hidalgo'];
+    const requestBody: addFieldRequest = {
+      documentId: 'Paris',
+      collectionName: 'Cities',
+      fieldName: 'Mayor',
+      fieldValue: 'Anne Hidalgo',
+    };
 
     // Act
     const response = await fetch(`${baseUrl}/api/add-field`, {
@@ -327,11 +359,15 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse = (await response.json()) as traverseStartResponse;
 
+    const body: getDocumentRequest = {
+      documentId: 5,
+      collectionName: 'traverseCollection',
+    };
     // Act
     const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([5, 'traverseCollection']),
+      body: JSON.stringify(body),
     });
     const document = (await responseForDocument.json()) as getDocumentResponse;
 
@@ -348,10 +384,14 @@ describe.sequential('API Endpoints', () => {
       const serverResponse = (await response.json()) as traverseNextResponse;
       expect(serverResponse.done);
       // Act
+      const body: getDocumentRequest = {
+        documentId: i,
+        collectionName: 'traverseCollection',
+      };
       const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify([i, 'traverseCollection']),
+        body: JSON.stringify(body),
       });
       const document = (await responseForDocument.json()) as getDocumentResponse;
 

@@ -26,7 +26,6 @@ import {
   sortNonTraversable,
   sortTraversable,
 } from './servermodules.mjs';
-import { stringToValue } from './user-interface/html-util.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -91,6 +90,34 @@ export type groupRequest = {
   groupFieldName: string;
   operatorFieldName: string;
   operator: Operator;
+};
+
+export type deleteFieldRequest = {
+  documentId: string | number;
+  collectionName: string;
+  fieldName: string;
+};
+export type addFieldRequest = {
+  documentId: string | number;
+  collectionName: string;
+  fieldName: string;
+  fieldValue: Value;
+};
+
+export type deleteDocumentRequest = {
+  documentId: string | number;
+  collectionName: string;
+};
+
+export type mutateFieldRequest = {
+  documentId: string | number;
+  collectionName: string;
+  fieldName: string;
+  newValue: Value;
+};
+export type getDocumentRequest = {
+  documentId: number | string;
+  collectionName: string;
 };
 
 type response = {
@@ -305,15 +332,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       return;
     }
   });
-  type deleteFieldRequest = { 
-      documentId : string | number,
-      collectionName : string,
-      fieldName : string
-  }
+
   // field verwijderen
   app.delete('/api/delete-field', async (req: Request, res: Response) => {
     const body = req.body as deleteFieldRequest;
-    const documentId = body.documentId as string | number;
+    const documentId = body.documentId;
     const collectionName = body.collectionName as unknown as string;
     const fieldName = body.fieldName as unknown as string;
 
@@ -323,18 +346,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     res.json(response);
   });
 
-  type addFieldRequest =  {
-    documentId : string | number,
-    collectionName : string,
-    fieldName : string,
-    fieldValue : Value
-  }
   // field toevoegen
   app.post('/api/add-field', async (req, res) => {
     const body = req.body as addFieldRequest;
-    const documentId = body.documentId
-    const collectionName = body.collectionName 
-    const fieldName = body.fieldName
+    const documentId = body.documentId;
+    const collectionName = body.collectionName;
+    const fieldName = body.fieldName;
     const fieldValue = body.fieldValue;
 
     const newField: Field = { name: fieldName, value: fieldValue }; // make field
@@ -372,16 +389,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  type deleteDocumentRequest = {
-    documentId : string | number,
-    collectionName : string
-  }
-
   // delete a document
   app.delete('/api/delete-documents', async (req, res) => {
     const body = req.body as deleteDocumentRequest;
-    const documentId = body.documentId
-    const collectionName = body.collectionName 
+    const documentId = body.documentId;
+    const collectionName = body.collectionName;
     try {
       await db.deleteDocument(documentId, collectionName);
       // Respond to the client
@@ -400,12 +412,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  type mutateFieldRequest = {
-    documentId : string | number,
-    collectionName : string,
-    fieldName : string,
-    newValue : Value
-  }
   /** mutate field
    *
    * PUT REQUEST
@@ -419,9 +425,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
    */
   app.post('/api/mutate-field', async (req, res) => {
     const body = req.body as mutateFieldRequest;
-    const documentId = body.documentId
-    const collectionName = body.collectionName 
-    const fieldName = body.fieldName
+    const documentId = body.documentId;
+    const collectionName = body.collectionName;
+    const fieldName = body.fieldName;
     const newValue = body.newValue;
     // dit zal aangepast moeten worden bij de nieuwe versie van de api
     try {
@@ -464,13 +470,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
   });
 
-  type getDocumentRequest = {
-    documentId : number | string,
-    collectionName : string
-  }
   app.post('/api/get-document', async (req, res) => {
     const body = req.body as getDocumentRequest;
-    const documentId = body.documentId
+    const documentId = body.documentId;
     const collectionName = body.collectionName;
 
     try {
