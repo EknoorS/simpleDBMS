@@ -109,7 +109,7 @@ export type mutateFieldResponse = response & { result: Field };
 export type commitResponse = response & { result: undefined };
 export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
-export type traverseNextResponse = response & { result: undefined; done: boolean };
+export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
 
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
@@ -497,7 +497,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
         if (result) {
           const response: traverseNextResponse = {
-            result: undefined,
+            result: documentToArrayFields(result),
             done: false,
             succesful: true,
             message: 'There is a next',
