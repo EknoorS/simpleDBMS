@@ -26,7 +26,6 @@ import {
 } from './server.mjs';
 import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
-import type { NextIteratorResponse } from './user-interface/fetchers.mjs';
 import { randomInt } from 'node:crypto';
 
 // run the server on another terminal for the testfile to succeed...
@@ -345,7 +344,7 @@ describe.sequential('API Endpoints', () => {
         headers: { 'Content-Type': 'application/json' },
       });
       expect(response.status).toBe(200);
-      const serverResponse = (await response.json()) as NextIteratorResponse;
+      const serverResponse = (await response.json()) as serverResponse;
 
       // Act
       const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
@@ -355,10 +354,10 @@ describe.sequential('API Endpoints', () => {
       });
       const document = (await responseForDocument.json()) as getDocumentResponse;
 
-      console.log("con log1: ", serverResponse.document)
-      console.log("con log2: ", expect.arrayContaining(document.result))
-      
-      expect(serverResponse.document).toContainEqual(expect.arrayContaining(document.result));
+      console.log('con log1: ', serverResponse.result);
+      console.log('con log2: ', document.result);
+
+      expect(serverResponse.result).toEqual(document.result);
     }
   });
 

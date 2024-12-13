@@ -431,8 +431,6 @@ export function populateAddCollection(): void {
         activateCollection(oldActiveColName);
         signalChange();
         closePopup();
-      } else {
-        //throw error to user
       }
     })();
   });
@@ -556,12 +554,33 @@ export function populatePopupHeader(titleString: string): void {
 }
 
 /**
- * This function populates the body of the popup with a simpel
+ * This function populates the header of the popup for messaging the user.
+ * The header will consist of a title and a close button.
+ *
+ * @param titleString the string to be chosen as title
+ */
+export function populateMessagePopupHeader(titleString: string): void {
+  const popupHeader = document.getElementById('popup-header-2') as HTMLDivElement;
+  popupHeader.innerHTML = '';
+  //add title
+  const title = document.createElement('h4');
+  title.textContent = titleString;
+  popupHeader.appendChild(title);
+  //add close button
+  const closePopupButton = document.createElement('button') as HTMLInputElement;
+  closePopupButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  closePopupButton.classList.add('small-button');
+  closePopupButton.addEventListener('mousedown', closeMessagePopup);
+  popupHeader.appendChild(closePopupButton);
+}
+
+/**
+ * This function populates the body of the popup for messaging the user with a simpel
  * string message
  * @param message message to be shown
  */
-export function populatePopupBody(message: string): void {
-  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+export function populateMessagePopupBody(message: string): void {
+  const popupBody = document.getElementById('popup-body-2') as HTMLDivElement;
   popupBody.innerHTML = '';
   popupBody.innerHTML = '<span>' + message + '</span>';
 }
@@ -573,9 +592,9 @@ export function populatePopupBody(message: string): void {
  * @param body body message to be shown
  */
 export function AlertUser(title: string, body: string): void {
-  populatePopupHeader(title);
-  populatePopupBody(body);
-  openPopup();
+  populateMessagePopupHeader(title);
+  populateMessagePopupBody(body);
+  openMessagePopup();
 }
 
 /**
@@ -656,8 +675,6 @@ export function populateAddDocument(): void {
           populateDocument(documentList, doc);
           signalChange();
           closePopup();
-        } else {
-          //throw error to user
         }
       }
     })();
@@ -728,16 +745,15 @@ export async function handleIterateClick() {
     nextButton.textContent = 'Next';
     nextButton.addEventListener('mousedown', () => {
       void (async () => {
-        const response = await fetchNextIterator();
-        documentList.innerHTML = '';
-        if (response) {
-          if (typeof response !== 'string') {
-            populateDocument(documentList, response);
-          } else {
-            const docs = await fetchDocumentsFromCollection(getActiveCollectionName());
-            if (docs) {
-              populateDocuments(docs);
-            }
+        const doc = await fetchNextIterator();
+        if (doc) {
+          documentList.innerHTML = '';
+          populateDocument(documentList, doc);
+        } else {
+          documentList.innerHTML = '';
+          const docs = await fetchDocumentsFromCollection(getActiveCollectionName());
+          if (docs) {
+            populateDocuments(docs);
           }
         }
       })();
@@ -886,18 +902,34 @@ export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
 }
 
 /**
- * This function opens the popup
+ * This function opens the popup for functionality
  */
 export function openPopup() {
-  const overlay = document.getElementById('overlay') as HTMLDivElement;
+  const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   overlay.removeAttribute('view');
 }
 
 /**
- * This function closes the popup
+ * This function closes the popup for functionality
  */
 export function closePopup() {
-  const overlay = document.getElementById('overlay') as HTMLDivElement;
+  const overlay = document.getElementById('overlay-1') as HTMLDivElement;
+  overlay.setAttribute('view', 'hidden');
+}
+
+/**
+ * This function opens the popup for messages to user
+ */
+export function openMessagePopup() {
+  const overlay = document.getElementById('overlay-2') as HTMLDivElement;
+  overlay.removeAttribute('view');
+}
+
+/**
+ * This function closes the popup for messages to user
+ */
+export function closeMessagePopup() {
+  const overlay = document.getElementById('overlay-2') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
 }
 
