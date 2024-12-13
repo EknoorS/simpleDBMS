@@ -2,7 +2,7 @@
 // @date 2024-12-01
 
 import express from 'express';
-import type { NextFunction, Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import {
@@ -14,7 +14,7 @@ import {
   type Document,
   type Collection,
 } from './simpledbms.mjs';
-import { RealFile, type File } from './file.mjs';
+import { MockFile, RealFile, type File } from './file.mjs';
 import {
   filterNonTraversable,
   filterTraversable,
@@ -30,8 +30,13 @@ import {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
-  const tempFilePath = path.join(__dirname, 'database.db');
-  const realFile = new RealFile(tempFilePath);
+  let realFile = undefined;
+  if (process.argv[2] === 'test') {
+    realFile = new MockFile();
+  } else {
+    const tempFilePath = path.join(__dirname, 'database.db');
+    realFile = new RealFile(tempFilePath);
+  }
 
   while (true) {
     await startServer(realFile).catch((error) => {
@@ -42,14 +47,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
 type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 
-export type traverseBody = {
+// response of request
+
+export type traverseRequest = {
   startValue: Value; // or the expected type, e.g., number
   collectionName: string;
   fieldName: string;
   sortOrder: boolean; // or string, depending on the application
 };
 
-export type sortBody = {
+export type sortRequest = {
   collectionName: string;
   fieldName: string;
   ascending: boolean;
@@ -61,29 +68,49 @@ export type serverResponse = {
   message: string;
 };
 
-export type filterBody = {
+export type filterRequest = {
   collectionName: string;
   fieldName: string;
   startValue: Value;
   endValue: Value;
 };
-export type joinBody = {
+export type joinRequest = {
   collectionName1: string;
   collectionName2: string;
   fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
   otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
 };
-export type projectBody = {
+export type projectRequest = {
   collectionName: string;
   fieldNames: Array<string>;
 };
 
-export type groupBody = {
+export type groupRequest = {
   colName1: string;
   groupFieldName: string;
   operatorFieldName: string;
   operator: Operator;
 };
+
+type response = {
+  succesful: boolean;
+  message: string;
+};
+
+export type errorResponse = response & { result: undefined };
+export type collectionsNamesResponse = response & { result: string[] };
+export type newCollectionResponse = response & { result: string[] };
+export type insertResponse = response & { result: Field[] };
+export type addFieldResponse = response & { result: Field };
+export type deleteFieldResponse = response & { result: undefined };
+export type deleteCollectionResponse = response & { result: undefined };
+export type deleteDocuementResponse = response & { result: undefined };
+export type mutateFieldResponse = response & { result: Field };
+export type commitResponse = response & { result: undefined };
+export type getDocumentResponse = response & { result: Field[] };
+export type traverseStartResponse = response & { result: Field[]; done: boolean };
+export type traverseNextResponse = response & { result: undefined; done: boolean };
+export type collectionResponse = response & { result: Field[][] };
 
 export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
   let finish: () => void;
@@ -134,10 +161,14 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       const collectionNamesSet = await db.getCollectionNames(); // returns a set
       const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
-      res.json(collectionNamesArray); // Send as JSON array
+      res.json({
+        result: collectionNamesArray,
+        succesful: true,
+        message: 'collection-names retrieved and sent to front succesfully',
+      } as collectionsNamesResponse); // Send as JSON array
     } catch (error) {
-      console.error('Error fetching collection names:', error);
-      res.status(400).json({ error: 'Failed to fetch collection names' });
+      res.status(400).json({ result: undefined, succesful: false, message: error } as errorResponse);
+      //server.close(finish)
     }
   });
 
@@ -153,28 +184,35 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const collectionName = req.params.collectionName;
 
     if (!(await db.getCollectionNames()).has(collectionName)) {
-      res.status(400).json({ message: 'Collectionname provided does not exist' });
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: 'Collectionname provided does not exist',
+      };
+      res.status(400).json(response);
+      //server.close(finish)
       return;
     }
-
     try {
       const collection: Collection | undefined = (await db.getCollection(collectionName)) as Collection; // Assume this returns a Set
       if (collection === undefined) {
-        res.status(400).json({ message: 'Collection is undefined' });
+        const response: errorResponse = { result: undefined, succesful: false, message: 'Collection is undefined' };
+        res.status(400).json(response);
+        //server.close(finish)
         return;
       }
-
       // convert collection of Set<Map<string, value>> to array<<Array<fields>>
       const documents = [];
       for (const element of collection.documents) {
         const doc = documentToArrayFields(element);
         documents.push(doc);
       }
-
-      res.json(documents); // Send the transformed array of objects
+      const response: collectionResponse = { result: documents, succesful: true, message: '' };
+      res.json(response); // Send the transformed array of objects
     } catch (error) {
-      console.error('Error fetching collection documents: ', error);
-      res.status(500).json({ message: 'Failed to fetch collection documents' });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
 
@@ -194,9 +232,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       // Get the updated list of collection names asynchronously
       const collectionNames = await db.getCollectionNames();
       // Respond with the updated list of collection names and a success message
-      res.status(201).json(Array.from(collectionNames));
+      const response: newCollectionResponse = { result: Array.from(collectionNames), succesful: true, message: 'TODO' };
+      res.status(201).json(response);
     } catch (error) {
-      res.status(400).json({ message: error });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
 
@@ -220,12 +261,20 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       if (item.name !== undefined && item.value !== undefined) {
         fieldMap.set(item.name, item.value);
       } else {
-        res.status(400).json({ message: 'Invalid Field format' });
+        const response: errorResponse = { result: undefined, succesful: false, message: 'Invalid field format' };
+        res.status(400).json(response);
+        //server.close(finish)
         return; // Exit the app.post function
       }
     }
     if (!(await db.getCollectionNames()).has(collectionName)) {
-      res.status(400).json({ message: 'Collectionname provided does not exist' });
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: 'Collectionname provided does not exist',
+      };
+      res.status(400).json(response);
+      //server.close(finish)
       return;
     }
 
@@ -235,13 +284,19 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         await db.createDocument(fieldMap, collectionName);
         const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName);
         const result = documentToArrayFields(insertedDocument!);
-        res.status(200).json(result);
+        const response: insertResponse = { result: result, succesful: true, message: 'TODO' };
+        res.status(200).json(response);
       } catch (error) {
-        res.status(500).json({ message: error });
+        const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+        res.status(500).json(response);
+        //server.close(finish)
+        return;
       }
       return;
     } else {
-      res.status(400).json({ message: 'Please provide an id for the document' });
+      const response: errorResponse = { result: undefined, succesful: false, message: 'Provide an id for document' };
+      res.status(400).json(response);
+      //server.close(finish)
       return;
     }
   });
@@ -255,7 +310,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
     await db.deleteField(collectionName, documentId, fieldName);
     // Respond to the client
-    res.json('Field deleted successfully');
+    const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfully' };
+    res.json(response);
   });
 
   // field toevoegen
@@ -271,9 +327,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       await db.addField(collectionName, documentId, newField);
       // Respond to the client
-      res.json({ message: 'Field added succesfully' });
+      const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfully' };
+      res.status(200).json(response);
     } catch (error) {
-      res.status(400).json({ message: error });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
 
@@ -282,9 +341,17 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const collectionName = req.params['collectionname'];
     try {
       await db.deleteCollection(collectionName);
-      res.json({ message: `Collection ${collectionName} deleted succesfully` });
+      const response: deleteCollectionResponse = {
+        result: undefined,
+        succesful: true,
+        message: `Collection ${collectionName} deleted succesfully`,
+      };
+      res.status(200).json(response);
     } catch (error) {
-      res.status(400).json({ message: error });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
+      return;
     }
   });
 
@@ -297,9 +364,17 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       await db.deleteDocument(documentId, collectionName);
       // Respond to the client
-      res.json({ message: 'Documents deleted successfully' });
+      const response: deleteDocuementResponse = {
+        result: undefined,
+        succesful: true,
+        message: `Document deleted succesfully`,
+      };
+      res.status(200).json(response);
     } catch (error) {
-      res.status(400).json({ message: error });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
+      return;
     }
   });
 
@@ -325,21 +400,39 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       await db.changeFieldValue(collectionName, documentId, fieldName, newValue);
       const storedValue = await db.getField(collectionName, documentId, fieldName);
-      if (storedValue !== undefined)
-        res.json({ message: `Field ${storedValue.name}  changed to ${storedValue.value}` });
-      else
-        res
-          .status(400)
-          .json({ message: `field retrieved ${storedValue} from database after changing the value to ${newValue}` });
+      if (storedValue !== undefined) {
+        const response: mutateFieldResponse = {
+          result: storedValue,
+          succesful: true,
+          message: `Field ${storedValue.name}  changed to ${storedValue.value}`,
+        };
+        res.status(200).json(response);
+      } else {
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `field retrieved ${storedValue} from database after changing the value to ${newValue}`,
+        };
+        res.status(400).json(response);
+        //server.close(finish)
+      }
     } catch (error) {
-      res.status(400).json({ message: error });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
     return;
   });
 
   app.get('/api/commit', async (_req, res) => {
-    await db.commit();
-    res.json({ message: 'commit made' });
+    try {
+      await db.commit();
+      const response: commitResponse = { result: undefined, succesful: true, message: `commit made` };
+      res.status(200).json(response);
+    } catch (error) {
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(500).json(response);
+    }
   });
 
   app.post('/api/get-document', async (req, res) => {
@@ -350,19 +443,28 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       const document = await db.getDocument(documentId, collectionName);
       if (document) {
-        res.json(documentToArrayFields(document));
+        const response: getDocumentResponse = {
+          result: documentToArrayFields(document),
+          succesful: true,
+          message: `commit made`,
+        };
+        res.status(200).json(response);
         return;
       } else {
-        res.status(400).json({ message: 'Document is invalid' });
+        const response: errorResponse = { result: undefined, succesful: false, message: 'Document is invalid' };
+        res.status(400).json(response);
+        //server.close(finish)
       }
     } catch (error) {
-      res.status(400).json({ message: error });
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
 
   let globalCursor: Cursor | undefined = undefined; //global?
   app.post('/api/traverse/start', async (req, res) => {
-    const body = req.body as traverseBody;
+    const body = req.body as traverseRequest;
     const startValue = body.startValue;
     const collectionName = body.collectionName;
     const fieldName = body.fieldName;
@@ -372,12 +474,21 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
     const document = await globalCursor.retrieveDocument();
     if (document) {
-      res.json(documentToArrayFields(document));
+      const response: traverseStartResponse = {
+        result: documentToArrayFields(document),
+        succesful: true,
+        done: false,
+        message: 'TODO',
+      };
+      res.json(response);
       return;
     } else {
-      res.status(400).json({ message: 'Document is invalid' });
+      const response: errorResponse = { result: undefined, succesful: false, message: 'Document is invalid' };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
+
   app.get('/api/traverse/next', async (_req, res) => {
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor();
@@ -385,24 +496,41 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         const result = await globalCursor.retrieveDocument();
 
         if (result) {
-          res.json({ document: documentToArrayFields(result), message: 'There is a next' });
+          const response: traverseNextResponse = {
+            result: undefined,
+            done: false,
+            succesful: true,
+            message: 'There is a next',
+          };
+          res.json(response);
           return;
         } else {
-          res.status(400).json({ message: 'Document is invalid' });
+          const response: errorResponse = { result: undefined, succesful: false, message: 'Document is not truthy' };
+          res.status(400).json(response);
+          //server.close(finish)
           return;
         }
       } else {
-        res.json({ document: undefined, message: 'Done traversing' });
+        const response: traverseNextResponse = {
+          result: undefined,
+          done: true,
+          succesful: true,
+          message: 'Done traversing',
+        };
+        res.json(response);
+        res.json({ document: undefined, succesfull: true, message: 'Done traversing' });
         return;
       }
     } else {
-      res.status(400).json({ message: 'cursor not initialised' });
+      const response: errorResponse = { result: undefined, succesful: false, message: 'Cursor not initialised' };
+      res.status(400).json(response);
+      //server.close(finish)
       return;
     }
   });
 
   app.post('/api/sort', async (req, res) => {
-    const body = req.body as sortBody;
+    const body = req.body as sortRequest;
     const collectionName: string = body.collectionName;
     const fieldName: string = body.fieldName;
     const ascending: boolean = body.ascending;
@@ -418,12 +546,14 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
       res.json({ result: result, succesfull: true, message: 'sorted succesfull' } as serverResponse);
     } catch (error) {
-      res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
 
   app.post('/api/filter', async (req, res) => {
-    const body = req.body as filterBody;
+    const body = req.body as filterRequest;
     const collectionName: string = body.collectionName;
     const fieldName: string = body.fieldName;
     const startValue: Value = body.startValue;
@@ -442,12 +572,14 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
       res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse);
     } catch (error) {
-      res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(500).json(response);
+      //server.close(finish)
     }
   });
 
   app.post('/api/join', async (req, res) => {
-    const body = req.body as joinBody;
+    const body = req.body as joinRequest;
     const collectionName1: string = body.collectionName1;
     const collectionName2: string = body.collectionName2;
     const fieldNames: [string, string] = body.fieldNames;
@@ -480,51 +612,59 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       if (result) {
         res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
       } else {
-        res.status(500).json({
-          result: result,
-          succesfull: false,
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
           message: 'result is undefined, internal server error occured',
-        } as serverResponse);
+        };
+        res.status(500).json(response);
+        //server.close(finish)
       }
       return;
     } catch (error) {
-      res.status(400).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(400).json(response);
+      //server.close(finish)
     }
   });
 
   app.post('/api/project', async (req, res) => {
-    const body = req.body as projectBody;
+    const body = req.body as projectRequest;
     const collectionName = body.collectionName;
     const fieldNames = body.fieldNames;
 
     const collectionNamesDB = await db.getCollectionNames();
     if (!collectionNamesDB.has(collectionName)) {
-      res.status(400).json({
+      const response: errorResponse = {
         result: undefined,
-        succesfull: false,
-        message: `Collection ${collectionName} does not exist `,
-      } as serverResponse);
+        succesful: false,
+        message: `Collection ${collectionName} does not exist`,
+      };
+      res.status(400).json(response);
+      //server.close(finish)
       return;
     }
 
     try {
       const collection = await db.getCollection(collectionName);
       if (!collection) {
-        res
-          .status(400)
-          .json({ result: undefined, succesfull: false, message: 'collection not found' } as serverResponse);
+        const response: errorResponse = { result: undefined, succesful: false, message: 'Collection not found' };
+        res.status(400).json(response);
+        //server.close(finish)
         return;
       }
       const projectedCollection = project(collection, new Set(fieldNames));
       const result = Array.from(projectedCollection.documents).map((x) => documentToArrayFields(x));
       res.json({ result: result, succesfull: true, message: 'collection not found' } as serverResponse);
     } catch (error) {
-      res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(500).json(response);
+      //server.close(finish)
     }
   });
 
   app.post('/api/group', async (req, res) => {
-    const body: groupBody = req.body as groupBody;
+    const body: groupRequest = req.body as groupRequest;
     const colName1 = body.colName1;
     const groupFieldName = body.groupFieldName;
     const operatorFieldName = body.operatorFieldName;
@@ -532,11 +672,13 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
     const collectionNamesDB = await db.getCollectionNames();
     if (!collectionNamesDB.has(colName1)) {
-      res.status(400).json({
+      const response: errorResponse = {
         result: undefined,
-        succesfull: false,
+        succesful: false,
         message: `Collection ${colName1} does not exist `,
-      } as serverResponse);
+      };
+      res.status(400).json(response);
+      //server.close(finish)
       return;
     }
 
@@ -553,14 +695,19 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       if (result) {
         res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
       } else {
-        res.status(500).json({
-          result: result,
-          succesfull: false,
-          message: 'result is undefined, internal server error occured',
-        } as serverResponse);
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `result is undefined, internal server error occured `,
+        };
+        res.status(400).json(response);
+
+        //server.close(finish)
       }
     } catch (error) {
-      res.status(500).json({ result: undefined, succesfull: false, message: error } as serverResponse);
+      const response: errorResponse = { result: undefined, succesful: false, message: error as string };
+      res.status(500).json(response);
+      //server.close(finish)
     }
   });
 
@@ -596,22 +743,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     });
   });
 
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('CLOSING SERVER BECAUSE AN ERROR OCCURRED:', err.message);
-
-    // Optionally send an error response to the client
-    res.status(500).json({ error: 'An internal server error occurred' });
-
-    // Gracefully close the server
-    server.close(() => {
-      console.log('Server has been closed');
-      finish();
-    });
-  });
   if (wait) {
     await finishP;
   }
-  return () => server.close();
+  return () => server.close(finish);
 }
 
 function documentToArrayFields(document: Document): Array<Field> {
