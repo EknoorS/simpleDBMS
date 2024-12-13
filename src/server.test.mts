@@ -21,6 +21,7 @@ import {
   type projectRequest,
   type serverResponse,
   type sortRequest,
+  type traverseNextResponse,
   type traverseRequest,
   type traverseStartResponse,
 } from './server.mjs';
@@ -338,14 +339,14 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('next', async () => {
-    for (let i = 6; i < 9; i++) {
+    for (let i = 6; i < 10; i++) {
       const response = await fetch(`${baseUrl}/api/traverse/next`, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
       });
       expect(response.status).toBe(200);
-      const serverResponse = (await response.json()) as serverResponse;
-
+      const serverResponse = (await response.json()) as traverseNextResponse;
+      expect(serverResponse.done);
       // Act
       const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
         method: 'POST',
