@@ -321,7 +321,7 @@ export async function fetchSort(
     body: JSON.stringify(body),
   });
   if (result) {
-    if (!result.succesfull) {
+    if (!result.succesful) {
       AlertUser('Message', result.message);
     } else {
       return result.result;
@@ -357,7 +357,7 @@ export async function fetchFilter(
     body: JSON.stringify(body),
   });
   if (result) {
-    if (!result.succesfull) {
+    if (!result.succesful) {
       AlertUser('Message', result.message);
     } else {
       return result.result;
@@ -393,7 +393,7 @@ export async function fetchJoin(
     body: JSON.stringify(body),
   });
   if (result) {
-    if (!result.succesfull) {
+    if (!result.succesful) {
       AlertUser('Message', result.message);
     } else {
       return result.result;
@@ -429,7 +429,7 @@ export async function fetchGroup(
     body: JSON.stringify(body),
   });
   if (result) {
-    if (!result.succesfull) {
+    if (!result.succesful) {
       AlertUser('Message', result.message);
     } else {
       return result.result;

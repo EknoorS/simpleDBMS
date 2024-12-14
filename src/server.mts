@@ -64,7 +64,7 @@ export type sortRequest = {
 
 export type serverResponse = {
   result: undefined | Array<Array<Field>>;
-  succesfull: boolean;
+  succesful: boolean;
   message: string;
 };
 
@@ -192,7 +192,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       res.json({
         result: collectionNamesArray,
         succesful: true,
-        message: 'collection-names retrieved and sent to front succesfully',
+        message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
       const error = err as Error;
@@ -298,16 +298,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         return; // Exit the app.post function
       }
     }
-    if (!(await db.getCollectionNames()).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: 'Collectionname provided does not exist',
-      };
-      res.status(400).json(response);
-      //server.close(finish)
-      return;
-    }
 
     if (fieldMap.has('id')) {
       // insert the document
@@ -320,7 +310,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       } catch (err) {
         const error = err as Error;
         const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-        res.status(500).json(response);
+        res.status(400).json(response);
         //server.close(finish)
         return;
       }
@@ -342,7 +332,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
 
     await db.deleteField(collectionName, documentId, fieldName);
     // Respond to the client
-    const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfully' };
+    const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
     res.json(response);
   });
 
@@ -359,7 +349,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     try {
       await db.addField(collectionName, documentId, newField);
       // Respond to the client
-      const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfully' };
+      const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
       res.status(200).json(response);
     } catch (err) {
       const error = err as Error;
@@ -377,7 +367,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const response: deleteCollectionResponse = {
         result: undefined,
         succesful: true,
-        message: `Collection ${collectionName} deleted succesfully`,
+        message: `Collection ${collectionName} deleted succesfuly`,
       };
       res.status(200).json(response);
     } catch (err) {
@@ -400,7 +390,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const response: deleteDocuementResponse = {
         result: undefined,
         succesful: true,
-        message: `Document deleted succesfully`,
+        message: `Document deleted succesfuly`,
       };
       res.status(200).json(response);
     } catch (err) {
@@ -481,16 +471,17 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         const response: getDocumentResponse = {
           result: documentToArrayFields(document),
           succesful: true,
-          message: `commit made`,
+          message: `Document retrieved succesfuly`,
         };
         res.status(200).json(response);
         return;
-      } else {
-        const response: errorResponse = { result: undefined, succesful: false, message: 'Document is invalid' };
+      } else { // treed op als btreeKEY undefined terug geeft (kan niet getest worden want ik kan dit niet simuleren)
+        const response: errorResponse = { result: undefined, succesful: false, message: 'An internal server error occured whilst finding your documemt' };
         res.status(400).json(response);
         //server.close(finish)
       }
-    } catch (err) {
+    } catch (err) { // treed op als docID of collectionName invalid is.
+      
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
@@ -507,27 +498,35 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const sortOrder = body.sortOrder;
 
     const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
-    globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
-    const document = await globalCursor.retrieveDocument();
-    if (document) {
-      const response: traverseStartResponse = {
-        result: documentToArrayFields(document),
-        succesful: true,
-        done: false,
-        message: 'TODO',
-      };
-      res.json(response);
-      return;
-    } else {
-      const response: errorResponse = { result: undefined, succesful: false, message: 'Document is invalid' };
+    try {
+      globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
+      const document = await globalCursor.retrieveDocument();
+      if (document) {
+        const response: traverseStartResponse = {
+          result: documentToArrayFields(document),
+          succesful: true,
+          done: false,
+          message: 'Starting document retrieved',
+        };
+        res.json(response);
+        return;
+      } else { // valt niet te testen want btree moet falen eerst
+        const response: errorResponse = { result: undefined, succesful: false, message: 'Internal Server Error occured while trying to find the document' };
+        res.status(500).json(response);
+        //server.close(finish)
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
     }
+
   });
 
   app.get('/api/traverse/next', async (_req, res) => {
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor();
+
       if (!globalCursor.isDoneTraversing()) {
         const temp = await globalCursor.retrieveDocument();
 
@@ -541,9 +540,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           };
           res.json(response);
           return;
-        } else {
+        } else { // executes if btree fails so i cannot test this 
           const response: errorResponse = { result: undefined, succesful: false, message: 'Document is not truthy' };
-          res.status(400).json(response);
+          res.status(500).json(response);
           //server.close(finish)
           return;
         }
@@ -580,7 +579,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       } else {
         result = (await sortTraversable(db, collectionName, fieldName, ascending)).map((x) => documentToArrayFields(x));
       }
-      res.json({ result: result, succesfull: true, message: 'sorted succesfull' } as serverResponse);
+      res.json({ result: result, succesful: true, message: 'sorted succesful' } as serverResponse);
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
@@ -607,11 +606,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           documentToArrayFields(x),
         );
       }
-      res.json({ result: result, succesfull: true, message: 'filtered succesfull' } as serverResponse);
+      res.json({ result: result, succesful: true, message: 'filtered succesful' } as serverResponse);
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(500).json(response);
+      res.status(400).json(response);
       //server.close(finish)
     }
   });
@@ -648,12 +647,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
 
       if (result) {
-        res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
-      } else {
+        res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
+      } else { // i cannot make the join go wrong.. so cannot be tested this part
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: 'result is undefined, internal server error occured',
+          message: 'error while performing the join, internal server error occured',
         };
         res.status(500).json(response);
         //server.close(finish)
@@ -672,33 +671,22 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const collectionName = body.collectionName;
     const fieldNames = body.fieldNames;
 
-    const collectionNamesDB = await db.getCollectionNames();
-    if (!collectionNamesDB.has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `Collection ${collectionName} does not exist`,
-      };
-      res.status(400).json(response);
-      //server.close(finish)
-      return;
-    }
-
     try {
       const collection = await db.getCollection(collectionName);
+      // i cannot make getCollection go wrong so this code cannot be tested
       if (!collection) {
-        const response: errorResponse = { result: undefined, succesful: false, message: 'Collection not found' };
+        const response: errorResponse = { result: undefined, succesful: false, message: 'Collection does not exist in the database' };
         res.status(400).json(response);
         //server.close(finish)
         return;
       }
       const projectedCollection = project(collection, new Set(fieldNames));
       const result = Array.from(projectedCollection.documents).map((x) => documentToArrayFields(x));
-      res.json({ result: result, succesfull: true, message: 'collection not found' } as serverResponse);
-    } catch (err) {
+      res.json({ result: result, succesful: true, message: 'collection not found' } as serverResponse);
+    } catch (err) { // cannot be tested  - will be exected when problem in b-tree
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(500).json(response);
+      res.status(400).json(response);
       //server.close(finish)
     }
   });
@@ -709,18 +697,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     const groupFieldName = body.groupFieldName;
     const operatorFieldName = body.operatorFieldName;
     const operator = body.operator;
-
-    const collectionNamesDB = await db.getCollectionNames();
-    if (!collectionNamesDB.has(colName1)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `Collection ${colName1} does not exist `,
-      };
-      res.status(400).json(response);
-      //server.close(finish)
-      return;
-    }
 
     try {
       let result = undefined;
@@ -733,8 +709,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       }
 
       if (result) {
-        res.json({ result: result, succesfull: true, message: 'joined succesfull' } as serverResponse);
-      } else {
+        res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
+      } else { // cannot make groupOnNonTraversable go wrong (btree or smhtin) so cannot test this
         const response: errorResponse = {
           result: undefined,
           succesful: false,
@@ -747,7 +723,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(500).json(response);
+      res.status(400).json(response);
       //server.close(finish)
     }
   });

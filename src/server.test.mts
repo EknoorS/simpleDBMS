@@ -63,6 +63,12 @@ describe.sequential('API Endpoints', () => {
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
 
+  it('should throw error creating a new existing collection Cities', async () => {
+    const collectionName = 'Cities';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(400);
+  });
+
   const cityDoc1: Array<Field> = [
     { name: 'id', value: 'Paris' },
     { name: 'Population', value: 1000000 },
@@ -100,6 +106,17 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const insertedDocument = (await response.json()) as insertResponse;
     expect(insertedDocument.result).toEqual(expect.arrayContaining(cityDoc2));
+  });
+
+  it('should insert citydoc2 into a collection', async () => {
+    const collectionName = 'foo';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc2),
+    });
+    expect(response.status).toBe(400);
   });
 
   it('should fetch all collection names', async () => {
@@ -161,7 +178,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const message = (await response.json()) as deleteFieldResponse;
-    expect(message.message).toBe('field deleted succesfully');
+    expect(message.message).toBe('field deleted succesfuly');
   });
 
   it('should delete a document from a collection', async () => {
@@ -176,7 +193,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const message = (await response.json()) as deleteFieldResponse;
-    expect(message.message).toBe('Document deleted succesfully');
+    expect(message.message).toBe('Document deleted succesfuly');
   });
 
   it('should delete a collection', async () => {
@@ -186,8 +203,17 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const message = (await response.json()) as deleteCollectionResponse;
-    expect(message.message).toContain(`Collection ${collectionName} deleted succesfully`);
+    expect(message.message).toContain(`Collection ${collectionName} deleted succesfuly`);
   });
+
+  it('error deleting a non-existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/delete-collection/${collectionName}`, {
+      method: 'DELETE',
+    });
+    expect(response.status).toBe(400);
+  });
+
 
   it('should update the field value of a document in a collection', async () => {
     // Arrange
@@ -254,7 +280,6 @@ describe.sequential('API Endpoints', () => {
       documentId: 'Paris',
       collectionName: 'Cities',
     };
-
     // Act
     const response = await fetch(`${baseUrl}/api/get-document`, {
       method: 'POST',
@@ -305,7 +330,28 @@ describe.sequential('API Endpoints', () => {
     // Assert
     expect(response.status).toBe(200);
     const result = (await response.json()) as addFieldResponse;
-    expect(result.message).toContain('Field added succesfully');
+    expect(result.message).toContain('Field added succesfuly');
+  });
+
+
+  it('add a field error', async () => {
+    // Arrange
+    const requestBody: addFieldRequest = {
+      documentId: 'foo',
+      collectionName: 'Cities',
+      fieldName: 'Mayor',
+      fieldValue: 'Anne Hidalgo',
+    };
+
+    // Act
+    const response = await fetch(`${baseUrl}/api/add-field`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
   });
 
   it('make commit', async () => {
@@ -314,6 +360,8 @@ describe.sequential('API Endpoints', () => {
     const message = (await response.json()) as commitResponse;
     expect(message.message).toContain(`commit made`);
   });
+
+
 
   it('should create a new collection for traversing', async () => {
     const collectionName = 'traverseCollection';
@@ -341,6 +389,35 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
+  });
+
+  it('next', async () => {
+    for (let i = 6; i < 10; i++) {
+      const response = await fetch(`${baseUrl}/api/traverse/next`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(response.status).toBe(400);
+      const serverResponse = (await response.json()) as traverseNextResponse;
+      expect(serverResponse.succesful).toBe(false);
+    }
+  });
+
+
+  it('traverse', async () => {
+    const requestBody: traverseRequest = {
+      startValue: 5,
+      collectionName: 'foo',
+      fieldName: 'id',
+      sortOrder: true, // dit zal stijgend zijn
+    };
+
+    const response = await fetch(`${baseUrl}/api/traverse/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
   });
 
   it('traverse', async () => {
@@ -374,7 +451,9 @@ describe.sequential('API Endpoints', () => {
     expect(serverResponse.result).toEqual(expect.arrayContaining(document.result));
   });
 
-  it('next', async () => {
+
+
+  it('next until done', async () => {
     for (let i = 6; i < 10; i++) {
       const response = await fetch(`${baseUrl}/api/traverse/next`, {
         method: 'GET',
@@ -382,7 +461,7 @@ describe.sequential('API Endpoints', () => {
       });
       expect(response.status).toBe(200);
       const serverResponse = (await response.json()) as traverseNextResponse;
-      expect(serverResponse.done);
+      expect(serverResponse.done).toBe(false);
       // Act
       const body: getDocumentRequest = {
         documentId: i,
@@ -394,13 +473,21 @@ describe.sequential('API Endpoints', () => {
         body: JSON.stringify(body),
       });
       const document = (await responseForDocument.json()) as getDocumentResponse;
-
-      console.log('con log1: ', serverResponse.result);
-      console.log('con log2: ', document.result);
-
       expect(serverResponse.result).toEqual(document.result);
     }
   });
+
+  it('next when done', async () => {
+      const response = await fetch(`${baseUrl}/api/traverse/next`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      expect(response.status).toBe(200);
+      const serverResponse = (await response.json()) as traverseNextResponse;
+      expect(serverResponse.done).toBe(true);
+    
+  });
+
 
   it('sort traversable', async () => {
     const requestBody: sortRequest = {
@@ -416,7 +503,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     for (let i = 0; i < serverResponse.result!.length - 1; i++) {
       let currentPopulation = null;
       let nextPopulation = null;
@@ -448,7 +535,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     for (let i = 0; i < serverResponse.result!.length - 1; i++) {
       let currentPopulation = null;
       let nextPopulation = null;
@@ -481,7 +568,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
       // (requestBody.startValue as number)  (requestBody.endValue as number)
 
@@ -494,6 +581,26 @@ describe.sequential('API Endpoints', () => {
         }
       }
     }
+  });
+
+
+  it('filter numbers with non existing collection', async () => {
+    const requestBody: filterRequest = {
+      collectionName: 'foo',
+      fieldName: 'id',
+      startValue: 5,
+      endValue: 7,
+    };
+
+    const response = await fetch(`${baseUrl}/api/filter/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesful).toBe(false);
+
   });
 
   // make new collection for filter characters
@@ -543,7 +650,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
       for (const field of result) {
         expect(requestBody.startValue <= field.value && field.value <= requestBody.endValue);
@@ -566,7 +673,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
       for (const field of result) {
         expect(requestBody.startValue <= field.value && field.value <= requestBody.endValue);
@@ -576,8 +683,22 @@ describe.sequential('API Endpoints', () => {
 
   it('project non-existing collection', async () => {
     const requestBody: projectRequest = {
-      collectionName: 'foo',
-      fieldNames: ['id', 'char'],
+      collectionName: 'baz',
+      fieldNames: ['bar', 'foo'],
+    };
+
+    const response = await fetch(`${baseUrl}/api/project`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('project undefined collection gives error', async () => {
+    const requestBody: projectRequest = {
+      collectionName: undefined as unknown as string,
+      fieldNames: ['bar', 'foo'],
     };
 
     const response = await fetch(`${baseUrl}/api/project`, {
@@ -602,7 +723,7 @@ describe.sequential('API Endpoints', () => {
 
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
       for (const field of result) {
         expect(field.name === 'id' || field.name === 'char');
@@ -682,6 +803,77 @@ describe.sequential('API Endpoints', () => {
     }
   });
 
+  it('should give error for  inserting citydocfaultive into a collection', async () => {
+    const collectionName = 'Cities';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(citydocfaultive),
+    });
+    expect(response.status).toBe(400);
+    const message : insertResponse = (await response.json()) as insertResponse;
+    expect(message.message).toBe('Invalid field format');
+
+
+  });
+  const citydocfaultive = [
+    { name: 'id' }, // has no value atrribute for testing purposes
+    { name: 'Population', value: 1000000 },
+    { name: 'Is_capital', value: true },
+  ];
+
+
+  const citydocNoId = [
+    // has no id atrribute for testing purposes
+    { name: 'Population', value: 1000000 },
+    { name: 'Is_capital', value: true },
+  ];
+
+  it('should give error for  inserting no id into a collection', async () => {
+    const collectionName = 'Cities';
+    await new Promise((res, _rej) => setTimeout(res, 100));
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(citydocNoId),
+    });
+    expect(response.status).toBe(400);
+    const message = (await response.json()) as insertResponse;
+    expect(message.message).toBe('Provide an id for document');
+  });
+
+  it('should give error for  inserting into a non existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc1),
+    });
+    expect(response.status).toBe(400);
+
+
+  });
+
+
+  it('Join collection', async () => {
+    const requestBody: joinRequest = {
+      collectionName1: 'foo',
+      collectionName2: 'bar',
+      fieldNames: ['department', 'dept'],
+      otherFieldNameMap: undefined,
+    };
+
+    const response = await fetch(`${baseUrl}/api/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    const serverRes = (await response.json()) as serverResponse;
+    expect(serverRes.succesful).toBe(false);
+    expect(response.status).toBe(400);
+  })
+
   it('Join collection', async () => {
     const requestBody: joinRequest = {
       collectionName1: 'joinCollection1',
@@ -696,7 +888,8 @@ describe.sequential('API Endpoints', () => {
       body: JSON.stringify(requestBody),
     });
     const serverRes = (await response.json()) as serverResponse;
-    expect(serverRes.succesfull);
+    expect(serverRes.succesful).toBe(true);
+
 
     expect(serverRes.result).toContainEqual([
       { name: 'name', value: 'Bob' },
@@ -798,7 +991,7 @@ describe.sequential('API Endpoints', () => {
       body: JSON.stringify(requestBody),
     });
     const serverRes = (await response.json()) as serverResponse;
-    expect(serverRes.succesfull);
+    expect(serverRes.succesful);
 
     expect(serverRes.result).toContainEqual([
       { name: 'name', value: 'Bob' },
@@ -888,14 +1081,30 @@ describe.sequential('API Endpoints', () => {
 
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     console.log(serverResponse.result);
     expect(serverResponse.result![0][1].value).toBe(9);
   });
 
-  it('group students 400', async () => {
+  it('group students avg', async () => {
     const requestBody: groupRequest = {
-      colName1: 'teachers',
+      colName1: undefined as unknown as string,
+      groupFieldName: '',
+      operatorFieldName: undefined as unknown as string,
+      operator: 'MAX',
+    };
+    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    const response = await fetch(`${baseUrl}/api/group`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('group students non-existing colname', async () => {
+    const requestBody: groupRequest = {
+      colName1: 'teachers', // teachers does not exist
       groupFieldName: 'class',
       operatorFieldName: 'grade',
       operator: 'MIN',
@@ -905,9 +1114,22 @@ describe.sequential('API Endpoints', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
-
     expect(response.status).toBe(400);
   });
+  it('group students non-existing', async () => {
+    const requestBody: groupRequest = {
+      colName1: 'teachers', // teachers does not exist
+      groupFieldName: 'playground',
+      operatorFieldName: 'grade',
+      operator: 'MIN',
+    };
+    const response = await fetch(`${baseUrl}/api/group`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    }); 
+    expect(response.status).toBe(400);
+  })
 
   it('group students MIN', async () => {
     const requestBody: groupRequest = {
@@ -925,7 +1147,92 @@ describe.sequential('API Endpoints', () => {
 
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesfull);
+    expect(serverResponse.succesful);
     expect(serverResponse.result![0][1].value).toBe(4);
   });
+
+  // non traversable now
+
+
+  it('should create a new collection for grouping', async () => {
+    const collectionName = 'pupils';
+    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    expect(response.status).toBe(201);
+    const updatedCollectionNames = (await response.json()) as newCollectionResponse;
+    expect(updatedCollectionNames.result).toContain(collectionName);
+  });
+
+  it('should insert documents into students (grouping)', async () => {
+    const collectionName = 'pupils';
+    const documents = [
+      [
+        { name: 'id', value: 'A' },
+        { name: '_grade', value: 5 },
+        { name: '_class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'B' },
+        { name: '_grade', value: 7 },
+        { name: '_class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'C' },
+        { name: '_grade', value: 9 },
+        { name: '_class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'D' },
+        { name: '_grade', value: 4 },
+        { name: '_class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'E' },
+        { name: '_grade', value: 5 },
+        { name: '_class', value: '2C' },
+      ],
+      [
+        { name: 'id', value: 'F' },
+        { name: '_grade', value: 5 },
+        { name: '_class', value: '2C' },
+      ],
+    ];
+
+    for (const document of documents) {
+      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(document),
+      });
+      expect(response.status).toBe(200);
+      const insertedDocument = (await response.json()) as insertResponse;
+      expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
+    }
+  });
+
+  it('group students avg non traversable', async () => {
+    const requestBody: groupRequest = {
+      colName1: 'pupils',
+      groupFieldName: '_class',
+      operatorFieldName: '_grade',
+      operator: 'MAX',
+    };
+    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    const response = await fetch(`${baseUrl}/api/group`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.status).toBe(200);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesful);
+    console.log(serverResponse.result);
+    expect(serverResponse.result![0][1].value).toBe(9);
+  });
+
+
+
+
+
+
 });
