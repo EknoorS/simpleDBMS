@@ -397,7 +397,7 @@ export class Database {
         const serializedDocument = JSON.stringify([...document]) + '\x00';
         this.validateLengthSerializedDocument(serializedDocument);
         await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
-      } /* c8 ignore next 3 unreachable*/ else {
+      } /* c8 ignore next 4 unreachable*/ else {
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );

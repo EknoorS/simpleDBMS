@@ -1,5 +1,5 @@
 // @author ChatGPT [Rik Robben], Vladislav Morozov
-// @date 2024-12-7
+// @date 2024-12-14
 
 // Almost all code from ChatGPT.
 import { describe, it, beforeEach, afterEach, expect } from 'vitest';
@@ -32,6 +32,7 @@ describe('RealFile', () => {
   it('should open an existing file with open()', async () => {
     await fs.writeFile(tempFilePath, 'Hello, World!');
     await realFile.open();
+    expect(realFile.isOpen()).toBe(true);
     expect(realFile).toHaveProperty('fileHandle');
   });
 
