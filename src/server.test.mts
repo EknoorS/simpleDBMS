@@ -24,6 +24,8 @@ import {
   type mutateFieldResponse,
   type newCollectionResponse,
   type projectRequest,
+  type renameCollectionRequest,
+  type renameCollectionResponse,
   type serverResponse,
   type sortRequest,
   type traverseNextResponse,
@@ -585,9 +587,27 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(400);
   });
 
+  it('error renaming a collection that doenst exist', async () => {
+    const requestBody: renameCollectionRequest = {
+      oldName: 'alphabetCollection',
+      newName: 'newNameCollection',
+    };
+    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(200);
+    const serverResponse = (await response.json()) as renameCollectionResponse;
+    expect(serverResponse.succesful).toBe(true);
+    expect(serverResponse.result).toBe('newNameCollection');
+    expect(serverResponse.message).toContain('newNameCollection');
+    expect(serverResponse.message).toContain('alphabetCollection');
+  });
+
   it('project collection', async () => {
     const requestBody: projectRequest = {
-      collectionName: 'alphabetCollection',
+      collectionName: 'newNameCollection',
       fieldNames: ['id', 'char'],
     };
 
@@ -1063,6 +1083,19 @@ describe.sequential('API Endpoints Errors', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cityDoc2),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('error renaming a collection that doenst exist', async () => {
+    const requestBody: renameCollectionRequest = {
+      oldName: 'foo',
+      newName: 'bar',
+    };
+    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
   });
