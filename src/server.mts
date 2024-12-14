@@ -759,7 +759,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
     server.close(() => {
       console.log('Server closed');
-      process.exit(0); // Exit the process
+
+      if (process.env['NODE_ENV'] !== 'test') {
+        process.exit(0); // Only exit in non-test environments
+      }
     });
   };
 
