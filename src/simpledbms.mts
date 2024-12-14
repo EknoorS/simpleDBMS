@@ -122,7 +122,8 @@ export class Database {
    */
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
     // check wether new name is already in use
-    if ((await this.getCollectionNames()).has(newCollectionName)) throw Error('The new name collection name is already occupied!');
+    if ((await this.getCollectionNames()).has(newCollectionName))
+      throw Error('The new name collection name is already occupied!');
     this.validateCollectionName(newCollectionName);
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
