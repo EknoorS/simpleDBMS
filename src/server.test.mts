@@ -291,7 +291,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/commit`);
     expect(response.status).toBe(200);
     const message = (await response.json()) as commitResponse;
-    expect(message.message).toContain(`commit made`);
+    expect(message.succesful).toBe(true);
   });
 
   it('should create a new collection for traversing', async () => {
@@ -689,7 +689,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(400);
     const message: insertResponse = (await response.json()) as insertResponse;
-    expect(message.message).toBe('Invalid field format');
+    expect(message.message).toContain('Invalid field format');
   });
   const citydocfaultive = [
     { name: 'id' }, // has no value atrribute for testing purposes
@@ -713,7 +713,7 @@ describe.sequential('API Endpoints', () => {
     });
     expect(response.status).toBe(400);
     const message = (await response.json()) as insertResponse;
-    expect(message.message).toBe('Provide an id for document');
+    expect(message.message).toContain('Provide an id for the document');
   });
 
   it('Join collection traversable', async () => {
