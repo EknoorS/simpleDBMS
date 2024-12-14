@@ -122,16 +122,16 @@ export async function fetchDeleteCollection(collectionName: string): Promise<voi
 /**
  * This function asks the daemon to add a document to a collection
  *
- * @param documentId the id field of the new document
+ * @param documentId the new document
  * @param collectionName the name of the collection
  * where we want to add the document
  * @returns the document added to the collection
  */
-export async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field> | void> {
+export async function fetchAddDocument(document: Field[], collectionName: string): Promise<Array<Field> | void> {
   const result = await fetchToType<insertResponse>(`api/insert/${collectionName}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId]),
+    body: JSON.stringify(document),
   });
   if (result) {
     if (!result.succesful) {
