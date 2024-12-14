@@ -439,61 +439,61 @@ export function joinDocumentsOn(
 ): Document {
   const targetDoc = deepCloneDocument(targetDocInput);
   const sourceDoc = deepCloneDocument(sourceDocInput);
-  const fieldNamesClone = new Map<string, string>(fieldNames);
-  let count = 0;
-  const noIdJoin: boolean = !fieldNamesClone.has('id') && fieldNamesClone.values().every((value) => value !== 'id');
-  // If there is no joining on either document's id, ids are concatenated to ensure id uniqueness
-  if (noIdJoin) {
-    const idVal1 = targetDoc.get('id');
-    const idVal2 = sourceDoc.get('id');
-    if (idVal1 !== undefined && idVal2 !== undefined) {
-      const concatID = idVal1.toString() + ' - ' + idVal2.toString();
-      targetDoc.delete('id');
-      sourceDoc.delete('id');
-      targetDoc.set('id', concatID);
-    }
-  }
-
-  for (const sourceField of sourceDoc) {
-    if (fieldNamesClone.has(sourceField[0])) {
-      const mappedFieldName = fieldNamesClone.get(sourceField[0]) as string;
-      const targetFieldValue = targetDoc.get(mappedFieldName);
-      if (targetFieldValue !== undefined) {
-        if (targetFieldValue !== sourceField[1]) {
-          return new Map<string, Value>();
-        }
-      } else {
-        return new Map<string, Value>();
-      }
-
-      count++;
+  const resultDoc = new Map<string, Value>();
+  for (const fieldPair of fieldNames) {
+    // Check if field names exist in documents and are equal, else join is empty
+    const sourceValue = sourceDoc.get(fieldPair[0]);
+    const targetValue = targetDoc.get(fieldPair[1]);
+    if (sourceValue === undefined || targetValue === undefined || sourceValue !== targetValue) {
+      return new Map<string, Value>();
     } else {
-      if (documentContainsFieldName(targetDoc, sourceField[0])) {
-        let newSourceFieldName = sourceCollName + '-' + sourceField[0];
-        let newTargetFieldName = targetCollName + '-' + sourceField[0];
-        while (documentContainsFieldName(targetDoc, newSourceFieldName)) {
-          newSourceFieldName += '_2';
-        }
-        while (documentContainsFieldName(targetDoc, newTargetFieldName)) {
-          newTargetFieldName += '_2';
-        }
-        for (const keyVal of fieldNamesClone) {
-          if (keyVal[1] === sourceField[0]) {
-            fieldNamesClone.set(keyVal[0], newTargetFieldName);
-          }
-        }
-        targetDoc.set(newTargetFieldName, targetDoc.get(sourceField[0]) as Value);
-        targetDoc.delete(sourceField[0]);
-        sourceField[0] = newSourceFieldName;
+      let newFieldName: string = fieldPair[0];
+      if (fieldPair[0] === 'id' && fieldPair[1] === 'id') {
+        newFieldName = 'id';
+      } else if (fieldPair[0] !== fieldPair[1]) {
+        newFieldName = fieldPair[1] + '/' + fieldPair[0];
       }
-      targetDoc.set(sourceField[0], sourceField[1]);
+      resultDoc.set(newFieldName, sourceValue);
+      sourceDoc.delete(fieldPair[0]);
+      targetDoc.delete(fieldPair[1]);
     }
   }
-  if (count !== fieldNamesClone.size) {
-    return new Map<string, Value>();
+  if (sourceDoc.has('id') && targetDoc.has('id')) {
+    const idVal1 = targetDoc.get('id') as Value;
+    const idVal2 = sourceDoc.get('id') as Value;
+    const concatID = idVal1.toString() + ' - ' + idVal2.toString();
+    targetDoc.delete('id');
+    sourceDoc.delete('id');
+    targetDoc.set('id', concatID);
+  }
+  for (const targetField of targetDoc) {
+    let resultEntryFieldName = targetField[0];
+    if (sourceDoc.has(targetField[0])) {
+      let newSourceFieldName = sourceCollName + '-' + targetField[0];
+      let newTargetFieldName = targetCollName + '-' + targetField[0];
+      while (resultDoc.has(newSourceFieldName) || resultDoc.has(newTargetFieldName)) {
+        newSourceFieldName += '_2';
+        newTargetFieldName += '_2';
+      }
+      sourceDoc.set(newSourceFieldName, sourceDoc.get(targetField[0]) as Value);
+      sourceDoc.delete(targetField[0]);
+      resultEntryFieldName = newTargetFieldName;
+    } else {
+      while (resultDoc.has(resultEntryFieldName)) {
+        resultEntryFieldName += '_2';
+      }
+    }
+    resultDoc.set(resultEntryFieldName, targetField[1]);
+  }
+  for (const sourceField of sourceDoc) {
+    let resultEntryFieldName = sourceField[0];
+    while (resultDoc.has(sourceField[0])) {
+      resultEntryFieldName += '_2';
+    }
+    resultDoc.set(resultEntryFieldName, sourceField[1]);
   }
 
-  return targetDoc;
+  return resultDoc;
 }
 
 /**
@@ -528,34 +528,49 @@ export async function getJoinFieldNames(
 ): Promise<Set<string>> {
   const targetFieldNames = await getCollectionFieldNames(db, targetCollectionName);
   const sourceFieldNames = await getCollectionFieldNames(db, sourceCollectionName);
-  const resultFieldNames = new Set<string>(targetFieldNames);
+  const resultFieldNames = new Set<string>();
 
-  const noIdJoin: boolean = !fieldNames.has('id') && fieldNames.values().every((value) => value !== 'id');
-  // If there is no joining on either document's id, ids are concatenated to ensure id uniqueness
-  if (noIdJoin) {
-    resultFieldNames.add('id');
-    targetFieldNames.delete('id');
-    sourceFieldNames.delete('id');
+  for (const fieldPair of fieldNames) {
+    let newFieldName: string = fieldPair[0];
+    if (fieldPair[0] === 'id' && fieldPair[1] === 'id') {
+      newFieldName = 'id';
+    } else if (fieldPair[0] !== fieldPair[1]) {
+      newFieldName = fieldPair[1] + '/' + fieldPair[0];
+    }
+    resultFieldNames.add(newFieldName);
+    sourceFieldNames.delete(fieldPair[0]);
+    targetFieldNames.delete(fieldPair[1]);
   }
-
-  for (const fieldName of sourceFieldNames) {
-    if (!fieldNames.has(fieldName)) {
-      if (resultFieldNames.has(fieldName)) {
-        let newSourceFieldName = sourceCollectionName + '-' + fieldName;
-        let newTargetFieldName = targetCollectionName + '-' + fieldName;
-        while (resultFieldNames.has(newSourceFieldName)) {
-          newSourceFieldName += '_2';
-        }
-        while (targetFieldNames.has(newTargetFieldName)) {
-          newTargetFieldName += '_2';
-        }
-        resultFieldNames.delete(fieldName);
-        resultFieldNames.add(newTargetFieldName);
-        resultFieldNames.add(newSourceFieldName);
-      } else {
-        resultFieldNames.add(fieldName);
+  if (targetFieldNames.has('id') && sourceFieldNames.has('id')) {
+    resultFieldNames.add('id');
+    sourceFieldNames.delete('id');
+    targetFieldNames.delete('id');
+  }
+  for (const targetName of targetFieldNames) {
+    let resultEntryFieldName = targetName;
+    if (sourceFieldNames.has(targetName)) {
+      let newSourceFieldName = sourceCollectionName + '-' + targetName;
+      let newTargetFieldName = targetCollectionName + '-' + targetName;
+      while (resultFieldNames.has(newSourceFieldName) || resultFieldNames.has(newTargetFieldName)) {
+        newSourceFieldName += '_2';
+        newTargetFieldName += '_2';
+      }
+      sourceFieldNames.delete(targetName);
+      sourceFieldNames.add(newSourceFieldName);
+      resultEntryFieldName = newTargetFieldName;
+    } else {
+      while (resultFieldNames.has(resultEntryFieldName)) {
+        resultEntryFieldName += '_2';
       }
     }
+    resultFieldNames.add(resultEntryFieldName);
+  }
+  for (const sourceName of sourceFieldNames) {
+    let resultEntryFieldName = sourceName;
+    while (resultFieldNames.has(sourceName)) {
+      resultEntryFieldName += '_2';
+    }
+    resultFieldNames.add(resultEntryFieldName);
   }
 
   return resultFieldNames;

@@ -733,15 +733,15 @@ describe.sequential('API Endpoints', () => {
     expect(serverRes.succesful).toBe(true);
 
     expect(serverRes.result).toContainEqual([
+      { name: 'department/dept', value: 'Engineering' },
       { name: 'name', value: 'Bob' },
-      { name: 'department', value: 'Engineering' },
       { name: 'id', value: '2 - B' },
       { name: 'location', value: 'Building 2' },
     ]);
 
     expect(serverRes.result).toContainEqual([
+      { name: 'department/dept', value: 'HR' },
       { name: 'name', value: 'Alice' },
-      { name: 'department', value: 'HR' },
       { name: 'id', value: '1 - A' },
       { name: 'location', value: 'Building 1' },
     ]);

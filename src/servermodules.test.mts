@@ -144,7 +144,7 @@ describe('test joining', () => {
   const salaryDoc1: Document = createDocument(createField('id', 1), createField('salary', 1000));
   const salaryDoc2: Document = createDocument(createField('id', 2), createField('salary', 500));
   const salaryDoc3: Document = createDocument(createField('id', 4), createField('salary', 2000));
-  const randomDoc: Document = createDocument(createField('city', 'Paris'), createField('population', 100000));
+  const randomDoc: Document = createDocument(createField('id', 'Paris'), createField('population', 100000));
 
   it('joining documents on same differently named field should combine fields', () => {
     const joinMap = new Map<string, string>();
@@ -154,8 +154,8 @@ describe('test joining', () => {
       documentsEqual(
         joinedDoc,
         createDocument(
+          createField('pid/id', 1),
           createField('id', 'Alice'),
-          createField('pid', 1),
           createField('age', 30),
           createField('salary', 1000),
         ),
@@ -202,10 +202,9 @@ describe('test joining', () => {
       documentsEqual(
         joinedDoc,
         createDocument(
-          createField('id', 'Alice'),
+          createField('id', 'Alice - Paris'),
           createField('pid', 1),
           createField('age', 30),
-          createField('city', 'Paris'),
           createField('population', 100000),
         ),
       ),
@@ -227,7 +226,7 @@ describe('test joining', () => {
         joinedDoc,
         createDocument(
           createField('id', 'Alice'),
-          createField('pid', 1),
+          createField('pid/id', 1),
           createField('people-age', 30),
           createField('ages-age', 25),
         ),
@@ -287,14 +286,14 @@ describe('test joining', () => {
         documents: new Set<Document>([
           createDocument(
             createField('id', 'Alice'),
-            createField('pid', 1),
+            createField('pid/id', 1),
             createField('age', 30),
             createField('salary', 1000),
           ),
 
           createDocument(
             createField('id', 'Bob'),
-            createField('pid', 2),
+            createField('pid/id', 2),
             createField('age', 45),
             createField('salary', 500),
           ),
@@ -307,15 +306,15 @@ describe('test joining', () => {
         name: 'salaries join people',
         documents: new Set<Document>([
           createDocument(
-            createField('salaries-id', 1),
-            createField('people-id', 'Alice'),
+            createField('id/pid', 1),
+            createField('id', 'Alice'),
             createField('age', 30),
             createField('salary', 1000),
           ),
 
           createDocument(
-            createField('salaries-id', 2),
-            createField('people-id', 'Bob'),
+            createField('id/pid', 2),
+            createField('id', 'Bob'),
             createField('age', 45),
             createField('salary', 500),
           ),
@@ -346,13 +345,13 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', '1 - 2'), createField('val1', 2)),
-        createDocument(createField('id', '2 - 3'), createField('val1', 3)),
-        createDocument(createField('id', '2 - 4'), createField('val1', 3)),
-        createDocument(createField('id', '3 - 3'), createField('val1', 3)),
-        createDocument(createField('id', '3 - 4'), createField('val1', 3)),
-        createDocument(createField('id', '4 - 3'), createField('val1', 3)),
-        createDocument(createField('id', '4 - 4'), createField('val1', 3)),
+        createDocument(createField('id', '1 - 2'), createField('val1/val2', 2)),
+        createDocument(createField('id', '2 - 3'), createField('val1/val2', 3)),
+        createDocument(createField('id', '2 - 4'), createField('val1/val2', 3)),
+        createDocument(createField('id', '3 - 3'), createField('val1/val2', 3)),
+        createDocument(createField('id', '3 - 4'), createField('val1/val2', 3)),
+        createDocument(createField('id', '4 - 3'), createField('val1/val2', 3)),
+        createDocument(createField('id', '4 - 4'), createField('val1/val2', 3)),
       ]),
     };
 
@@ -387,9 +386,9 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', '2 - 2'), createField('val1', 3)),
-        createDocument(createField('id', '3 - 2'), createField('val1', 3)),
-        createDocument(createField('id', '4 - 2'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 2'), createField('val1/val2', 3)),
+        createDocument(createField('id', '3 - 2'), createField('val1/val2', 3)),
+        createDocument(createField('id', '4 - 2'), createField('val1/val2', 3)),
       ]),
     };
 
@@ -453,9 +452,9 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', '2 - 2'), createField('val1', 3)),
-        createDocument(createField('id', '2 - 3'), createField('val1', 3)),
-        createDocument(createField('id', '2 - 4'), createField('val1', 3)),
+        createDocument(createField('id', '2 - 2'), createField('val1/val2', 3)),
+        createDocument(createField('id', '2 - 3'), createField('val1/val2', 3)),
+        createDocument(createField('id', '2 - 4'), createField('val1/val2', 3)),
       ]),
     };
 
@@ -516,7 +515,7 @@ describe('test joining', () => {
 
     const resultCollection = {
       name: 'coll1 join coll2',
-      documents: new Set<Document>([createDocument(createField('id', 2), createField('_val1', 3))]),
+      documents: new Set<Document>([createDocument(createField('id', 2), createField('_val1/_val2', 3))]),
     };
 
     const joinedCollection = await servermodules.joinOnTraversables(
@@ -553,13 +552,13 @@ describe('test joining', () => {
     const resultCollection = {
       name: 'coll1 join coll2',
       documents: new Set<Document>([
-        createDocument(createField('id', '1 - 2'), createField('_val1', 2)),
-        createDocument(createField('id', '2 - 3'), createField('_val1', 3)),
-        createDocument(createField('id', '2 - 4'), createField('_val1', 3)),
-        createDocument(createField('id', '3 - 3'), createField('_val1', 3)),
-        createDocument(createField('id', '3 - 4'), createField('_val1', 3)),
-        createDocument(createField('id', '4 - 3'), createField('_val1', 3)),
-        createDocument(createField('id', '4 - 4'), createField('_val1', 3)),
+        createDocument(createField('id', '1 - 2'), createField('_val1/_val2', 2)),
+        createDocument(createField('id', '2 - 3'), createField('_val1/_val2', 3)),
+        createDocument(createField('id', '2 - 4'), createField('_val1/_val2', 3)),
+        createDocument(createField('id', '3 - 3'), createField('_val1/_val2', 3)),
+        createDocument(createField('id', '3 - 4'), createField('_val1/_val2', 3)),
+        createDocument(createField('id', '4 - 3'), createField('_val1/_val2', 3)),
+        createDocument(createField('id', '4 - 4'), createField('_val1/_val2', 3)),
       ]),
     };
 
@@ -596,7 +595,7 @@ describe('test joining', () => {
       'coll2',
       new Map<string, string>([['val2', 'val1']]),
     );
-    const expected = new Set<string>(['id', 'val1', 'coll1-val3', 'coll2-val3', 'coll1-val3_2']);
+    const expected = new Set<string>(['id', 'val1/val2', 'coll1-val3', 'coll2-val3', 'coll1-val3_2']);
     expect(eqSetStrings(expected, result)).toBeTruthy();
   });
 
