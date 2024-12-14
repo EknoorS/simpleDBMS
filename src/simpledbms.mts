@@ -138,17 +138,11 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    let bool = false;
-    if (document.has('size')) {
-      console.log(document);
-      bool = true;
-    }
     if (!document.has('id')) {
       throw new Error('Document must contain an "id" field.');
     }
     let keys = document.keys();
     for (const key of keys) {
-      if (bool) console.log(key);
       this.validateFieldName(key);
       this.validateFieldValue(document.get(key)!);
     }
@@ -660,7 +654,6 @@ export class Database {
     if (endi === -1) throw new Error('Invalid document format: Missing null terminator');
     const sector = buf.toString(undefined, 0, endi);
     const result = new Map<string, Value>(JSON.parse(sector) as [string, Value][]) as Document;
-    if (result.size < 10) console.log(result);
     return result;
   }
   /**

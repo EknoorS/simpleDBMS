@@ -3,14 +3,32 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { AlertUser } from './html-populators.mjs';
-
-type ApiResponse = {
-  message: string;
-};
-export type NextIteratorResponse = {
-  message: string;
-  document: Array<Field>;
-};
+import type {
+  Operator,
+  traverseNextResponse,
+  traverseRequest,
+  traverseStartResponse,
+  sortRequest,
+  serverResponse,
+  filterRequest,
+  joinRequest,
+  groupRequest,
+  collectionResponse,
+  collectionsNamesResponse,
+  commitResponse,
+  insertResponse,
+  addFieldResponse,
+  deleteCollectionResponse,
+  deleteDocuementResponse,
+  deleteFieldResponse,
+  mutateFieldResponse,
+  newCollectionResponse,
+  errorResponse,
+  deleteFieldRequest,
+  addFieldRequest,
+  mutateFieldRequest,
+  deleteDocumentRequest,
+} from '../server.mjs';
 
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
@@ -22,8 +40,10 @@ export type NextIteratorResponse = {
 async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<Type | void> {
   const response = await fetch(endpoint, init);
   if (!response.ok) {
-    const error = (await response.json()) as Error;
-    console.log(error);
+    const error = (await response.json()) as errorResponse;
+    /*await new Promise((res, _rej) => setTimeout(res, 20));
+    window.location.reload();*/
+    AlertUser('Error', error.message);
     return;
   }
   const result = (await response.json()) as Type;
@@ -37,7 +57,14 @@ async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<
  * @returns the names of the collections
  */
 export async function fetchCollectionNames(): Promise<string[] | void> {
-  return fetchToType<Array<string>>('/api/collection-names');
+  const result = await fetchToType<collectionsNamesResponse>('/api/collection-names');
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
 }
 
 /**
@@ -48,7 +75,14 @@ export async function fetchCollectionNames(): Promise<string[] | void> {
  * @returns the documents of the collection
  */
 export async function fetchDocumentsFromCollection(colName: string): Promise<Array<Array<Field>> | void> {
-  return fetchToType<Array<Array<Field>>>(`/api/collection/${colName}`);
+  const result = await fetchToType<collectionResponse>(`/api/collection/${colName}`);
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
 }
 
 /**
@@ -60,7 +94,14 @@ export async function fetchDocumentsFromCollection(colName: string): Promise<Arr
  * @returns the names of the collections
  */
 export async function fetchCollectionNamesAfterAddingCollection(colName: string): Promise<Array<string> | void> {
-  return fetchToType<Array<string>>(`/api/new-collection/${colName}`);
+  const result = await fetchToType<newCollectionResponse>(`/api/new-collection/${colName}`);
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
 }
 
 /**
@@ -70,10 +111,12 @@ export async function fetchCollectionNamesAfterAddingCollection(colName: string)
  * we want to delete
  */
 export async function fetchDeleteCollection(collectionName: string): Promise<void> {
-  const result = await fetchToType<ApiResponse>(`api/delete-collection/${collectionName}`, {
+  const result = await fetchToType<deleteCollectionResponse>(`api/delete-collection/${collectionName}`, {
     method: 'delete',
   });
-  AlertUser('Message', result!.message);
+  if (result && !result.succesful) {
+    AlertUser('Message', result.message);
+  }
 }
 
 /**
@@ -85,11 +128,18 @@ export async function fetchDeleteCollection(collectionName: string): Promise<voi
  * @returns the document added to the collection
  */
 export async function fetchAddDocument(documentId: Field, collectionName: string): Promise<Array<Field> | void> {
-  return fetchToType<Array<Field>>(`api/insert/${collectionName}`, {
+  const result = await fetchToType<insertResponse>(`api/insert/${collectionName}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([documentId]),
   });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
 }
 
 /**
@@ -101,12 +151,15 @@ export async function fetchAddDocument(documentId: Field, collectionName: string
  * which the document lives
  */
 export async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
-  const result = await fetchToType<ApiResponse>('api/delete-documents', {
+  const body = { documentId: documentId, collectionName: collectionName } as deleteDocumentRequest;
+  const result = await fetchToType<deleteDocuementResponse>('api/delete-documents', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName]),
+    body: JSON.stringify(body),
   });
-  AlertUser('Message', result!.message);
+  if (result && !result.succesful) {
+    AlertUser('Message', result.message);
+  }
 }
 
 /**
@@ -124,11 +177,20 @@ export async function fetchAddField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  await fetchToType<ApiResponse>('/api/add-field', {
+  const body = {
+    documentId: documentId,
+    collectionName: collectionName,
+    fieldName: fieldName,
+    fieldValue: fieldValue,
+  } as addFieldRequest;
+  const result = await fetchToType<addFieldResponse>('/api/add-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
+    body: JSON.stringify(body),
   });
+  if (result && !result.succesful) {
+    AlertUser('Message', result.message);
+  }
 }
 
 /**
@@ -146,11 +208,20 @@ export async function fetchChangeField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
-  await fetchToType<ApiResponse>('/api/mutate-field', {
+  const body = {
+    documentId: documentId,
+    collectionName: collectionName,
+    fieldName: fieldName,
+    newValue: fieldValue,
+  } as mutateFieldRequest;
+  const result = await fetchToType<mutateFieldResponse>('/api/mutate-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
+    body: JSON.stringify(body),
   });
+  if (result && !result.succesful) {
+    AlertUser('Message', result.message);
+  }
 }
 
 /**
@@ -161,11 +232,15 @@ export async function fetchChangeField(
  * @param fieldName the name of the to be deleted field
  */
 export async function fetchDeleteField(documentId: Value, collectionName: string, fieldName: string): Promise<void> {
-  await fetchToType<string>('api/delete-field', {
+  const body = { collectionName: collectionName, documentId: documentId, fieldName: fieldName } as deleteFieldRequest;
+  const result = await fetchToType<deleteFieldResponse>('api/delete-field', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName, fieldName]),
+    body: JSON.stringify(body),
   });
+  if (result && !result.succesful) {
+    AlertUser('Message', result.message);
+  }
 }
 
 /**
@@ -175,37 +250,209 @@ export async function fetchDeleteField(documentId: Value, collectionName: string
  * changes are lost.
  */
 export async function fetchCommit(): Promise<void> {
-  const result = await fetchToType<ApiResponse>('api/commit');
-  AlertUser('Message', result!.message);
+  const result = await fetchToType<commitResponse>('api/commit');
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      AlertUser('Message', result.message);
+    }
+  }
 }
 
+/**
+ * This function asks the daemon to start an iterator over
+ * all documents of a collection.
+ * @param colName collection name to iterate over
+ * @param startValue starting value of the field we are iterating over
+ * @param fieldName field name we are iterating over
+ * @param sortOrder true = sort in ascending manner, false = descending
+ * @returns the first document of the iterator, or void if there are no documents
+ * that can be iterated over with given inputs
+ */
 export async function fetchStartIterator(
   colName: string,
   startValue: Value,
   fieldName: string,
   sortOrder: boolean,
 ): Promise<Array<Field> | void> {
-  return fetchToType<Array<Field>>('/api/traverse/start', {
+  const body: traverseRequest = {
+    collectionName: colName,
+    fieldName: fieldName,
+    startValue: startValue,
+    sortOrder: sortOrder,
+  };
+  const result = await fetchToType<traverseStartResponse>('/api/traverse/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      collectionName: colName,
-      fieldName: fieldName,
-      startValue: startValue,
-      sortOrder: sortOrder,
-    }),
+    body: JSON.stringify(body),
   });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else if (result.done) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
 }
 
-export async function fetchNextIterator(): Promise<Array<Field> | string | void> {
-  const response = await fetchToType<NextIteratorResponse>('api/traverse/next');
-  if (response) {
-    if (response.message === 'There is a next') {
-      return response.document;
+/**
+ * This function asks the daemon to get the next document of an existing iterator.
+ * @returns the next document, or a string which says that there are
+ * no new documents, or void if the response did not go through.
+ */
+export async function fetchNextIterator(): Promise<Array<Field> | void> {
+  const result = await fetchToType<traverseNextResponse>('api/traverse/next');
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else if (result.done) {
+      AlertUser('Message', result.message);
     } else {
-      return response.message;
+      return result.result;
     }
-  } else {
-    return response;
+  }
+}
+
+/**
+ * This function asks the daemon to sort the documents of
+ * a collection.
+ * @param colName name of the collection
+ * @param fieldName name of the field to sort on
+ * @param sortOrder true = sort in an ascending manner, false = descending
+ * @returns the array of sorted documents, or void if the response
+ * did not go through.
+ */
+export async function fetchSort(
+  colName: string,
+  fieldName: string,
+  sortOrder: boolean,
+): Promise<Array<Array<Field>> | void> {
+  const body: sortRequest = {
+    collectionName: colName,
+    fieldName: fieldName,
+    ascending: sortOrder,
+  };
+  const result = await fetchToType<serverResponse>('/api/sort', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to filter the documents of
+ * a collection.
+ * @param colName name of the collection
+ * @param fieldName name of the field to filter on
+ * @param startValue the value the filtering should start on (inclusive)
+ * @param endValue the value the filtering should en on (inclusive)
+ * @returns the array of filtered documents, or void if the response
+ * did not go through.
+ */
+export async function fetchFilter(
+  colName: string,
+  fieldName: string,
+  startValue: Value,
+  endValue: Value,
+): Promise<Array<Array<Field>> | void> {
+  const body: filterRequest = {
+    collectionName: colName,
+    fieldName: fieldName,
+    startValue: startValue,
+    endValue: endValue,
+  };
+  const result = await fetchToType<serverResponse>('/api/filter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to join
+ * two collections.
+ * @param colName1 name of first collection
+ * @param colName2 name of second collection
+ * @param fieldName1 name of first field to join on
+ * @param fieldName2 name of second field to join on
+ * @returns an array of documents which are joined, or
+ * void if the response did not go through
+ */
+export async function fetchJoin(
+  colName1: string,
+  colName2: string,
+  fieldName1: string,
+  fieldName2: string,
+): Promise<Array<Array<Field>> | void> {
+  const body: joinRequest = {
+    collectionName1: colName1,
+    collectionName2: colName2,
+    fieldNames: [fieldName1, fieldName2],
+    otherFieldNameMap: undefined,
+  };
+  const result = await fetchToType<serverResponse>('/api/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function asks the daemon to join
+ * two collections.
+ * @param colName1 name of first collection
+ * @param colName2 name of second collection
+ * @param fieldName1 name of first field to join on
+ * @param fieldName2 name of second field to join on
+ * @returns an array of documents which are joined, or
+ * void if the response did not go through
+ */
+export async function fetchGroup(
+  colName1: string,
+  groupFieldName: string,
+  operatorFieldName: string,
+  operator: Operator,
+): Promise<Array<Array<Field>> | void> {
+  const body: groupRequest = {
+    colName1: colName1,
+    groupFieldName: groupFieldName,
+    operatorFieldName: operatorFieldName,
+    operator: operator,
+  };
+  const result = await fetchToType<serverResponse>('/api/group', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
   }
 }
