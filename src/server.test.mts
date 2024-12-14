@@ -1111,7 +1111,7 @@ describe.sequential('API Recovarble errors', () => {
 });
 
 describe.sequential('API Endpoints Errors', () => {
-  let close: () => void, finishP: Promise<void>;
+  let /*close: () => void*/ finishP: Promise<void>;
   beforeEach(async () => {
     const mockfile = new MockFile();
     [, finishP] = await startServer(mockfile, false).catch((error) => {
