@@ -24,6 +24,8 @@ import {
   type mutateFieldResponse,
   type newCollectionResponse,
   type projectRequest,
+  type renameCollectionRequest,
+  type renameCollectionResponse,
   type serverResponse,
   type sortRequest,
   type traverseNextResponse,
@@ -585,9 +587,27 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(400);
   });
 
+  it('error renaming a collection that doenst exist', async () => {
+    const requestBody: renameCollectionRequest = {
+      oldName: 'alphabetCollection',
+      newName: 'newNameCollection',
+    };
+    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(200);
+    const serverResponse = (await response.json()) as renameCollectionResponse;
+    expect(serverResponse.succesful).toBe(true);
+    expect(serverResponse.result).toBe('newNameCollection');
+    expect(serverResponse.message).toContain('newNameCollection');
+    expect(serverResponse.message).toContain('alphabetCollection');
+  });
+
   it('project collection', async () => {
     const requestBody: projectRequest = {
-      collectionName: 'alphabetCollection',
+      collectionName: 'newNameCollection',
       fieldNames: ['id', 'char'],
     };
 
@@ -1067,12 +1087,43 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 
+  it('error renaming a collection that doenst exist', async () => {
+    const requestBody: renameCollectionRequest = {
+      oldName: 'foo',
+      newName: 'bar',
+    };
+    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it('error deleting a non-existing collection', async () => {
     const collectionName = 'foo';
     const response = await fetch(`${baseUrl}/api/delete-collection/${collectionName}`, {
       method: 'DELETE',
     });
     expect(response.status).toBe(400);
+  });
+
+  it('should throw error adding document with dubble field', async () => {
+    const collectionName = 'Cities';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([
+        { name: 'id', value: 'New-York' },
+        { name: 'Population', value: 1896187 },
+        { name: 'Population', value: 1 },
+        { name: 'Park', value: 'Central Park' },
+      ]),
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as insertResponse;
+    expect(serverResponse.message).toContain('was provided more than once in the');
   });
 
   it('id should not be mutable', async () => {

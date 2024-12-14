@@ -1,7 +1,7 @@
 // @author Eknoor Singh
 // @date 2024-12-14
 
-import express from 'express';
+import express, { response } from 'express';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -116,11 +116,16 @@ export type getDocumentRequest = {
   collectionName: string;
 };
 
+export type renameCollectionRequest = {
+  oldName: string;
+  newName: string;
+};
+
 type response = {
   succesful: boolean;
   message: string;
 };
-
+export type renameCollectionResponse = response & { result: string };
 export type errorResponse = response & { result: undefined };
 export type collectionsNamesResponse = response & { result: string[] };
 export type newCollectionResponse = response & { result: string[] };
@@ -296,6 +301,15 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     // Validate and populate the Set with fields
     for (const item of requestBody) {
       if (item.name !== undefined && item.value !== undefined) {
+        if (Array.from(fieldMap.keys()).includes(item.name)) {
+          const response: errorResponse = {
+            result: undefined,
+            succesful: false,
+            message: `Field ${item.name} was provided more than once in the document!`,
+          };
+          res.status(400).json(response);
+          return;
+        }
         fieldMap.set(item.name, item.value);
       } else {
         const response: errorResponse = {
@@ -457,6 +471,40 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       server.close(finish);
     }
     return;
+  });
+
+  app.post('/api/rename/collection', async (req, res) => {
+    const body = req.body as renameCollectionRequest;
+    const oldName = body.oldName;
+    const newName = body.newName;
+
+    try {
+      await db.renameCollection(oldName, newName);
+      const storedCollection = await db.getCollection(newName);
+
+      if (storedCollection) {
+        const storedName = storedCollection.name;
+        const response: renameCollectionResponse = {
+          result: storedName,
+          message: `Collection succesfully renamed from ${oldName} to ${storedName} `,
+          succesful: true,
+        };
+        res.json(response);
+        return;
+      } else {
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: 'An internal server error occured whilst changing the name of your collection',
+        };
+        res.status(500).json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
   });
 
   app.get('/api/commit', async (_req, res) => {
