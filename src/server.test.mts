@@ -214,7 +214,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(400);
   });
 
-
   it('should update the field value of a document in a collection', async () => {
     // Arrange
     const requestBody: mutateFieldRequest = {
@@ -333,7 +332,6 @@ describe.sequential('API Endpoints', () => {
     expect(result.message).toContain('Field added succesfuly');
   });
 
-
   it('add a field error', async () => {
     // Arrange
     const requestBody: addFieldRequest = {
@@ -360,8 +358,6 @@ describe.sequential('API Endpoints', () => {
     const message = (await response.json()) as commitResponse;
     expect(message.message).toContain(`commit made`);
   });
-
-
 
   it('should create a new collection for traversing', async () => {
     const collectionName = 'traverseCollection';
@@ -402,7 +398,6 @@ describe.sequential('API Endpoints', () => {
       expect(serverResponse.succesful).toBe(false);
     }
   });
-
 
   it('traverse', async () => {
     const requestBody: traverseRequest = {
@@ -451,8 +446,6 @@ describe.sequential('API Endpoints', () => {
     expect(serverResponse.result).toEqual(expect.arrayContaining(document.result));
   });
 
-
-
   it('next until done', async () => {
     for (let i = 6; i < 10; i++) {
       const response = await fetch(`${baseUrl}/api/traverse/next`, {
@@ -478,16 +471,14 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('next when done', async () => {
-      const response = await fetch(`${baseUrl}/api/traverse/next`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      expect(response.status).toBe(200);
-      const serverResponse = (await response.json()) as traverseNextResponse;
-      expect(serverResponse.done).toBe(true);
-    
+    const response = await fetch(`${baseUrl}/api/traverse/next`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(response.status).toBe(200);
+    const serverResponse = (await response.json()) as traverseNextResponse;
+    expect(serverResponse.done).toBe(true);
   });
-
 
   it('sort traversable', async () => {
     const requestBody: sortRequest = {
@@ -583,7 +574,6 @@ describe.sequential('API Endpoints', () => {
     }
   });
 
-
   it('filter numbers with non existing collection', async () => {
     const requestBody: filterRequest = {
       collectionName: 'foo',
@@ -600,7 +590,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(400);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful).toBe(false);
-
   });
 
   // make new collection for filter characters
@@ -812,17 +801,14 @@ describe.sequential('API Endpoints', () => {
       body: JSON.stringify(citydocfaultive),
     });
     expect(response.status).toBe(400);
-    const message : insertResponse = (await response.json()) as insertResponse;
+    const message: insertResponse = (await response.json()) as insertResponse;
     expect(message.message).toBe('Invalid field format');
-
-
   });
   const citydocfaultive = [
     { name: 'id' }, // has no value atrribute for testing purposes
     { name: 'Population', value: 1000000 },
     { name: 'Is_capital', value: true },
   ];
-
 
   const citydocNoId = [
     // has no id atrribute for testing purposes
@@ -851,10 +837,7 @@ describe.sequential('API Endpoints', () => {
       body: JSON.stringify(cityDoc1),
     });
     expect(response.status).toBe(400);
-
-
   });
-
 
   it('Join collection', async () => {
     const requestBody: joinRequest = {
@@ -872,7 +855,7 @@ describe.sequential('API Endpoints', () => {
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(false);
     expect(response.status).toBe(400);
-  })
+  });
 
   it('Join collection', async () => {
     const requestBody: joinRequest = {
@@ -889,7 +872,6 @@ describe.sequential('API Endpoints', () => {
     });
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(true);
-
 
     expect(serverRes.result).toContainEqual([
       { name: 'name', value: 'Bob' },
@@ -1127,9 +1109,9 @@ describe.sequential('API Endpoints', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
-    }); 
+    });
     expect(response.status).toBe(400);
-  })
+  });
 
   it('group students MIN', async () => {
     const requestBody: groupRequest = {
@@ -1152,7 +1134,6 @@ describe.sequential('API Endpoints', () => {
   });
 
   // non traversable now
-
 
   it('should create a new collection for grouping', async () => {
     const collectionName = 'pupils';
@@ -1229,10 +1210,4 @@ describe.sequential('API Endpoints', () => {
     console.log(serverResponse.result);
     expect(serverResponse.result![0][1].value).toBe(9);
   });
-
-
-
-
-
-
 });
