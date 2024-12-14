@@ -296,14 +296,14 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     // Validate and populate the Set with fields
     for (const item of requestBody) {
       if (item.name !== undefined && item.value !== undefined) {
-        if(Array.from(fieldMap.keys()).includes(item.name)){
+        if (Array.from(fieldMap.keys()).includes(item.name)) {
           const response: errorResponse = {
             result: undefined,
             succesful: false,
             message: `Field ${item.name} was provided more than once in the document!`,
           };
           res.status(400).json(response);
-          return
+          return;
         }
         fieldMap.set(item.name, item.value);
       } else {

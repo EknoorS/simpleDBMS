@@ -1081,16 +1081,17 @@ describe.sequential('API Endpoints Errors', () => {
     const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([    { name: 'id', value: 'New-York' },
+      body: JSON.stringify([
+        { name: 'id', value: 'New-York' },
         { name: 'Population', value: 1896187 },
         { name: 'Population', value: 1 },
-        { name: 'Park', value: 'Central Park' },]),
+        { name: 'Park', value: 'Central Park' },
+      ]),
     });
     expect(response.status).toBe(400);
-    const serverResponse = await response.json() as insertResponse;
-    expect(serverResponse.message).toContain('was provided more than once in the')
+    const serverResponse = (await response.json()) as insertResponse;
+    expect(serverResponse.message).toContain('was provided more than once in the');
   });
-
 
   it('id should not be mutable', async () => {
     // Arrange
