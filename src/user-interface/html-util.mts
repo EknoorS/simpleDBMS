@@ -1,3 +1,4 @@
+/* c8 ignore start browser */
 // @author Arnaud Vauterin
 // @date 2024-12-2
 

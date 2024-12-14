@@ -1,5 +1,6 @@
+/* c8 ignore start browser */
 // @author Arnaud Vauterin
-// @date 2024-12-12
+// @date 2024-12-14
 
 import {
   fetchDocumentsFromCollection,
@@ -14,6 +15,7 @@ import {
   fetchFilter,
   fetchJoin,
   fetchGroup,
+  fetchRenameCollection,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -46,60 +48,7 @@ export async function populateCollections(collections: Array<string>): Promise<v
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   collectionSelector3.innerHTML = '';
   collections.forEach((colName) => {
-    const div: HTMLDivElement = document.createElement('div');
-    div.classList.add('collection');
-    const li: HTMLElement = document.createElement('li');
-    li.setAttribute('class', 'collection-item');
-    const button: HTMLButtonElement = document.createElement('button');
-    button.setAttribute('id', 'collection-' + colName);
-    button.setAttribute('data-collection', colName);
-    button.setAttribute('class', 'collection-button');
-    button.setAttribute('active', 'false');
-    button.innerHTML = colName;
-    button.addEventListener('mousedown', () => {
-      void (async () => {
-        const documents = await fetchDocumentsFromCollection(colName);
-        if (documents) {
-          const fields = getFieldNamesFromDocuments(documents);
-          handleCollectionClick(button, documents, fields);
-        }
-      })();
-    });
-    const renameDoc = document.createElement('button');
-    renameDoc.classList.add('small-button');
-    renameDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
-    renameDoc.addEventListener('mousedown', () => {
-      void (() => {
-        console.log('rename clicked');
-      })();
-    });
-    const deleteDoc = document.createElement('button');
-    deleteDoc.classList.add('small-button');
-    deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
-    deleteDoc.addEventListener('mousedown', () => {
-      void (async () => {
-        await deleteCollection(colName);
-        signalChange();
-        colHTMLEl.removeChild(li);
-      })();
-    });
-    div.appendChild(button);
-    div.appendChild(renameDoc);
-    div.appendChild(deleteDoc);
-    li.appendChild(div);
-    colHTMLEl.appendChild(li);
-
-    const collectionOption1 = document.createElement('option');
-    collectionOption1.setAttribute('id', 'collection-option-1-' + colName);
-    collectionOption1.setAttribute('value', colName);
-    collectionOption1.textContent = colName;
-    const collectionOption2 = collectionOption1.cloneNode(true) as HTMLOptionElement;
-    collectionOption2.setAttribute('id', 'collection-option-2-' + colName);
-    const collectionOption3 = collectionOption1.cloneNode(true) as HTMLOptionElement;
-    collectionOption3.setAttribute('id', 'collection-option-group-' + colName);
-    collectionSelector1.appendChild(collectionOption1);
-    collectionSelector2.appendChild(collectionOption2);
-    collectionSelector3.appendChild(collectionOption3);
+    populateCollection(colName);
   });
   if (collections.length !== 0) {
     await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
@@ -107,6 +56,67 @@ export async function populateCollections(collections: Array<string>): Promise<v
     await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
     await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
   }
+}
+
+export function populateCollection(colName: string) {
+  const colHTMLEl = document.getElementById('collections') as HTMLElement;
+  const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
+  const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
+  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
+
+  const div: HTMLDivElement = document.createElement('div');
+  div.classList.add('collection');
+  const li: HTMLElement = document.createElement('li');
+  li.setAttribute('class', 'collection-item');
+  const button: HTMLButtonElement = document.createElement('button');
+  button.setAttribute('id', 'collection-' + colName);
+  button.setAttribute('data-collection', colName);
+  button.setAttribute('class', 'collection-button');
+  button.setAttribute('active', 'false');
+  button.innerHTML = colName;
+  button.addEventListener('mousedown', () => {
+    void (async () => {
+      const documents = await fetchDocumentsFromCollection(colName);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        handleCollectionClick(button, documents, fields);
+      }
+    })();
+  });
+
+  const renameDoc = document.createElement('button');
+  renameDoc.classList.add('small-button');
+  renameDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
+  renameDoc.addEventListener('mousedown', () => {
+    populateEditCollection(colName, li);
+  });
+  const deleteDoc = document.createElement('button');
+  deleteDoc.classList.add('small-button');
+  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
+  deleteDoc.addEventListener('mousedown', () => {
+    void (async () => {
+      await deleteCollection(colName);
+      signalChange();
+      colHTMLEl.removeChild(li);
+    })();
+  });
+  div.appendChild(button);
+  div.appendChild(renameDoc);
+  div.appendChild(deleteDoc);
+  li.appendChild(div);
+  colHTMLEl.appendChild(li);
+
+  const collectionOption1 = document.createElement('option');
+  collectionOption1.setAttribute('id', 'collection-option-1-' + colName);
+  collectionOption1.setAttribute('value', colName);
+  collectionOption1.textContent = colName;
+  const collectionOption2 = collectionOption1.cloneNode(true) as HTMLOptionElement;
+  collectionOption2.setAttribute('id', 'collection-option-2-' + colName);
+  const collectionOption3 = collectionOption1.cloneNode(true) as HTMLOptionElement;
+  collectionOption3.setAttribute('id', 'collection-option-group-' + colName);
+  collectionSelector1.appendChild(collectionOption1);
+  collectionSelector2.appendChild(collectionOption2);
+  collectionSelector3.appendChild(collectionOption3);
 }
 
 /**
@@ -472,7 +482,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
       label.setAttribute('for', 'field-edit-input-box-' + field.name);
       const fieldInput = document.createElement('input');
       fieldInput.type = 'text';
-      fieldInput.placeholder = field.value.toString();
+      fieldInput.value = field.value.toString();
       fieldInput.classList.add('field-edit-input-box');
       fieldInput.setAttribute('id', 'field-edit-input-box-' + field.name);
       editField.appendChild(label);
@@ -543,6 +553,45 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
   popupBody.appendChild(applyChangesButton);
 }
 
+export function populateEditCollection(colName: string, li: HTMLElement) {
+  populatePopupHeader('Rename Collection');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = '';
+  const collectionNameDiv = document.createElement('div');
+  collectionNameDiv.classList.add('collection-name');
+  const labelName = document.createElement('label');
+  labelName.textContent = 'Name:';
+  labelName.setAttribute('for', 'collection-name-input-box');
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.value = colName;
+  nameInput.setAttribute('id', 'collection-name-input-box');
+  collectionNameDiv.appendChild(labelName);
+  collectionNameDiv.appendChild(nameInput);
+  popupBody.appendChild(collectionNameDiv);
+
+  const makeCollectionButton = document.createElement('button');
+  makeCollectionButton.classList.add('popup-button');
+  makeCollectionButton.textContent = 'Rename Collection';
+  makeCollectionButton.addEventListener('mousedown', () => {
+    void (async () => {
+      console.log(nameInput);
+      const newColName = nameInput.value;
+      console.log(newColName);
+      const newColNameOrVoid = await fetchRenameCollection(colName, newColName);
+      if (newColNameOrVoid) {
+        const colHTMLEl = document.getElementById('collections') as HTMLUListElement;
+        colHTMLEl.removeChild(li);
+        populateCollection(newColNameOrVoid);
+        signalChange();
+        closePopup();
+      }
+    })();
+  });
+  popupBody.appendChild(makeCollectionButton);
+  openPopup();
+}
+
 /**
  * This function populates the header of the popup.
  * The header will consist of a title and a close button.
@@ -560,7 +609,9 @@ export function populatePopupHeader(titleString: string): void {
   const closePopupButton = document.createElement('button') as HTMLInputElement;
   closePopupButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   closePopupButton.classList.add('small-button');
-  closePopupButton.addEventListener('mousedown', closePopup);
+  closePopupButton.addEventListener('mousedown', () => {
+    closePopup();
+  });
   popupHeader.appendChild(closePopupButton);
 }
 
@@ -570,7 +621,7 @@ export function populatePopupHeader(titleString: string): void {
  *
  * @param titleString the string to be chosen as title
  */
-export function populateMessagePopupHeader(titleString: string): void {
+export function populateMessagePopupHeader(titleString: string, cb?: () => void): void {
   const popupHeader = document.getElementById('popup-header-2') as HTMLDivElement;
   popupHeader.innerHTML = '';
   //add title
@@ -581,7 +632,12 @@ export function populateMessagePopupHeader(titleString: string): void {
   const closePopupButton = document.createElement('button') as HTMLInputElement;
   closePopupButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   closePopupButton.classList.add('small-button');
-  closePopupButton.addEventListener('mousedown', closeMessagePopup);
+  closePopupButton.addEventListener('mousedown', () => {
+    if (cb) {
+      cb();
+    }
+    closeMessagePopup();
+  });
   popupHeader.appendChild(closePopupButton);
 }
 
@@ -602,8 +658,8 @@ export function populateMessagePopupBody(message: string): void {
  * @param title title to be shown
  * @param body body message to be shown
  */
-export function AlertUser(title: string, body: string): void {
-  populateMessagePopupHeader(title);
+export function AlertUser(title: string, body: string, cb?: () => void): void {
+  populateMessagePopupHeader(title, cb);
   populateMessagePopupBody(body);
   openMessagePopup();
 }
@@ -725,6 +781,7 @@ export function populateAddDocument(): void {
       if (docOrVoid) {
         const documentList = document.getElementById('document-list') as HTMLDivElement;
         populateDocument(documentList, docOrVoid);
+        await updateFields();
         signalChange();
         closePopup();
       }

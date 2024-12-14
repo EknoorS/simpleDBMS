@@ -1,3 +1,4 @@
+/* c8 ignore start browser */
 // @author Arnaud Vauterin, Rik Robben
 // @date 2024-12-8
 
@@ -28,6 +29,8 @@ import type {
   addFieldRequest,
   mutateFieldRequest,
   deleteDocumentRequest,
+  renameCollectionRequest,
+  renameCollectionResponse,
 } from '../server.mjs';
 
 /**
@@ -41,9 +44,9 @@ async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<
   const response = await fetch(endpoint, init);
   if (!response.ok) {
     const error = (await response.json()) as errorResponse;
-    /*await new Promise((res, _rej) => setTimeout(res, 20));
-    window.location.reload();*/
-    AlertUser('Error', error.message);
+    AlertUser('Error', error.message, () => {
+      window.location.reload();
+    });
     return;
   }
   const result = (await response.json()) as Type;
@@ -444,6 +447,22 @@ export async function fetchGroup(
     operator: operator,
   };
   const result = await fetchToType<serverResponse>('/api/group', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+export async function fetchRenameCollection(oldColName: string, newColName: string): Promise<string | void> {
+  const body = { oldName: oldColName, newName: newColName } as renameCollectionRequest;
+  const result = await fetchToType<renameCollectionResponse>('/api/rename/collection', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
