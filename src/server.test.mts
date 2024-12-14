@@ -716,7 +716,7 @@ describe.sequential('API Endpoints', () => {
     expect(message.message).toBe('Provide an id for document');
   });
 
-  it('Join collection', async () => {
+  it('Join collection traversable', async () => {
     const requestBody: joinRequest = {
       collectionName1: 'joinCollection1',
       collectionName2: 'joinCollection2',
@@ -731,7 +731,7 @@ describe.sequential('API Endpoints', () => {
     });
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(true);
-
+    console.log(serverRes.result);
     expect(serverRes.result).toContainEqual([
       { name: 'department/dept', value: 'Engineering' },
       { name: 'name', value: 'Bob' },
@@ -818,7 +818,7 @@ describe.sequential('API Endpoints', () => {
     }
   });
 
-  it('Join collection', async () => {
+  it('Join collection non-traversable', async () => {
     const requestBody: joinRequest = {
       collectionName1: '_joinCollection1',
       collectionName2: '_joinCollection2',
@@ -835,15 +835,15 @@ describe.sequential('API Endpoints', () => {
     expect(serverRes.succesful);
 
     expect(serverRes.result).toContainEqual([
+      { name: '_department/_dept', value: 'Engineering' },
       { name: 'name', value: 'Bob' },
-      { name: '_department', value: 'Engineering' },
       { name: 'id', value: '2 - B' },
       { name: 'location', value: 'Building 2' },
     ]);
 
     expect(serverRes.result).toContainEqual([
+      { name: '_department/_dept', value: 'HR' },
       { name: 'name', value: 'Alice' },
-      { name: '_department', value: 'HR' },
       { name: 'id', value: '1 - A' },
       { name: 'location', value: 'Building 1' },
     ]);
