@@ -197,7 +197,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -219,7 +219,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         message: 'Collectionname provided does not exist',
       };
       res.status(400).json(response);
-      //server.close(finish)
       return;
     }
     try {
@@ -227,7 +226,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       if (collection === undefined) {
         const response: errorResponse = { result: undefined, succesful: false, message: 'Collection is undefined' };
         res.status(400).json(response);
-        //server.close(finish)
         return;
       }
       // convert collection of Set<Map<string, value>> to array<<Array<fields>>
@@ -242,7 +240,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -268,7 +266,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -294,7 +292,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       } else {
         const response: errorResponse = { result: undefined, succesful: false, message: 'Invalid field format' };
         res.status(400).json(response);
-        //server.close(finish)
         return; // Exit the app.post function
       }
     }
@@ -311,14 +308,13 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
         const error = err as Error;
         const response: errorResponse = { result: undefined, succesful: false, message: error.message };
         res.status(400).json(response);
-        //server.close(finish)
+        server.close(finish);
         return;
       }
       return;
     } else {
       const response: errorResponse = { result: undefined, succesful: false, message: 'Provide an id for document' };
       res.status(400).json(response);
-      //server.close(finish)
       return;
     }
   });
@@ -355,7 +351,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -374,7 +370,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
       return;
     }
   });
@@ -397,7 +393,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
       return;
     }
   });
@@ -437,13 +433,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           message: `field retrieved ${storedValue} from database after changing the value to ${newValue}`,
         };
         res.status(400).json(response);
-        //server.close(finish)
       }
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
     return;
   });
@@ -483,7 +478,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           message: 'An internal server error occured whilst finding your documemt',
         };
         res.status(400).json(response);
-        //server.close(finish)
       }
     } catch (err) {
       // treed op als docID of collectionName invalid is.
@@ -491,7 +485,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -524,12 +518,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           message: 'Internal Server Error occured while trying to find the document',
         };
         res.status(500).json(response);
-        //server.close(finish)
       }
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
+      server.close(finish);
     }
   });
 
@@ -554,7 +548,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           // executes if btree fails so i cannot test this
           const response: errorResponse = { result: undefined, succesful: false, message: 'Document is not truthy' };
           res.status(500).json(response);
-          //server.close(finish)
           return;
         }
       } else {
@@ -570,7 +563,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     } else {
       const response: errorResponse = { result: undefined, succesful: false, message: 'Cursor not initialised' };
       res.status(400).json(response);
-      //server.close(finish)
       return;
     }
   });
@@ -595,7 +587,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -622,7 +614,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -667,14 +659,13 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           message: 'error while performing the join, internal server error occured',
         };
         res.status(500).json(response);
-        //server.close(finish)
       }
       return;
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -693,7 +684,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           message: 'Collection does not exist in the database',
         };
         res.status(400).json(response);
-        //server.close(finish)
         return;
       }
       const projectedCollection = project(collection, new Set(fieldNames));
@@ -704,7 +694,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -735,14 +725,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
           message: `result is undefined, internal server error occured `,
         };
         res.status(400).json(response);
-
-        //server.close(finish)
       }
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      //server.close(finish)
+      server.close(finish);
     }
   });
 
@@ -759,10 +747,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
     }
     server.close(() => {
       console.log('Server closed');
-
-      if (process.env['NODE_ENV'] !== 'test') {
-        process.exit(0); // Only exit in non-test environments
-      }
+      process.exit(0);
     });
   };
 
