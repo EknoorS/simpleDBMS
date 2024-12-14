@@ -34,10 +34,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const realFile = new RealFile(tempFilePath);
 
   while (true) {
-    void (await startServer(realFile).catch((error) => {
+    const promise = await startServer(realFile).catch((error) => {
       console.log('Error running the server ', error);
-    }));
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    }); 
+
+    if (promise) {
+      await promise[1];
+    }
   }
 }
 
