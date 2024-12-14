@@ -54,11 +54,6 @@ describe.sequential('API Endpoints', () => {
   });
   const baseUrl = 'http://localhost:3000';
 
-  afterAll(async () => {
-    close();
-    await new Promise((res, _rej) => setTimeout(res, 50));
-  });
-
   it('should serve the homepage', async () => {
     const response = await fetch(`${baseUrl}/`);
     expect(response.status).toBe(200);
@@ -1057,7 +1052,7 @@ describe.sequential('API Endpoints Errors', () => {
     });
   });
   afterEach(async () => {
-    close();
+    //close();
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
   });
@@ -1136,37 +1131,7 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 
-  it('should throw error adding document with dubble field', async () => {
-    const collectionName = 'Cities';
 
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([
-        { name: 'id', value: 'New-York' },
-        { name: 'Population', value: 1896187 },
-        { name: 'Population', value: 1 },
-        { name: 'Park', value: 'Central Park' },
-      ]),
-    });
-    expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as insertResponse;
-    expect(serverResponse.message).toContain('was provided more than once in the');
-  });
-
-  it('id should not be mutable', async () => {
-    // Arrange
-    const requestBody = ['Paris', 'Cities', 'id', 'foo'];
-
-    // Act
-    const response = await fetch(`${baseUrl}/api/mutate-field`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-    // Assert
-    expect(response.status).toBe(400);
-  });
 
   it('retrieve an invalid/nonexisting document gives 400', async () => {
     // Arrange
@@ -1236,29 +1201,7 @@ describe.sequential('API Endpoints Errors', () => {
     expect(serverResponse.succesful).toBe(false);
   });
 
-  it('project undefined collection gives error', async () => {
-    const requestBody: projectRequest = {
-      collectionName: undefined as unknown as string,
-      fieldNames: ['bar', 'foo'],
-    };
 
-    const response = await fetch(`${baseUrl}/api/project`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('should give error for  inserting into a non existing collection', async () => {
-    const collectionName = 'foo';
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc2),
-    });
-    expect(response.status).toBe(400);
-  });
 
   it('Join collection', async () => {
     const requestBody: joinRequest = {
@@ -1323,6 +1266,86 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe.sequential('API Recovarble errors', () => {
+  let close: () => void, finishP: Promise<void>;
+  beforeAll(async () => {
+    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+      console.log('Error while trying to start server in server.test.ts: ', error);
+      throw error;
+    });
+  });
+  afterAll(async () => {
+    close();
+    await finishP;
+  });
+  const baseUrl = 'http://localhost:3000';
+
+  const cityDoc2: Array<Field> = [
+    { name: 'id', value: 'New-York' },
+    { name: 'Population', value: 1896187 },
+    { name: 'Is_capital', value: false },
+    { name: 'Park', value: 'Central Park' },
+  ];
+
+  it('should throw error adding document with dubble field', async () => {
+    const collectionName = 'Cities';
+
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([
+        { name: 'id', value: 'New-York' },
+        { name: 'Population', value: 1896187 },
+        { name: 'Population', value: 1 },
+        { name: 'Park', value: 'Central Park' },
+      ]),
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as insertResponse;
+    expect(serverResponse.message).toContain('was provided more than once in the');
+  });
+
+  it('id should not be mutable', async () => {
+    // Arrange
+    const requestBody = ['Paris', 'Cities', 'id', 'foo'];
+
+    // Act
+    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    // Assert
+    expect(response.status).toBe(400);
+  });
+
+  it('project undefined collection gives error', async () => {
+    const requestBody: projectRequest = {
+      collectionName: undefined as unknown as string,
+      fieldNames: ['bar', 'foo'],
+    };
+
+    const response = await fetch(`${baseUrl}/api/project`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('should give error for  inserting into a non existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc2),
+    });
+    expect(response.status).toBe(400);
+  });
+});
+
+
 
 describe.sequential('start and stop server', () => {
   it('should start and handle server shutdown gracefully', async () => {
