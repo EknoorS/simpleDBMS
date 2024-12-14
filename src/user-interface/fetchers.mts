@@ -24,6 +24,10 @@ import type {
   mutateFieldResponse,
   newCollectionResponse,
   errorResponse,
+  deleteFieldRequest,
+  addFieldRequest,
+  mutateFieldRequest,
+  deleteDocumentRequest,
 } from '../server.mjs';
 
 /**
@@ -145,10 +149,11 @@ export async function fetchAddDocument(documentId: Field, collectionName: string
  * which the document lives
  */
 export async function fetchDeleteDocument(documentId: Value, collectionName: string): Promise<void> {
+  const body = { documentId: documentId, collectionName: collectionName } as deleteDocumentRequest;
   const result = await fetchToType<deleteDocuementResponse>('api/delete-documents', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName]),
+    body: JSON.stringify(body),
   });
   if (result && !result.succesful) {
     AlertUser('Message', result.message);
@@ -170,10 +175,16 @@ export async function fetchAddField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
+  const body = {
+    documentId: documentId,
+    collectionName: collectionName,
+    fieldName: fieldName,
+    fieldValue: fieldValue,
+  } as addFieldRequest;
   const result = await fetchToType<addFieldResponse>('/api/add-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
+    body: JSON.stringify(body),
   });
   if (result && !result.succesful) {
     AlertUser('Message', result.message);
@@ -195,10 +206,16 @@ export async function fetchChangeField(
   fieldName: string,
   fieldValue: Value,
 ): Promise<void> {
+  const body = {
+    documentId: documentId,
+    collectionName: collectionName,
+    fieldName: fieldName,
+    newValue: fieldValue,
+  } as mutateFieldRequest;
   const result = await fetchToType<mutateFieldResponse>('/api/mutate-field', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName, fieldName, fieldValue]),
+    body: JSON.stringify(body),
   });
   if (result && !result.succesful) {
     AlertUser('Message', result.message);
@@ -213,10 +230,11 @@ export async function fetchChangeField(
  * @param fieldName the name of the to be deleted field
  */
 export async function fetchDeleteField(documentId: Value, collectionName: string, fieldName: string): Promise<void> {
+  const body = { collectionName: collectionName, documentId: documentId, fieldName: fieldName } as deleteFieldRequest;
   const result = await fetchToType<deleteFieldResponse>('api/delete-field', {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify([documentId, collectionName, fieldName]),
+    body: JSON.stringify(body),
   });
   if (result && !result.succesful) {
     AlertUser('Message', result.message);
