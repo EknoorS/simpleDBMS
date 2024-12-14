@@ -1,5 +1,5 @@
 // @author Eknoor Singh
-// @date 2024-12-01
+// @date 2024-12-14
 
 import express from 'express';
 import type { Request, Response } from 'express';
@@ -140,7 +140,7 @@ export type traverseStartResponse = response & { result: Field[]; done: boolean 
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
 
-export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
+export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
@@ -769,7 +769,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
   if (wait) {
     await finishP;
   }
-  return () => server.close(finish);
+  return [() => server.close(finish), finishP];
 }
 
 function documentToArrayFields(document: Document): Array<Field> {

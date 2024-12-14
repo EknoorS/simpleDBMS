@@ -1,7 +1,7 @@
 // @author Eknoor Singh
-// @date 2024-12-7
+// @date 2024-12-14
 
-import { describe, it, expect, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
 import fetch from 'node-fetch';
 import {
   startServer,
@@ -37,12 +37,18 @@ import { beforeEach } from 'vitest';
 
 const mockfile = new MockFile();
 
-const close = await startServer(mockfile, false).catch((error) => {
-  console.log('Error while trying to start server in server.test.ts: ', error);
-  throw error;
-});
-
 describe.sequential('API Endpoints', () => {
+  let close: () => void, finishP: Promise<void>;
+  beforeAll(async () => {
+    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+      console.log('Error while trying to start server in server.test.ts: ', error);
+      throw error;
+    });
+  });
+  afterAll(async () => {
+    close();
+    await finishP;
+  });
   const baseUrl = 'http://localhost:3000';
 
   afterAll(async () => {
@@ -1021,6 +1027,19 @@ describe.sequential('API Endpoints', () => {
 });
 
 describe.sequential('API Endpoints Errors', () => {
+  let close: () => void, finishP: Promise<void>;
+  beforeEach(async () => {
+    const mockfile = new MockFile();
+    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+      console.log('Error while trying to start server in server.test.ts: ', error);
+      throw error;
+    });
+  });
+  afterEach(async () => {
+    close();
+    await finishP;
+    await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
+  });
   const baseUrl = 'http://localhost:3000';
 
   const cityDoc2: Array<Field> = [
@@ -1029,15 +1048,6 @@ describe.sequential('API Endpoints Errors', () => {
     { name: 'Is_capital', value: false },
     { name: 'Park', value: 'Central Park' },
   ];
-
-  beforeEach(async () => {
-    await new Promise((res, _rej) => setTimeout(res, 5000));
-    const mockfile = new MockFile();
-    await startServer(mockfile, false).catch((error) => {
-      console.log('Error while trying to start server in server.test.ts: ', error);
-      throw error;
-    });
-  });
 
   it('should throw error creating a new existing collection Cities', async () => {
     const collectionName = 'Cities';
