@@ -14,6 +14,7 @@ import {
   type deleteDocumentRequest,
   type deleteFieldRequest,
   type deleteFieldResponse,
+  type errorResponse,
   type filterRequest,
   type getDocumentRequest,
   type getDocumentResponse,
@@ -587,7 +588,7 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(400);
   });
 
-  it('error renaming a collection that doenst exist', async () => {
+  it('renaming a collection', async () => {
     const requestBody: renameCollectionRequest = {
       oldName: 'alphabetCollection',
       newName: 'newNameCollection',
@@ -1098,6 +1099,33 @@ describe.sequential('API Endpoints Errors', () => {
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
+  });
+
+  it('error renaming a collection to a collection that already exists', async () => {
+    const collectionName1 = 'Cities';
+    const response1 = await fetch(`${baseUrl}/api/new-collection/${collectionName1}`);
+    expect(response1.status).toBe(201);
+    const updatedCollectionNames1: newCollectionResponse = (await response1.json()) as newCollectionResponse;
+    expect(updatedCollectionNames1.result).toContain(collectionName1);
+
+    const collectionName2 = 'newNameCollection';
+    const response2 = await fetch(`${baseUrl}/api/new-collection/${collectionName2}`);
+    expect(response2.status).toBe(201);
+    const updatedCollectionNames2: newCollectionResponse = (await response2.json()) as newCollectionResponse;
+    expect(updatedCollectionNames2.result).toContain(collectionName2);
+
+    const requestBody: renameCollectionRequest = {
+      oldName: 'Cities',
+      newName: 'newNameCollection', //collection with this name already exists
+    };
+    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as errorResponse;
+    console.log('YOOOOOOOO', serverResponse.message);
   });
 
   it('error deleting a non-existing collection', async () => {
