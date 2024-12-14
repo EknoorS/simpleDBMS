@@ -41,6 +41,8 @@ async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<
   const response = await fetch(endpoint, init);
   if (!response.ok) {
     const error = (await response.json()) as errorResponse;
+    /*await new Promise((res, _rej) => setTimeout(res, 20));
+    window.location.reload();*/
     AlertUser('Error', error.message);
     return;
   }
