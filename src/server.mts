@@ -36,7 +36,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   while (true) {
     const promise = await startServer(realFile).catch((error) => {
       console.log('Error running the server ', error);
-    }); 
+    });
 
     if (promise) {
       await promise[1];
@@ -304,7 +304,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     // Validate and populate the Set with fields
     for (const item of requestBody) {
       if (item.name !== undefined && item.value !== undefined) {
-        if (Array.from(fieldMap.keys()).includes(item.name)) {
+        if (fieldMap.has(item.name)) {
           const response: errorResponse = {
             result: undefined,
             succesful: false,
