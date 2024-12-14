@@ -1245,7 +1245,7 @@ describe.sequential('API Endpoints Errors', () => {
   });
 });
 
-describe.sequential('start and stop server', async () => {
+describe.sequential('start and stop server', () => {
   it('should start and handle server shutdown gracefully', async () => {
     const close = await startServer(mockfile, false).catch((error) => {
       console.error('Error while trying to start server in server.test.ts:', error);

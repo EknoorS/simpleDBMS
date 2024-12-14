@@ -14,7 +14,7 @@ import {
   type Document,
   type Collection,
 } from './simpledbms.mjs';
-import { MockFile, RealFile, type File } from './file.mjs';
+import { RealFile, type File } from './file.mjs';
 import {
   filterNonTraversable,
   filterTraversable,
@@ -30,18 +30,14 @@ import {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
-  let realFile = undefined;
-  if (process.argv[2] === 'test') {
-    realFile = new MockFile();
-  } else {
-    const tempFilePath = path.join(__dirname, 'database.db');
-    realFile = new RealFile(tempFilePath);
-  }
+  const tempFilePath = path.join(__dirname, 'database.db');
+  const realFile = new RealFile(tempFilePath);
 
   while (true) {
-    await startServer(realFile).catch((error) => {
+    void (await startServer(realFile).catch((error) => {
       console.log('Error running the server ', error);
-    });
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
 
