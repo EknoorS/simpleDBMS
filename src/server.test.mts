@@ -1043,10 +1043,10 @@ describe.sequential('API Endpoints', () => {
 });
 
 describe.sequential('API Endpoints Errors', () => {
-  let close: () => void, finishP: Promise<void>;
+  let /*close: () => void,*/ finishP: Promise<void>;
   beforeEach(async () => {
     const mockfile = new MockFile();
-    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+    [, finishP] = await startServer(mockfile, false).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
@@ -1131,8 +1131,6 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 
-
-
   it('retrieve an invalid/nonexisting document gives 400', async () => {
     // Arrange
     const requestBody = ['', 'Cities'];
@@ -1200,8 +1198,6 @@ describe.sequential('API Endpoints Errors', () => {
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful).toBe(false);
   });
-
-
 
   it('Join collection', async () => {
     const requestBody: joinRequest = {
@@ -1344,8 +1340,6 @@ describe.sequential('API Recovarble errors', () => {
     expect(response.status).toBe(400);
   });
 });
-
-
 
 describe.sequential('start and stop server', () => {
   it('should start and handle server shutdown gracefully', async () => {
