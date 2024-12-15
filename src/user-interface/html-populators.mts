@@ -853,7 +853,7 @@ export async function handleIterateClick() {
           const fields = getFieldNamesFromDocuments([doc]);
           populateFields(fields);
           documentList.innerHTML = '';
-          populateDocument(documentList, doc);
+          populateDocument(documentList, doc, true);
           const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
           fieldsDiv.innerHTML = '';
         } else {
