@@ -11,7 +11,6 @@ import {
   handleIterateClick,
   handleSortClick,
   handleFilterClick,
-  handleCollectionSelectorChange,
   handleJoinClick,
   handleGroupClick,
   handleCollectionClick,
@@ -38,12 +37,14 @@ async function main() {
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
     const activeColName = getActiveCollectionName();
-    void (async () => {
-      const documents = await fetchDocumentsFromCollection(activeColName);
-      if (documents) {
-        updateView(documents);
-      }
-    })();
+    if (!document.getElementById('next-button')) {
+      void (async () => {
+        const documents = await fetchDocumentsFromCollection(activeColName);
+        if (documents) {
+          updateView(documents);
+        }
+      })();
+    }
   });
 
   const collections = await fetchCollectionNames();
@@ -92,7 +93,7 @@ async function main() {
     })();
   });
 
-  const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
+  /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   collectionSelector1.addEventListener('change', () => {
     void (async () => {
       await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
@@ -112,7 +113,7 @@ async function main() {
       await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
       await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
     })();
-  });
+  });*/
 
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {

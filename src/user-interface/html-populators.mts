@@ -151,12 +151,12 @@ export async function deleteCollection(colName: string) {
 export function populateFields(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
   fieldsContainer.innerHTML = '';
-  const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
+  /*const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
   fieldsSelectorIterate.innerHTML = '';
   const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
   fieldsSelectorSort.innerHTML = '';
   const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;
-  fieldsSelectorFilter.innerHTML = '';
+  fieldsSelectorFilter.innerHTML = '';*/
   addFieldsToSidebar(fields);
 }
 
@@ -168,9 +168,9 @@ export function populateFields(fields: Array<string>): void {
  */
 export function addFieldsToSidebar(newFields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
-  const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
+  /*const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
   const fieldSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
-  const fieldSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;
+  const fieldSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;*/
   newFields.forEach((field) => {
     if (field !== 'id') {
       const fieldDiv = document.createElement('div');
@@ -189,7 +189,7 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
       fieldDiv.appendChild(label);
       fieldsContainer.appendChild(fieldDiv);
     }
-    const fieldOptionIterate = document.createElement('option');
+    /*const fieldOptionIterate = document.createElement('option');
     fieldOptionIterate.setAttribute('id', 'field-option-iterate-' + field);
     fieldOptionIterate.setAttribute('value', field);
     fieldOptionIterate.textContent = field;
@@ -203,7 +203,7 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
     fieldOptionFilter.setAttribute('id', 'field-option-filter-' + field);
     fieldOptionFilter.setAttribute('value', field);
     fieldOptionFilter.textContent = field;
-    fieldSelectorFilter.appendChild(fieldOptionFilter);
+    fieldSelectorFilter.appendChild(fieldOptionFilter);*/
   });
 }
 
@@ -214,16 +214,16 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
  */
 export function removeFieldsFromSidebar(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
-  const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
+  /*const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
   const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
-  const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;
+  const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;*/
   fields.forEach((field) => {
     const label = document.getElementById(field) as HTMLElement;
     const fieldDiv = label.parentNode;
     if (fieldDiv) {
       fieldsContainer.removeChild(fieldDiv);
     }
-    const fieldOptionIterate = document.getElementById('field-option-iterate-' + field) as HTMLOptionElement;
+    /*const fieldOptionIterate = document.getElementById('field-option-iterate-' + field) as HTMLOptionElement;
     if (fieldOptionIterate) {
       fieldsSelectorIterate.removeChild(fieldOptionIterate);
     }
@@ -234,7 +234,7 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
     const fieldOptionFilter = document.getElementById('field-option-filter-' + field) as HTMLOptionElement;
     if (fieldOptionFilter) {
       fieldsSelectorFilter.removeChild(fieldOptionFilter);
-    }
+    }*/
   });
 }
 
@@ -812,7 +812,7 @@ export function handleCollectionClick(documents: Array<Array<Field>>, fields: st
 export async function handleIterateClick() {
   //make request to server
   const colName = getActiveCollectionName();
-  const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
+  const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLInputElement;
   const fieldName = fieldsSelectorIterate.value;
   const ADSelectorIterate = document.getElementById('a-d-iterate') as HTMLSelectElement;
   const AD = ADSelectorIterate.value;
@@ -827,28 +827,35 @@ export async function handleIterateClick() {
   const doc = await fetchStartIterator(colName, startValue, fieldName, sortOrder);
   if (doc) {
     //first clear table
+    const fields = getFieldNamesFromDocuments([doc]);
     const documentList = document.getElementById('document-list') as HTMLDivElement;
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    checkFieldBox(fieldName);
+    populateFields(fields);
     populateDocument(documentList, doc);
     populateHeader();
+    const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
+    fieldsDiv.innerHTML = '';
     //add next button
     const nextButton = document.createElement('button');
+    nextButton.setAttribute('id', 'next-button');
     nextButton.textContent = 'Next';
     nextButton.addEventListener('mousedown', () => {
       void (async () => {
         const doc = await fetchNextIterator();
         if (doc) {
+          const fields = getFieldNamesFromDocuments([doc]);
+          populateFields(fields);
           documentList.innerHTML = '';
           populateDocument(documentList, doc);
+          const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
+          fieldsDiv.innerHTML = '';
         } else {
           documentList.innerHTML = '';
-          const docs = await fetchDocumentsFromCollection(getActiveCollectionName());
-          if (docs) {
-            populateDocuments(docs);
-          }
+          addDocButtonDiv.innerHTML = '';
+          const documentHeader = document.getElementById('document-header') as HTMLDivElement;
+          documentHeader.innerHTML = '';
         }
       })();
     });
@@ -862,7 +869,7 @@ export async function handleIterateClick() {
  */
 export async function handleSortClick() {
   const colName = getActiveCollectionName();
-  const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
+  const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLInputElement;
   const fieldName = fieldsSelectorSort.value;
   checkFieldBox(fieldName);
   const ADSelectorSort = document.getElementById('a-d-sort') as HTMLSelectElement;
@@ -874,7 +881,12 @@ export async function handleSortClick() {
     sortOrder = false;
   }
   const docs = await fetchSort(colName, fieldName, sortOrder);
-  if (docs) populateDocuments(docs);
+  if (docs) {
+    const fields = getFieldNamesFromDocuments(docs);
+    populateFields(fields);
+    populateDocuments(docs);
+    populateHeader();
+  }
 }
 
 /**
@@ -883,7 +895,7 @@ export async function handleSortClick() {
  */
 export async function handleFilterClick() {
   const colName = getActiveCollectionName();
-  const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;
+  const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLInputElement;
   const fieldName = fieldsSelectorFilter.value;
   checkFieldBox(fieldName);
   const startValueInputBox = document.getElementById('filter-start-value-input-box') as HTMLInputElement;
@@ -891,7 +903,12 @@ export async function handleFilterClick() {
   const endValueInputBox = document.getElementById('filter-end-value-input-box') as HTMLInputElement;
   const endValue = stringToValue(endValueInputBox.value);
   const docs = await fetchFilter(colName, fieldName, startValue, endValue);
-  if (docs) populateDocuments(docs);
+  if (docs) {
+    const fields = getFieldNamesFromDocuments(docs);
+    populateFields(fields);
+    populateDocuments(docs);
+    populateHeader();
+  }
 }
 
 /**
@@ -946,8 +963,8 @@ export async function handleJoinClick() {
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
   const colName1 = collectionSelector1.value;
   const colName2 = collectionSelector2.value;
-  const fieldSelector1 = document.getElementById('field-selector-join-1') as HTMLSelectElement;
-  const fieldSelector2 = document.getElementById('field-selector-join-2') as HTMLSelectElement;
+  const fieldSelector1 = document.getElementById('field-selector-join-1') as HTMLInputElement;
+  const fieldSelector2 = document.getElementById('field-selector-join-2') as HTMLInputElement;
   const fieldName1 = fieldSelector1.value;
   const fieldName2 = fieldSelector2.value;
   const docs = await fetchJoin(colName1, colName2, fieldName1, fieldName2);
@@ -963,9 +980,9 @@ export async function handleJoinClick() {
 export async function handleGroupClick() {
   const collectionSelector = document.getElementById('group-collection-selector') as HTMLSelectElement;
   const colName = collectionSelector.value;
-  const fieldSelector1 = document.getElementById('field-selector-group-1') as HTMLSelectElement;
+  const fieldSelector1 = document.getElementById('field-selector-group-1') as HTMLInputElement;
   const fieldName1 = fieldSelector1.value;
-  const fieldSelector2 = document.getElementById('field-selector-group-2') as HTMLSelectElement;
+  const fieldSelector2 = document.getElementById('field-selector-group-2') as HTMLInputElement;
   const fieldName2 = fieldSelector2.value;
   const operatorSelectBox = document.getElementById('operator-selector') as HTMLSelectElement;
   const operator = operatorSelectBox.value;
