@@ -564,8 +564,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey | undefined =
-      startValue !== undefined ? { value: startValue, id: sortOrder ? false : '\uFFFF' } : undefined;
+    const btreeKey: FieldBTreeKey | undefined = startValue
+      ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
+      : undefined;
     try {
       globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
       const document = await globalCursor.retrieveDocument();
