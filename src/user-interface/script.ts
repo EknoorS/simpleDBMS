@@ -14,7 +14,9 @@ import {
   handleCollectionSelectorChange,
   handleJoinClick,
   handleGroupClick,
+  handleCollectionClick,
 } from './html-populators.mjs';
+import { getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved } from './html-util.mjs';
 
 /**
@@ -109,6 +111,18 @@ async function main() {
     void (async () => {
       await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
       await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
+    })();
+  });
+
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.addEventListener('mousedown', () => {
+    void (async () => {
+      const colName = getActiveCollectionName();
+      const documents = await fetchDocumentsFromCollection(colName);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        handleCollectionClick(documents, fields);
+      }
     })();
   });
 }

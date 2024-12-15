@@ -75,13 +75,7 @@ export function populateCollection(colName: string) {
   button.setAttribute('active', 'false');
   button.innerHTML = colName;
   button.addEventListener('mousedown', () => {
-    void (async () => {
-      const documents = await fetchDocumentsFromCollection(colName);
-      if (documents) {
-        const fields = getFieldNamesFromDocuments(documents);
-        handleCollectionClick(button, documents, fields);
-      }
-    })();
+    activateCollection(colName);
   });
 
   const renameDoc = document.createElement('button');
@@ -580,9 +574,13 @@ export function populateEditCollection(colName: string, li: HTMLElement) {
       console.log(newColName);
       const newColNameOrVoid = await fetchRenameCollection(colName, newColName);
       if (newColNameOrVoid) {
+        const oldActiveColName = getActiveCollectionName();
         const colHTMLEl = document.getElementById('collections') as HTMLUListElement;
         colHTMLEl.removeChild(li);
         populateCollection(newColNameOrVoid);
+        if (oldActiveColName === colName) {
+          activateCollection(newColNameOrVoid);
+        }
         signalChange();
         closePopup();
       }
@@ -801,18 +799,7 @@ export function populateAddDocument(): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(
-  element: HTMLButtonElement,
-  documents: Array<Array<Field>>,
-  fields: string[],
-): void {
-  const collectionsDiv = document.getElementById('collections') as HTMLUListElement;
-  Array.from(collectionsDiv.getElementsByTagName('li')).forEach((listItem) => {
-    const button = listItem.getElementsByTagName('button')[0];
-    button.setAttribute('active', 'false');
-  });
-  element.setAttribute('active', 'true');
-
+export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
   populateFields(fields);
   updateView(documents);
 }

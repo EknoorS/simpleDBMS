@@ -251,6 +251,8 @@ export function activateCollection(colName: string) {
     const buttonColName = button.getAttribute('data-collection');
     if (buttonColName === colName) {
       button.setAttribute('active', 'true');
+    } else {
+      button.setAttribute('active', 'false');
     }
   });
 }
