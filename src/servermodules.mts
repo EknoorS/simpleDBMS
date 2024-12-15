@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 2024-12-11
+// @date 2024-12-15
 
 import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
@@ -289,6 +289,20 @@ export async function joinOnTraversables(
   return joinedCollection;
 }
 
+/**
+ * Group together all documents in a collection with the same value for a given traversable field, and calculate
+ * the MIN, MAX, COUNT or SUM for another field for each group
+ * @param db The database in which to perform the grouping
+ * @param collectionName The name of the collection on which to perform the grouping
+ * @param groupFieldName The name of the traversable field by which documents will be grouped together
+ * @param operateFieldName The name of the field on which the operation will be applied to calculate a value for each group
+ * @param operation The name of the operation which will be applied on the operateField of each group. Options:
+ * "MAX": determine the largest number, ignoring strings and bools
+ * "MIN": determine the smallest number, ignoring strings and bools
+ * "COUNT: determine the amount of documents for which the operateField has a value
+ * "SUM": determine the sum of all numbers, ignoring strings and bools
+ * @returns An array of documents representing the different groups, id is set to the group's value, and a second field contains the operation result
+ */
 export async function groupOnTraversable(
   db: Database,
   collectionName: string,
@@ -365,6 +379,20 @@ export async function groupOnTraversable(
   return groupedCollection;
 }
 
+/**
+ * Group together all documents in a collection with the same value for a given non-traversable field, and calculate
+ * the MIN, MAX, COUNT or SUM for another field for each group
+ * @param db The database in which to perform the grouping
+ * @param collectionName The name of the collection on which to perform the grouping
+ * @param groupFieldName The name of the non-traversable field by which documents will be grouped together
+ * @param operateFieldName The name of the field on which the operation will be applied to calculate a value for each group
+ * @param operation The name of the operation which will be applied on the operateField of each group. Options:
+ * "MAX": determine the largest number, ignoring strings and bools
+ * "MIN": determine the smallest number, ignoring strings and bools
+ * "COUNT: determine the amount of documents for which the operateField has a value
+ * "SUM": determine the sum of all numbers, ignoring strings and bools
+ * @returns An array of documents representing the different groups, id is set to the group's value, and a second field contains the operation result
+ */
 export async function groupOnNonTraversable(
   db: Database,
   collectionName: string,
@@ -471,7 +499,7 @@ export function joinDocumentsOn(
     if (sourceDoc.has(targetField[0])) {
       let newSourceFieldName = sourceCollName + '-' + targetField[0];
       let newTargetFieldName = targetCollName + '-' + targetField[0];
-      while (resultDoc.has(newSourceFieldName) || resultDoc.has(newTargetFieldName)) {
+      while (sourceDoc.has(newSourceFieldName)) {
         newSourceFieldName += '_2';
         newTargetFieldName += '_2';
       }
@@ -480,15 +508,15 @@ export function joinDocumentsOn(
       resultEntryFieldName = newTargetFieldName;
     } else {
       while (resultDoc.has(resultEntryFieldName)) {
-        resultEntryFieldName += '_2';
+        resultEntryFieldName = targetCollName + '-' + resultEntryFieldName;
       }
     }
     resultDoc.set(resultEntryFieldName, targetField[1]);
   }
   for (const sourceField of sourceDoc) {
     let resultEntryFieldName = sourceField[0];
-    while (resultDoc.has(sourceField[0])) {
-      resultEntryFieldName += '_2';
+    while (resultDoc.has(resultEntryFieldName)) {
+      resultEntryFieldName = sourceCollName + '-' + resultEntryFieldName;
     }
     resultDoc.set(resultEntryFieldName, sourceField[1]);
   }
@@ -551,7 +579,7 @@ export async function getJoinFieldNames(
     if (sourceFieldNames.has(targetName)) {
       let newSourceFieldName = sourceCollectionName + '-' + targetName;
       let newTargetFieldName = targetCollectionName + '-' + targetName;
-      while (resultFieldNames.has(newSourceFieldName) || resultFieldNames.has(newTargetFieldName)) {
+      while (sourceFieldNames.has(newSourceFieldName)) {
         newSourceFieldName += '_2';
         newTargetFieldName += '_2';
       }
@@ -560,15 +588,15 @@ export async function getJoinFieldNames(
       resultEntryFieldName = newTargetFieldName;
     } else {
       while (resultFieldNames.has(resultEntryFieldName)) {
-        resultEntryFieldName += '_2';
+        resultEntryFieldName = targetCollectionName + '-' + resultEntryFieldName;
       }
     }
     resultFieldNames.add(resultEntryFieldName);
   }
   for (const sourceName of sourceFieldNames) {
     let resultEntryFieldName = sourceName;
-    while (resultFieldNames.has(sourceName)) {
-      resultEntryFieldName += '_2';
+    while (resultFieldNames.has(resultEntryFieldName)) {
+      resultEntryFieldName = sourceCollectionName + '-' + resultEntryFieldName;
     }
     resultFieldNames.add(resultEntryFieldName);
   }
@@ -581,7 +609,7 @@ export async function getJoinFieldNames(
  * alphabetically, numbers in size, and true > false. Outputs a positive number
  * if v1 > v2, a negative number if v1 < v2, and 0 if v1 === v2
  */
-function compareValues(v1: Value, v2: Value): number {
+export function compareValues(v1: Value, v2: Value | Buffer): number {
   if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
   else if (typeof v1 === 'number')
     return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
