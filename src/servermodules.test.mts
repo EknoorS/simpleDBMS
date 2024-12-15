@@ -214,7 +214,7 @@ describe('test joining', () => {
   it('joining documents with other equally named fields present should rename both fields', () => {
     const joinMap = new Map<string, string>();
     joinMap.set('id', 'pid');
-    const joinedDoc = servermodules.joinDocumentsOn(
+    const joinedDoc1 = servermodules.joinDocumentsOn(
       personDoc1,
       createDocument(createField('age', 25), createField('id', 1)),
       'people',
@@ -223,13 +223,135 @@ describe('test joining', () => {
     );
     expect(
       documentsEqual(
-        joinedDoc,
+        joinedDoc1,
         createDocument(
           createField('id', 'Alice'),
           createField('pid/id', 1),
           createField('people-age', 30),
           createField('ages-age', 25),
         ),
+      ),
+    ).toBeTruthy();
+  });
+
+  it('joining documents naming edge cases', () => {
+    const doc1 = createDocument(
+      createField('id', 1),
+      createField('val1', 1),
+      createField('val1/val2', 10),
+      createField('sharedField', 9),
+    );
+    const doc2 = createDocument(
+      createField('id', 2),
+      createField('val2', 1),
+      createField('sharedField', 10),
+      createField('coll2-sharedField', 20),
+      createField('coll1-sharedField_2', 11),
+    );
+
+    const joinedDoc2 = servermodules.joinDocumentsOn(
+      doc1,
+      doc2,
+      'coll1',
+      'coll2',
+      new Map<string, string>([['val2', 'val1']]),
+    );
+
+    expect(
+      documentsEqual(
+        joinedDoc2,
+        createDocument(
+          createField('id', '1 - 2'),
+          createField('val1/val2', 1),
+          createField('coll1-val1/val2', 10),
+          createField('coll1-sharedField_2', 9),
+          createField('coll2-sharedField_2', 10),
+          createField('coll2-sharedField', 20),
+          createField('coll2-coll1-sharedField_2', 11),
+        ),
+      ),
+    ).toBeTruthy();
+  });
+
+  it('getting join collection names', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+
+    await db.createEmptyCollection('coll1');
+    await db.createEmptyCollection('coll2');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('coll1-val3', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 5)), 'coll1');
+
+    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2');
+
+    const result = await servermodules.getJoinFieldNames(
+      db,
+      'coll1',
+      'coll2',
+      new Map<string, string>([['val2', 'val1']]),
+    );
+    const expected = new Set<string>(['id', 'val1/val2', 'coll1-val3', 'coll2-val3', 'coll1-coll1-val3']);
+    expect(eqSetStrings(expected, result)).toBeTruthy();
+  });
+
+  it('getting join collection names edge cases', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+
+    await db.createEmptyCollection('coll1');
+    await db.createEmptyCollection('coll2');
+
+    await db.createDocument(
+      createDocument(
+        createField('id', 1),
+        createField('val1', 1),
+        createField('val1/val2', 10),
+        createField('sharedField', 9),
+      ),
+      'coll1',
+    );
+    await db.createDocument(
+      createDocument(
+        createField('id', 2),
+        createField('val2', 1),
+        createField('sharedField', 10),
+        createField('coll2-sharedField', 20),
+        createField('coll1-sharedField_2', 11),
+      ),
+      'coll2',
+    );
+
+    const result = await servermodules.getJoinFieldNames(
+      db,
+      'coll1',
+      'coll2',
+      new Map<string, string>([['val2', 'val1']]),
+    );
+    const expected = new Set<string>([
+      'id',
+      'val1/val2',
+      'coll1-val1/val2',
+      'coll1-sharedField_2',
+      'coll2-sharedField_2',
+      'coll2-sharedField',
+      'coll2-coll1-sharedField_2',
+    ]);
+    expect(eqSetStrings(expected, result)).toBeTruthy();
+
+    await db.createEmptyCollection('coll3');
+    await db.createEmptyCollection('coll4');
+    await db.createDocument(createDocument(createField('id', 1)), 'coll3');
+    await db.createDocument(createDocument(createField('id', 1)), 'coll4');
+    expect(
+      eqSetStrings(
+        new Set<string>(['id']),
+        await servermodules.getJoinFieldNames(db, 'coll3', 'coll4', new Map<string, string>([['id', 'id']])),
       ),
     ).toBeTruthy();
   });
@@ -570,33 +692,6 @@ describe('test joining', () => {
     );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
-  });
-
-  it('getting join collection names', async () => {
-    const setup = await setupDatabase();
-    const db = setup.database;
-
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
-
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 4), createField('coll1-val3', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 5)), 'coll1');
-
-    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2');
-
-    const result = await servermodules.getJoinFieldNames(
-      db,
-      'coll1',
-      'coll2',
-      new Map<string, string>([['val2', 'val1']]),
-    );
-    const expected = new Set<string>(['id', 'val1/val2', 'coll1-val3', 'coll2-val3', 'coll1-val3_2']);
-    expect(eqSetStrings(expected, result)).toBeTruthy();
   });
 
   it('error when given non-existent collection', async () => {
@@ -1076,6 +1171,25 @@ describe('test filtering', async () => {
     );
     expect(filteredNonTraversable).toHaveLength(1);
     expect(documentsEqual(filteredNonTraversable.at(0) as Document, doc1)).toBeTruthy();
+  });
+
+  it('value comparison', () => {
+    expect(servermodules.compareValues(false, false)).toEqual(0);
+    expect(servermodules.compareValues(false, true)).toBeLessThan(0);
+    expect(servermodules.compareValues(false, 5)).toBeLessThan(0);
+    expect(servermodules.compareValues(false, 'a')).toBeLessThan(0);
+
+    expect(servermodules.compareValues(4, true)).toBeGreaterThan(0);
+    expect(servermodules.compareValues(4, 4)).toBe(0);
+    expect(servermodules.compareValues(4, 5)).toBeLessThan(0);
+    expect(servermodules.compareValues(4, 'a')).toBeLessThan(0);
+
+    expect(servermodules.compareValues('b', true)).toBeGreaterThan(0);
+    expect(servermodules.compareValues('b', 5)).toBeGreaterThan(0);
+    expect(servermodules.compareValues('b', 'a')).toBeGreaterThan(0);
+    expect(servermodules.compareValues('b', 'b')).toBe(0);
+
+    expect(servermodules.compareValues(5, Buffer.alloc(5))).toBeGreaterThan(0);
   });
 });
 

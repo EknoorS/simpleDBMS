@@ -471,24 +471,24 @@ export function joinDocumentsOn(
     if (sourceDoc.has(targetField[0])) {
       let newSourceFieldName = sourceCollName + '-' + targetField[0];
       let newTargetFieldName = targetCollName + '-' + targetField[0];
-      while (resultDoc.has(newSourceFieldName) || resultDoc.has(newTargetFieldName)) {
-        newSourceFieldName += '_2';
-        newTargetFieldName += '_2';
+      while(sourceDoc.has(newSourceFieldName)){
+        newSourceFieldName += "_2";
+        newTargetFieldName += "_2";
       }
       sourceDoc.set(newSourceFieldName, sourceDoc.get(targetField[0]) as Value);
       sourceDoc.delete(targetField[0]);
       resultEntryFieldName = newTargetFieldName;
     } else {
       while (resultDoc.has(resultEntryFieldName)) {
-        resultEntryFieldName += '_2';
+        resultEntryFieldName = targetCollName + '-' + resultEntryFieldName;
       }
     }
     resultDoc.set(resultEntryFieldName, targetField[1]);
   }
   for (const sourceField of sourceDoc) {
     let resultEntryFieldName = sourceField[0];
-    while (resultDoc.has(sourceField[0])) {
-      resultEntryFieldName += '_2';
+    while (resultDoc.has(resultEntryFieldName)) {
+      resultEntryFieldName = sourceCollName + '-' + resultEntryFieldName;
     }
     resultDoc.set(resultEntryFieldName, sourceField[1]);
   }
@@ -551,24 +551,24 @@ export async function getJoinFieldNames(
     if (sourceFieldNames.has(targetName)) {
       let newSourceFieldName = sourceCollectionName + '-' + targetName;
       let newTargetFieldName = targetCollectionName + '-' + targetName;
-      while (resultFieldNames.has(newSourceFieldName) || resultFieldNames.has(newTargetFieldName)) {
-        newSourceFieldName += '_2';
-        newTargetFieldName += '_2';
+      while(sourceFieldNames.has(newSourceFieldName)) {
+        newSourceFieldName += "_2";
+        newTargetFieldName += "_2";
       }
       sourceFieldNames.delete(targetName);
       sourceFieldNames.add(newSourceFieldName);
       resultEntryFieldName = newTargetFieldName;
     } else {
       while (resultFieldNames.has(resultEntryFieldName)) {
-        resultEntryFieldName += '_2';
+        resultEntryFieldName = targetCollectionName + '-' + resultEntryFieldName;
       }
     }
     resultFieldNames.add(resultEntryFieldName);
   }
   for (const sourceName of sourceFieldNames) {
     let resultEntryFieldName = sourceName;
-    while (resultFieldNames.has(sourceName)) {
-      resultEntryFieldName += '_2';
+    while (resultFieldNames.has(resultEntryFieldName)) {
+      resultEntryFieldName = sourceCollectionName + '-' + resultEntryFieldName;
     }
     resultFieldNames.add(resultEntryFieldName);
   }
@@ -581,7 +581,7 @@ export async function getJoinFieldNames(
  * alphabetically, numbers in size, and true > false. Outputs a positive number
  * if v1 > v2, a negative number if v1 < v2, and 0 if v1 === v2
  */
-function compareValues(v1: Value, v2: Value): number {
+export function compareValues(v1: Value, v2: Value | Buffer): number {
   if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
   else if (typeof v1 === 'number')
     return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
