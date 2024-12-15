@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 2024-12-11
+// @date 2024-12-15
 
 import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
@@ -289,6 +289,20 @@ export async function joinOnTraversables(
   return joinedCollection;
 }
 
+/**
+ * Group together all documents in a collection with the same value for a given traversable field, and calculate
+ * the MIN, MAX, COUNT or SUM for another field for each group
+ * @param db The database in which to perform the grouping
+ * @param collectionName The name of the collection on which to perform the grouping
+ * @param groupFieldName The name of the traversable field by which documents will be grouped together
+ * @param operateFieldName The name of the field on which the operation will be applied to calculate a value for each group
+ * @param operation The name of the operation which will be applied on the operateField of each group. Options:
+ * "MAX": determine the largest number, ignoring strings and bools
+ * "MIN": determine the smallest number, ignoring strings and bools
+ * "COUNT: determine the amount of documents for which the operateField has a value
+ * "SUM": determine the sum of all numbers, ignoring strings and bools
+ * @returns An array of documents representing the different groups, id is set to the group's value, and a second field contains the operation result
+ */
 export async function groupOnTraversable(
   db: Database,
   collectionName: string,
@@ -365,6 +379,20 @@ export async function groupOnTraversable(
   return groupedCollection;
 }
 
+/**
+ * Group together all documents in a collection with the same value for a given non-traversable field, and calculate
+ * the MIN, MAX, COUNT or SUM for another field for each group
+ * @param db The database in which to perform the grouping
+ * @param collectionName The name of the collection on which to perform the grouping
+ * @param groupFieldName The name of the non-traversable field by which documents will be grouped together
+ * @param operateFieldName The name of the field on which the operation will be applied to calculate a value for each group
+ * @param operation The name of the operation which will be applied on the operateField of each group. Options:
+ * "MAX": determine the largest number, ignoring strings and bools
+ * "MIN": determine the smallest number, ignoring strings and bools
+ * "COUNT: determine the amount of documents for which the operateField has a value
+ * "SUM": determine the sum of all numbers, ignoring strings and bools
+ * @returns An array of documents representing the different groups, id is set to the group's value, and a second field contains the operation result
+ */
 export async function groupOnNonTraversable(
   db: Database,
   collectionName: string,
