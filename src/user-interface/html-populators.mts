@@ -980,8 +980,8 @@ export async function handleGroupClick() {
   const fieldName1 = fieldSelector1.value;
   const fieldSelector2 = document.getElementById('field-selector-group-2') as HTMLSelectElement;
   const fieldName2 = fieldSelector2.value;
-  const operatorInputBox = document.getElementById('operator-input-box') as HTMLInputElement;
-  const operator = operatorInputBox.value;
+  const operatorSelectBox = document.getElementById('operator-selector') as HTMLSelectElement;
+  const operator = operatorSelectBox.value;
   if (fieldName1 === fieldName2) {
     AlertUser('Message', 'Cannot group and operate on the same field');
   } else if (!(operator === 'MIN' || operator === 'MAX' || operator === 'SUM' || operator === 'COUNT')) {
