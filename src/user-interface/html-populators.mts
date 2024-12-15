@@ -328,7 +328,7 @@ export function populateDocuments(documents: Array<Array<Field>>): void {
  * @param documentList a list for all documents
  * @param doc the document
  */
-export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>): void {
+export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>, iterating: boolean = false): void {
   const div = document.createElement('div');
   div.className = 'document';
   getVisibleFields().forEach((fieldName) => {
@@ -344,7 +344,7 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
     }
   });
   const buttonsDiv = document.createElement('div');
-  populateDocumentButtons(doc, div, buttonsDiv, documentList);
+  populateDocumentButtons(doc, div, buttonsDiv, documentList, iterating);
   documentList.appendChild(div);
 }
 
@@ -461,7 +461,7 @@ export function populateAddCollection(): void {
  * @param doc the document to be changed
  * @param docDiv the container in which the document is represented
  */
-export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement): void {
+export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, iterating: boolean = false): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -540,7 +540,9 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement):
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
       updateDocumentFields(docDiv, newDoc);
       signalChange();
-      await updateFields();
+      if (!iterating) {
+        await updateFields();
+      }
       closePopup();
     })();
   });
@@ -678,6 +680,7 @@ export function populateDocumentButtons(
   docDiv: HTMLDivElement,
   buttonsDiv: HTMLDivElement,
   documentList: HTMLDivElement,
+  iterating: boolean = false,
 ): void {
   buttonsDiv.innerHTML = '';
   const editDoc = document.createElement('button');
@@ -685,7 +688,7 @@ export function populateDocumentButtons(
   editDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
   editDoc.addEventListener('mousedown', () => {
     openPopup();
-    populateEditDocument(doc, docDiv);
+    populateEditDocument(doc, docDiv, iterating);
   });
   buttonsDiv.appendChild(editDoc);
   buttonsDiv.classList.add('document-button-container');
@@ -698,7 +701,9 @@ export function populateDocumentButtons(
       documentList.removeChild(docDiv);
       signalChange();
       await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
-      await updateFields();
+      if (!iterating) {
+        await updateFields();
+      }
     })();
   });
   buttonsDiv.appendChild(deleteDoc);
@@ -833,7 +838,7 @@ export async function handleIterateClick() {
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
     populateFields(fields);
-    populateDocument(documentList, doc);
+    populateDocument(documentList, doc, true);
     populateHeader();
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
     fieldsDiv.innerHTML = '';
@@ -848,7 +853,7 @@ export async function handleIterateClick() {
           const fields = getFieldNamesFromDocuments([doc]);
           populateFields(fields);
           documentList.innerHTML = '';
-          populateDocument(documentList, doc);
+          populateDocument(documentList, doc, true);
           const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
           fieldsDiv.innerHTML = '';
         } else {
