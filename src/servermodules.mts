@@ -471,9 +471,9 @@ export function joinDocumentsOn(
     if (sourceDoc.has(targetField[0])) {
       let newSourceFieldName = sourceCollName + '-' + targetField[0];
       let newTargetFieldName = targetCollName + '-' + targetField[0];
-      while(sourceDoc.has(newSourceFieldName)){
-        newSourceFieldName += "_2";
-        newTargetFieldName += "_2";
+      while (sourceDoc.has(newSourceFieldName)) {
+        newSourceFieldName += '_2';
+        newTargetFieldName += '_2';
       }
       sourceDoc.set(newSourceFieldName, sourceDoc.get(targetField[0]) as Value);
       sourceDoc.delete(targetField[0]);
@@ -551,9 +551,9 @@ export async function getJoinFieldNames(
     if (sourceFieldNames.has(targetName)) {
       let newSourceFieldName = sourceCollectionName + '-' + targetName;
       let newTargetFieldName = targetCollectionName + '-' + targetName;
-      while(sourceFieldNames.has(newSourceFieldName)) {
-        newSourceFieldName += "_2";
-        newTargetFieldName += "_2";
+      while (sourceFieldNames.has(newSourceFieldName)) {
+        newSourceFieldName += '_2';
+        newTargetFieldName += '_2';
       }
       sourceFieldNames.delete(targetName);
       sourceFieldNames.add(newSourceFieldName);
