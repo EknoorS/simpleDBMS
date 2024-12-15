@@ -1,3 +1,4 @@
+/* c8 ignore start browser */
 // @author Arnaud Vauterin
 // @date 2024-12-2
 
@@ -8,8 +9,14 @@ import {
   openPopup,
   updateView,
   handleIterateClick,
+  handleSortClick,
+  handleFilterClick,
+  handleJoinClick,
+  handleGroupClick,
+  handleCollectionClick,
 } from './html-populators.mjs';
-import { getActiveCollectionName } from './html-util.mjs';
+import { getFieldNamesFromDocuments } from './html-util.mjs';
+import { getActiveCollectionName, signalChangeSaved } from './html-util.mjs';
 
 /**
  * Main function to be run by html
@@ -22,6 +29,7 @@ async function main() {
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
       await fetchCommit();
+      signalChangeSaved();
     })();
   });
   navbar.appendChild(commitButton);
@@ -29,17 +37,19 @@ async function main() {
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
     const activeColName = getActiveCollectionName();
-    void (async () => {
-      const documents = await fetchDocumentsFromCollection(activeColName);
-      if (documents) {
-        updateView(documents);
-      }
-    })();
+    if (!document.getElementById('next-button')) {
+      void (async () => {
+        const documents = await fetchDocumentsFromCollection(activeColName);
+        if (documents) {
+          updateView(documents);
+        }
+      })();
+    }
   });
 
   const collections = await fetchCollectionNames();
   if (collections) {
-    populateCollections(collections);
+    await populateCollections(collections);
   }
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
@@ -52,6 +62,68 @@ async function main() {
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
       await handleIterateClick();
+    })();
+  });
+
+  const sortButton = document.getElementById('sort-button') as HTMLInputElement;
+  sortButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleSortClick();
+    })();
+  });
+
+  const filterButton = document.getElementById('filter-button') as HTMLInputElement;
+  filterButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleFilterClick();
+    })();
+  });
+
+  const joinButton = document.getElementById('join-button') as HTMLInputElement;
+  joinButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleJoinClick();
+    })();
+  });
+
+  const groupButton = document.getElementById('group-button') as HTMLInputElement;
+  groupButton.addEventListener('mousedown', () => {
+    void (async () => {
+      await handleGroupClick();
+    })();
+  });
+
+  /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
+  collectionSelector1.addEventListener('change', () => {
+    void (async () => {
+      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
+    })();
+  });
+
+  const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
+  collectionSelector2.addEventListener('change', () => {
+    void (async () => {
+      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
+    })();
+  });
+
+  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
+  collectionSelector3.addEventListener('change', () => {
+    void (async () => {
+      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
+      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
+    })();
+  });*/
+
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.addEventListener('mousedown', () => {
+    void (async () => {
+      const colName = getActiveCollectionName();
+      const documents = await fetchDocumentsFromCollection(colName);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        handleCollectionClick(documents, fields);
+      }
     })();
   });
 }

@@ -121,6 +121,9 @@ export class Database {
    * @param newCollectionName the new name of the collection
    */
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
+    // check wether new name is already in use
+    if ((await this.getCollectionNames()).has(newCollectionName))
+      throw Error('The new name collection name is already occupied!');
     this.validateCollectionName(newCollectionName);
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
@@ -138,17 +141,11 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    let bool = false;
-    if (document.has('size')) {
-      console.log(document);
-      bool = true;
-    }
     if (!document.has('id')) {
       throw new Error('Document must contain an "id" field.');
     }
     let keys = document.keys();
     for (const key of keys) {
-      if (bool) console.log(key);
       this.validateFieldName(key);
       this.validateFieldValue(document.get(key)!);
     }
@@ -400,7 +397,7 @@ export class Database {
         const serializedDocument = JSON.stringify([...document]) + '\x00';
         this.validateLengthSerializedDocument(serializedDocument);
         await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
-      } /* c8 ignore next 3 unreachable*/ else {
+      } /* c8 ignore next 4 unreachable*/ else {
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );
@@ -660,7 +657,6 @@ export class Database {
     if (endi === -1) throw new Error('Invalid document format: Missing null terminator');
     const sector = buf.toString(undefined, 0, endi);
     const result = new Map<string, Value>(JSON.parse(sector) as [string, Value][]) as Document;
-    if (result.size < 10) console.log(result);
     return result;
   }
   /**
