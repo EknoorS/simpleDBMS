@@ -14,7 +14,6 @@ import {
   type deleteDocumentRequest,
   type deleteFieldRequest,
   type deleteFieldResponse,
-  type errorResponse,
   type filterRequest,
   type getDocumentRequest,
   type getDocumentResponse,
@@ -747,7 +746,7 @@ describe.sequential('API Endpoints', () => {
     });
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(true);
-    console.log(serverRes.result);
+    //console.log(serverRes.result);
     expect(serverRes.result).toContainEqual([
       { name: 'department/dept', value: 'Engineering' },
       { name: 'name', value: 'Bob' },
@@ -929,7 +928,7 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: 'grade',
       operator: 'MAX',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    //console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -939,7 +938,7 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
-    console.log(serverResponse.result);
+    //console.log(serverResponse.result);
     expect(serverResponse.result![0][1].value).toBe(9);
   });
 
@@ -950,7 +949,7 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    //console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1027,7 +1026,7 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: '_grade',
       operator: 'MAX',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    //console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1037,7 +1036,7 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
-    console.log(serverResponse.result);
+    //console.log(serverResponse.result);
     expect(serverResponse.result![0][1].value).toBe(9);
   });
 });
@@ -1187,8 +1186,8 @@ describe.sequential('API Endpoints Errors', () => {
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as errorResponse;
-    console.log('YOOOOOOOO', serverResponse.message);
+    //const serverResponse = (await response.json()) as errorResponse;
+    //console.log('YOOOOOOOO', serverResponse.message);
   });
 
   it('error deleting a non-existing collection', async () => {
@@ -1306,7 +1305,7 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: undefined as unknown as string,
       operator: 'MAX',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
+    //console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1347,16 +1346,16 @@ describe.sequential('API Endpoints Errors', () => {
 
 describe.sequential('start and stop server', () => {
   it('should start and handle server shutdown gracefully', async () => {
-    const close = await startServer(mockfile, false).catch((error) => {
+    void (await startServer(mockfile, false).catch((error) => {
       console.error('Error while trying to start server in server.test.ts:', error);
       throw error;
-    });
+    }));
 
     // Simulate Ctrl+C by emitting SIGINT
     process.emit('SIGINT');
 
     // Optionally, wait a bit to allow shutdown logic to complete
     await new Promise((resolve) => setTimeout(resolve, 100));
-    console.log(close);
+    //console.log(close);
   });
 });

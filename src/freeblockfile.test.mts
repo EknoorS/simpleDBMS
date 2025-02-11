@@ -2,11 +2,11 @@
 // @date 2024-12-7
 
 import { describe, expect, test } from 'vitest';
-import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
+import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import { MockFile } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 
-describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
+describe.each([PageTableFile])('BlockFile', (c) => {
   describe(c.name, () => {
     // Read Write Commit Alloc Free
     test('block 0 rwc', async () => {
@@ -296,13 +296,12 @@ describe('PageTableFile', () => {
     await blockFile.commit();
   });
   test('Multiblock allocation, stressed', async () => {
-    const debug: number = -1;
+    const debug: number = 0;
     const mockFile = new MockFile();
     await mockFile.open();
     const blockFile = await PageTableFile.open(mockFile, debug, 32);
     const N = 5;
-    await blockFile.alloc(undefined, false, 32 * 5);
-    await blockFile.alloc(undefined, false, 32 * 10);
+    for (let i = 4; i < 64; i += 5) await blockFile.alloc(undefined, false, 32 * i);
 
     const a0 = await blockFile.alloc(32 * 5, false);
     const l: string[] = [];
