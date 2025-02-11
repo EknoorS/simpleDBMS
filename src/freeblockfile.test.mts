@@ -150,9 +150,7 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       // Operations on multiple blocks / across block boudaries are not allowed
       const mockFile = new MockFile();
       await mockFile.open();
-      let blockFile = await c.open(mockFile, 0);
-      await expect(() => blockFile.alloc(BLOCK_SIZE + 1)).rejects.toThrow();
-      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
+      let blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
       expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
       await expect(() => blockFile.read(0, BLOCK_SIZE + 1)).rejects.toThrow();
       blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
@@ -276,6 +274,49 @@ describe('PageTableFile', () => {
     await blockFile.commit();
     await blockFile.commit();
     await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 }); // Space efficient after second commit
+  });
+  test('Multiblock allocation', async () => {
+    const debug: number = 0;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    const N = 5;
+    const a0 = await blockFile.alloc(32 * 5, false);
+    const l: string[] = [];
+    for (let i = 0; i < N; i++) {
+      l.push(`${i}`);
+      await blockFile.write(a0 + i * 32, Buffer.from(l[i]) as ByteString);
+    }
+    await blockFile.commit();
+    for (let i = 0; i < N; i++) {
+      const res1 = await blockFile.read(a0 + i * 32, l[i].length);
+      expect(res1.toString()).toEqual(l[i]);
+      await blockFile.free(a0 + i * 32);
+    }
+    await blockFile.commit();
+  });
+  test('Multiblock allocation, stressed', async () => {
+    const debug: number = -1;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    const N = 5;
+    await blockFile.alloc(undefined, false, 32 * 5);
+    await blockFile.alloc(undefined, false, 32 * 10);
+
+    const a0 = await blockFile.alloc(32 * 5, false);
+    const l: string[] = [];
+    for (let i = 0; i < N; i++) {
+      l.push(`${i}`);
+      await blockFile.write(a0 + i * 32, Buffer.from(l[i]) as ByteString);
+    }
+    await blockFile.commit();
+    for (let i = 0; i < N; i++) {
+      const res1 = await blockFile.read(a0 + i * 32, l[i].length);
+      expect(res1.toString()).toEqual(l[i]);
+      await blockFile.free(a0 + i * 32);
+    }
+    await blockFile.commit();
   });
   test('space efficiency nightmare scenario', async () => {
     // 1. Filled, commited => first 455 blocks not writable
