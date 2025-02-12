@@ -5,6 +5,7 @@ stages:
   - coverage
   - lint
   - prettier-check
+  - checkin-check
 
 cache:
   paths:
@@ -32,3 +33,8 @@ prettier-check:
   stage: prettier-check
   script:
     - npm run prettier-check
+
+checkin-check:
+  stage: checkin-check
+  script:
+    - ! grep -r "nocheckin" src
