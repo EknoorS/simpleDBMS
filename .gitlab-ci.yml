@@ -37,4 +37,4 @@ prettier-check:
 checkin-check:
   stage: checkin-check
   script:
-    - ! grep -r "nocheckin" src
+    - (! grep -r "nocheckin" src)
