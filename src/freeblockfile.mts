@@ -1,5 +1,5 @@
 // @author Vladislav Morozov
-// @date 2024-12-7
+// @date 2025-2-12
 
 import type { ByteString } from './bytestring.mjs';
 import type { File } from './file.mjs';
