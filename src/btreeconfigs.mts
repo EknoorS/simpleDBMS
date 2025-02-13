@@ -1,11 +1,17 @@
 // @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
-// @date: 2024-12-02
+// @date: 2025-02-13
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
 import type { VirtualAddress } from './freeblockfile.mjs';
 import { pointerToBytes, bytesToPointer } from './utils.mjs';
-import { VIRTUAL_ADDRESS_LENGTH, type FieldBTreeKey, type Value, type DoubleVirtualAddress } from './simpledbms.mjs';
+import {
+  VIRTUAL_ADDRESS_LENGTH,
+  type FieldBTreeKey,
+  type Value,
+  type DoubleVirtualAddress,
+  type VirtualAddressAndLength,
+} from './simpledbms.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -153,7 +159,7 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
   }
 }
 
-export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
+export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAndLength> {
   compareKeys(key1: Value, key2: Value): number {
     const compareIds = (id1: Value, id2: Value): number => {
       if (typeof id1 === 'string') return typeof id2 === 'string' ? id1.localeCompare(id2) : 1;
@@ -182,8 +188,13 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     };
     return toBuffer(key) as ByteString;
   }
-  valueToBytes(value: VirtualAddress): ByteString {
-    return pointerToBytes(value);
+  valueToBytes(value: VirtualAddressAndLength): ByteString {
+    const pointerBytes = pointerToBytes(value.virtualAddress) as Buffer;
+    const lengthBytes = Buffer.alloc(8);
+    lengthBytes.writeDoubleLE(value.length);
+    const blocksBytes = Buffer.alloc(8);
+    blocksBytes.writeDoubleLE(value.numberOfBlocks);
+    return Buffer.concat([pointerBytes, lengthBytes, blocksBytes]) as ByteString;
   }
   bytesToKey(byteString: ByteString): [Value, number] {
     const parseBuffer = (buffer: ByteString): Value => {
@@ -226,8 +237,11 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddress> {
     const keyBuffer = byteString.subarray(0, valueEnd);
     return [parseBuffer(keyBuffer), valueEnd];
   }
-  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer.subarray(0, VIRTUAL_ADDRESS_LENGTH)), VIRTUAL_ADDRESS_LENGTH];
+  bytesToValue(startBuffer: ByteString): [VirtualAddressAndLength, number] {
+    const pointer = bytesToPointer(startBuffer.subarray(0, VIRTUAL_ADDRESS_LENGTH));
+    const length = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2).readDoubleLE();
+    const blocks = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH * 2, VIRTUAL_ADDRESS_LENGTH * 3).readDoubleLE();
+    return [{ virtualAddress: pointer, length: length, numberOfBlocks: blocks }, VIRTUAL_ADDRESS_LENGTH * 3];
   }
 }
 
