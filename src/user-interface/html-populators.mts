@@ -335,7 +335,8 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
     let documentHasField = false;
     doc.forEach((field) => {
       if (field.name === fieldName) {
-        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '">' + field.value + '</span>';
+        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
+        updateValueSpan(div.children[div.children.length - 1], field.value);
         documentHasField = true;
       }
     });
@@ -373,7 +374,8 @@ export function populateDocumentsWithAllFields(
       let documentHasField = false;
       doc.forEach((field) => {
         if (field.name === fieldName) {
-          div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '">' + field.value + '</span>';
+          div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
+          updateValueSpan(div.children[div.children.length - 1], field.value);
           documentHasField = true;
         }
       });
@@ -383,6 +385,27 @@ export function populateDocumentsWithAllFields(
     });
     documentList.append(div);
   });
+}
+
+/**
+ * This function updates the value of 1 field
+ * @param valSpan the value container
+ * @param newVal the new Value
+ */
+function updateValueSpan(valSpan: Element, newVal: Value): void {
+  while (valSpan.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
+  if (typeof newVal === 'string' && newVal[0] == '!') {
+    const img = document.createElement('img');
+    img.classList.add('field-image');
+    img.src = 'data:image;base64,' + newVal.slice(1);
+    img.onclick = () => {
+      const a = document.createElement('a');
+      a.href = img.src;
+      a.download = 'Untitled';
+      a.click();
+    };
+    valSpan.appendChild(img);
+  } else valSpan.textContent = newVal.toString(); // insert new contents
 }
 
 /**
@@ -402,7 +425,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
         if (field.name === key) newValue = field.value;
       });
       if (span.getAttribute('empty') === 'true') span.removeAttribute('empty');
-      span.textContent = newValue.toString();
+      updateValueSpan(span, newValue);
     }
   });
   const buttonsDiv = docDiv.getElementsByTagName('div')[0];
@@ -479,8 +502,49 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       fieldInput.value = field.value.toString();
       fieldInput.classList.add('field-edit-input-box');
       fieldInput.setAttribute('id', 'field-edit-input-box-' + field.name);
+
       editField.appendChild(label);
       editField.appendChild(fieldInput);
+
+      const buttonsDiv = document.createElement('div');
+      buttonsDiv.classList.add('field-edit-input-buttons-box');
+      const fileinputDiv = document.createElement('div');
+      fileinputDiv.classList.add('flex-row-center');
+      function updateFileInputDiv(div: HTMLElement, val: Value) {
+        while (div.childNodes.length > 1) div.removeChild(div.childNodes[div.childNodes.length - 1]);
+        if (typeof val === 'string' && val[0] === '!') {
+          const img = document.createElement('img');
+          img.classList.add('field-edit-image-preview');
+          img.src = 'data:image;base64,' + val.slice(1);
+          img.onclick = () => {
+            const a = document.createElement('a');
+            a.href = img.src;
+            a.download = 'Untitled';
+            a.click();
+          };
+          div.appendChild(img);
+        }
+      }
+      fieldInput.onchange = () => updateFileInputDiv(fileinputDiv, fieldInput.value);
+      const fileInputButton = document.createElement('input');
+      fileInputButton.type = 'file';
+      fileInputButton.classList.add('small-button');
+      fileInputButton.innerHTML = '<img src="images/upload.svg" id="upload-icon">';
+      fileInputButton.onchange = () => {
+        if (fileInputButton.files?.length) {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const url = reader.result as string;
+            const ss = ';base64,';
+            const start = url.indexOf(ss);
+            fieldInput.value = '!' + url.substring(start + ss.length);
+            updateFileInputDiv(fileinputDiv, fieldInput.value);
+          };
+          reader.readAsDataURL(fileInputButton.files[0]);
+        }
+      };
+      fileinputDiv.appendChild(fileInputButton);
+      updateFileInputDiv(fileinputDiv, fieldInput.value);
 
       const deleteFieldButton = document.createElement('button');
       deleteFieldButton.classList.add('small-button');
@@ -495,7 +559,9 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
           popupBody.removeChild(editField);
         })();
       });
-      editField.appendChild(deleteFieldButton);
+      buttonsDiv.appendChild(fileinputDiv);
+      buttonsDiv.appendChild(deleteFieldButton);
+      editField.appendChild(buttonsDiv);
       popupBody.appendChild(editField);
     }
   });
