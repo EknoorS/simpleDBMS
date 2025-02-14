@@ -741,18 +741,8 @@ export class Database {
   private async addressToDocument(documentAddress: VirtualAddress, length: number): Promise<Document> {
     if (length <= 0) throw new Error('Invalid document format: Length cannot be less than or equal to zero');
 
-    const buffer = Buffer.alloc(length);
-    const blocksToRead = Math.floor(length / BLOCK_SIZE);
-    for (let i = 0; i++; i < blocksToRead) {
-      const buf = await this.file.read(documentAddress + i);
-      buffer.write(buf.toString(), i * BLOCK_SIZE);
-    }
-    if (length % BLOCK_SIZE > 0) {
-      const buf = await this.file.read(documentAddress + blocksToRead, length % BLOCK_SIZE);
-      buffer.write(buf.toString(), blocksToRead * BLOCK_SIZE);
-    }
+    const buffer = await this.file.read(documentAddress, length);
 
-    /* c8 ignore next unreachable */
     const sector = buffer.toString(undefined, 0, length);
     const result = new Map<string, Value>(JSON.parse(sector) as [string, Value][]) as Document;
     return result;

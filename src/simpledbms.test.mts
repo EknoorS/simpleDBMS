@@ -616,21 +616,26 @@ describe('Database: edge cases', () => {
     await database.createDocument(document, 'collection1');
     await expect(database.addField('collection1', 1, createField('name', 'test2'))).resolves.not.toThrow();
   });
-  test('create document with length too big', async () => {
+  test('create document with length bigger than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 359; i++) document.set(i.toString(), i);
 
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+    await database.createDocument(document, 'collection1');
+    const doc = await database.getDocument(1, 'collection1');
+    for (let i = 0; i < 359; i++) expect(doc?.get(i.toString())).toEqual(i);
   });
-  test('add field to document makes document too big', async () => {
+  test('add field to document makes document bigger than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-    await expect(database.addField('collection1', 1, { name: 'tooMuch', value: 'tooMuch' })).rejects.toThrow();
+    const field = { name: 'tooMuch', value: 'tooMuch' };
+    await database.addField('collection1', 1, field);
+    const f = await database.getField('collection1', 1, 'tooMuch');
+    expect(f).toEqual(field);
   });
   test('rename collection with wrong new name', async () => {
     await expect(database.renameCollection('collection1', '')).rejects.toThrow();
@@ -674,13 +679,15 @@ describe('Database: edge cases', () => {
     await database.createDocument(document, 'collection1');
     await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
   });
-  test('change name of field of document makes document too big', async () => {
+  test('change name of field of document makes document longer than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-    await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
+    await database.renameTraversableFields('collection1', '1', 'differentNameSameLen');
+    const f = await database.getField('collection1', 1, 'differentNameSameLen');
+    expect(f?.value).toEqual(1);
   });
   test('get document of non existing collection', async () => {
     await expect(

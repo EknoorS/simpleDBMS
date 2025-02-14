@@ -365,11 +365,35 @@ export class PageTableFile {
    * Returns the block at address, or a continuous chunk from address with specified length, which must be in one block. 0 block always exists.
    * It is not allowed to read after free.
    */
-  public async read(address: VirtualAddress, lengthInBytes?: number): Promise<ByteString> {
+  public async read(
+    address: VirtualAddress,
+    lengthInBytes = this.BLOCK_SIZE,
+    buffer = Buffer.allocUnsafe(lengthInBytes),
+    startInBufferInBytes = 0,
+  ): Promise<ByteString> {
     const [vBlockId, offset] = this.decomposeAddress(address);
-    if (lengthInBytes && lengthInBytes + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
-    if (!lengthInBytes && offset !== 0)
-      throw new Error(`Attempted to read whole block @${address} with non-zero offset ${offset}`);
+    if (lengthInBytes && lengthInBytes + offset > this.BLOCK_SIZE) {
+      if (offset) {
+        const offneg = this.BLOCK_SIZE - offset;
+        await this.read(address, offneg, buffer, startInBufferInBytes);
+        await this.read(
+          (vBlockId + 1) * this.BLOCK_SIZE,
+          lengthInBytes - offneg,
+          buffer,
+          startInBufferInBytes + offneg,
+        );
+        return buffer;
+      } else {
+        await this.read(address, this.BLOCK_SIZE, buffer, startInBufferInBytes);
+        await this.read(
+          address + this.BLOCK_SIZE,
+          lengthInBytes - this.BLOCK_SIZE,
+          buffer,
+          startInBufferInBytes + this.BLOCK_SIZE,
+        );
+        return buffer;
+      }
+    }
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
 
     await this.acquireReadLockMultiuser(); // reads can run in parallel because they don't change the file
@@ -403,12 +427,11 @@ export class PageTableFile {
 
     const pBlockId = pte3.pBlockId;
     const pAddress = pBlockId * this.BLOCK_SIZE + offset;
-    if (!lengthInBytes) lengthInBytes = this.BLOCK_SIZE;
-    const buf = Buffer.allocUnsafe(lengthInBytes);
-    await this.realFile.read(buf, pAddress);
-    /* c8 ignore next debug */
-    if (this.debug > 0) console.log(`Read ${address} (~${vBlockId} -> ${pBlockId}): ${buf.toString('ascii', 0, 30)}`);
-    return buf as ByteString;
+    await this.realFile.read(buffer, pAddress, startInBufferInBytes, lengthInBytes);
+    /* c8 ignore next 2 debug */
+    if (this.debug > 0)
+      console.log(`Read ${address} (~${vBlockId} -> ${pBlockId}): ${buffer.toString('ascii', 0, 30)}`);
+    return buffer as ByteString;
   }
 
   private _free(pBlockId: PhysicalBlockId): void {
@@ -461,8 +484,12 @@ export class PageTableFile {
    */
   public async free(address: VirtualAddress, lengthInBytes?: number): Promise<void> {
     const [vBlockId, offset] = this.decomposeAddress(address);
-    if (lengthInBytes && lengthInBytes > this.BLOCK_SIZE) throw new Error('Unimplemented');
     if (offset) throw new Error(`Attempted to free @${address} with non-zero offset ${address & OFFSET_MASK}`);
+    if (lengthInBytes && lengthInBytes > this.BLOCK_SIZE) {
+      await this.free(address);
+      await this.free(address + this.BLOCK_SIZE, lengthInBytes - this.BLOCK_SIZE);
+      return;
+    }
     if (vBlockId === 0) throw new Error('Cannot free the 0th block');
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
 
@@ -891,7 +918,28 @@ export class PageTableFile {
     lengthToWriteInBytes: number = buffer.length - startInBufferInBytes,
   ): Promise<void> {
     const [vBlockId, offset] = this.decomposeAddress(address);
-    if (lengthToWriteInBytes + offset > this.BLOCK_SIZE) throw new Error(`Unimplemented`);
+    if (lengthToWriteInBytes + offset > this.BLOCK_SIZE) {
+      if (offset) {
+        const offneg = this.BLOCK_SIZE - offset;
+        await this.write(address, buffer, startInBufferInBytes, offneg);
+        await this.write(
+          (vBlockId + 1) * this.BLOCK_SIZE,
+          buffer,
+          startInBufferInBytes + offneg,
+          lengthToWriteInBytes - offneg,
+        );
+        return;
+      } else {
+        await this.write(address, buffer, startInBufferInBytes, this.BLOCK_SIZE);
+        await this.write(
+          address + this.BLOCK_SIZE,
+          buffer,
+          startInBufferInBytes + this.BLOCK_SIZE,
+          lengthToWriteInBytes - this.BLOCK_SIZE,
+        );
+        return;
+      }
+    }
     const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
 
     await lockAcquire(this.writeLock);
