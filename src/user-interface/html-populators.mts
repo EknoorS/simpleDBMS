@@ -490,6 +490,59 @@ export function populateAddCollection(): void {
 }
 
 /**
+ * Function to make the file upload button.
+ *
+ * @param btn delete field button
+ * @param valIn field value input
+ * @returns div with all the buttons
+ */
+function modifyDeleteFieldButtonForFileUpload(btn: HTMLElement, valIn: HTMLInputElement): HTMLElement {
+  const buttonsDiv = document.createElement('div');
+  buttonsDiv.classList.add('field-edit-input-buttons-box');
+  const fileinputDiv = document.createElement('div');
+  fileinputDiv.classList.add('flex-row-center');
+  function updateFileInputDiv(div: HTMLElement, val: Value) {
+    while (div.childNodes.length > 1) div.removeChild(div.childNodes[div.childNodes.length - 1]);
+    if (typeof val === 'string' && val[0] === '!') {
+      const img = document.createElement('img');
+      img.classList.add('field-edit-image-preview');
+      img.src = 'data:image;base64,' + val.slice(1);
+      img.onmousedown = () => {
+        const a = document.createElement('a');
+        a.href = img.src;
+        a.download = 'Untitled';
+        a.click();
+      };
+      div.appendChild(img);
+    }
+  }
+  valIn.onchange = () => updateFileInputDiv(fileinputDiv, valIn.value);
+  const fileInputButton = document.createElement('input');
+  fileInputButton.type = 'file';
+  fileInputButton.classList.add('small-button');
+  fileInputButton.innerHTML = '<img src="images/upload.svg" id="upload-icon">';
+  fileInputButton.onchange = () => {
+    if (fileInputButton.files?.length) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const url = reader.result as string;
+        const ss = ';base64,';
+        const start = url.indexOf(ss);
+        valIn.value = '!' + url.substring(start + ss.length);
+        updateFileInputDiv(fileinputDiv, valIn.value);
+      };
+      reader.readAsDataURL(fileInputButton.files[0]);
+    }
+  };
+  fileinputDiv.appendChild(fileInputButton);
+  updateFileInputDiv(fileinputDiv, valIn.value);
+
+  buttonsDiv.appendChild(fileinputDiv);
+  buttonsDiv.appendChild(btn);
+  return buttonsDiv;
+}
+
+/**
  * This function populates the popup when the user asks to edit a document.
  * The popup after consists of a title, a close button, a collection of input
  * text fields to edit document field values, a button to add an extra field
@@ -520,46 +573,6 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       editField.appendChild(label);
       editField.appendChild(fieldInput);
 
-      const buttonsDiv = document.createElement('div');
-      buttonsDiv.classList.add('field-edit-input-buttons-box');
-      const fileinputDiv = document.createElement('div');
-      fileinputDiv.classList.add('flex-row-center');
-      function updateFileInputDiv(div: HTMLElement, val: Value) {
-        while (div.childNodes.length > 1) div.removeChild(div.childNodes[div.childNodes.length - 1]);
-        if (typeof val === 'string' && val[0] === '!') {
-          const img = document.createElement('img');
-          img.classList.add('field-edit-image-preview');
-          img.src = 'data:image;base64,' + val.slice(1);
-          img.onmousedown = () => {
-            const a = document.createElement('a');
-            a.href = img.src;
-            a.download = 'Untitled';
-            a.click();
-          };
-          div.appendChild(img);
-        }
-      }
-      fieldInput.onchange = () => updateFileInputDiv(fileinputDiv, fieldInput.value);
-      const fileInputButton = document.createElement('input');
-      fileInputButton.type = 'file';
-      fileInputButton.classList.add('small-button');
-      fileInputButton.innerHTML = '<img src="images/upload.svg" id="upload-icon">';
-      fileInputButton.onchange = () => {
-        if (fileInputButton.files?.length) {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const url = reader.result as string;
-            const ss = ';base64,';
-            const start = url.indexOf(ss);
-            fieldInput.value = '!' + url.substring(start + ss.length);
-            updateFileInputDiv(fileinputDiv, fieldInput.value);
-          };
-          reader.readAsDataURL(fileInputButton.files[0]);
-        }
-      };
-      fileinputDiv.appendChild(fileInputButton);
-      updateFileInputDiv(fileinputDiv, fieldInput.value);
-
       const deleteFieldButton = document.createElement('button');
       deleteFieldButton.classList.add('small-button');
       deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
@@ -573,9 +586,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
           popupBody.removeChild(editField);
         })();
       });
-      buttonsDiv.appendChild(fileinputDiv);
-      buttonsDiv.appendChild(deleteFieldButton);
-      editField.appendChild(buttonsDiv);
+      editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput));
       popupBody.appendChild(editField);
     }
   });
@@ -817,11 +828,12 @@ export function populateAddDocument(): void {
   const addFieldButton = document.createElement('button');
   addFieldButton.classList.add('popup-button');
   addFieldButton.textContent = 'Add New Field';
-  addFieldButton.addEventListener('mousedown', () => {
+  function addField(name = '') {
     const addField = document.createElement('div');
     addField.classList.add('add-field');
     const fieldNameInput = document.createElement('input');
     fieldNameInput.type = 'text';
+    fieldNameInput.value = name;
     fieldNameInput.placeholder = 'enter field name';
     fieldNameInput.classList.add('add-field-name-input-box');
     fieldNameInput.name = 'add-field-name-input-box';
@@ -838,9 +850,10 @@ export function populateAddDocument(): void {
     });
     addField.appendChild(fieldNameInput);
     addField.appendChild(fieldValueInput);
-    addField.appendChild(deleteFieldButton);
+    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
-  });
+  }
+  addFieldButton.addEventListener('mousedown', () => addField());
 
   const makeDocButton = document.createElement('button');
   makeDocButton.classList.add('popup-button');
@@ -873,6 +886,10 @@ export function populateAddDocument(): void {
   popupBody.appendChild(idFieldDiv);
   popupBody.appendChild(addFieldButton);
   popupBody.appendChild(makeDocButton);
+
+  getVisibleFields().forEach((v) => {
+    if (v !== 'id') addField(v);
+  }); // premake fields
 }
 
 /**
