@@ -335,13 +335,20 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
     let documentHasField = false;
     doc.forEach((field) => {
       if (field.name === fieldName) {
-        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
-        updateValueSpan(div.children[div.children.length - 1], field.value);
+        const span = document.createElement('span');
+        span.classList.add('field-value');
+        span.id = 'field-value-' + fieldName;
+        updateValueSpan(span, field.value);
+        div.appendChild(span);
         documentHasField = true;
       }
     });
     if (!documentHasField) {
-      div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '" empty="true"></span>';
+      const span = document.createElement('span');
+      span.classList.add('field-value');
+      span.id = 'field-value-' + fieldName;
+      span.setAttribute('empty', 'true');
+      div.appendChild(span);
     }
   });
   const buttonsDiv = document.createElement('div');
@@ -374,13 +381,20 @@ export function populateDocumentsWithAllFields(
       let documentHasField = false;
       doc.forEach((field) => {
         if (field.name === fieldName) {
-          div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '"></span>';
+          const span = document.createElement('span');
+          span.classList.add('field-value');
+          span.id = 'field-value-' + fieldName;
           updateValueSpan(div.children[div.children.length - 1], field.value);
+          div.appendChild(span);
           documentHasField = true;
         }
       });
       if (!documentHasField) {
-        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '" empty="true"></span>';
+        const span = document.createElement('span');
+        span.classList.add('field-value');
+        span.id = 'field-value-' + fieldName;
+        span.setAttribute('empty', 'true');
+        div.appendChild(span);
       }
     });
     documentList.append(div);
@@ -394,17 +408,17 @@ export function populateDocumentsWithAllFields(
  */
 function updateValueSpan(valSpan: Element, newVal: Value): void {
   while (valSpan.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
-  if (typeof newVal === 'string' && newVal[0] == '!') {
+  if (typeof newVal === 'string' && newVal[0] === '!') {
     const img = document.createElement('img');
     img.classList.add('field-image');
     img.src = 'data:image;base64,' + newVal.slice(1);
-    img.onclick = () => {
+    valSpan.appendChild(img);
+    img.onmousedown = () => {
       const a = document.createElement('a');
       a.href = img.src;
       a.download = 'Untitled';
       a.click();
     };
-    valSpan.appendChild(img);
   } else valSpan.textContent = newVal.toString(); // insert new contents
 }
 
@@ -516,7 +530,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
           const img = document.createElement('img');
           img.classList.add('field-edit-image-preview');
           img.src = 'data:image;base64,' + val.slice(1);
-          img.onclick = () => {
+          img.onmousedown = () => {
             const a = document.createElement('a');
             a.href = img.src;
             a.download = 'Untitled';
