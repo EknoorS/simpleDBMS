@@ -1,4 +1,4 @@
-// @author Mats Vanhamel
+// @author Mats Vanhamel, Arnaud Vauterin
 // @date 2024-12-15
 
 import { it, expect, describe } from 'vitest';
@@ -904,6 +904,52 @@ describe('test sorting', async () => {
     );
     expect(sortNonTraversable).toHaveLength(1);
     expect(documentsEqual(sortNonTraversable.at(0) as Document, doc1)).toBeTruthy();
+  });
+
+  it('paginated sorting on number', async () => {
+    const paginatedSorted: Array<Document> = await servermodules.sortTraversablePaginated(
+      db,
+      'sortCollection',
+      'id',
+      true,
+      0,
+      1,
+    );
+    expect(paginatedSorted).toHaveLength(1);
+    expect(documentsEqual(paginatedSorted.at(0) as Document, doc2)).toBeTruthy();
+  });
+
+  it('paginated sorting on string', async () => {
+    const paginatedSorted: Array<Document> = await servermodules.sortTraversablePaginated(
+      db,
+      'sortCollection',
+      'string',
+      false,
+      1,
+      6,
+    );
+    expect(paginatedSorted).toHaveLength(2);
+    expect(documentsEqual(paginatedSorted.at(0) as Document, doc2)).toBeTruthy();
+    expect(documentsEqual(paginatedSorted.at(1) as Document, doc3)).toBeTruthy();
+  });
+
+  it('paginated sorting on bool', async () => {
+    const paginatedSorted: Array<Document> = await servermodules.sortTraversablePaginated(
+      db,
+      'sortCollection',
+      'string',
+      false,
+      0,
+      1,
+    );
+    expect(paginatedSorted).toHaveLength(1);
+    expect(documentsEqual(paginatedSorted.at(0) as Document, doc1)).toBeTruthy();
+  });
+
+  it('paginated sorting throws error', async () => {
+    void (await expect(
+      servermodules.sortTraversablePaginated(db, 'sortCollection', 'id', true, 1, 0),
+    ).rejects.toThrow());
   });
 });
 

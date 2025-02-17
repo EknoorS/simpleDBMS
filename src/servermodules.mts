@@ -1,4 +1,4 @@
-// @author Mats Vanhamel
+// @author Mats Vanhamel, Arnaud Vauterin
 // @date 2024-12-15
 
 import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
@@ -74,6 +74,52 @@ export async function sortTraversable(
   while (!cursor.isDoneTraversing()) {
     sortedCollection.push((await cursor.retrieveDocument()) as Document);
     await cursor.advanceCursor();
+  }
+
+  return sortedCollection;
+}
+
+/**
+ * Sorting operation for traversable fields, giving documents from index start to index end
+ * of a certain collection in
+ * ascending or descending order according to the given field's value. Documents which do not
+ * contain the given field are not returned. Start should be strictly lower than end for
+ * ascending, en vice versa for descending.
+ * @param db The database in which to perform the sort operation
+ * @param collectionName The name of the collection on which to perform the sort operation
+ * @param fieldName The name of the traversable field by which to sort
+ * @param sortOrder Set to true to sort in ascending order, false for descending order
+ * @param start First document that is wanted, included
+ * @param end Last document that is wanted, excluded
+ * @returns An array of sorted documents, excluding documents not containing fieldName
+ */
+export async function sortTraversablePaginated(
+  db: Database,
+  collectionName: string,
+  fieldName: string,
+  sortOrder: boolean,
+  start: number,
+  end: number,
+): Promise<Array<Document>> {
+  const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
+  // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
+  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
+  const sortedCollection: Array<Document> = new Array<Document>();
+  if (!(start < end)) {
+    throw new Error('start index should be lower than end index');
+  }
+  let index = 0;
+  if (!sortOrder) {
+    index--;
+  }
+  while (index < start) {
+    await cursor.advanceCursor();
+    index++;
+  }
+  while (!cursor.isDoneTraversing() && index < end) {
+    sortedCollection.push((await cursor.retrieveDocument()) as Document);
+    await cursor.advanceCursor();
+    index++;
   }
 
   return sortedCollection;
