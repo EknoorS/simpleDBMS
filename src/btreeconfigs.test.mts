@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
-import type { VirtualAddress } from './freeblockfile.mjs';
+import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddress, type VirtualAddressAndLength } from './simpledbms.mjs';
 
 describe('FieldBTreeConfig', () => {
@@ -175,7 +175,7 @@ describe('DocumentBTreeConfig', () => {
     expect(result[0]).toBe(1);
   });
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
-    const value: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, numberOfBlocks: 1 };
+    const value: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);

@@ -179,7 +179,7 @@ export class Database {
     // Store document and update document b-tree
     const serializedDocument = JSON.stringify([...document]);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
-    const maxLength = Math.ceil(BLOCK_SIZE / toWrite.length) * BLOCK_SIZE;
+    const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
     const documentBlockAddress = await this.file.alloc(maxLength);
     await this.file.write(documentBlockAddress, toWrite);
 

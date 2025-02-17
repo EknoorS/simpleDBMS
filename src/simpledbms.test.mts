@@ -974,7 +974,7 @@ describe('Database: edge cases', () => {
 
     await expect(
       database.addField('collection1', 1, { name: 'newField', value: 'wayTooLongValueMakesDocTooBig' }),
-    ).rejects.toThrow();
+    ).resolves.toBeUndefined();
   });
 });
 
