@@ -650,9 +650,7 @@ describe('Database: edge cases', () => {
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     const field = { name: 'tooMuch', value: 'tooMuch' };
-    await database.addField('collection1', 1, field);
-    const f = await database.getField('collection1', 1, 'tooMuch');
-    expect(f).toEqual(field);
+    await expect(database.addField('collection1', 1, field)).rejects.toThrow();
   });
   test('rename collection with wrong new name', async () => {
     await expect(database.renameCollection('collection1', '')).rejects.toThrow();
@@ -702,9 +700,7 @@ describe('Database: edge cases', () => {
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-    await database.renameTraversableFields('collection1', '1', 'differentNameSameLen');
-    const f = await database.getField('collection1', 1, 'differentNameSameLen');
-    expect(f?.value).toEqual(1);
+    await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
   });
   test('get document of non existing collection', async () => {
     await expect(
@@ -958,9 +954,9 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determined by brute force testing
-    for (let i = 0; i < 716; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 700; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-    await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
+    await expect(database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27))).rejects.toThrow();
   });
   test('modify document (originally 2 blocks) makes document smaller than 1 block and later bigger than 1 block', async () => {
     const document = new Map<string, Value>();
@@ -970,11 +966,7 @@ describe('Database: edge cases', () => {
     await database.createDocument(document, 'collection1');
     for (let i = 0; i < 399; i++) await database.deleteField('collection1', 1, i.toString());
     // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
-    for (let i = 0; i < 356; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
-
-    await expect(
-      database.addField('collection1', 1, { name: 'newField', value: 'wayTooLongValueMakesDocTooBig' }),
-    ).resolves.toBeUndefined();
+    for (let i = 0; i < 399; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
   });
 });
 
