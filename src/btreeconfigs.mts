@@ -189,12 +189,11 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAnd
     return toBuffer(key) as ByteString;
   }
   valueToBytes(value: VirtualAddressAndLength): ByteString {
-    const pointerBytes = pointerToBytes(value.virtualAddress) as Buffer;
-    const lengthBytes = Buffer.alloc(8);
-    lengthBytes.writeDoubleLE(value.length);
-    const blocksBytes = Buffer.alloc(8);
-    blocksBytes.writeDoubleLE(value.numberOfBlocks);
-    return Buffer.concat([pointerBytes, lengthBytes, blocksBytes]) as ByteString;
+    const bytes = Buffer.alloc(8 * 3);
+    bytes.writeDoubleLE(value.virtualAddress, 0);
+    bytes.writeDoubleLE(value.length, 8);
+    bytes.writeDoubleLE(value.maxLength, 16);
+    return bytes as ByteString;
   }
   bytesToKey(byteString: ByteString): [Value, number] {
     const parseBuffer = (buffer: ByteString): Value => {
@@ -240,8 +239,8 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAnd
   bytesToValue(startBuffer: ByteString): [VirtualAddressAndLength, number] {
     const pointer = bytesToPointer(startBuffer.subarray(0, VIRTUAL_ADDRESS_LENGTH));
     const length = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2).readDoubleLE();
-    const blocks = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH * 2, VIRTUAL_ADDRESS_LENGTH * 3).readDoubleLE();
-    return [{ virtualAddress: pointer, length: length, numberOfBlocks: blocks }, VIRTUAL_ADDRESS_LENGTH * 3];
+    const maxLength = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH * 2, VIRTUAL_ADDRESS_LENGTH * 3).readDoubleLE();
+    return [{ virtualAddress: pointer, length: length, maxLength: maxLength }, VIRTUAL_ADDRESS_LENGTH * 3];
   }
 }
 
