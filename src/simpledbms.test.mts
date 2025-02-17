@@ -329,23 +329,23 @@ describe.sequential('Database: use cases', () => {
     const database3 = Database.openFromBlockfile(blockFile3);
     expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
-  // test('test crash consistency', async () => {
-  //   const dbFile = new MockFile();
-  //   await dbFile.open();
-  //   let blockFile = await PageTableFile.open(dbFile);
-  //   let database = Database.openFromBlockfile(blockFile);
-  //   await database.createEmptyCollection('name');
-  //   await database.createDocument(createDocument(createField('id', 1)), 'name');
-  //   await database.addField('name', 1, { name: 'field', value: 'oldValue' });
-  //   await database.commit();
+  test('test crash consistency', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = Database.openFromBlockfile(blockFile);
+    await database.createEmptyCollection('name');
+    await database.createDocument(createDocument(createField('id', 1)), 'name');
+    await database.addField('name', 1, { name: 'field', value: 'oldValue' });
+    await database.commit();
 
-  //   await database.changeFieldValue('name', 1, 'field', 'newValue');
-  //   dbFile.crash();
-  //   blockFile = await PageTableFile.open(dbFile);
-  //   database = Database.openFromBlockfile(blockFile);
-  //   expect((await database.getField('name', 1, 'field'))?.value).not.toBe('newValue');
-  //   expect((await database.getField('name', 1, 'field'))?.value).toBe('oldValue');
-  // });
+    await database.changeFieldValue('name', 1, 'field', 'newValue');
+    dbFile.crash();
+    blockFile = await PageTableFile.open(dbFile);
+    database = Database.openFromBlockfile(blockFile);
+    expect((await database.getField('name', 1, 'field'))?.value).not.toBe('newValue');
+    expect((await database.getField('name', 1, 'field'))?.value).toBe('oldValue');
+  });
   test('delete collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();

@@ -106,13 +106,7 @@ export class Database {
     let retrievedFromDocumentBTree = await documentBTree.next();
     while (retrievedFromDocumentBTree !== undefined) {
       const [currentId, currentAddress] = retrievedFromDocumentBTree;
-      await this.deleteDocumentFromAddress(
-        documentBTree,
-        currentId,
-        currentAddress.length,
-        currentAddress.virtualAddress,
-        currentAddress.maxLength,
-      );
+      await this.deleteDocumentFromAddress(documentBTree, currentId, currentAddress);
       retrievedFromDocumentBTree = await documentBTree.next(currentId);
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -223,13 +217,7 @@ export class Database {
     if (documentAddressInFile === undefined) {
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
     }
-    const document = await this.deleteDocumentFromAddress(
-      documentBTree,
-      documentId,
-      documentAddressInFile.length,
-      documentAddressInFile.virtualAddress,
-      documentAddressInFile.maxLength,
-    );
+    const document = await this.deleteDocumentFromAddress(documentBTree, documentId, documentAddressInFile);
     const keys = document.keys();
     for (const key of keys) {
       if (!key.startsWith('_')) {
@@ -264,10 +252,7 @@ export class Database {
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
     // Load document
-    const document: Document = await this.addressToDocument(
-      documentAddressInFile.virtualAddress,
-      documentAddressInFile.length,
-    );
+    const document: Document = await this.addressToDocument(documentAddressInFile);
     if (document.has(field.name)) {
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
@@ -320,10 +305,7 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
-    const document: Document = await this.addressToDocument(
-      documentAddressInFile.virtualAddress,
-      documentAddressInFile.length,
-    );
+    const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
@@ -381,10 +363,7 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
-    const document: Document = await this.addressToDocument(
-      documentAddressInFile.virtualAddress,
-      documentAddressInFile.length,
-    );
+    const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
@@ -461,10 +440,7 @@ export class Database {
         throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
       // Load document
-      const document: Document = await this.addressToDocument(
-        documentAddressInFile.virtualAddress,
-        documentAddressInFile.length,
-      );
+      const document: Document = await this.addressToDocument(documentAddressInFile);
 
       const valueFromDocument = document.get(oldFieldName);
       if (valueFromDocument !== undefined) {
@@ -545,7 +521,7 @@ export class Database {
       const documents = new Set<Document>();
       let documentKeyValue = await documentBTree.next();
       while (documentKeyValue !== undefined) {
-        documents.add(await this.addressToDocument(documentKeyValue[1].virtualAddress, documentKeyValue[1].length));
+        documents.add(await this.addressToDocument(documentKeyValue[1]));
         const hint = documentKeyValue[2];
         documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
       }
@@ -569,7 +545,7 @@ export class Database {
     const documents = [];
     let documentKeyValue = await documentBTree.next();
     while (documentKeyValue !== undefined) {
-      documents.push(this.addressToDocument(documentKeyValue[1].virtualAddress, documentKeyValue[1].length));
+      documents.push(this.addressToDocument(documentKeyValue[1]));
       const hint = documentKeyValue[2];
       documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
     }
@@ -592,7 +568,7 @@ export class Database {
     if (documentKeyValue === undefined) {
       return undefined;
     }
-    const document = await this.addressToDocument(documentKeyValue.virtualAddress, documentKeyValue.length);
+    const document = await this.addressToDocument(documentKeyValue);
     return document;
   }
   /**
@@ -736,12 +712,13 @@ export class Database {
    *
    * @param documentAddress Address of the document, has to be block aligned with current implementation
    */
-  private async addressToDocument(documentAddress: VirtualAddress, length: number): Promise<Document> {
-    if (length <= 0) throw new Error('Invalid document format: Length cannot be less than or equal to zero');
+  private async addressToDocument(serializedDocument: VirtualAddressAndLength): Promise<Document> {
+    if (serializedDocument.length <= 0)
+      throw new Error('Invalid document format: Length cannot be less than or equal to zero');
 
-    const buffer = await this.file.read(documentAddress, length);
+    const buffer = await this.file.read(serializedDocument.virtualAddress, serializedDocument.length);
 
-    const sector = buffer.toString(undefined, 0, length);
+    const sector = buffer.toString(undefined, 0, serializedDocument.length);
     const result = new Map<string, Value>(JSON.parse(sector) as [string, Value][]) as Document;
     return result;
   }
@@ -756,21 +733,19 @@ export class Database {
   private async deleteDocumentFromAddress(
     documentBTree: BTree<Value, VirtualAddressAndLength>,
     documentId: Value,
-    length: number,
-    documentAddressInFile: VirtualAddress,
-    maxLength: number,
+    serializedDocument?: VirtualAddressAndLength,
   ): Promise<Document> {
-    if (documentAddressInFile === undefined) {
+    if (serializedDocument === undefined) {
       throw new Error(`documentAddressInFile is undefined.`);
     }
     // Load document
-    const serializedDocument = await this.addressToDocument(documentAddressInFile, length);
+    const document = await this.addressToDocument(serializedDocument);
     // for (let i = 0; i < maxLength / BLOCK_SIZE; i++) {
     //   await this.file.free(documentAddressInFile + i * BLOCK_SIZE);
     // }
-    await this.file.free(documentAddressInFile, maxLength);
+    await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentId);
-    return serializedDocument;
+    return document;
   }
   /* Private methods - Validate input */
   private validateCollectionName(name: string): void {

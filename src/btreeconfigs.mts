@@ -237,9 +237,9 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAnd
     return [parseBuffer(keyBuffer), valueEnd];
   }
   bytesToValue(startBuffer: ByteString): [VirtualAddressAndLength, number] {
-    const pointer = bytesToPointer(startBuffer.subarray(0, VIRTUAL_ADDRESS_LENGTH));
-    const length = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2).readDoubleLE();
-    const maxLength = startBuffer.subarray(VIRTUAL_ADDRESS_LENGTH * 2, VIRTUAL_ADDRESS_LENGTH * 3).readDoubleLE();
+    const pointer = startBuffer.readDoubleLE(0);
+    const length = startBuffer.readDoubleLE(VIRTUAL_ADDRESS_LENGTH);
+    const maxLength = startBuffer.readDoubleLE(VIRTUAL_ADDRESS_LENGTH * 2);
     return [{ virtualAddress: pointer, length: length, maxLength: maxLength }, VIRTUAL_ADDRESS_LENGTH * 3];
   }
 }
