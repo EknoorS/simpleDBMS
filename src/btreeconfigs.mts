@@ -191,8 +191,8 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAnd
   valueToBytes(value: VirtualAddressAndLength): ByteString {
     const bytes = Buffer.alloc(8 * 3);
     bytes.writeDoubleLE(value.virtualAddress, 0);
-    bytes.writeDoubleLE(value.length, 8);
-    bytes.writeDoubleLE(value.maxLength, 16);
+    bytes.writeDoubleLE(value.length, VIRTUAL_ADDRESS_LENGTH);
+    bytes.writeDoubleLE(value.maxLength, VIRTUAL_ADDRESS_LENGTH * 2);
     return bytes as ByteString;
   }
   bytesToKey(byteString: ByteString): [Value, number] {
