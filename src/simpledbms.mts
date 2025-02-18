@@ -761,7 +761,7 @@ export class Database {
     if (typeof value === 'string') {
       if (!this.isFieldNonTraversable(name) && value.length > MAXIMUM_LENGTH_FIELD_VALUE)
         throw new Error(
-          `Traversible field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Received "${value}"`,
+          `Traversable field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Received "${value}"`,
         );
       if (value.length === 0) throw new Error(`Field value empty. Received ""`);
     }
