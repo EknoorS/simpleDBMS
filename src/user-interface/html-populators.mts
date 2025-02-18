@@ -522,10 +522,12 @@ function modifyDeleteFieldButtonForFileUpload(btn: HTMLElement, valIn: HTMLInput
     }
   }
   valIn.onchange = () => updateFileInputDiv(fileinputDiv, valIn.value);
+  const fileInputLabel = document.createElement('label');
   const fileInputButton = document.createElement('input');
   fileInputButton.type = 'file';
   fileInputButton.classList.add('small-button');
-  fileInputButton.innerHTML = '<img src="images/upload.svg" id="upload-icon">';
+  fileInputButton.style.display = 'none';
+  fileInputLabel.innerHTML = '<img class="small-button" src="images/upload.svg" id="upload-icon">';
   fileInputButton.onchange = () => {
     if (fileInputButton.files?.length) {
       const reader = new FileReader();
@@ -539,7 +541,8 @@ function modifyDeleteFieldButtonForFileUpload(btn: HTMLElement, valIn: HTMLInput
       reader.readAsDataURL(fileInputButton.files[0]);
     }
   };
-  fileinputDiv.appendChild(fileInputButton);
+  fileInputLabel.appendChild(fileInputButton);
+  fileinputDiv.appendChild(fileInputLabel);
   updateFileInputDiv(fileinputDiv, valIn.value);
 
   buttonsDiv.appendChild(fileinputDiv);
@@ -616,7 +619,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
     });
     addField.appendChild(fieldNameInput);
     addField.appendChild(fieldValueInput);
-    addField.appendChild(deleteFieldButton);
+    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
   });
   popupBody.appendChild(addFieldButton);
