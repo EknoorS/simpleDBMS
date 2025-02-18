@@ -110,7 +110,7 @@ export async function sortTraversablePaginated(
   }
   let index = 0;
   if (!sortOrder) {
-    index--;
+    index--; //for some reason descending sort order has to advance once before start
   }
   while (index < start) {
     await cursor.advanceCursor();
@@ -124,6 +124,24 @@ export async function sortTraversablePaginated(
 
   return sortedCollection;
 }
+
+/**
+ * Function retrieves a subset of documents from a collection. Is used for pagination.
+ * The subset of the documents will be from "start" index to "end" index. The index
+ * is defined as: sorted on field id in ascending order. (unfinished)
+ * @param db the database in which to paginate
+ * @param collectionName the collection in which to paginate
+ * @param start the first document wanted, included
+ * @param end the last document wanted, excluded
+ */
+/*export async function paginate(
+  db: Database,
+  collectionName: string,
+  start: number,
+  end: number,
+): Promise<Array<Document>> {
+  const btreeKey: FieldBTreeKey = { value: false, id: false };
+}*/
 
 /**
  * Filter operation for a non-traversable field, keeping only documents for which the value of a given field lies between a
