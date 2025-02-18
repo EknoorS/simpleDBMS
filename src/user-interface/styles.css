@@ -83,6 +83,13 @@ h3 {
   background-color: #aaaaaa;
 }
 
+.field-image {
+  width: auto;
+  max-width: 100%;
+  max-height: 80px;
+  cursor: pointer;
+}
+
 .fields-section label {
   display: block;
   margin-bottom: 5px;
@@ -150,6 +157,27 @@ h3 {
 .field-edit-input-box {
   padding: 0;
   margin-top: 0;
+}
+
+.field-edit-image-preview {
+  max-width: 30px;
+  max-height: 30px;
+  cursor: pointer;
+}
+
+.field-edit-input-buttons-box {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.flex-row-center {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+::file-selector-button {
+  display: none;
 }
 
 #delete-icon {

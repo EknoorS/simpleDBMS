@@ -33,7 +33,6 @@
   },
   "dependencies": {
     "express": "4.21.2",
-    "node": "22.14.0",
     "node-fetch": "3.3.2"
   }
 }

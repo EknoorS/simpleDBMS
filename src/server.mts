@@ -149,6 +149,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
   const port = 3000;
+  app.use(express.json({ limit: '50mb' }));
 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
