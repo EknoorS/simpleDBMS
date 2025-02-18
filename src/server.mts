@@ -5,7 +5,18 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { Cursor, Database, type Field, type FieldBTreeKey, type Value } from './simpledbms.mjs';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import cookieParser from 'cookie-parser';
+import {
+  Cursor,
+  Database,
+  type Field,
+  type FieldBTreeKey,
+  type Value,
+  type Document,
+  type Collection,
+} from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -28,7 +39,101 @@ export type traverseBody = {
   sortOrder: boolean; // or string, depending on the application
 };
 
-export async function startServer(databaseFile: File, wait = true): Promise<() => void> {
+export type sortRequest = {
+  collectionName: string;
+  fieldName: string;
+  ascending: boolean;
+};
+
+export type serverResponse = {
+  result: undefined | Array<Array<Field>>;
+  succesful: boolean;
+  message: string;
+};
+
+export type filterRequest = {
+  collectionName: string;
+  fieldName: string;
+  startValue: Value;
+  endValue: Value;
+};
+export type joinRequest = {
+  collectionName1: string;
+  collectionName2: string;
+  fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
+  otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
+};
+export type projectRequest = {
+  collectionName: string;
+  fieldNames: Array<string>;
+};
+
+export type groupRequest = {
+  colName1: string;
+  groupFieldName: string;
+  operatorFieldName: string;
+  operator: Operator;
+};
+
+export type deleteFieldRequest = {
+  documentId: string | number;
+  collectionName: string;
+  fieldName: string;
+};
+export type addFieldRequest = {
+  documentId: string | number;
+  collectionName: string;
+  fieldName: string;
+  fieldValue: Value;
+};
+
+export type deleteDocumentRequest = {
+  documentId: string | number;
+  collectionName: string;
+};
+
+export type mutateFieldRequest = {
+  documentId: string | number;
+  collectionName: string;
+  fieldName: string;
+  newValue: Value;
+};
+export type getDocumentRequest = {
+  documentId: number | string;
+  collectionName: string;
+};
+
+export type renameCollectionRequest = {
+  oldName: string;
+  newName: string;
+};
+
+export type loginRequest = {
+  username: string;
+  password: string;
+};
+
+type response = {
+  succesful: boolean;
+  message: string;
+};
+export type renameCollectionResponse = response & { result: string };
+export type errorResponse = response & { result: undefined };
+export type collectionsNamesResponse = response & { result: string[] };
+export type newCollectionResponse = response & { result: string[] };
+export type insertResponse = response & { result: Field[] };
+export type addFieldResponse = response & { result: Field };
+export type deleteFieldResponse = response & { result: undefined };
+export type deleteCollectionResponse = response & { result: undefined };
+export type deleteDocuementResponse = response & { result: undefined };
+export type mutateFieldResponse = response & { result: Field };
+export type commitResponse = response & { result: undefined };
+export type getDocumentResponse = response & { result: Field[] };
+export type traverseStartResponse = response & { result: Field[]; done: boolean };
+export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
+export type collectionResponse = response & { result: Field[][] };
+
+export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
@@ -47,6 +152,51 @@ export async function startServer(databaseFile: File, wait = true): Promise<() =
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
+  app.use(cookieParser());
+
+  const users: { username: string; passwordHash: string }[] = [];
+  const SECRET: string = 'secret';
+
+  // Login API
+  app.post('/api/login', async (req: Request, res: Response) => {
+    const { username, password } = req.body as loginRequest;
+    const user = users.find((u) => u.username === username);
+
+    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+      res.status(401).json({ message: 'Invalid credentials' });
+    }
+    const token: string = jwt.sign({ username }, SECRET, { expiresIn: '1h' });
+    res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
+    res.json({ succesful: true, message: 'Logged in successfully'} as response);
+    return;
+  });
+
+  // Signup API
+app.post("/api/signup", async (req, res) => {
+  const { username, password } = req.body;
+  const passwordHash = await bcrypt.hash(password, 10);
+  users.push({ username, passwordHash });
+  res.status(201).json({ message: "User created" });
+});
+
+// Get user info
+app.get("/api/me", (req, res) => {
+  const token = req.cookies.token;
+  if (!token) return res.status(401).json({ message: "Unauthorized" });
+
+  try {
+      const decoded = jwt.verify(token, SECRET);
+      res.json({ username: (decoded as any).username });
+  } catch {
+      res.status(401).json({ message: "Invalid token" });
+  }
+});
+
+// Logout
+app.post("/api/logout", (req, res) => {
+  res.clearCookie("token");
+  res.json({ message: "Logged out" });
+});
 
   if (!databaseFile.isOpen()) {
     try {

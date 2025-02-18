@@ -29,5 +29,6 @@
   },
   "ts-node": { "esm": true },
   "exclude": ["build"],
-  "include": ["src"]
+  "include": ["src",
+"node_modules/**/*.d.ts"]
 }
