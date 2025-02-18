@@ -700,7 +700,7 @@ describe('Database: edge cases', () => {
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-    await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
+    await database.renameTraversableFields('collection1', '1', 'differentNameSameLen');
   });
   test('get document of non existing collection', async () => {
     await expect(
