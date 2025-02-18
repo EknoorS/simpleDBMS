@@ -62,6 +62,25 @@ export function getActiveCollectionName(): string {
 }
 
 /**
+ * This function looks at the sidebar to determine which collection
+ * is currently active.
+ *
+ * @returns the name of the active collection
+ */
+export function getSelectedCollectionName(): string {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  let output = '';
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const colName = button.getAttribute('data-collection');
+    if (button.getAttribute('selected') === 'true' && colName) {
+      output = colName;
+    }
+  });
+  return output;
+}
+
+/**
  * This function looks in the popup body to get the new field
  * values from the fields which already existed in
  * the document. It also send a request to the daemon to update
@@ -253,6 +272,25 @@ export function activateCollection(colName: string) {
       button.setAttribute('active', 'true');
     } else {
       button.setAttribute('active', 'false');
+    }
+  });
+}
+
+/**
+ * This function activates a collection in the collection
+ * list. It changes active = false to active = true in the html
+ * of the given collection.
+ * @param colName name of collection to be activated
+ */
+export function selectCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('selected', 'true');
+    } else {
+      button.setAttribute('selected', 'false');
     }
   });
 }
