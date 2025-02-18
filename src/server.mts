@@ -143,6 +143,7 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
+export type loginResponse = response;
 
 export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
