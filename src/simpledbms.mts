@@ -409,7 +409,7 @@ export class Database {
     if (this.isFieldNonTraversable(oldFieldName)) throw new Error(`Given Field is a non-traversable Field`);
     if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
     if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
-    this.validateFieldNameAndValue(newFieldName, 1); // validate the name already
+    this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
