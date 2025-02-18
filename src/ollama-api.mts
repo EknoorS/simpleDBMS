@@ -13,8 +13,14 @@ const MODEL = 'nomic-embed-text';
 export type Embedding = Branded<Float32Array, 'TrimmedModelEmbedding'>;
 export function makeRawDBChunk(emb: Embedding768n): Embedding {
   const ans = new Float32Array(EMBEDDING_DIM);
+  let norm = 0;
   for (let j = 0; j < EMBEDDING_DIM; j++) {
-    ans[j] = emb[j]!;
+    const val = emb[j]!;
+    norm += val * val;
+  }
+  norm = 1 / Math.sqrt(norm);
+  for (let j = 0; j < EMBEDDING_DIM; j++) {
+    ans[j] = emb[j]! * norm;
   }
   return ans as Embedding;
 }

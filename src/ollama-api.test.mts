@@ -35,8 +35,11 @@ describe('makeRawDBChunk', () => {
     const ee = await embed1('first');
     const db = makeRawDBChunk(ee);
     expect(db.length).toEqual(EMBEDDING_DIM);
-    for (let i = 0; i < EMBEDDING_DIM; i++) {
-      expect(db[i]).toBeCloseTo(ee[i]!);
+    let norm = 0;
+    for (let i = 0; i < EMBEDDING_DIM - 1; i++) {
+      expect(db[i]! / db[i + 1]!).toBeCloseTo(ee[i]! / ee[i + 1]);
+      norm += db[i] ** 2;
     }
+    expect(norm).toBeCloseTo(1);
   });
 });
