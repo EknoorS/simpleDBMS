@@ -39,7 +39,6 @@ export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
 export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
-export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
@@ -152,8 +151,7 @@ export class Database {
     }
     let keys = document.keys();
     for (const key of keys) {
-      this.validateFieldName(key);
-      this.validateFieldValue(document.get(key)!);
+      this.validateFieldNameAndValue(key, document.get(key)!);
     }
 
     const idValue = document.get('id')!;
@@ -185,7 +183,7 @@ export class Database {
     // Handle traversable fields
     keys = document.keys();
     for (const key of keys) {
-      if (!key.startsWith('_')) {
+      if (!this.isFieldNonTraversable(key)) {
         let fieldBTreeAddress = await indexBTree.get(key);
         // Check if field already exists
         if (fieldBTreeAddress === undefined) {
@@ -220,7 +218,7 @@ export class Database {
     const document = await this.deleteDocumentFromAddress(documentBTree, documentId, documentAddressInFile);
     const keys = document.keys();
     for (const key of keys) {
-      if (!key.startsWith('_')) {
+      if (!this.isFieldNonTraversable(key)) {
         const fieldBTreeAddress = (await indexBTree.get(key)) as VirtualAddress;
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
         const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: document.get(key)! };
@@ -241,8 +239,7 @@ export class Database {
    * @param field field to add to the document with given id of the given collection
    */
   public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
-    this.validateFieldName(field.name);
-    this.validateFieldValue(field.value);
+    this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id')
       throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
@@ -278,7 +275,7 @@ export class Database {
     await this.file.write(documentAddressInFile.virtualAddress, toWrite);
 
     // Find/Create Field BTree
-    if (field.name.startsWith('_')) return;
+    if (this.isFieldNonTraversable(field.name)) return;
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(field.name);
     if (fieldBTreeRoot !== undefined) {
@@ -327,7 +324,7 @@ export class Database {
       );
     }
 
-    if (fieldName.startsWith('_')) return;
+    if (this.isFieldNonTraversable(fieldName)) return;
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
@@ -356,7 +353,7 @@ export class Database {
     newValue: boolean | string | number,
     /* c8 ignore next unreachable */
   ): Promise<void> {
-    this.validateFieldValue(newValue);
+    this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') throw new Error(`Value of Field with name "id" cannot be changed`);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
@@ -388,7 +385,7 @@ export class Database {
       );
     }
 
-    if (fieldName.startsWith('_')) return;
+    if (this.isFieldNonTraversable(fieldName)) return;
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
@@ -407,13 +404,12 @@ export class Database {
   public async renameTraversableFields(
     collectionName: string,
     oldFieldName: string,
-    /* c8 ignore next unreachable */
     newFieldName: string,
   ): Promise<void> {
-    if (oldFieldName.startsWith('_')) throw new Error(`Given Field is a non-traversable Field`);
+    if (this.isFieldNonTraversable(oldFieldName)) throw new Error(`Given Field is a non-traversable Field`);
     if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
     if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
-    this.validateFieldName(newFieldName);
+    this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -487,7 +483,7 @@ export class Database {
     traversingOrder?: boolean,
     hint?: number,
   ): Promise<Cursor> {
-    if (fieldName.startsWith('_')) throw new Error(`Cursor objects can only be made of traversable Fields`);
+    if (this.isFieldNonTraversable(fieldName)) throw new Error(`Cursor objects can only be made of traversable Fields`);
 
     // Find zero block of the Collection with given name
     const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
@@ -755,18 +751,23 @@ export class Database {
         `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters. Received "${name}"`,
       );
   }
-  private validateFieldName(name: string): void {
+  private validateFieldNameAndValue(name: string, value: Value): void {
     if (name.length === 0) throw new Error(`Invalid field name. Must be non-empty. Received ""`);
     if (name.length > MAXIMUM_LENGTH_FIELD_NAME)
       throw new Error(
         `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_FIELD_NAME} characters. Received "${name}"`,
       );
-  }
-  private validateFieldValue(value: Value): void {
+
     if (typeof value === 'string') {
-      if (value.length > MAXIMUM_LENGTH_FIELD_VALUE) throw new Error(`Field value too large. Received "${value}"`);
+      if (!this.isFieldNonTraversable(name) && value.length > MAXIMUM_LENGTH_FIELD_VALUE)
+        throw new Error(
+          `Traversable field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Received "${value}"`,
+        );
       if (value.length === 0) throw new Error(`Field value empty. Received ""`);
     }
+  }
+  private isFieldNonTraversable(name: string): boolean {
+    return name.startsWith('_');
   }
 }
 
