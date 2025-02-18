@@ -263,11 +263,10 @@ export class Database {
     if (toWrite.length !== documentAddressInFile.length) {
       let newMaxLength = documentAddressInFile.maxLength;
       if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
-        console.log(documentAddressInFile.maxLength / BLOCK_SIZE, '\n');
         newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
-        newAddress = await this.file.alloc(newMaxLength);
-        // following line already removes from address
+        // following line already removes in btree
         await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+        newAddress = await this.file.alloc(newMaxLength);
       } else await documentsBTree.remove(documentId);
       await documentsBTree.insert(documentId, {
         virtualAddress: newAddress,
@@ -317,8 +316,9 @@ export class Database {
         let newMaxLength = documentAddressInFile.maxLength;
         if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
           newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
-          newAddress = await this.file.alloc(newMaxLength);
+          // following line already removes in btree
           await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+          newAddress = await this.file.alloc(newMaxLength);
         } else await documentsBTree.remove(documentId);
         await documentsBTree.insert(documentId, {
           virtualAddress: newAddress,
@@ -381,8 +381,9 @@ export class Database {
         let newMaxLength = documentAddressInFile.maxLength;
         if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
           newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
-          newAddress = await this.file.alloc(newMaxLength);
+          // following line already removes in btree
           await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+          newAddress = await this.file.alloc(newMaxLength);
         } else await documentsBTree.remove(documentId);
         await documentsBTree.insert(documentId, {
           virtualAddress: newAddress,
@@ -461,8 +462,9 @@ export class Database {
           let newMaxLength = documentAddressInFile.maxLength;
           if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
             newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
-            newAddress = await this.file.alloc(newMaxLength);
+            // following line already removes in btree
             await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+            newAddress = await this.file.alloc(newMaxLength);
           } else await documentsBTree.remove(documentId);
           await documentsBTree.insert(documentId, {
             virtualAddress: newAddress,
