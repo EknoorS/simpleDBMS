@@ -1,7 +1,8 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Eknoor Singh
+// @date 2024-02-18
 
+import type { loginResponse } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField } from './fetchers.mjs';
 
@@ -311,4 +312,50 @@ export function signalChange() {
 export function signalChangeSaved() {
   const titleSpan = document.getElementById('title') as HTMLSpanElement;
   titleSpan.textContent = 'Documents Viewer';
+}
+
+type action = 'login' | 'logout' | 'register';
+/**
+ * this function adds an eventlistener to the login, logout or register button.
+ * @param action the button that has been clicked: i.e.: login | logout | register
+ */
+export function eventListenerAccessControl(action: action) {
+  void (async () => {
+    const username = (document.getElementById('username') as HTMLInputElement).value;
+    const password = (document.getElementById('password') as HTMLInputElement).value;
+    console.log(`detected action: ${action}`);
+    const response = await fetch(`/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username: username, password: password }),
+    });
+    console.log('login clicked');
+
+    const result = (await response.json()) as loginResponse;
+
+    if (response.ok) {
+      const loginContainer = document.getElementById('login-container');
+      const logoutContainer = document.getElementById('logout-container');
+      if (action !== 'logout') {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'hidden';
+        }
+        if (logoutContainer) {
+          document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+          logoutContainer.style.visibility = 'visible';
+        }
+      } else {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'visible';
+        }
+        if (logoutContainer) {
+          logoutContainer.style.visibility = 'hidden';
+        }
+      }
+    } else {
+      alert(result.message);
+    }
+  })();
 }

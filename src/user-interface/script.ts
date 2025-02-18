@@ -1,8 +1,7 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Eknoor Singh
+// @date 2024-02-18
 
-import type { loginResponse } from '../server.mjs';
 import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
 import {
   populateCollections,
@@ -16,7 +15,7 @@ import {
   handleGroupClick,
   handleCollectionClick,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
+import { activateCollection, eventListenerAccessControl, getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
@@ -36,57 +35,8 @@ async function main() {
   const loginButton = document.getElementById('login-button') as HTMLButtonElement;
   const registerButton = document.getElementById('register-button') as HTMLButtonElement;
 
-  loginButton.addEventListener('mousedown', () => {
-    void (async () => {
-      const username = (document.getElementById('username') as HTMLInputElement).value;
-      const password = (document.getElementById('password') as HTMLInputElement).value;
-      const response = await fetch('/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username, password }),
-      });
-      console.log('login clicked');
-
-      const result = (await response.json()) as loginResponse;
-
-      if (response.ok) {
-        const container = document.getElementById('login-container');
-        if (container) {
-          container.innerHTML = `<div class="welcome-message">Welcome, ${username}!</div>`;
-        }
-      } else {
-        alert(result.message);
-      }
-    })();
-  });
-
-  registerButton.addEventListener('mousedown', () => {
-    void (async () => {
-      const username = (document.getElementById('username') as HTMLInputElement).value;
-      const password = (document.getElementById('password') as HTMLInputElement).value;
-      const response = await fetch('/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username, password }),
-      });
-      console.log('register clicked');
-
-      const result = (await response.json()) as loginResponse;
-
-      if (response.ok) {
-        const container = document.getElementById('login-container');
-        if (container) {
-          container.innerHTML = `<div class="welcome-message">Welcome, ${username}!</div>`;
-        }
-      } else {
-        alert(result.message);
-      }
-    })();
-  });
+  loginButton.addEventListener('mousedown', () => eventListenerAccessControl('login'));
+  registerButton.addEventListener('mousedown', () => eventListenerAccessControl('register'));
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
