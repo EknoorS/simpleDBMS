@@ -254,7 +254,7 @@ button {
   cursor: pointer;
 }
 
-button[active='false'] {
+button[selected='false'] {
   margin: 0.2rem 0;
   padding: 0.5rem;
   width: 100%;
@@ -267,7 +267,7 @@ button:hover {
   background-color: #ddd;
 }
 
-button[active='true'] {
+button[selected='true'] {
   margin: 0.2rem 0;
   padding: 0.5rem;
   width: 100%;

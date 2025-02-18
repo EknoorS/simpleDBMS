@@ -20,15 +20,17 @@ import {
 import {
   getFieldNamesFromDocuments,
   getActiveCollectionName,
+  getSelectedCollectionName,
   getNewFieldValuesFromExistingFieldsAndFetch,
   getNewFieldValuesFromNewFieldsAndFetch,
   getVisibleFields,
   getIdValueOfDocument,
   idFieldStringToStringOrNumber,
   stringToValue,
-  activateCollection,
+  selectCollection,
   signalChange,
   fieldStringToValue,
+  activateCollection,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 
@@ -73,9 +75,10 @@ export function populateCollection(colName: string) {
   button.setAttribute('data-collection', colName);
   button.setAttribute('class', 'collection-button');
   button.setAttribute('active', 'false');
+  button.setAttribute('selected', 'false');
   button.innerHTML = colName;
   button.addEventListener('mousedown', () => {
-    activateCollection(colName);
+    selectCollection(colName);
   });
 
   const renameDoc = document.createElement('button');
@@ -478,8 +481,10 @@ export function populateAddCollection(): void {
       const colName = nameInput.value;
       const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
       if (collectionNames) {
+        const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
         await populateCollections(collectionNames);
+        selectCollection(oldSelectedColName);
         activateCollection(oldActiveColName);
         signalChange();
         closePopup();
@@ -556,6 +561,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
   const documentId = getIdValueOfDocument(doc);
+  const deletedFields = new Array<string>();
 
   doc.forEach((field) => {
     if (field.name !== 'id') {
@@ -577,14 +583,9 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       deleteFieldButton.classList.add('small-button');
       deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
       deleteFieldButton.addEventListener('mousedown', () => {
-        void (async () => {
-          const documentId = getIdValueOfDocument(doc);
-          const collectionName = getActiveCollectionName();
-          const fieldName = field.name;
-          await fetchDeleteField(documentId, collectionName, fieldName);
-          signalChange();
-          popupBody.removeChild(editField);
-        })();
+        const fieldName = field.name;
+        deletedFields.push(fieldName);
+        popupBody.removeChild(editField);
       });
       editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput));
       popupBody.appendChild(editField);
@@ -626,6 +627,12 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   applyChangesButton.addEventListener('mousedown', () => {
     void (async () => {
       //update the documents
+      deletedFields.forEach((fieldName) => {
+        void (async () => {
+          const collectionName = getActiveCollectionName();
+          await fetchDeleteField(documentId, collectionName, fieldName);
+        })();
+      });
       const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc);
       const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
@@ -662,17 +669,18 @@ export function populateEditCollection(colName: string, li: HTMLElement) {
   makeCollectionButton.textContent = 'Rename Collection';
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
-      console.log(nameInput);
       const newColName = nameInput.value;
-      console.log(newColName);
+      if (newColName === '') {
+        return;
+      }
       const newColNameOrVoid = await fetchRenameCollection(colName, newColName);
       if (newColNameOrVoid) {
-        const oldActiveColName = getActiveCollectionName();
+        const oldSelectedColName = getSelectedCollectionName();
         const colHTMLEl = document.getElementById('collections') as HTMLUListElement;
         colHTMLEl.removeChild(li);
         populateCollection(newColNameOrVoid);
-        if (oldActiveColName === colName) {
-          activateCollection(newColNameOrVoid);
+        if (oldSelectedColName === colName) {
+          selectCollection(newColNameOrVoid);
         }
         signalChange();
         closePopup();
