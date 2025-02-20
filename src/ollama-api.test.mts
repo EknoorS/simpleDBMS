@@ -37,7 +37,7 @@ describe('makeRawDBChunk', () => {
     expect(db.length).toEqual(EMBEDDING_DIM);
     let norm = 0;
     for (let i = 0; i < EMBEDDING_DIM - 1; i++) {
-      expect(db[i]! / db[i + 1]!).toBeCloseTo(ee[i]! / ee[i + 1]);
+      expect(db[i] / db[i + 1]).toBeCloseTo(ee[i] / ee[i + 1]);
       norm += db[i] ** 2;
     }
     expect(norm).toBeLessThan(1 + 0.05); // Due to a lot of calculations, 5% tolerance

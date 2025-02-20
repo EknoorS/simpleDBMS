@@ -15,12 +15,12 @@ export function makeRawDBChunk(emb: Embedding768n): Embedding {
   const ans = new Float32Array(EMBEDDING_DIM);
   let norm = 0;
   for (let j = 0; j < EMBEDDING_DIM; j++) {
-    const val = emb[j]!;
+    const val = emb[j];
     norm += val * val;
   }
   norm = 1 / Math.sqrt(norm);
   for (let j = 0; j < EMBEDDING_DIM; j++) {
-    ans[j] = emb[j]! * norm;
+    ans[j] = emb[j] * norm;
   }
   return ans as Embedding;
 }
@@ -32,14 +32,14 @@ async function embedoll(input: string[]): Promise<Embedding768n[]> {
 
 async function embed1oll(input: string): Promise<Embedding768n> {
   const response = await ollama.embed({ model: MODEL, input: input });
-  return response.embeddings[0]! as Embedding768n;
+  return response.embeddings[0] as Embedding768n;
 }
 
 // FALLBACK
 
 async function embedfall(input: string[]): Promise<Embedding768n[]> {
   const ans = new Array<Embedding768n>(input.length);
-  for (let i = 0; i < input.length; i++) ans[i] = await embed1fall(input[i]!);
+  for (let i = 0; i < input.length; i++) ans[i] = await embed1fall(input[i]);
   return ans;
 }
 
@@ -55,7 +55,7 @@ async function embed1fall(input: string): Promise<Embedding768n> {
   }
   norm = Math.sqrt(norm);
   for (let i = 0; i < DEFAULT_EMBEDDING_DIM; i++) {
-    asciiKeys[i]! /= norm;
+    asciiKeys[i] /= norm;
   }
   return asciiKeys as Embedding768n;
 }
