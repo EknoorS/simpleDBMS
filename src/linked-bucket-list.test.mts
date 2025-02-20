@@ -35,8 +35,26 @@ describe('LinkedBucketList', () => {
       const a = al[c];
       const buf = await fbf.read(a[0], 8);
       expect(buf.readDoubleLE()).toEqual(i);
-      await lbl.remove(a);
       c++;
     }
+    await lbl.remove(al.pop()!);
+    for (const a of al) await lbl.remove(a);
+  });
+  test('clears', async () => {
+    const fbf = await makeFbf();
+    const lbl = LinkedBucketList.create(fbf, 0, 8);
+    const al: [number, number][] = [];
+    for (let i = 1; i < 100; i += 10) {
+      const buf = Buffer.allocUnsafe(8);
+      buf.writeDoubleLE(i);
+      const a = await lbl.insert(buf);
+      al.push(a);
+    }
+    await lbl.clear();
+    fbf.commit();
+  });
+  test('error', async () => {
+    const fbf = await makeFbf();
+    expect(async () => await LinkedBucketList.fromBytes(fbf, undefined)).rejects.toThrow();
   });
 });
