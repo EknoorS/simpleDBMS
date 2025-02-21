@@ -6,6 +6,7 @@ import { BTree } from './btree.mjs';
 import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
+import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
 
 /**
  * Type for values of Field objects
@@ -42,7 +43,17 @@ export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
+  /** ORIGINAL */
   private file: BlockFile;
+
+  /** MULTI-USER CONTEXT */
+  private transactionLock: AsyncLock = [];
+  private transactionID = 0;
+  private transactionLockAcquired = false;
+
+  // private multiuserReadLock: Promise<void> = Promise.resolve();
+  // private nUsersReadLock: number = 0;
+
   /**
    * Creates an instance of the DataBase class
    *
@@ -768,6 +779,38 @@ export class Database {
   }
   private isFieldNonTraversable(name: string): boolean {
     return name.startsWith('_');
+  }
+
+  // These functions make it so that multiple functions can aquire the same mutex of the write lock, then all run in 'parallel', then release the mutex.
+  // Something like C++ smart pointers
+  // private acquireReadLockMultiuser(): Promise<void> {
+  //   if (this.nUsersReadLock === 0) {
+  //     this.multiuserReadLock = lockAcquire(this.writeLock);
+  //   }
+  //   this.nUsersReadLock++;
+  //   return this.multiuserReadLock;
+  // }
+
+  // private releaseReadLockMultiuser(): void {
+  //   /* c8 ignore next unreachable */
+  //   if (this.nUsersReadLock === 0) throw new Error('Overreleased');
+  //   this.nUsersReadLock--;
+  //   if (this.nUsersReadLock === 0) lockRelease(this.writeLock);
+  // }
+
+  public async startTransaction(): Promise<number> {
+    await lockAcquire(this.transactionLock);
+    if (!this.transactionLockAcquired) throw new Error('There is already a transaction active');
+    this.transactionID++;
+    const result = this.transactionID;
+    this.transactionLockAcquired = true;
+    lockRelease(this.transactionLock);
+    return result;
+  }
+
+  private checkTransaction(transactionID: number): void {
+    if (!this.transactionLockAcquired) throw new Error('There is no transaction active');
+    if (transactionID !== this.transactionID) throw new Error('This ID is out of date, start a new transaction');
   }
 }
 
