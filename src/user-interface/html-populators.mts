@@ -31,6 +31,7 @@ import {
   fieldStringToValue,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
+import { PAGE_SIZE } from './script.js';
 
 /**
  * This function populates the sidebar with the given collections, it also
@@ -302,8 +303,9 @@ export function populateHeaderWithFields(fields: Array<string>) {
  * of a collection. It also adds a button to add a new document.
  *
  * @param documents this is the array of documents
+ * @param pageNumber the page number of the documents
  *  */
-export function populateDocuments(documents: Array<Array<Field>>): void {
+export function populateDocuments(documents: Array<Array<Field>>, pageNumber: number): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   documentList.innerHTML = '';
@@ -318,6 +320,29 @@ export function populateDocuments(documents: Array<Array<Field>>): void {
     populateAddDocument();
   });
   addDocumentDiv.appendChild(addDoc);
+
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  nextDiv.innerHTML = '';
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  pageNumberDiv.innerHTML = '';
+  const next = document.createElement('a');
+  next.classList.add('next-previous');
+  next.textContent = '>';
+  const previous = document.createElement('a');
+  previous.classList.add('next-previous');
+  previous.textContent = '<';
+  const pageNumberSpan = document.createElement('span');
+  pageNumberSpan.classList.add('page-number');
+  pageNumberSpan.textContent = pageNumber.toString();
+  if (!(pageNumber === 1)) {
+    prevDiv.appendChild(previous);
+  }
+  pageNumberDiv.appendChild(pageNumberSpan);
+  if (!(documents.length >= PAGE_SIZE)) {
+    nextDiv.appendChild(next);
+  }
 }
 
 /**

@@ -906,27 +906,29 @@ describe('test sorting', async () => {
     expect(documentsEqual(sortNonTraversable.at(0) as Document, doc1)).toBeTruthy();
   });
 
-  it('paginated sorting on number', async () => {
+  it('paginated sorting on number ascending', async () => {
     const paginatedSorted: Array<Document> = await servermodules.sortTraversablePaginated(
       db,
       'sortCollection',
       'id',
       true,
-      0,
+      3,
+      3,
       1,
     );
     expect(paginatedSorted).toHaveLength(1);
     expect(documentsEqual(paginatedSorted.at(0) as Document, doc2)).toBeTruthy();
   });
 
-  it('paginated sorting on string', async () => {
+  it('paginated sorting on string descending', async () => {
     const paginatedSorted: Array<Document> = await servermodules.sortTraversablePaginated(
       db,
       'sortCollection',
       'string',
       false,
-      1,
-      6,
+      'dog',
+      3,
+      2,
     );
     expect(paginatedSorted).toHaveLength(2);
     expect(documentsEqual(paginatedSorted.at(0) as Document, doc2)).toBeTruthy();
@@ -937,10 +939,11 @@ describe('test sorting', async () => {
     const paginatedSorted: Array<Document> = await servermodules.sortTraversablePaginated(
       db,
       'sortCollection',
-      'string',
+      'bool',
       false,
-      0,
-      1,
+      false,
+      8,
+      1000,
     );
     expect(paginatedSorted).toHaveLength(1);
     expect(documentsEqual(paginatedSorted.at(0) as Document, doc1)).toBeTruthy();
@@ -948,7 +951,7 @@ describe('test sorting', async () => {
 
   it('paginated sorting throws error', async () => {
     void (await expect(
-      servermodules.sortTraversablePaginated(db, 'sortCollection', 'id', true, 1, 0),
+      servermodules.sortTraversablePaginated(db, 'sortCollection', 'id', true, 3, 3, 0),
     ).rejects.toThrow());
   });
 });
@@ -1048,10 +1051,31 @@ describe('test filtering', async () => {
     createField('mixed', false),
   );
 
+  const docA: Document = createDocument(createField('id', 'a'), createField('field', 'a'));
+
+  const docB: Document = createDocument(createField('id', 'b'), createField('field', 'b'));
+
+  const docC: Document = createDocument(createField('id', 'c'), createField('field', 'c'));
+
+  const docD: Document = createDocument(createField('id', 'd'), createField('field', 'd'));
+
+  const docE: Document = createDocument(createField('id', 'e'), createField('field', 'e'));
+
+  const docF: Document = createDocument(createField('id', 'f'), createField('field', 'f'));
+
   await db.createEmptyCollection('filterCollection');
   await db.createDocument(doc1, 'filterCollection');
   await db.createDocument(doc2, 'filterCollection');
   await db.createDocument(doc3, 'filterCollection');
+
+  await db.createEmptyCollection('filterPageCollection');
+  await db.createDocument(docA, 'filterPageCollection');
+  await db.createDocument(docB, 'filterPageCollection');
+  await db.createDocument(docC, 'filterPageCollection');
+  await db.createDocument(docD, 'filterPageCollection');
+  await db.createDocument(docE, 'filterPageCollection');
+  await db.createDocument(docF, 'filterPageCollection');
+
   it('filter on int as traversable', async () => {
     const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'id', 4, 9);
     expect(filtered).toHaveLength(2);
@@ -1218,7 +1242,6 @@ describe('test filtering', async () => {
     expect(filteredNonTraversable).toHaveLength(1);
     expect(documentsEqual(filteredNonTraversable.at(0) as Document, doc1)).toBeTruthy();
   });
-
   it('value comparison', () => {
     expect(servermodules.compareValues(false, false)).toEqual(0);
     expect(servermodules.compareValues(false, true)).toBeLessThan(0);
@@ -1236,6 +1259,60 @@ describe('test filtering', async () => {
     expect(servermodules.compareValues('b', 'b')).toBe(0);
 
     expect(servermodules.compareValues(5, Buffer.alloc(5))).toBeGreaterThan(0);
+  });
+  it('paginated filter ascending', async () => {
+    const paginatedFilteredCollection = await servermodules.filterTraversablePaginated(
+      db,
+      'filterPageCollection',
+      'field',
+      'b',
+      'e',
+      true,
+      'b',
+      'b',
+      3,
+    );
+    expect(paginatedFilteredCollection).toHaveLength(3);
+    expect(documentsEqual(paginatedFilteredCollection[0], docB)).toBeTruthy();
+    expect(documentsEqual(paginatedFilteredCollection[1], docC)).toBeTruthy();
+    expect(documentsEqual(paginatedFilteredCollection[2], docD)).toBeTruthy();
+  });
+  it('paginated filter descending and exclusive', async () => {
+    const paginatedFilteredCollection = await servermodules.filterTraversablePaginated(
+      db,
+      'filterPageCollection',
+      'field',
+      'd',
+      'a',
+      false,
+      'c',
+      'c',
+      100,
+      false,
+    );
+    expect(paginatedFilteredCollection).toHaveLength(2);
+    expect(documentsEqual(paginatedFilteredCollection[0], docB)).toBeTruthy();
+    expect(documentsEqual(paginatedFilteredCollection[1], docA)).toBeTruthy();
+  });
+  it('paginated filter with bad starting values for page throws error 1', async () => {
+    void (await expect(
+      servermodules.filterTraversablePaginated(db, 'filterPageCollection', 'field', 'd', 'f', true, 'c', 'c', 100),
+    ).rejects.toThrow());
+  });
+  it('paginated filter with bad starting values for page throws error 2', async () => {
+    void (await expect(
+      servermodules.filterTraversablePaginated(db, 'filterPageCollection', 'field', 'b', 'a', false, 'c', 'c', 100),
+    ).rejects.toThrow());
+  });
+  it('paginated filter with bad starting values for page throws error 3', async () => {
+    void (await expect(
+      servermodules.filterTraversablePaginated(db, 'filterPageCollection', 'field', 'a', 'b', true, 'c', 'c', 100),
+    ).rejects.toThrow());
+  });
+  it('paginated filter with bad starting values for page throws error 4', async () => {
+    void (await expect(
+      servermodules.filterTraversablePaginated(db, 'filterPageCollection', 'field', 'f', 'd', false, 'c', 'c', 100),
+    ).rejects.toThrow());
   });
 });
 
@@ -1346,6 +1423,45 @@ describe('test helper functions', () => {
         }
       }
     }
+  });
+});
+
+describe('test pagination', async () => {
+  const setup = await setupDatabase();
+  const db = setup.database;
+
+  const doc1: Document = createDocument(createField('id', 'a'));
+
+  const doc2: Document = createDocument(createField('id', 'b'));
+
+  const doc3: Document = createDocument(createField('id', 'c'));
+
+  await db.createEmptyCollection('pageCollection');
+  await db.createDocument(doc1, 'pageCollection');
+  await db.createDocument(doc2, 'pageCollection');
+  await db.createDocument(doc3, 'pageCollection');
+
+  it('paginating a collection 1', async () => {
+    const page = await servermodules.paginate(db, 'pageCollection', true, 'a', 1);
+    expect(page).toHaveLength(1);
+    expect(documentsEqual(page[0], doc1)).toBeTruthy();
+  });
+
+  it('paginating a collection 2', async () => {
+    const page = await servermodules.paginate(db, 'pageCollection', false, 'b', 2000);
+    expect(page).toHaveLength(2);
+    expect(documentsEqual(page[0], doc2)).toBeTruthy();
+    expect(documentsEqual(page[1], doc1)).toBeTruthy();
+  });
+
+  it('exclusive paginating a collection', async () => {
+    const page = await servermodules.paginate(db, 'pageCollection', false, 'b', 2000, false);
+    expect(page).toHaveLength(1);
+    expect(documentsEqual(page[0], doc1)).toBeTruthy();
+  });
+
+  it('paginating throws error', async () => {
+    void (await expect(servermodules.paginate(db, 'pageCollection', true, 'c', 0)).rejects.toThrow());
   });
 });
 

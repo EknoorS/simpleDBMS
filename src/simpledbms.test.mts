@@ -464,6 +464,20 @@ describe('Database: use cases', () => {
     expect((await database.getField('name', 1, 'population'))!.value).toEqual('thousand');
     expect((await database.getCollection('name'))!.documents.size).toEqual(1);
   });
+  test('create exclusive cursor', async () => {
+    const file = new MockFile();
+    await file.open();
+    const database = await Database.open(file);
+    await database.createEmptyCollection('name');
+    await database.createDocument(createDocument(createField('id', 1), createField('field', 1)), 'name');
+    await database.createDocument(createDocument(createField('id', 2), createField('field', 2)), 'name');
+    await database.createDocument(createDocument(createField('id', 3), createField('field', 3)), 'name');
+    const cursor = await database.createCursor('name', 'field', { value: 1, id: 1 }, { value: 3, id: 3 }, true, false);
+    const document = await cursor.retrieveDocument();
+    expect(document?.get('id')).toBe(2);
+    expect(document?.get('field')).toBe(2);
+    expect(await cursor.advanceCursor()).toStrictEqual([false, 0]);
+  });
 });
 describe('Database: edge cases', () => {
   let database: Database;
@@ -597,6 +611,7 @@ describe('Database: edge cases', () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1');
     const cursor = await database.createCursor('collection1', 'id', { value: 1, id: 1 }, undefined, true);
+    await cursor.advanceCursor();
     await cursor.advanceCursor();
     await expect(cursor.retrieveDocument()).resolves.toBeUndefined();
   });

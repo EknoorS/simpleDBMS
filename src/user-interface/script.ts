@@ -18,6 +18,8 @@ import {
 import { getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved } from './html-util.mjs';
 
+export const PAGE_SIZE = 20;
+
 /**
  * Main function to be run by html
  *  */

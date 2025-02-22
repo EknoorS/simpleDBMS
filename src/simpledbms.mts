@@ -423,6 +423,7 @@ export class Database {
     endValue?: FieldBTreeKey,
     /* c8 ignore next unreachable */
     traversingOrder?: boolean,
+    inclusive: boolean = true,
     hint?: number,
   ): Promise<Cursor> {
     if (fieldName.startsWith('_')) throw new Error(`Cursor objects can only be made of traversable Fields`);
@@ -434,7 +435,7 @@ export class Database {
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     if (traversingOrder === undefined) traversingOrder = true;
-    return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue);
+    return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue, inclusive);
   }
   /* Commiting */
   /**
@@ -723,6 +724,7 @@ export class Cursor {
   private hint: number | undefined;
   private traversingOrder: boolean; // true == next() ; false == prev()
   private database: Database;
+  private inclusive: boolean;
   /**
    * Creates a Cursor object
    *
@@ -741,6 +743,7 @@ export class Cursor {
     traversingOrder: boolean,
     startingValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
+    inclusive: boolean = true,
   ) {
     this.collectionName = collectionName;
     this.btree = btree;
@@ -751,6 +754,7 @@ export class Cursor {
     this.database = database;
     this.hint = hint;
     this.end = endValue;
+    this.inclusive = inclusive;
   }
   /**
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
@@ -772,27 +776,47 @@ export class Cursor {
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(): Promise<[boolean, number | undefined]> {
-    this.firstTimeRetrieving = false;
     let next = undefined;
-    if (this.traversingOrder) {
-      next = await this.btree.next(this.current, this.hint);
+    if (this.firstTimeRetrieving && this.inclusive) {
+      if (this.traversingOrder) {
+        next = await this.btree.next(this.current, this.hint, true);
+      } else {
+        next = await this.btree.prev(this.current, this.hint, true);
+      }
     } else {
-      next = await this.btree.prev(this.current, this.hint);
+      if (this.traversingOrder) {
+        next = await this.btree.next(this.current, this.hint);
+      } else {
+        next = await this.btree.prev(this.current, this.hint);
+      }
     }
+    this.firstTimeRetrieving = false;
     if (next === undefined) {
       this.isDone = true;
       return [false, this.hint];
     } else if (this.end !== undefined) {
       this.current = next[0];
       this.hint = next[2];
-      if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
-        this.isDone = true;
-        return [false, this.hint];
-      } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
-        this.isDone = true;
-        return [false, this.hint];
+      if (this.inclusive) {
+        if (this.traversingOrder && this.compareKeys(this.end, this.current) < 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) > 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else {
+          return [true, this.hint];
+        }
       } else {
-        return [true, this.hint];
+        if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else {
+          return [true, this.hint];
+        }
       }
     } else {
       this.current = next[0];

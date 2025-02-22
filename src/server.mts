@@ -25,6 +25,7 @@ import {
   project,
   sortNonTraversable,
   sortTraversable,
+  paginate,
 } from './servermodules.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -122,6 +123,13 @@ export type getDocumentRequest = {
 export type renameCollectionRequest = {
   oldName: string;
   newName: string;
+};
+
+export type pageRequest = {
+  colName: string;
+  startId: Value;
+  amount: number;
+  inclusive: boolean;
 };
 
 type response = {
@@ -800,6 +808,33 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         };
         res.status(400).json(response);
       }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getPage', async (req, res) => {
+    const body: pageRequest = req.body as pageRequest;
+    const colName = body.colName;
+    const startId = body.startId;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    try {
+      const result = await paginate(db, colName, true, startId, amount, inclusive);
+      const documents = [];
+      for (const element of result) {
+        const doc = documentToArrayFields(element);
+        documents.push(doc);
+      }
+      const response: collectionResponse = {
+        result: documents,
+        succesful: true,
+        message: `Page retrieved`,
+      };
+      res.json(response); // Send the transformed array of objects
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };

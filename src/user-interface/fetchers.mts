@@ -31,6 +31,7 @@ import type {
   deleteDocumentRequest,
   renameCollectionRequest,
   renameCollectionResponse,
+  pageRequest,
 } from '../server.mjs';
 
 /**
@@ -463,6 +464,37 @@ export async function fetchGroup(
 export async function fetchRenameCollection(oldColName: string, newColName: string): Promise<string | void> {
   const body = { oldName: oldColName, newName: newColName } as renameCollectionRequest;
   const result = await fetchToType<renameCollectionResponse>('/api/rename/collection', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function fetches a page of documents of a collection
+ * from the daemon.
+ *
+ * @param colName the name of the collection to get the documents from
+ * @param startId the id of the first document wanted
+ * @param amount the amount of documents wanted
+ * @param inclusive include the first document or not
+ * @returns the documents of the collection
+ */
+export async function fetchPage(
+  colName: string,
+  startId: Value,
+  amount: number,
+  inclusive: boolean,
+): Promise<Array<Array<Field>> | void> {
+  const body = { colName: colName, startId: startId, amount: amount, inclusive: inclusive } as pageRequest;
+  const result = await fetchToType<collectionResponse>('/api/getPage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
