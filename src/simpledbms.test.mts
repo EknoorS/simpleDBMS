@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2024-12-1
+// @date 2024-2-18
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
@@ -968,6 +968,9 @@ describe('Database: edge cases', () => {
     // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
     for (let i = 0; i < 399; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
   });
+});
+describe('Vector Database', () => {
+  //TO DO
 });
 
 // This to skip lines:

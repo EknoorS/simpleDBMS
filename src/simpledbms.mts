@@ -1,12 +1,12 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2025-2-13
+// @date: 2025-2-18
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
 import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import type { Embedding } from './ollama-api.mjs';
+import { EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 
 /**
  * Type for values of Field objects
@@ -806,13 +806,16 @@ export class Database {
   }
 
   /**
-   *
    * @param embedding1 First embedding
    * @param embedding2 Second embedding
    * @returns Cosine similarity
    */
-  public async calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): Promise<number> {
-    return 0;
+  public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    let cosine = 0;
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      cosine += embedding1[i] * embedding2[i];
+    }
+    return cosine;
   }
 }
 
