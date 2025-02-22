@@ -811,11 +811,7 @@ export class Database {
    * @returns Cosine similarity
    */
   public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
-    let cosine = 0;
-    for (let i = 0; i < EMBEDDING_DIM; i++) {
-      cosine += embedding1[i] * embedding2[i];
-    }
-    return cosine;
+    return embedding1.reduce((sum, val, i) => sum + val * embedding2[i], 0);
   }
 }
 
