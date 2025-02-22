@@ -1,0 +1,88 @@
+// @author: Rik Robben
+// @date: 2025-2-22
+
+import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
+import type { Embedding } from './ollama-api.mjs';
+
+/**
+ * Interface for vector search index
+ */
+export interface VectorIndex {
+  /**
+   * Inserts the pointer to the embedding to the search index
+   *
+   * @param embedding Pointer to the embedding to insert
+   * @param document Pointer to the document data
+   */
+  insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void>;
+
+  /**
+   * Returns (approximately) the k nearest neigbors to the embedding using cosine distance
+   *
+   * @param embedding The embedding to search on
+   * @param k The amount of nearest neighbors to return
+   */
+  getNearestNeighbors(embedding: Embedding, k: number): Promise<[embeddings: Embedding[], documents: VirtualAddress[]]>;
+
+  /**
+   * Saves the index (the add function also modifies the file)
+   */
+  save(): Promise<void>;
+}
+
+/**
+ * Graph of fixed node size and max amount of edges per node
+ */
+class Graph {
+  public static async create(file: BlockFile, address: VirtualAddress | undefined): Promise<Graph> {
+    throw new Error('Method not implemented.');
+  }
+}
+
+export class HNSWIndex implements VectorIndex {
+  private constructor(file: BlockFile, address: VirtualAddress) {
+    throw new Error('Method not implemented.');
+  }
+
+  async insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void> {
+    throw new Error('Method not implemented.');
+  }
+  async getNearestNeighbors(
+    embedding: Embedding,
+    k: number,
+  ): Promise<[embeddings: Embedding[], documents: VirtualAddress[]]> {
+    throw new Error('Method not implemented.');
+  }
+  async save(): Promise<void> {
+    throw new Error('Method not implemented.');
+  }
+
+  /**
+   * Creates the search index (only do this once per index)
+   *
+   * @param file File to store the index in
+   * @param address Address to store the zero block of the index in
+   * @param approxAmount Approximate amount of embeddings that will be in the index (needed for HNSW layer amount)
+   */
+  public static create(
+    file: BlockFile,
+    address: VirtualAddress | undefined,
+    approxAmount: number,
+  ): Promise<VectorIndex> {
+    throw new Error('Method not implemented.');
+  }
+
+  /**
+   * Loads the search index from the file
+   *
+   * @param file File where the index is stored
+   * @param address Address of the index zero block
+   */
+  public static load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {
+    throw new Error('Method not implemented.');
+  }
+
+  private async readEmbedding(address: VirtualAddress): Promise<Embedding> {
+    throw new Error('Method not implemented.');
+  }
+}
