@@ -88,8 +88,10 @@ export class Database {
    *
    * @param collectionName Name of the to be created empty collection
    */
-  public async createEmptyCollection(collectionName: string): Promise<void> {
+  public async createEmptyCollection(collectionName: string, transactionID?: number): Promise<void> {
+    this.checkTransaction(transactionID);
     this.validateCollectionName(collectionName);
+
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
@@ -101,7 +103,9 @@ export class Database {
    *
    * @param collectionName collection with this name has to exist
    */
-  public async deleteCollection(collectionName: string): Promise<void> {
+  public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
+    this.checkTransaction(transactionID);
+
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
@@ -136,11 +140,16 @@ export class Database {
    * @param oldCollectionName the collection of which the name has to be changed
    * @param newCollectionName the new name of the collection
    */
-  public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
-    // check wether new name is already in use
+  public async renameCollection(
+    oldCollectionName: string,
+    newCollectionName: string,
+    transactionID?: number,
+  ): Promise<void> {
+    this.checkTransaction(transactionID);
     if ((await this.getCollectionNames()).has(newCollectionName))
-      throw Error('The new name collection name is already occupied!');
+      throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
     this.validateCollectionName(newCollectionName);
+
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
     if (!collectionAddresses) {
@@ -156,10 +165,10 @@ export class Database {
    * @param document has field "id" which is unique within the collection
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
-  public async createDocument(document: Document, collectionName: string): Promise<void> {
-    if (!document.has('id')) {
-      throw new Error('Document must contain an "id" field.');
-    }
+  public async createDocument(document: Document, collectionName: string, transactionID?: number): Promise<void> {
+    this.checkTransaction(transactionID);
+    if (!document.has('id')) throw new Error('Document must contain an "id" field.');
+
     let keys = document.keys();
     for (const key of keys) {
       this.validateFieldNameAndValue(key, document.get(key)!);
@@ -214,7 +223,9 @@ export class Database {
    * @param documentId collection has to contain document with this id value
    * @param collectionName collection with this name has to exist
    */
-  public async deleteDocument(documentId: Value, collectionName: string): Promise<void> {
+  public async deleteDocument(documentId: Value, collectionName: string, transactionID?: number): Promise<void> {
+    this.checkTransaction(transactionID);
+
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
@@ -249,10 +260,16 @@ export class Database {
    * @param documentId document with this id has to exist
    * @param field field to add to the document with given id of the given collection
    */
-  public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
+  public async addField(
+    collectionName: string,
+    documentId: Value,
+    field: Field,
+    transactionID?: number,
+  ): Promise<void> {
+    this.checkTransaction(transactionID);
     this.validateFieldNameAndValue(field.name, field.value);
-    if (field.name === 'id')
-      throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
+    if (field.name === 'id') throw new Error(`The field "id" already exists`);
+
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
@@ -306,8 +323,15 @@ export class Database {
    * @param documentId document with this id has to exist
    * @param fieldName field with this key name has to exist
    */
-  public async deleteField(collectionName: string, documentId: Value, fieldName: string): Promise<void> {
+  public async deleteField(
+    collectionName: string,
+    documentId: Value,
+    fieldName: string,
+    transactionID?: number,
+  ): Promise<void> {
+    this.checkTransaction(transactionID);
     if (fieldName === 'id') throw new Error(`Field with name "id" cannot be deleted`);
+
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
@@ -362,10 +386,13 @@ export class Database {
     documentId: Value,
     fieldName: string,
     newValue: boolean | string | number,
+    transactionID?: number,
     /* c8 ignore next unreachable */
   ): Promise<void> {
+    this.checkTransaction(transactionID);
     this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') throw new Error(`Value of Field with name "id" cannot be changed`);
+
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
@@ -416,7 +443,9 @@ export class Database {
     collectionName: string,
     oldFieldName: string,
     newFieldName: string,
+    transactionID?: number,
   ): Promise<void> {
+    this.checkTransaction(transactionID);
     if (this.isFieldNonTraversable(oldFieldName)) throw new Error(`Given Field is a non-traversable Field`);
     if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
     if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
@@ -490,10 +519,11 @@ export class Database {
     fieldName: string,
     startValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
-    /* c8 ignore next unreachable */
     traversingOrder?: boolean,
     hint?: number,
+    transactionID?: number,
   ): Promise<Cursor> {
+    this.checkTransaction(transactionID);
     if (this.isFieldNonTraversable(fieldName)) throw new Error(`Cursor objects can only be made of traversable Fields`);
 
     // Find zero block of the Collection with given name
@@ -509,8 +539,11 @@ export class Database {
   /**
    * Commit the changes made
    */
-  public commit(): Promise<void> {
-    return this.file.commit();
+  public async commit(transactionID?: number): Promise<void> {
+    this.checkTransaction(transactionID);
+    await this.file.commit();
+    this.transactionLockAcquired = false;
+    return;
   }
   /* Getters */
   /**
@@ -518,7 +551,9 @@ export class Database {
    *
    * @returns a set of collections
    */
-  public async getDatabase(): Promise<Map<string, Set<Document>>> {
+  public async getDatabase(transactionID?: number): Promise<Map<string, Set<Document>>> {
+    this.checkTransaction(transactionID);
+
     const result = new Map<string, Set<Document>>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
@@ -544,7 +579,9 @@ export class Database {
    * @param collectionName name of the collection
    * @returns the collection with the given name, or undefined of it doesn't exist
    */
-  public async getCollection(collectionName: string): Promise<Collection | undefined> {
+  public async getCollection(collectionName: string, transactionID?: number): Promise<Collection | undefined> {
+    this.checkTransaction(transactionID);
+
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
       return undefined;
@@ -566,7 +603,13 @@ export class Database {
    * @param collectionName collection name, throws if this collection doesn't exist
    * @returns a document with the given id or undefined if it doesn't exist
    */
-  public async getDocument(documentId: Value, collectionName: string): Promise<Document | undefined> {
+  public async getDocument(
+    documentId: Value,
+    collectionName: string,
+    transactionID?: number,
+  ): Promise<Document | undefined> {
+    this.checkTransaction(transactionID);
+
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
       throw new Error("Collection with given name doesn't exist");
@@ -586,7 +629,14 @@ export class Database {
    * @param fieldName field name
    * @returns the Field with fieldName, or undefined if the field doesn't exist within document
    */
-  public async getField(collectionName: string, documentId: Value, fieldName: string): Promise<Field | undefined> {
+  public async getField(
+    collectionName: string,
+    documentId: Value,
+    fieldName: string,
+    transactionID?: number,
+  ): Promise<Field | undefined> {
+    this.checkTransaction(transactionID);
+
     const doc = await this.getDocument(documentId, collectionName);
     /* c8 ignore next unreachable */
     if (doc === undefined) throw new Error("Document with given name doesn't exist");
@@ -610,7 +660,9 @@ export class Database {
    *
    * @returns a set of collection names
    */
-  public async getCollectionNames(): Promise<Set<string>> {
+  public async getCollectionNames(transactionID?: number): Promise<Set<string>> {
+    this.checkTransaction(transactionID);
+
     const result = new Set<string>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
@@ -628,7 +680,9 @@ export class Database {
    * @returns a set of collection names
    */
   /* c8 ignore start */
-  public async visualizeBTrees(): Promise<string> {
+  public async visualizeBTrees(transactionID?: number): Promise<string> {
+    this.checkTransaction(transactionID);
+
     let result = ``;
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     result += `Collection BTree\n`;
@@ -800,7 +854,7 @@ export class Database {
 
   public async startTransaction(): Promise<number> {
     await lockAcquire(this.transactionLock);
-    if (!this.transactionLockAcquired) throw new Error('There is already a transaction active');
+    if (!this.transactionLockAcquired) throw new Error('There is already a transaction active, try again later');
     this.transactionID++;
     const result = this.transactionID;
     this.transactionLockAcquired = true;
@@ -808,9 +862,12 @@ export class Database {
     return result;
   }
 
-  private checkTransaction(transactionID: number): void {
+  private checkTransaction(transactionID?: number): void {
+    if (transactionID === undefined) throw new Error('Transaction ID cannot be undefined');
     if (!this.transactionLockAcquired) throw new Error('There is no transaction active');
-    if (transactionID !== this.transactionID) throw new Error('This ID is out of date, start a new transaction');
+    if (transactionID !== this.transactionID)
+      throw new Error(`This transaction ID (${transactionID}) is out of date, start a new transaction`);
+    return;
   }
 }
 
