@@ -862,7 +862,7 @@ export class Database {
     return result;
   }
 
-  private checkTransaction(transactionID?: number): void {
+  checkTransaction(transactionID?: number): void {
     if (transactionID === undefined) throw new Error('Transaction ID cannot be undefined');
     if (!this.transactionLockAcquired) throw new Error('There is no transaction active');
     if (transactionID !== this.transactionID)
@@ -917,7 +917,8 @@ export class Cursor {
   /**
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
-  public async retrieveDocument(): Promise<Document | undefined> {
+  public async retrieveDocument(transactionID?: number): Promise<Document | undefined> {
+    this.database.checkTransaction(transactionID);
     // make function "getDataAtAddress"
     if (this.isDone) return undefined;
     if (this.firstTimeRetrieving) await this.advanceCursor();
@@ -933,7 +934,8 @@ export class Cursor {
    * Advance the Cursor
    * @returns true if has a next value, returns false if traversing has ended
    */
-  public async advanceCursor(): Promise<[boolean, number | undefined]> {
+  public async advanceCursor(transactionID?: number): Promise<[boolean, number | undefined]> {
+    this.database.checkTransaction(transactionID);
     this.firstTimeRetrieving = false;
     let next = undefined;
     if (this.traversingOrder) {
@@ -966,7 +968,8 @@ export class Cursor {
    * Check if Cursor is done traversing the whole Collection
    * @returns true if the Cursor is done traversing, false if not
    */
-  public isDoneTraversing(): boolean {
+  public isDoneTraversing(transactionID?: number): boolean {
+    this.database.checkTransaction(transactionID);
     return this.isDone;
   }
 
