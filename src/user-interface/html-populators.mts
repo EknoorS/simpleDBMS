@@ -20,15 +20,17 @@ import {
 import {
   getFieldNamesFromDocuments,
   getActiveCollectionName,
+  getSelectedCollectionName,
   getNewFieldValuesFromExistingFieldsAndFetch,
   getNewFieldValuesFromNewFieldsAndFetch,
   getVisibleFields,
   getIdValueOfDocument,
   idFieldStringToStringOrNumber,
   stringToValue,
-  activateCollection,
+  selectCollection,
   signalChange,
   fieldStringToValue,
+  activateCollection,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { PAGE_SIZE } from './script.js';
@@ -74,9 +76,10 @@ export function populateCollection(colName: string) {
   button.setAttribute('data-collection', colName);
   button.setAttribute('class', 'collection-button');
   button.setAttribute('active', 'false');
+  button.setAttribute('selected', 'false');
   button.innerHTML = colName;
   button.addEventListener('mousedown', () => {
-    activateCollection(colName);
+    selectCollection(colName);
   });
 
   const renameDoc = document.createElement('button');
@@ -360,12 +363,20 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
     let documentHasField = false;
     doc.forEach((field) => {
       if (field.name === fieldName) {
-        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '">' + field.value + '</span>';
+        const span = document.createElement('span');
+        span.classList.add('field-value');
+        span.id = 'field-value-' + fieldName;
+        updateValueSpan(span, field.value);
+        div.appendChild(span);
         documentHasField = true;
       }
     });
     if (!documentHasField) {
-      div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '" empty="true"></span>';
+      const span = document.createElement('span');
+      span.classList.add('field-value');
+      span.id = 'field-value-' + fieldName;
+      span.setAttribute('empty', 'true');
+      div.appendChild(span);
     }
   });
   const buttonsDiv = document.createElement('div');
@@ -398,16 +409,45 @@ export function populateDocumentsWithAllFields(
       let documentHasField = false;
       doc.forEach((field) => {
         if (field.name === fieldName) {
-          div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '">' + field.value + '</span>';
+          const span = document.createElement('span');
+          span.classList.add('field-value');
+          span.id = 'field-value-' + fieldName;
+          updateValueSpan(div.children[div.children.length - 1], field.value);
+          div.appendChild(span);
           documentHasField = true;
         }
       });
       if (!documentHasField) {
-        div.innerHTML += '<span class="field-value" id="field-value-' + fieldName + '" empty="true"></span>';
+        const span = document.createElement('span');
+        span.classList.add('field-value');
+        span.id = 'field-value-' + fieldName;
+        span.setAttribute('empty', 'true');
+        div.appendChild(span);
       }
     });
     documentList.append(div);
   });
+}
+
+/**
+ * This function updates the value of 1 field
+ * @param valSpan the value container
+ * @param newVal the new Value
+ */
+function updateValueSpan(valSpan: Element, newVal: Value): void {
+  while (valSpan.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
+  if (typeof newVal === 'string' && newVal[0] === '!') {
+    const img = document.createElement('img');
+    img.classList.add('field-image');
+    img.src = 'data:image;base64,' + newVal.slice(1);
+    valSpan.appendChild(img);
+    img.onmousedown = () => {
+      const a = document.createElement('a');
+      a.href = img.src;
+      a.download = 'Untitled';
+      a.click();
+    };
+  } else valSpan.textContent = newVal.toString(); // insert new contents
 }
 
 /**
@@ -427,7 +467,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
         if (field.name === key) newValue = field.value;
       });
       if (span.getAttribute('empty') === 'true') span.removeAttribute('empty');
-      span.textContent = newValue.toString();
+      updateValueSpan(span, newValue);
     }
   });
   const buttonsDiv = docDiv.getElementsByTagName('div')[0];
@@ -466,8 +506,10 @@ export function populateAddCollection(): void {
       const colName = nameInput.value;
       const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
       if (collectionNames) {
+        const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
         await populateCollections(collectionNames);
+        selectCollection(oldSelectedColName);
         activateCollection(oldActiveColName);
         signalChange();
         closePopup();
@@ -475,6 +517,62 @@ export function populateAddCollection(): void {
     })();
   });
   popupBody.appendChild(makeCollectionButton);
+}
+
+/**
+ * Function to make the file upload button.
+ *
+ * @param btn delete field button
+ * @param valIn field value input
+ * @returns div with all the buttons
+ */
+function modifyDeleteFieldButtonForFileUpload(btn: HTMLElement, valIn: HTMLInputElement): HTMLElement {
+  const buttonsDiv = document.createElement('div');
+  buttonsDiv.classList.add('field-edit-input-buttons-box');
+  const fileinputDiv = document.createElement('div');
+  fileinputDiv.classList.add('flex-row-center');
+  function updateFileInputDiv(div: HTMLElement, val: Value) {
+    while (div.childNodes.length > 1) div.removeChild(div.childNodes[div.childNodes.length - 1]);
+    if (typeof val === 'string' && val[0] === '!') {
+      const img = document.createElement('img');
+      img.classList.add('field-edit-image-preview');
+      img.src = 'data:image;base64,' + val.slice(1);
+      img.onmousedown = () => {
+        const a = document.createElement('a');
+        a.href = img.src;
+        a.download = 'Untitled';
+        a.click();
+      };
+      div.appendChild(img);
+    }
+  }
+  valIn.onchange = () => updateFileInputDiv(fileinputDiv, valIn.value);
+  const fileInputLabel = document.createElement('label');
+  const fileInputButton = document.createElement('input');
+  fileInputButton.type = 'file';
+  fileInputButton.classList.add('small-button');
+  fileInputButton.style.display = 'none';
+  fileInputLabel.innerHTML = '<img class="small-button" src="images/upload.svg" id="upload-icon">';
+  fileInputButton.onchange = () => {
+    if (fileInputButton.files?.length) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const url = reader.result as string;
+        const ss = ';base64,';
+        const start = url.indexOf(ss);
+        valIn.value = '!' + url.substring(start + ss.length);
+        updateFileInputDiv(fileinputDiv, valIn.value);
+      };
+      reader.readAsDataURL(fileInputButton.files[0]);
+    }
+  };
+  fileInputLabel.appendChild(fileInputButton);
+  fileinputDiv.appendChild(fileInputLabel);
+  updateFileInputDiv(fileinputDiv, valIn.value);
+
+  buttonsDiv.appendChild(fileinputDiv);
+  buttonsDiv.appendChild(btn);
+  return buttonsDiv;
 }
 
 /**
@@ -491,6 +589,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
   const documentId = getIdValueOfDocument(doc);
+  const deletedFields = new Array<string>();
 
   doc.forEach((field) => {
     if (field.name !== 'id') {
@@ -504,6 +603,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       fieldInput.value = field.value.toString();
       fieldInput.classList.add('field-edit-input-box');
       fieldInput.setAttribute('id', 'field-edit-input-box-' + field.name);
+
       editField.appendChild(label);
       editField.appendChild(fieldInput);
 
@@ -511,16 +611,11 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       deleteFieldButton.classList.add('small-button');
       deleteFieldButton.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
       deleteFieldButton.addEventListener('mousedown', () => {
-        void (async () => {
-          const documentId = getIdValueOfDocument(doc);
-          const collectionName = getActiveCollectionName();
-          const fieldName = field.name;
-          await fetchDeleteField(documentId, collectionName, fieldName);
-          signalChange();
-          popupBody.removeChild(editField);
-        })();
+        const fieldName = field.name;
+        deletedFields.push(fieldName);
+        popupBody.removeChild(editField);
       });
-      editField.appendChild(deleteFieldButton);
+      editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput));
       popupBody.appendChild(editField);
     }
   });
@@ -549,7 +644,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
     });
     addField.appendChild(fieldNameInput);
     addField.appendChild(fieldValueInput);
-    addField.appendChild(deleteFieldButton);
+    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
   });
   popupBody.appendChild(addFieldButton);
@@ -560,6 +655,12 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   applyChangesButton.addEventListener('mousedown', () => {
     void (async () => {
       //update the documents
+      deletedFields.forEach((fieldName) => {
+        void (async () => {
+          const collectionName = getActiveCollectionName();
+          await fetchDeleteField(documentId, collectionName, fieldName);
+        })();
+      });
       const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc);
       const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
@@ -596,17 +697,18 @@ export function populateEditCollection(colName: string, li: HTMLElement) {
   makeCollectionButton.textContent = 'Rename Collection';
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
-      console.log(nameInput);
       const newColName = nameInput.value;
-      console.log(newColName);
+      if (newColName === '') {
+        return;
+      }
       const newColNameOrVoid = await fetchRenameCollection(colName, newColName);
       if (newColNameOrVoid) {
-        const oldActiveColName = getActiveCollectionName();
+        const oldSelectedColName = getSelectedCollectionName();
         const colHTMLEl = document.getElementById('collections') as HTMLUListElement;
         colHTMLEl.removeChild(li);
         populateCollection(newColNameOrVoid);
-        if (oldActiveColName === colName) {
-          activateCollection(newColNameOrVoid);
+        if (oldSelectedColName === colName) {
+          selectCollection(newColNameOrVoid);
         }
         signalChange();
         closePopup();
@@ -762,11 +864,12 @@ export function populateAddDocument(): void {
   const addFieldButton = document.createElement('button');
   addFieldButton.classList.add('popup-button');
   addFieldButton.textContent = 'Add New Field';
-  addFieldButton.addEventListener('mousedown', () => {
+  function addField(name = '') {
     const addField = document.createElement('div');
     addField.classList.add('add-field');
     const fieldNameInput = document.createElement('input');
     fieldNameInput.type = 'text';
+    fieldNameInput.value = name;
     fieldNameInput.placeholder = 'enter field name';
     fieldNameInput.classList.add('add-field-name-input-box');
     fieldNameInput.name = 'add-field-name-input-box';
@@ -783,9 +886,10 @@ export function populateAddDocument(): void {
     });
     addField.appendChild(fieldNameInput);
     addField.appendChild(fieldValueInput);
-    addField.appendChild(deleteFieldButton);
+    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
-  });
+  }
+  addFieldButton.addEventListener('mousedown', () => addField());
 
   const makeDocButton = document.createElement('button');
   makeDocButton.classList.add('popup-button');
@@ -818,6 +922,10 @@ export function populateAddDocument(): void {
   popupBody.appendChild(idFieldDiv);
   popupBody.appendChild(addFieldButton);
   popupBody.appendChild(makeDocButton);
+
+  getVisibleFields().forEach((v) => {
+    if (v !== 'id') addField(v);
+  }); // premake fields
 }
 
 /**

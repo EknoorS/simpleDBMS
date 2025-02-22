@@ -1,10 +1,10 @@
 // @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-28
+// @date: 2025-2-13
 
 import { describe, it, expect } from 'vitest';
 import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
-import type { VirtualAddress } from './freeblockfile.mjs';
-import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddress } from './simpledbms.mjs';
+import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
+import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddress, type VirtualAddressAndLength } from './simpledbms.mjs';
 
 describe('FieldBTreeConfig', () => {
   const btreeConfig = new FieldBTreeConfig();
@@ -175,14 +175,14 @@ describe('DocumentBTreeConfig', () => {
     expect(result[0]).toBe(1);
   });
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
-    const value: VirtualAddress = 12345678;
+    const value: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
-    expect(deserializedValue).toBe(value);
-    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH);
+    expect(deserializedValue).toStrictEqual(value);
+    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH * 3);
   });
 });
 
