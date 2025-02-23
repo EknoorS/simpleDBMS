@@ -1,5 +1,5 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin, Eknoor Singh
+// @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel
 // @date 2024-02-18
 
 import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
@@ -15,7 +15,12 @@ import {
   handleGroupClick,
   handleCollectionClick,
 } from './html-populators.mjs';
-import { activateCollection, eventListenerAccessControl, getFieldNamesFromDocuments } from './html-util.mjs';
+import {
+  activateCollection,
+  eventListenerAccessControl,
+  getFieldNamesFromDocuments,
+  updateAuthInformation,
+} from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
@@ -31,33 +36,16 @@ async function main() {
     })();
   });
   navbar.appendChild(commitButton);
+
   const loginButton = document.getElementById('login-button') as HTMLButtonElement;
-
-  // loginButton.addEventListener('mousedown', () => {
-  //   void (async () => {
-  //     const username = (document.getElementById('username') as HTMLInputElement).value;
-  //     const password = (document.getElementById('password') as HTMLInputElement).value;
-
-  //     await fetch('/login', {
-  //       method: 'POST',
-  //       headers: {
-  //         'Content-Type': 'application/json',
-  //       },
-  //       body: JSON.stringify({ username, password }),
-  //     });
-  //     console.log('login clicked');
-
-  //     //const result = await response.json() as LoginResponse;
-  //     //alert(result.message);
-  //   })();
-  // });
-
   const registerButton = document.getElementById('register-button') as HTMLButtonElement;
   const logoutButton = document.getElementById('logout-button') as HTMLButtonElement;
+  const privilegeButton = document.getElementById('privilege-button') as HTMLButtonElement;
 
   loginButton.addEventListener('mousedown', () => eventListenerAccessControl('login'));
   registerButton.addEventListener('mousedown', () => eventListenerAccessControl('register'));
   logoutButton.addEventListener('mousedown', () => eventListenerAccessControl('logout'));
+  privilegeButton.addEventListener('mousedown', () => updateAuthInformation());
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {

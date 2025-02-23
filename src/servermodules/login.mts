@@ -4,7 +4,7 @@ import { Database, type Collection, type Document, type Field, type Value } from
 export type auths = { write: boolean; read: boolean; admin: boolean };
 export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
-const USERCOLLECTIONNAME = 'Users';
+export const USERCOLLECTIONNAME = 'Users';
 const HASHEDPWNAME = 'password-hash';
 const DEFAULTAUTHCONFIG: auths = { admin: false, read: true, write: false };
 const ADMINAUTHCONFIG: auths = { admin: true, read: true, write: true };
@@ -29,7 +29,7 @@ export async function createUser(db: Database, username: string, password: strin
     await db.createEmptyCollection(USERCOLLECTIONNAME);
   }
   const userColl: Collection = (await db.getCollection(USERCOLLECTIONNAME)) as Collection;
-  if (db.getDocument(username, USERCOLLECTIONNAME) !== undefined) {
+  if (await db.getDocument(username, USERCOLLECTIONNAME) !== undefined) {
     return -1; // Username already exists
   }
   if (userColl.documents.size === 0) {
@@ -51,7 +51,7 @@ export async function createUser(db: Database, username: string, password: strin
  * @returns status code: 0: success, -1: username not in DB, -2: wrong password
  */
 export async function validLogin(db: Database, username: string, password: string): Promise<number> {
-  if (db.getCollection(USERCOLLECTIONNAME) === undefined) {
+  if (await db.getCollection(USERCOLLECTIONNAME) === undefined) {
     return -1;
   }
   const userDoc = await db.getDocument(username, USERCOLLECTIONNAME);

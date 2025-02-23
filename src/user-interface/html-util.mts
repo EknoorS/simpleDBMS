@@ -1,5 +1,5 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin, Eknoor Singh
+// @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel
 // @date 2024-02-18
 
 import type { loginResponse, tokenPayload } from '../server.mjs';
@@ -316,6 +316,11 @@ export function signalChangeSaved() {
 
 type privileges = { admin: boolean; read: boolean; write: boolean };
 export function updatePrivileges(privileges: privileges) {
+  const privilegeContainer = document.getElementById('privilege-container');
+
+  if (privilegeContainer) {
+    privilegeContainer.style.visibility = 'visible';
+  }
   const adminBox = document.getElementById('admin-auth') as HTMLInputElement;
   const readBox = document.getElementById('read-auth') as HTMLInputElement;
   const writeBox = document.getElementById('write-auth') as HTMLInputElement;
@@ -354,23 +359,34 @@ export function eventListenerAccessControl(action: action) {
     if (response.ok) {
       const loginContainer = document.getElementById('login-container');
       const logoutContainer = document.getElementById('logout-container');
+      const privilegeContainer = document.getElementById('privilege-container');
       if (action === 'login') {
-        if (loginContainer) {
-          loginContainer.style.visibility = 'hidden';
+        if (result.succesful) {
+          if (loginContainer) {
+            loginContainer.style.visibility = 'hidden';
+          }
+          if (logoutContainer) {
+            document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+            logoutContainer.style.visibility = 'visible';
+          }
+        } else {
+          alert(result.message);
         }
-        if (logoutContainer) {
-          document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
-          logoutContainer.style.visibility = 'visible';
-        }
-        updatePrivileges(await getAuthInformation());
       } else if (action === 'register') {
-        alert(`User ${username} created succesfully!`);
+        if (result.succesful) {
+          alert(`User ${username} created succesfully!`);
+        } else {
+          alert(result.message);
+        }
       } else {
         if (loginContainer) {
           loginContainer.style.visibility = 'visible';
         }
         if (logoutContainer) {
           logoutContainer.style.visibility = 'hidden';
+        }
+        if (privilegeContainer) {
+          privilegeContainer.style.visibility = 'hidden';
         }
       }
     } else {
@@ -379,13 +395,21 @@ export function eventListenerAccessControl(action: action) {
   })();
 }
 
-export async function getAuthInformation(): Promise<privileges> {
-  const response = await fetch(`/api/me`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  });
-  const infoMe = (await response.json()) as tokenPayload;
-  return { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
+export function updateAuthInformation() {
+  void (async () => {
+    const response = await fetch(`/api/me`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    if (response.status !== 401) {
+      const infoMe = (await response.json()) as tokenPayload;
+      const privileges = { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
+      updatePrivileges(privileges);
+    } else {
+      alert('Invalid Session Token!');
+      eventListenerAccessControl('logout');
+    }
+  })();
 }

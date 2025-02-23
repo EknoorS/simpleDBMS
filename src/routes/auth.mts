@@ -5,13 +5,12 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
 //import { createUser } from '../servermodules/login.mjs';
-import { Database } from '../simpledbms.mjs';
+import { Database, type Field } from '../simpledbms.mjs';
+import { createUser, USERCOLLECTIONNAME, validLogin } from '../servermodules/login.mjs';
 
 type cookie = { token: string };
 export type auths = { write: boolean; read: boolean; admin: boolean };
-export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
 
 type response = {
@@ -24,38 +23,42 @@ export type loginRequest = {
 };
 export type loginResponse = response;
 
-export function createAuthRoutes(_db: Database) {
+export function createAuthRoutes(db: Database) {
   const router = Router();
-  const users: user[] = [];
   const SECRET: string = 'secret';
 
   // Log in user, creating session token on success
   router.post('/login', async (req: Request, res: Response) => {
     const { username, password } = req.body as loginRequest;
-    const user = users.find((u) => u.username === username);
-    const auths = user?.auths;
-
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      res.status(401).json({ message: 'Invalid credentials' });
+    const status = await validLogin(db, username, password);
+    if (status === 0) {
+      const auths: auths = {
+        admin: ((await db.getField(USERCOLLECTIONNAME, username, 'admin')) as Field).value as boolean,
+        read: ((await db.getField(USERCOLLECTIONNAME, username, 'read')) as Field).value as boolean,
+        write: ((await db.getField(USERCOLLECTIONNAME, username, 'write')) as Field).value as boolean,
+      };
+      const unsignedToken = { username: username, auths: auths } as tokenPayload;
+      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '5s' });
+      res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
+      res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
+    } else if (status === -1) {
+      res.json({ succesful: false, message: 'Invalid Username' });
+    } else if (status === -2) {
+      res.json({ succesful: false, message: 'Invalid Password' });
+    } else {
+      res.json({ succesful: false, message: 'Unkown Error' });
     }
-    const unsignedToken = { username: username, auths: auths } as tokenPayload;
-    const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
-    res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
-    res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
-    return;
   });
 
   // Sign up user
   router.post('/register', async (req, res) => {
     const { username, password } = req.body as loginRequest;
-    const passwordHash = await bcrypt.hash(password, 10);
-    const newUser = {
-      username: username,
-      passwordHash: passwordHash,
-      auths: { admin: false, read: true, write: false },
-    };
-    users.push(newUser);
-    res.json({ succesful: true, message: 'User created' } as loginResponse);
+    const status = await createUser(db, username, password);
+    if (status === 0) {
+      res.json({ succesful: true, message: 'User created' } as loginResponse);
+    } else if (status === -1) {
+      res.json({ succesful: false, message: 'Username already exists' } as loginResponse);
+    } else res.json({ succesful: false, message: 'Unknown error' } as loginResponse);
   });
 
   // Get user info
