@@ -1,6 +1,6 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Eknoor Singh
+// @date 2024-02-18
 
 import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
 import {
@@ -15,7 +15,7 @@ import {
   handleGroupClick,
   handleCollectionClick,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
+import { activateCollection, eventListenerAccessControl, getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
@@ -23,9 +23,7 @@ import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName }
  *  */
 async function main() {
   const navbar = document.getElementById('navbar') as HTMLDivElement;
-  const commitButton = document.createElement('button');
-  commitButton.classList.add('medium-button');
-  commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
+  const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
       await fetchCommit();
@@ -35,24 +33,31 @@ async function main() {
   navbar.appendChild(commitButton);
   const loginButton = document.getElementById('login-button') as HTMLButtonElement;
 
-  loginButton.addEventListener('mousedown', () => {
-    void (async () => {
-      const username = (document.getElementById('username') as HTMLInputElement).value;
-      const password = (document.getElementById('password') as HTMLInputElement).value;
+  // loginButton.addEventListener('mousedown', () => {
+  //   void (async () => {
+  //     const username = (document.getElementById('username') as HTMLInputElement).value;
+  //     const password = (document.getElementById('password') as HTMLInputElement).value;
 
-      await fetch('/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username, password }),
-      });
-      console.log('login clicked');
+  //     await fetch('/login', {
+  //       method: 'POST',
+  //       headers: {
+  //         'Content-Type': 'application/json',
+  //       },
+  //       body: JSON.stringify({ username, password }),
+  //     });
+  //     console.log('login clicked');
 
-      //const result = await response.json() as LoginResponse;
-      //alert(result.message);
-    })();
-  });
+  //     //const result = await response.json() as LoginResponse;
+  //     //alert(result.message);
+  //   })();
+  // });
+
+  const registerButton = document.getElementById('register-button') as HTMLButtonElement;
+  const logoutButton = document.getElementById('logout-button') as HTMLButtonElement;
+
+  loginButton.addEventListener('mousedown', () => eventListenerAccessControl('login'));
+  registerButton.addEventListener('mousedown', () => eventListenerAccessControl('register'));
+  logoutButton.addEventListener('mousedown', () => eventListenerAccessControl('logout'));
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
@@ -148,4 +153,5 @@ async function main() {
     })();
   });
 }
+
 main().catch(console.error);

@@ -2,9 +2,9 @@
 // @date 2024-12-15
 
 import { it, expect, describe } from 'vitest';
-import * as servermodules from './servermodules.mjs';
-import { Database, type Collection, type Document, type Field, type Value } from './simpledbms.mjs';
-import { MockFile } from './file.mjs';
+import * as servermodules from './dataprocessing.mjs';
+import { Database, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
+import { MockFile } from '../file.mjs';
 
 // Helper functions
 const createField = (name: string, value: Value): Field => ({ name, value }) as Field;

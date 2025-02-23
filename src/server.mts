@@ -5,8 +5,6 @@ import express, { response } from 'express';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
 import cookieParser from 'cookie-parser';
 import {
   Cursor,
@@ -28,8 +26,8 @@ import {
   project,
   sortNonTraversable,
   sortTraversable,
-} from './servermodules.mjs';
-import { getSystemErrorMap } from 'util';
+} from './servermodules/dataprocessing.mjs';
+import { createAuthRoutes } from './routes/auth.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -152,9 +150,10 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
+export type loginResponse = response;
 
 export type cookie = { token: string };
-export type auths = { user: boolean; admin: boolean };
+export type auths = { write: boolean; read: boolean; admin: boolean };
 export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
 
@@ -163,6 +162,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
   const port = 3000;
+  app.use(express.json({ limit: '50mb' }));
 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
@@ -179,55 +179,6 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   app.use(express.json());
   app.use(cookieParser());
 
-  const users: user[] = [];
-  const SECRET: string = 'secret';
-
-  // Login API
-  app.post('/api/login', async (req: Request, res: Response) => {
-    const { username, password } = req.body as loginRequest;
-    const user = users.find((u) => u.username === username);
-    const auths = user?.auths;
-
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      res.status(401).json({ message: 'Invalid credentials' });
-    }
-    const unsignedToken = { username: username, auths: auths } as tokenPayload;
-    const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
-    res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
-    res.json({ succesful: true, message: 'Logged in successfully' } as response);
-    return;
-  });
-
-  // Signup API
-  app.post('/api/signup', async (req, res) => {
-    const { username, password } = req.body as loginRequest;
-    const passwordHash = await bcrypt.hash(password, 10);
-    const newUser = { username: username, passwordHash: passwordHash, auths: { admin: false, user: true } };
-    users.push(newUser);
-    res.status(201).json({ succesful: true, message: 'User created' } as response);
-  });
-
-  // Get user info
-  app.get('/api/me', (req, res) => {
-    const token = (req.cookies as cookie).token;
-    if (!token) {
-      res.status(401).json({ message: 'Unauthorized' });
-      return;
-    }
-    try {
-      const decoded = jwt.verify(token, SECRET);
-      res.json(decoded as tokenPayload);
-    } catch {
-      res.status(401).json({ message: 'Invalid token' });
-    }
-  });
-
-  // Logout
-  app.post('/api/logout', (req, res) => {
-    res.clearCookie('token');
-    res.json({ message: 'Logged out' });
-  });
-
   if (!databaseFile.isOpen()) {
     try {
       await databaseFile.open();
@@ -236,6 +187,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     }
   }
   const db: Database = await Database.open(databaseFile);
+
+  app.use('/api', createAuthRoutes(db));
 
   /**
    *  GET REQUEST DONE

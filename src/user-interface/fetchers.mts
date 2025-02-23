@@ -258,6 +258,7 @@ export async function fetchCommit(): Promise<void> {
     if (!result.succesful) {
       AlertUser('Message', result.message);
     } else {
+      console.log('commit made');
       AlertUser('Message', result.message);
     }
   }

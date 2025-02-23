@@ -1,7 +1,8 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Eknoor Singh
+// @date 2024-02-18
 
+import type { loginResponse, tokenPayload } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField } from './fetchers.mjs';
 
@@ -311,4 +312,80 @@ export function signalChange() {
 export function signalChangeSaved() {
   const titleSpan = document.getElementById('title') as HTMLSpanElement;
   titleSpan.textContent = 'Documents Viewer';
+}
+
+type privileges = { admin: boolean; read: boolean; write: boolean };
+export function updatePrivileges(privileges: privileges) {
+  const adminBox = document.getElementById('admin-auth') as HTMLInputElement;
+  const readBox = document.getElementById('read-auth') as HTMLInputElement;
+  const writeBox = document.getElementById('write-auth') as HTMLInputElement;
+
+  adminBox.textContent = `Admin: ${privileges.admin ? 'Granted' : 'Denied'}`;
+  adminBox.className = `privilege ${privileges.admin ? 'granted' : 'denied'}`;
+
+  readBox.textContent = `Read: ${privileges.read ? 'Granted' : 'Denied'}`;
+  readBox.className = `privilege ${privileges.read ? 'granted' : 'denied'}`;
+
+  writeBox.textContent = `Write: ${privileges.write ? 'Granted' : 'Denied'}`;
+  writeBox.className = `privilege ${privileges.write ? 'granted' : 'denied'}`;
+}
+
+type action = 'login' | 'logout' | 'register';
+/**
+ * this function adds an eventlistener to the login, logout or register button.
+ * @param action the button that has been clicked: i.e.: login | logout | register
+ */
+export function eventListenerAccessControl(action: action) {
+  void (async () => {
+    const username = (document.getElementById('username') as HTMLInputElement).value;
+    const password = (document.getElementById('password') as HTMLInputElement).value;
+    console.log(`detected action: ${action}`);
+    console.log(`logging in : ${username}`);
+    const response = await fetch(`/api/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username: username, password: password }),
+    });
+
+    const result = (await response.json()) as loginResponse;
+
+    if (response.ok) {
+      const loginContainer = document.getElementById('login-container');
+      const logoutContainer = document.getElementById('logout-container');
+      if (action === 'login') {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'hidden';
+        }
+        if (logoutContainer) {
+          document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+          logoutContainer.style.visibility = 'visible';
+        }
+        updatePrivileges(await getAuthInformation());
+      } else if (action === 'register') {
+        alert(`User ${username} created succesfully!`);
+      } else {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'visible';
+        }
+        if (logoutContainer) {
+          logoutContainer.style.visibility = 'hidden';
+        }
+      }
+    } else {
+      alert(result.message);
+    }
+  })();
+}
+
+export async function getAuthInformation(): Promise<privileges> {
+  const response = await fetch(`/api/me`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  const infoMe = (await response.json()) as tokenPayload;
+  return { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
 }

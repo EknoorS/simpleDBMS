@@ -83,6 +83,13 @@ h3 {
   background-color: #aaaaaa;
 }
 
+.field-image {
+  width: auto;
+  max-width: 100%;
+  max-height: 80px;
+  cursor: pointer;
+}
+
 .fields-section label {
   display: block;
   margin-bottom: 5px;
@@ -150,6 +157,27 @@ h3 {
 .field-edit-input-box {
   padding: 0;
   margin-top: 0;
+}
+
+.field-edit-image-preview {
+  max-width: 30px;
+  max-height: 30px;
+  cursor: pointer;
+}
+
+.field-edit-input-buttons-box {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.flex-row-center {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+::file-selector-button {
+  display: none;
 }
 
 #delete-icon {
@@ -265,9 +293,38 @@ button[selected='true'] {
 
 input {
   display: block;
-  width: 100%;
 }
 
 * {
   box-sizing: border-box;
+}
+
+.login-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.granted {
+  color: white;
+  background-color: green;
+}
+.denied {
+  color: white;
+  background-color: red;
+}
+
+.privilege-box {
+  width: 250px;
+  padding: 15px;
+  border: 2px solid #ccc;
+  border-radius: 8px;
+  font-family: Arial, sans-serif;
+  background-color: #f9f9f9;
+}
+.privilege {
+  margin: 5px 0;
+  font-size: 16px;
+  padding: 5px;
+  border-radius: 5px;
 }
