@@ -29,7 +29,7 @@ export async function createUser(db: Database, username: string, password: strin
     await db.createEmptyCollection(USERCOLLECTIONNAME);
   }
   const userColl: Collection = (await db.getCollection(USERCOLLECTIONNAME)) as Collection;
-  if (await db.getDocument(username, USERCOLLECTIONNAME) !== undefined) {
+  if ((await db.getDocument(username, USERCOLLECTIONNAME)) !== undefined) {
     return -1; // Username already exists
   }
   if (userColl.documents.size === 0) {
@@ -51,7 +51,7 @@ export async function createUser(db: Database, username: string, password: strin
  * @returns status code: 0: success, -1: username not in DB, -2: wrong password
  */
 export async function validLogin(db: Database, username: string, password: string): Promise<number> {
-  if (await db.getCollection(USERCOLLECTIONNAME) === undefined) {
+  if ((await db.getCollection(USERCOLLECTIONNAME)) === undefined) {
     return -1;
   }
   const userDoc = await db.getDocument(username, USERCOLLECTIONNAME);
