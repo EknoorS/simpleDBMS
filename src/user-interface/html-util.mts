@@ -1,6 +1,6 @@
 /* c8 ignore start browser */
 // @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel
-// @date 2024-02-18
+// @date 2024-02-23
 
 import type { loginResponse, tokenPayload } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';

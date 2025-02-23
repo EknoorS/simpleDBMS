@@ -1,3 +1,6 @@
+// @author Mats Vanhamel
+// @date 2024-02-23
+
 import bcrypt from 'bcryptjs';
 import { Database, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
 
