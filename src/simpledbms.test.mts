@@ -6,6 +6,7 @@ import {
   Database,
   MAXIMUM_LENGTH_COLLECTION_NAME,
   MAXIMUM_LENGTH_FIELD_NAME,
+  MAXIMUM_LENGTH_FIELD_VALUE,
   type Document,
   type Field,
   type Value,
@@ -15,8 +16,12 @@ import { PageTableFile } from './freeblockfile.mjs';
 import path from 'node:path';
 
 // Helper functions
-const createField = (name: string, value: Value): Field => ({ name, value });
-const createDocument = (...fields: Field[]): Document => new Set(fields) as Document;
+const createField = (name: string, value: Value): Field => ({ name, value }) as Field;
+const createDocument = (...fields: Field[]): Document => {
+  const result = new Map<string, Value>();
+  fields.forEach((f) => result.set(f.name, f.value));
+  return result;
+};
 const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
@@ -28,17 +33,17 @@ describe('Database: minimal requirements', () => {
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
-    let document = new Set<Field>() as Document;
-    document = document.add(field1).add(field2);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('size', 3980);
+
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
     await database.createDocument(document, 'name');
-
     const d = await database.getDatabase();
     expect(d).toHaveLength(1);
-
     const c = await database.getCollection('name');
     expect(c).toBeDefined();
     expect(c!.documents).toHaveLength(1);
@@ -57,15 +62,17 @@ describe('Database: minimal requirements', () => {
     expect(f).toEqual(field2);
     await expect(database.getField('name', 1, 'nonExistingField')).resolves.toBeUndefined();
 
-    const fieldA: Field = { name: 'id', value: 2 };
-    const fieldB: Field = { name: 'id', value: '3' };
-    const fieldC: Field = { name: 'id', value: 1 };
-    let document2 = new Set<Field>() as Document;
-    document2 = document2.add(fieldA).add(field2);
-    let document3 = new Set<Field>() as Document;
-    document3 = document3.add(fieldB).add(field2);
-    let document4 = new Set<Field>() as Document;
-    document4 = document4.add(fieldC).add(field2);
+    const document2 = new Map<string, Value>() as Document;
+    document2.set('id', 2);
+    document2.set('size', 3980);
+
+    const document3 = new Map<string, Value>() as Document;
+    document3.set('id', '3');
+    document3.set('size', 3980);
+
+    const document4 = new Map<string, Value>() as Document;
+    document4.set('id', 1);
+    document4.set('size', 3980);
 
     await database.createDocument(document2, 'name');
     await database.createDocument(document3, 'name');
@@ -106,8 +113,25 @@ describe('Database: minimal requirements', () => {
 
     await database.commit();
   });
+  test('create document larger than 1 block', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    await database.createEmptyCollection('collection1');
+    const doc = new Map<string, Value>();
+    doc.set('id', 1);
+    for (let j = 1; j <= 2000; j++) {
+      doc.set(j.toString(), j);
+    }
+    await database.createDocument(doc, 'collection1');
+
+    const receivedDoc = await database.getDocument(1, 'collection1');
+    expect(receivedDoc!.size).toEqual(2001);
+    expect(receivedDoc).toStrictEqual(doc);
+    const receivedField = await database.getField('collection1', 1, '2000');
+    expect(receivedField?.value).toEqual(2000);
+  });
 });
-describe('Database: use cases', () => {
+describe.sequential('Database: use cases', () => {
   test('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -143,10 +167,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getCollection('name'))!.documents.size).toEqual(1);
   });
@@ -155,10 +178,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: true };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', true);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getCollection('name'))!.documents.size).toEqual(1);
     await database.deleteDocument(true, 'name');
@@ -171,10 +193,9 @@ describe('Database: use cases', () => {
     await database.createEmptyCollection('name');
 
     for (let i = 1; i < 10; i++) {
-      const fieldId = { name: 'id', value: i.toString() };
-      const fieldPopulation = { name: 'population', value: i };
-      const document = new Set<Field>() as Document;
-      document.add(fieldId).add(fieldPopulation);
+      const document = new Map<string, Value>() as Document;
+      document.set('id', i.toString());
+      document.set('population', i);
       await database.createDocument(document, 'name');
     }
     const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
@@ -278,10 +299,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getCollection('name'))!.documents.size).toEqual(1);
     await database.deleteDocument(1, 'name');
@@ -309,6 +329,23 @@ describe('Database: use cases', () => {
     const database3 = Database.openFromBlockfile(blockFile3);
     expect(await database3.getDocument(1, 'name')).toBeUndefined();
   });
+  test('test crash consistency', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = Database.openFromBlockfile(blockFile);
+    await database.createEmptyCollection('name');
+    await database.createDocument(createDocument(createField('id', 1)), 'name');
+    await database.addField('name', 1, { name: 'field', value: 'oldValue' });
+    await database.commit();
+
+    await database.changeFieldValue('name', 1, 'field', 'newValue');
+    dbFile.crash();
+    blockFile = await PageTableFile.open(dbFile);
+    database = Database.openFromBlockfile(blockFile);
+    expect((await database.getField('name', 1, 'field'))?.value).not.toBe('newValue');
+    expect((await database.getField('name', 1, 'field'))?.value).toBe('oldValue');
+  });
   test('delete collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -333,10 +370,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
     const fieldCity = { name: 'city', value: 'Tessenderlo' };
@@ -348,10 +384,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
     const fieldCity = { name: 'city', value: 'Tessenderlo' };
@@ -365,10 +400,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getField('name', 1, 'population'))!.value).toEqual('thousand');
     await database.changeFieldValue('name', 1, 'population', 3980);
@@ -380,10 +414,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect(await database.getField('name', 1, 'population')).toBeDefined();
     await database.renameTraversableFields('name', 'population', 'inwonersaantal');
@@ -395,10 +428,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getDatabase()).size).toEqual(1);
   });
@@ -407,10 +439,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getCollectionNames()).size).toEqual(1);
   });
@@ -419,10 +450,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getCollection('name'))!.name).toEqual('name');
     expect((await database.getCollection('name'))!.documents.size).toEqual(1);
@@ -432,10 +462,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId = { name: 'id', value: 1 };
-    const fieldPopulation = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
     await database.createDocument(document, 'name');
     expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
   });
@@ -444,10 +473,9 @@ describe('Database: use cases', () => {
     await dbFile.open();
     const database = await Database.open(dbFile);
     await database.createEmptyCollection('name');
-    const fieldId: Field = { name: 'id', value: 1 };
-    const fieldPopulation: Field = { name: 'population', value: 'thousand' };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
 
     await database.createDocument(document, 'name');
     expect((await database.getField('name', 1, 'population'))!.value).toEqual('thousand');
@@ -463,21 +491,6 @@ describe('Database: edge cases', () => {
     await database.createEmptyCollection('collection1');
   });
 
-  test('create document with duplicate id field should fail', async () => {
-    const fieldId1 = createField('id', 1);
-    const fieldId2 = createField('id', 2);
-    const document = createDocument(fieldId1, fieldId2);
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
-  });
-
-  test('create document with duplicate field should fail', async () => {
-    const fieldId = createField('testField', 1);
-    const field1 = createField('testField', 2);
-    const field2 = createField('id', 2);
-    const document = createDocument(fieldId, field1, field2);
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
-  });
-
   test('creating two documents with same id should fail', async () => {
     const fieldId1 = createField('id', 1);
     const fieldId2 = createField('id', 1);
@@ -488,6 +501,7 @@ describe('Database: edge cases', () => {
   });
   test('should handle large data without crashing', async () => {
     // TODO: this test is difficult with MockFile because it's not that large
+    // ???
   });
 
   test('retrieving non-existing document should return undefined', async () => {
@@ -574,7 +588,8 @@ describe('Database: edge cases', () => {
     await expect(database.deleteField('collection1', 1, 'name')).resolves.not.toThrow();
     const updatedDocument = await database.getDocument(1, 'collection1');
     expect(updatedDocument).not.toContainEqual(createField('name', 'test'));
-    expect(updatedDocument).toContainEqual(createField('id', 1));
+    expect(updatedDocument?.has('id')).toBe(true);
+    expect(updatedDocument?.get('id')).toBe(1);
   });
 
   test('adding a collection after deletion should create a new collection', async () => {
@@ -618,26 +633,24 @@ describe('Database: edge cases', () => {
     await database.createDocument(document, 'collection1');
     await expect(database.addField('collection1', 1, createField('name', 'test2'))).resolves.not.toThrow();
   });
-  test('create document with length too big', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    for (let i = 0; i < 159; i++) {
-      // the amount of fields is determined by brute force testing it
-      fields.add({ name: i.toString(), value: i });
-    }
-    const document = fields;
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
-  });
-  test('add field to document makes document too big', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    for (let i = 0; i < 158; i++) {
-      // the amount of fields is determined by brute force testing it
-      fields.add({ name: i.toString(), value: i });
-    }
-    const document = fields;
+  test('create document with length bigger than 1 block', async () => {
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 359; i++) document.set(i.toString(), i);
+
     await database.createDocument(document, 'collection1');
-    await expect(database.addField('collection1', 1, { name: 'tooMuch', value: 'tooMuch' })).rejects.toThrow();
+    const doc = await database.getDocument(1, 'collection1');
+    for (let i = 0; i < 359; i++) expect(doc?.get(i.toString())).toEqual(i);
+  });
+  test('add field to document makes document bigger than 1 block', async () => {
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
+    await database.createDocument(document, 'collection1');
+    const field = { name: 'tooMuch', value: 'tooMuch' };
+    await expect(database.addField('collection1', 1, field)).rejects.toThrow();
   });
   test('rename collection with wrong new name', async () => {
     await expect(database.renameCollection('collection1', '')).rejects.toThrow();
@@ -656,56 +669,37 @@ describe('Database: edge cases', () => {
     await expect(database.deleteField('collection1', 1, 'nonExistingField')).rejects.toThrow();
   });
   test('change value of field of document makes document too big', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    for (let i = 0; i < 158; i++) {
-      // the amount of fields is determined by brute force testing it
-      fields.add({ name: i.toString(), value: i });
-    }
-    const document = fields;
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(
-      database.changeFieldValue(
-        'collection1',
-        1,
-        '0',
-        'thisIsAWayTooLongValueWhichWillResultInTheDocumentBecomingTooBigSoItWillGiveAnError',
-      ),
+      database.changeFieldValue('collection1', 1, '0', 'x'.repeat(MAXIMUM_LENGTH_FIELD_VALUE + 1)),
     ).rejects.toThrow();
   });
   test('change non existing field', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    for (let i = 0; i < 158; i++) {
-      // the amount of fields is determined by brute force testing it
-      fields.add({ name: i.toString(), value: i });
-    }
-    const document = fields;
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
   });
   test('change non existing field', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    for (let i = 0; i < 158; i++) {
-      // the amount of fields is determined by brute force testing it
-      fields.add({ name: i.toString(), value: i });
-    }
-    const document = fields;
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
   });
-  test('change name of field of document makes document too big', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    for (let i = 0; i < 158; i++) {
-      // the amount of fields is determined by brute force testing it
-      fields.add({ name: i.toString(), value: i });
-    }
-    const document = fields;
+  test('change name of field of document makes document longer than 1 block', async () => {
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
-
-    await database.renameTraversableFields('collection1', '0', 'abcdefghijklmnopqrst');
     await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
   });
   test('get document of non existing collection', async () => {
@@ -714,25 +708,26 @@ describe('Database: edge cases', () => {
     ).rejects.toThrow();
   });
   test('get non existing field of document', () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    expect(() => Database.getFieldOfDocument(fields, 'nonExistingField')).toThrow();
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determinded by brute force testing
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
+    expect(() => Database.getFieldOfDocument(document, 'nonExistingField')).toThrow();
   });
   test('create document with empty field names', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    fields.add({ name: '', value: 1 });
-    const document = fields;
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    document.set('', 1);
+
     await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
   });
   test('create document with too long field names', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    fields.add({
-      name: 'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
-      value: 1,
-    });
-    const document = fields;
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    document.set(
+      'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
+      1,
+    );
     await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
   });
   test('create cursor of non traversable field', async () => {
@@ -745,13 +740,12 @@ describe('Database: edge cases', () => {
     await expect(database.createCursor('collection1', 'nonExistingField')).rejects.toThrow();
   });
   test('create document with collection name empty or too long or non existing', async () => {
-    const fields: Set<Field> = new Set<Field>();
-    fields.add({ name: 'id', value: 1 });
-    fields.add({
-      name: 'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
-      value: 1,
-    });
-    const document = fields;
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    document.set(
+      'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
+      1,
+    );
     await expect(database.createDocument(document, '')).rejects.toThrow();
     await expect(
       database.createDocument(
@@ -844,10 +838,9 @@ describe('Database: edge cases', () => {
     const database = await Database.open(file);
     await database.createEmptyCollection('name');
 
-    const fieldId = { name: 'id', value: '1' };
-    const fieldPopulation = { name: 'population', value: 1 };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>();
+    document.set('id', '1');
+    document.set('population', 1);
     await database.createDocument(document, 'name');
 
     const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
@@ -863,16 +856,20 @@ describe('Database: edge cases', () => {
     await expect(database.addField('collection1', 1, { name: '', value: 1 })).rejects.toThrow();
     await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' })).rejects.toThrow();
   });
+  test('add field with empty name', async () => {
+    const doc1 = createDocument({ name: 'id', value: 1 });
+    await database.createDocument(doc1, 'collection1');
+    await expect(database.renameTraversableFields('collection1', '_oldnameDoesntExist', 'ja')).rejects.toThrow();
+  });
   test('different end values of cursor object', async () => {
     const file = new MockFile();
     await file.open();
     const database = await Database.open(file);
     await database.createEmptyCollection('name');
 
-    const fieldId = { name: 'id', value: '1' };
-    const fieldPopulation = { name: 'population', value: 1 };
-    const document = new Set<Field>() as Document;
-    document.add(fieldId).add(fieldPopulation);
+    const document = new Map<string, Value>();
+    document.set('id', '1');
+    document.set('population', 1);
     await database.createDocument(document, 'name');
 
     const cursor1 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
@@ -894,10 +891,9 @@ describe('Database: edge cases', () => {
       await database.createEmptyCollection(i.toString());
 
       for (let j = 0; j < 20; j++) {
-        const field = { name: 'id', value: j.toString() };
-        const doc = new Set<Field>();
-        doc.add(field);
-        await database.createDocument(doc, i.toString());
+        const document = new Map<string, Value>();
+        document.set('id', j.toString());
+        await database.createDocument(document, i.toString());
       }
     }
     await database.visualizeBTrees();
@@ -953,6 +949,24 @@ describe('Database: edge cases', () => {
     await database.deleteCollection('collection1');
     await database.createEmptyCollection('collection1');
     await database.deleteCollection('collection1');
+  });
+  test('modify document (originally 2 blocks) makes document longer than 2 blocks', async () => {
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determined by brute force testing
+    for (let i = 0; i < 700; i++) document.set(i.toString(), i);
+    await database.createDocument(document, 'collection1');
+    await expect(database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27))).rejects.toThrow();
+  });
+  test('modify document (originally 2 blocks) makes document smaller than 1 block and later bigger than 1 block', async () => {
+    const document = new Map<string, Value>();
+    document.set('id', 1);
+    // the amount here is determined by brute force testing
+    for (let i = 0; i < 400; i++) document.set(i.toString(), i);
+    await database.createDocument(document, 'collection1');
+    for (let i = 0; i < 399; i++) await database.deleteField('collection1', 1, i.toString());
+    // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
+    for (let i = 0; i < 399; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
   });
 });
 

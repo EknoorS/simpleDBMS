@@ -1,10 +1,9 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2024-12-6
+// @date: 2025-2-13
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
-import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig } from './btreeconfigs.mjs';
-import { bytesToPointer, pointerToBytes } from './utils.mjs';
+import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
 
@@ -29,12 +28,17 @@ export type Field = { name: string; value: Value };
 /**
  * Type for Documents
  */
-export type Document = Set<Field>;
+export type Document = Map<string, Value>;
+/**
+ * Type for concatenated VA
+ */
+export type DoubleVirtualAddress = { virtualAddress1: VirtualAddress; virtualAddress2: VirtualAddress };
+
+export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
 export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
-export const MAXIMUM_LENGTH_SERIALIZED_DOCUMENT = BLOCK_SIZE; // Documents currently constraint to 1 block
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export class Database {
@@ -75,15 +79,11 @@ export class Database {
    */
   public async createEmptyCollection(collectionName: string): Promise<void> {
     this.validateCollectionName(collectionName);
-    const collectionsBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = await this.file.alloc();
-    await collectionsBTree.insert(collectionName, collectionZeroBlockAddress);
-    const documentBTreeRoot = pointerToBytes(await this.file.alloc());
-    const indexBTreeRoot = pointerToBytes(await this.file.alloc());
-    await this.file.write(
-      collectionZeroBlockAddress,
-      Buffer.concat([documentBTreeRoot as Buffer, indexBTreeRoot as Buffer]) as ByteString,
-    );
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const documentBTreeRoot = await this.file.alloc();
+    const indexBTreeRoot = await this.file.alloc();
+    const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
+    await collectionsBTree.insert(collectionName, collectionAddresses);
   }
   /**
    * Delete a collection
@@ -91,14 +91,16 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
-    const collectionsBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
-    if (collectionZeroBlockAddress === undefined)
-      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
-    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
-    const documentBTreeRoot = collectionZeroBlockData.readDoubleLE(0);
-    const indexBTreeRoot = collectionZeroBlockData.readDoubleLE(VIRTUAL_ADDRESS_LENGTH);
-    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    const documentBTreeRoot = collectionAddresses.virtualAddress1;
+    const indexBTreeRoot = collectionAddresses.virtualAddress2;
+    const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+      new DocumentBTreeConfig(),
+      this.file,
+      documentBTreeRoot,
+    );
 
     let retrievedFromDocumentBTree = await documentBTree.next();
     while (retrievedFromDocumentBTree !== undefined) {
@@ -115,7 +117,6 @@ export class Database {
       retrievedFromIndexBTree = await indexBTree.next(currentName, hint);
     }
     await this.deleteIndexBTree(indexBTreeRoot);
-    await this.file.free(collectionZeroBlockAddress);
     await collectionsBTree.remove(collectionName);
   }
   /**
@@ -125,13 +126,16 @@ export class Database {
    * @param newCollectionName the new name of the collection
    */
   public async renameCollection(oldCollectionName: string, newCollectionName: string): Promise<void> {
+    // check wether new name is already in use
+    if ((await this.getCollectionNames()).has(newCollectionName))
+      throw Error('The new name collection name is already occupied!');
     this.validateCollectionName(newCollectionName);
-    const collectionsBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = await collectionsBTree.get(oldCollectionName);
-    if (!collectionZeroBlockAddress) {
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(oldCollectionName);
+    if (!collectionAddresses) {
       throw new Error('Collection with this old name does not exist.');
     }
-    await collectionsBTree.insert(newCollectionName, collectionZeroBlockAddress);
+    await collectionsBTree.insert(newCollectionName, collectionAddresses);
     await collectionsBTree.remove(oldCollectionName);
   }
   /* Document-level methods */
@@ -142,47 +146,53 @@ export class Database {
    * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
    */
   public async createDocument(document: Document, collectionName: string): Promise<void> {
-    const fieldNames = new Set(Array.from(document).map((field) => field.name));
-    if (!fieldNames.has('id')) {
+    if (!document.has('id')) {
       throw new Error('Document must contain an "id" field.');
     }
-    if (fieldNames.size < document.size) {
-      throw new Error('Document cannot contain multiple fields with the same name');
-    }
-    for (const field of document) {
-      this.validateFieldName(field.name);
-      this.validateFieldValue(field.value);
+    let keys = document.keys();
+    for (const key of keys) {
+      this.validateFieldNameAndValue(key, document.get(key)!);
     }
 
-    const idField = Array.from(document).filter((field) => field.name === 'id')[0];
+    const idValue = document.get('id')!;
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
-    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+      new DocumentBTreeConfig(),
+      this.file,
+      documentBTreeRoot,
+    );
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     // Check if document id is unique
-    const docId = idField.value;
-    if ((await documentBTree.get(docId)) !== undefined) {
+    if ((await documentBTree.get(idValue)) !== undefined) {
       throw new Error(
-        `A document with the ID "${docId}" already exists in the collection "${collectionName}", ID should be unique.`,
+        `A document with the ID "${idValue}" already exists in the collection "${collectionName}", ID should be unique.`,
       );
     }
     // Store document and update document b-tree
-    const documentBlockAddress = await this.file.alloc();
-    const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
-    this.validateLengthSerializedDocument(serializedDocument);
-    await this.file.write(documentBlockAddress, Buffer.from(serializedDocument) as ByteString);
-    await documentBTree.insert(docId, documentBlockAddress);
+    const serializedDocument = JSON.stringify([...document]);
+    const toWrite = Buffer.from(serializedDocument) as ByteString;
+    const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+    const documentBlockAddress = await this.file.alloc(maxLength);
+    await this.file.write(documentBlockAddress, toWrite);
+
+    await documentBTree.insert(idValue, {
+      virtualAddress: documentBlockAddress,
+      length: toWrite.length,
+      maxLength: maxLength,
+    });
     // Handle traversable fields
-    for (const field of document) {
-      if (!field.name.startsWith('_')) {
-        let fieldBTreeAddress = await indexBTree.get(field.name);
+    keys = document.keys();
+    for (const key of keys) {
+      if (!this.isFieldNonTraversable(key)) {
+        let fieldBTreeAddress = await indexBTree.get(key);
         // Check if field already exists
         if (fieldBTreeAddress === undefined) {
           fieldBTreeAddress = await this.file.alloc();
-          await indexBTree.insert(field.name, fieldBTreeAddress);
+          await indexBTree.insert(key, fieldBTreeAddress);
         }
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
         // Add field value and document pointer to Field BTree
-        const fieldKey: FieldBTreeKey = { value: field.value, id: docId };
+        const fieldKey: FieldBTreeKey = { value: document.get(key)!, id: idValue };
         await fieldBTree.insert(fieldKey);
       }
     }
@@ -196,22 +206,27 @@ export class Database {
   public async deleteDocument(documentId: Value, collectionName: string): Promise<void> {
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
-    const documentBTree = new BTree<Value, VirtualAddress>(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+      new DocumentBTreeConfig(),
+      this.file,
+      documentBTreeRoot,
+    );
     const documentAddressInFile = await documentBTree.get(documentId);
     if (documentAddressInFile === undefined) {
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
     }
     const document = await this.deleteDocumentFromAddress(documentBTree, documentId, documentAddressInFile);
-    for (const field of document) {
-      if (!field.name.startsWith('_')) {
-        const fieldBTreeAddress = (await indexBTree.get(field.name)) as VirtualAddress;
+    const keys = document.keys();
+    for (const key of keys) {
+      if (!this.isFieldNonTraversable(key)) {
+        const fieldBTreeAddress = (await indexBTree.get(key)) as VirtualAddress;
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-        const key: FieldBTreeKey = { id: documentId, value: field.value };
-        await fieldBTree.remove(key);
+        const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: document.get(key)! };
+        await fieldBTree.remove(fieldBTreeKey);
         if (await fieldBTree.isEmpty()) {
           await fieldBTree.free();
           await this.file.free(fieldBTreeAddress);
-          await indexBTree.remove(field.name);
+          await indexBTree.remove(key);
         }
       }
     }
@@ -224,8 +239,7 @@ export class Database {
    * @param field field to add to the document with given id of the given collection
    */
   public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
-    this.validateFieldName(field.name);
-    this.validateFieldValue(field.value);
+    this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id')
       throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
@@ -236,20 +250,32 @@ export class Database {
 
     // Load document
     const document: Document = await this.addressToDocument(documentAddressInFile);
-    for (const docField of document) {
-      if (field.name === docField.name) {
-        throw new Error(
-          `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${docField.name}" and value "${docField.value}"`,
-        );
-      }
+    if (document.has(field.name)) {
+      throw new Error(
+        `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
+      );
     }
-    document.add(field);
-    const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
-    this.validateLengthSerializedDocument(serializedDocument);
-    await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
+
+    document.set(field.name, field.value);
+    const serializedDocument = JSON.stringify([...document]);
+    const toWrite = Buffer.from(serializedDocument) as ByteString;
+    if (toWrite.length !== documentAddressInFile.length) {
+      await documentsBTree.remove(documentId);
+      await documentsBTree.insert(documentId, {
+        virtualAddress: documentAddressInFile.virtualAddress,
+        length: toWrite.length,
+        maxLength: documentAddressInFile.maxLength,
+      });
+    }
+
+    // The number of blocks occupied by the document cannot exceed the original amount of blocks allocated for the document
+    if (toWrite.length > documentAddressInFile.maxLength) {
+      throw new Error('Document size exceeds original amount of blocks');
+    }
+    await this.file.write(documentAddressInFile.virtualAddress, toWrite);
 
     // Find/Create Field BTree
-    if (field.name.startsWith('_')) return;
+    if (this.isFieldNonTraversable(field.name)) return;
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(field.name);
     if (fieldBTreeRoot !== undefined) {
@@ -278,29 +304,33 @@ export class Database {
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
     const document: Document = await this.addressToDocument(documentAddressInFile);
 
-    let fieldFromDocument: Field | undefined = undefined;
-    let fieldFound = false;
-    for (const field of document) {
-      if (field.name === fieldName) {
-        fieldFromDocument = field;
-        fieldFound = true;
-        document.delete(fieldFromDocument);
-        const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
-        await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
-        break;
+    const valueFromDocument = document.get(fieldName);
+    if (valueFromDocument !== undefined) {
+      document.delete(fieldName);
+      const serializedDocument = JSON.stringify([...document]);
+      const toWrite = Buffer.from(serializedDocument) as ByteString;
+      if (toWrite.length !== documentAddressInFile.length) {
+        await documentsBTree.remove(documentId);
+        await documentsBTree.insert(documentId, {
+          virtualAddress: documentAddressInFile.virtualAddress,
+          length: toWrite.length,
+          maxLength: documentAddressInFile.maxLength,
+        });
       }
-    }
-    if (!fieldFound)
+      await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+    } else {
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
-    if (fieldName.startsWith('_')) return;
+    }
+
+    if (this.isFieldNonTraversable(fieldName)) return;
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
+    await fieldBTree.remove({ value: valueFromDocument, id: documentId });
     if (await fieldBTree.isEmpty()) {
       await fieldBTree.free();
       await this.file.free(fieldBTreeRoot);
@@ -323,7 +353,7 @@ export class Database {
     newValue: boolean | string | number,
     /* c8 ignore next unreachable */
   ): Promise<void> {
-    this.validateFieldValue(newValue);
+    this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') throw new Error(`Value of Field with name "id" cannot be changed`);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
@@ -331,36 +361,38 @@ export class Database {
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
     const document: Document = await this.addressToDocument(documentAddressInFile);
-    let fieldFromDocument: Field | undefined = undefined;
-    let fieldFound = false;
-    for (const field of document) {
-      if (field.name === fieldName) {
-        fieldFromDocument = field;
-        fieldFound = true;
-        document.delete(fieldFromDocument);
-        const newField = { name: fieldFromDocument.name, value: fieldFromDocument.value };
-        newField.value = newValue;
-        document.add(newField);
-        const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
-        this.validateLengthSerializedDocument(serializedDocument);
-        await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
-        break;
+
+    const valueFromDocument = document.get(fieldName);
+    if (valueFromDocument !== undefined) {
+      document.set(fieldName, newValue);
+      const serializedDocument = JSON.stringify([...document]);
+      const toWrite = Buffer.from(serializedDocument) as ByteString;
+      if (toWrite.length > documentAddressInFile.maxLength) {
+        throw new Error('Document size exceeds original amount of blocks');
       }
-    }
-    if (!fieldFound)
+      await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+      if (toWrite.length !== documentAddressInFile.length) {
+        await documentsBTree.remove(documentId);
+        await documentsBTree.insert(documentId, {
+          virtualAddress: documentAddressInFile.virtualAddress,
+          length: toWrite.length,
+          maxLength: documentAddressInFile.maxLength,
+        });
+      }
+    } else {
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
-    if (fieldName.startsWith('_')) return;
-    const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
+    }
+
+    if (this.isFieldNonTraversable(fieldName)) return;
+    const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
-    const newField = { name: fieldFromDocument!.name, value: fieldFromDocument!.value };
-    newField.value = newValue;
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    await fieldBTree.remove({ value: fieldFromDocument!.value, id: documentId });
-    await fieldBTree.insert({ value: newField.value, id: documentId });
+    await fieldBTree.remove({ value: valueFromDocument, id: documentId });
+    await fieldBTree.insert({ value: newValue, id: documentId });
   }
   /**
    * Rename all fields with given field name of a given document in a given collection
@@ -372,13 +404,12 @@ export class Database {
   public async renameTraversableFields(
     collectionName: string,
     oldFieldName: string,
-    /* c8 ignore next unreachable */
     newFieldName: string,
   ): Promise<void> {
-    if (oldFieldName.startsWith('_')) throw new Error(`Given Field is a non-traversable Field`);
+    if (this.isFieldNonTraversable(oldFieldName)) throw new Error(`Given Field is a non-traversable Field`);
     if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
     if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
-    this.validateFieldName(newFieldName);
+    this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -390,6 +421,7 @@ export class Database {
     // Change name in all Documents
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     let retrievedFromBTree = await fieldBTree.next();
+
     while (retrievedFromBTree !== undefined) {
       const keyFromBTree = retrievedFromBTree[0];
       const hint = retrievedFromBTree[2];
@@ -405,27 +437,29 @@ export class Database {
 
       // Load document
       const document: Document = await this.addressToDocument(documentAddressInFile);
-      let fieldFromDocument: Field;
-      let fieldFound = false;
-      for (const field of document) {
-        if (field.name === oldFieldName) {
-          fieldFromDocument = field;
-          fieldFound = true;
-          document.delete(fieldFromDocument);
-          const newField = fieldFromDocument;
-          newField.name = newFieldName;
-          document.add(newField);
-          const serializedDocument = JSON.stringify(Array.from(document)) + '\x00';
-          this.validateLengthSerializedDocument(serializedDocument);
-          await this.file.write(documentAddressInFile, Buffer.from(serializedDocument) as ByteString);
-          break;
+
+      const valueFromDocument = document.get(oldFieldName);
+      if (valueFromDocument !== undefined) {
+        document.delete(oldFieldName);
+        document.set(newFieldName, valueFromDocument);
+        const serializedDocument = JSON.stringify([...document]);
+        const toWrite = Buffer.from(serializedDocument) as ByteString;
+        if (toWrite.length !== documentAddressInFile.length) {
+          await documentsBTree.remove(documentId);
+          await documentsBTree.insert(documentId, {
+            virtualAddress: documentAddressInFile.virtualAddress,
+            length: toWrite.length,
+            maxLength: documentAddressInFile.maxLength,
+          });
         }
-      }
-      /* c8 ignore next 4 unreachable */
-      if (!fieldFound)
+        if (toWrite.length > documentAddressInFile.maxLength)
+          throw new Error('Document size exceeds original amount of blocks');
+        await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+      } /* c8 ignore next 4 unreachable*/ else {
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );
+      }
     }
   }
   /* c8 ignore next */
@@ -449,20 +483,11 @@ export class Database {
     traversingOrder?: boolean,
     hint?: number,
   ): Promise<Cursor> {
-    if (fieldName.startsWith('_')) throw new Error(`Cursor objects can only be made of traversable Fields`);
+    if (this.isFieldNonTraversable(fieldName)) throw new Error(`Cursor objects can only be made of traversable Fields`);
 
     // Find zero block of the Collection with given name
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
-    if (collectionZeroBlockAddress === undefined)
-      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
-    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
-
-    // Check if Field is traversable, if so: already do the BTree logic to check whether or not Field exists in the given Collection
-    const indexBTreeRoot = bytesToPointer(
-      collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
-    );
-    const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
+    const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
@@ -482,21 +507,21 @@ export class Database {
    *
    * @returns a set of collections
    */
-  public async getDatabase(): Promise<Set<Collection>> {
-    const result = new Set<Collection>();
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
+  public async getDatabase(): Promise<Map<string, Set<Document>>> {
+    const result = new Map<string, Set<Document>>();
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       const collectionName = collectionKeyValue[0];
-      const documentBTree = await this.getDocumentBTree(collectionName);
+      const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, collectionKeyValue[1].virtualAddress1);
       const documents = new Set<Document>();
-      let documentKeyValue = await documentBTree!.next();
+      let documentKeyValue = await documentBTree.next();
       while (documentKeyValue !== undefined) {
         documents.add(await this.addressToDocument(documentKeyValue[1]));
         const hint = documentKeyValue[2];
-        documentKeyValue = await documentBTree!.next(documentKeyValue[0], hint);
+        documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
       }
-      result.add({ name: collectionName, documents });
+      result.set(collectionName, documents);
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
@@ -554,12 +579,8 @@ export class Database {
     const doc = await this.getDocument(documentId, collectionName);
     /* c8 ignore next unreachable */
     if (doc === undefined) throw new Error("Document with given name doesn't exist");
-    for (const field of doc) {
-      if (field.name === fieldName) {
-        const result: Field = { name: field.name, value: field.value };
-        return result;
-      }
-    }
+    const value = doc.get(fieldName);
+    if (value !== undefined) return { name: fieldName, value: value } as Field;
     return undefined;
   }
   /**
@@ -569,13 +590,9 @@ export class Database {
    * @returns a Field
    */
   public static getFieldOfDocument(document: Document, fieldName: string): Field {
-    for (const field of document) {
-      if (field.name === fieldName) {
-        const result: Field = { name: field.name, value: field.value };
-        return result;
-      }
-    }
-    throw new Error("Field with given name doesn't exist");
+    const value = document.get(fieldName);
+    if (value !== undefined) return { name: fieldName, value: value } as Field;
+    throw new Error(`Field with name "${fieldName}" doesn't exist`);
   }
   /**
    * Get all the names of all the collections in the DataBase, without their contents
@@ -584,7 +601,7 @@ export class Database {
    */
   public async getCollectionNames(): Promise<Set<string>> {
     const result = new Set<string>();
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
@@ -602,25 +619,18 @@ export class Database {
   /* c8 ignore start */
   public async visualizeBTrees(): Promise<string> {
     let result = ``;
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     result += `Collection BTree\n`;
     result += await collectionsBTree.visualize();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       const collectionName = collectionKeyValue[0];
-      const collectionZeroBlockAddress = collectionKeyValue[1];
-      if (collectionZeroBlockAddress === undefined)
-        /* c8 ignore next */
-        throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
-      const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
 
-      const indexBTreeRoot = bytesToPointer(
-        collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
-      );
+      const indexBTreeRoot = collectionKeyValue[1].virtualAddress2;
       const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
       result += `Index BTree of Collection "${collectionName}"\n`;
       result += await indexBTree.visualize();
-      const documentBTreeRoot = bytesToPointer(collectionZeroBlockData.subarray(0, VIRTUAL_ADDRESS_LENGTH));
+      const documentBTreeRoot = collectionKeyValue[1].virtualAddress1;
       const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
       result += `Document BTree of Collection "${collectionName}"\n`;
       result += await documentBTree.visualize();
@@ -670,33 +680,26 @@ export class Database {
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlockAddress = await collectionsBTree.get(collectionName);
-    if (collectionZeroBlockAddress === undefined)
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined)
       /* c8 ignore next */
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
-    const collectionZeroBlockData = await this.file.read(collectionZeroBlockAddress, VIRTUAL_ADDRESS_LENGTH * 2);
-
-    const indexBTreeRoot = bytesToPointer(
-      collectionZeroBlockData.subarray(VIRTUAL_ADDRESS_LENGTH, VIRTUAL_ADDRESS_LENGTH * 2),
-    );
-    const documentBTreeRoot = bytesToPointer(collectionZeroBlockData.subarray(0, VIRTUAL_ADDRESS_LENGTH));
-    return [documentBTreeRoot, indexBTreeRoot];
+    return [collectionAddresses.virtualAddress1, collectionAddresses.virtualAddress2];
   }
   /**
    *
    * @param collectionName name of collection
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
-  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddress> | undefined> {
-    const collectionsBTree = new BTree(new StringVAConfig(), this.file, 0);
-    const collectionZeroBlock = await collectionsBTree.get(collectionName);
-    if (collectionZeroBlock === undefined) {
+  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
+    const collectionsBTree = new BTree(new StringDoubleVAConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
       return undefined;
     }
-    // get the address of BTree of Documents
-    const locationBytes = await this.file.read(collectionZeroBlock, VIRTUAL_ADDRESS_LENGTH);
-    const documentsBTreeAddress = bytesToPointer(locationBytes);
+    const documentsBTreeAddress = collectionAddresses.virtualAddress1;
+
     const documentBTree = new BTree(new DocumentBTreeConfig(), this.file, documentsBTreeAddress);
     return documentBTree;
   }
@@ -705,14 +708,15 @@ export class Database {
    *
    * @param documentAddress Address of the document, has to be block aligned with current implementation
    */
-  private async addressToDocument(documentAddress: VirtualAddress): Promise<Document> {
-    const buf = await this.file.read(documentAddress);
-    const endi = buf.indexOf(0);
-    /* c8 ignore next unreachable */
-    if (endi === -1) throw new Error('Invalid document format: Missing null terminator');
-    const sector = buf.toString(undefined, 0, endi);
-    const doc = JSON.parse(sector) as Document;
-    return new Set<Field>(doc);
+  private async addressToDocument(serializedDocument: VirtualAddressAndLength): Promise<Document> {
+    if (serializedDocument.length <= 0)
+      throw new Error('Invalid document format: Length cannot be less than or equal to zero');
+
+    const buffer = await this.file.read(serializedDocument.virtualAddress, serializedDocument.length);
+
+    const sector = buffer.toString(undefined, 0, serializedDocument.length);
+    const result = new Map<string, Value>(JSON.parse(sector) as [string, Value][]) as Document;
+    return result;
   }
   /**
    * Delete a Document from a given address
@@ -723,18 +727,21 @@ export class Database {
    * @returns the deleted Document
    */
   private async deleteDocumentFromAddress(
-    documentBTree: BTree<Value, VirtualAddress>,
+    documentBTree: BTree<Value, VirtualAddressAndLength>,
     documentId: Value,
-    documentAddressInFile?: VirtualAddress,
+    serializedDocument?: VirtualAddressAndLength,
   ): Promise<Document> {
-    if (documentAddressInFile === undefined) {
+    if (serializedDocument === undefined) {
       throw new Error(`documentAddressInFile is undefined.`);
     }
     // Load document
-    const serializedDocument = await this.addressToDocument(documentAddressInFile);
-    await this.file.free(documentAddressInFile);
+    const document = await this.addressToDocument(serializedDocument);
+    // for (let i = 0; i < maxLength / BLOCK_SIZE; i++) {
+    //   await this.file.free(documentAddressInFile + i * BLOCK_SIZE);
+    // }
+    await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentId);
-    return serializedDocument;
+    return document;
   }
   /* Private methods - Validate input */
   private validateCollectionName(name: string): void {
@@ -744,23 +751,23 @@ export class Database {
         `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters. Received "${name}"`,
       );
   }
-  private validateFieldName(name: string): void {
+  private validateFieldNameAndValue(name: string, value: Value): void {
     if (name.length === 0) throw new Error(`Invalid field name. Must be non-empty. Received ""`);
     if (name.length > MAXIMUM_LENGTH_FIELD_NAME)
       throw new Error(
         `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_FIELD_NAME} characters. Received "${name}"`,
       );
-  }
-  private validateFieldValue(value: Value): void {
+
     if (typeof value === 'string') {
-      if (value.length > MAXIMUM_LENGTH_FIELD_VALUE) throw new Error(`Field value too large. Received "${value}"`);
+      if (!this.isFieldNonTraversable(name) && value.length > MAXIMUM_LENGTH_FIELD_VALUE)
+        throw new Error(
+          `Traversable field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Consider making the field non-traversible. Received "${value}"`,
+        );
       if (value.length === 0) throw new Error(`Field value empty. Received ""`);
     }
   }
-  private validateLengthSerializedDocument(stringifyOfDocument: string) {
-    const length = Buffer.byteLength(stringifyOfDocument);
-    if (length > MAXIMUM_LENGTH_SERIALIZED_DOCUMENT)
-      throw new Error(`Document length exceeds maximum of ${MAXIMUM_LENGTH_SERIALIZED_DOCUMENT}. Received: ${length}}`);
+  private isFieldNonTraversable(name: string): boolean {
+    return name.startsWith('_');
   }
 }
 

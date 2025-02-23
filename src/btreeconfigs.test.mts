@@ -1,10 +1,10 @@
 // @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2024-11-28
+// @date: 2025-2-13
 
 import { describe, it, expect } from 'vitest';
-import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig } from './btreeconfigs.mjs';
-import type { VirtualAddress } from './freeblockfile.mjs';
-import { VIRTUAL_ADDRESS_LENGTH } from './simpledbms.mjs';
+import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
+import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
+import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddress, type VirtualAddressAndLength } from './simpledbms.mjs';
 
 describe('FieldBTreeConfig', () => {
   const btreeConfig = new FieldBTreeConfig();
@@ -175,13 +175,49 @@ describe('DocumentBTreeConfig', () => {
     expect(result[0]).toBe(1);
   });
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
-    const value: VirtualAddress = 12345678;
+    const value: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
-    expect(deserializedValue).toBe(value);
-    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH);
+    expect(deserializedValue).toStrictEqual(value);
+    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH * 3);
+  });
+});
+
+describe('StringDoubleVAConfig', () => {
+  const btreeConfig = new StringDoubleVAConfig();
+
+  it('should compare keys in reverse lexicographical order', () => {
+    expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys('a', 'b')).toBeLessThan(0);
+    expect(btreeConfig.compareKeys('a', 'a')).toBe(0);
+  });
+
+  it('should serialize and deserialize a key correctly', () => {
+    const key = 'exampleKey';
+    const bytes = btreeConfig.keyToBytes(key);
+    const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
+
+    expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedKey).toBe(key);
+    expect(length).toBe(key.length + 1); // +1 for the null byte
+  });
+
+  it('should serialize and deserialize a value (DoubleVirtualAddress) correctly', () => {
+    // Mock DoubleVirtualAddress as an object with two numbers
+    const value: DoubleVirtualAddress = {
+      virtualAddress1: 12345678,
+      virtualAddress2: 87654321,
+    };
+    const bytes = btreeConfig.valueToBytes(value) as Buffer;
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
+
+    expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
+    expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
+    expect(length).toBe(16); // DoubleVirtualAddress is 16 bytes (8 + 8)
   });
 });

@@ -2,11 +2,11 @@
 // @date 2024-12-7
 
 import { describe, expect, test } from 'vitest';
-import { BLOCK_SIZE, InMemoryBlockFileMock, PageTableFile } from './freeblockfile.mjs';
+import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import { MockFile } from './file.mjs';
 import type { ByteString } from './bytestring.mjs';
 
-describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
+describe.each([PageTableFile])('BlockFile', (c) => {
   describe(c.name, () => {
     // Read Write Commit Alloc Free
     test('block 0 rwc', async () => {
@@ -146,29 +146,6 @@ describe.each([InMemoryBlockFileMock, PageTableFile])('BlockFile', (c) => {
       await blockFile2.free(a1);
       await expect(() => blockFile2.free(a1)).rejects.toThrow();
     });
-    test('unimplemented as of current implementation', async () => {
-      // Operations on multiple blocks / across block boudaries are not allowed
-      const mockFile = new MockFile();
-      await mockFile.open();
-      let blockFile = await c.open(mockFile, 0);
-      await expect(() => blockFile.alloc(BLOCK_SIZE + 1)).rejects.toThrow();
-      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
-      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
-      await expect(() => blockFile.read(0, BLOCK_SIZE + 1)).rejects.toThrow();
-      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
-      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
-      await expect(() => blockFile.read(BLOCK_SIZE - 1, 2)).rejects.toThrow();
-      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
-      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
-      await expect(() => blockFile.write(0, Buffer.alloc(BLOCK_SIZE + 1))).rejects.toThrow();
-      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
-      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
-      await expect(() => blockFile.write(BLOCK_SIZE - 1, Buffer.alloc(2))).rejects.toThrow();
-      blockFile = await c.open(mockFile, undefined, undefined, undefined, true);
-      expect(await blockFile.alloc()).toBe(BLOCK_SIZE);
-      expect(await blockFile.alloc()).toBe(2 * BLOCK_SIZE);
-      await expect(() => blockFile.free(BLOCK_SIZE, BLOCK_SIZE + 1)).rejects.toThrow();
-    });
   });
 });
 
@@ -276,6 +253,66 @@ describe('PageTableFile', () => {
     await blockFile.commit();
     await blockFile.commit();
     await expect(mockFile.stat()).resolves.toEqual({ size: 8 * 32 }); // Space efficient after second commit
+  });
+  test('Multiblock allocation', async () => {
+    const debug: number = 0;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    const N = 5;
+    const a0 = await blockFile.alloc(32 * 5, false);
+    const l: string[] = [];
+    for (let i = 0; i < N; i++) {
+      l.push(`${i}`);
+      await blockFile.write(a0 + i * 32, Buffer.from(l[i]) as ByteString);
+    }
+    await blockFile.commit();
+    for (let i = 0; i < N; i++) {
+      const res1 = await blockFile.read(a0 + i * 32, l[i].length);
+      expect(res1.toString()).toEqual(l[i]);
+      await blockFile.free(a0 + i * 32);
+    }
+    await blockFile.commit();
+  });
+  test('Multiblock allocation, stressed', async () => {
+    const debug: number = 0;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    const N = 5;
+    for (let i = 4; i < 64; i += 5) await blockFile.alloc(undefined, false, 32 * i);
+
+    const a0 = await blockFile.alloc(32 * 5, false);
+    const l: string[] = [];
+    for (let i = 0; i < N; i++) {
+      l.push(`${i}`);
+      await blockFile.write(a0 + i * 32, Buffer.from(l[i]) as ByteString);
+    }
+    await blockFile.commit();
+    for (let i = 0; i < N; i++) {
+      const res1 = await blockFile.read(a0 + i * 32, l[i].length);
+      expect(res1.toString()).toEqual(l[i]);
+      await blockFile.free(a0 + i * 32);
+    }
+    await blockFile.commit();
+  });
+  test('Multiblock arwfc', async () => {
+    const debug = 0;
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile, debug, 32);
+    const a1 = await blockFile.alloc(70);
+    const test = 'test123456789012345678901234567890123456789012345678901234567890';
+    await blockFile.write(a1 + 10, Buffer.from(test) as ByteString);
+    const res1 = await blockFile.read(a1 + 10, test.length);
+    expect(res1.toString()).toEqual(test);
+    await blockFile.commit();
+    // discard blockFile
+    const blockFile2 = await PageTableFile.open(mockFile, debug, 32);
+    const res2 = await blockFile2.read(a1 + 10, test.length);
+    expect(res2.toString()).toEqual(test);
+    await blockFile2.free(a1, 70);
+    await blockFile2.commit();
   });
   test('space efficiency nightmare scenario', async () => {
     // 1. Filled, commited => first 455 blocks not writable

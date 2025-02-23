@@ -1,6 +1,8 @@
-// @author Arnaud Vauterin
-// @date 2024-12-2
+/* c8 ignore start browser */
+// @author Arnaud Vauterin, Eknoor Singh
+// @date 2024-02-18
 
+import type { loginResponse } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField } from './fetchers.mjs';
 
@@ -54,6 +56,25 @@ export function getActiveCollectionName(): string {
     const button = listItem.getElementsByTagName('button')[0];
     const colName = button.getAttribute('data-collection');
     if (button.getAttribute('active') === 'true' && colName) {
+      output = colName;
+    }
+  });
+  return output;
+}
+
+/**
+ * This function looks at the sidebar to determine which collection
+ * is currently active.
+ *
+ * @returns the name of the active collection
+ */
+export function getSelectedCollectionName(): string {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  let output = '';
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const colName = button.getAttribute('data-collection');
+    if (button.getAttribute('selected') === 'true' && colName) {
       output = colName;
     }
   });
@@ -235,4 +256,106 @@ export function getIdValueOfDocument(doc: Array<Field>): Value {
     if (field.name === 'id') output = field.value;
   });
   return output;
+}
+
+/**
+ * This function activates a collection in the collection
+ * list. It changes active = false to active = true in the html
+ * of the given collection.
+ * @param colName name of collection to be activated
+ */
+export function activateCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('active', 'true');
+    } else {
+      button.setAttribute('active', 'false');
+    }
+  });
+}
+
+/**
+ * This function activates a collection in the collection
+ * list. It changes active = false to active = true in the html
+ * of the given collection.
+ * @param colName name of collection to be activated
+ */
+export function selectCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('selected', 'true');
+    } else {
+      button.setAttribute('selected', 'false');
+    }
+  });
+}
+
+/**
+ * This function adds a circle to the title to signal
+ * to the user that there are unsaved changes.
+ */
+export function signalChange() {
+  const titleSpan = document.getElementById('title') as HTMLSpanElement;
+  titleSpan.textContent = '• Documents Viewer';
+}
+
+/**
+ * This function removes the circle in the title to signal
+ * that changes were saved.
+ */
+export function signalChangeSaved() {
+  const titleSpan = document.getElementById('title') as HTMLSpanElement;
+  titleSpan.textContent = 'Documents Viewer';
+}
+
+type action = 'login' | 'logout' | 'register';
+/**
+ * this function adds an eventlistener to the login, logout or register button.
+ * @param action the button that has been clicked: i.e.: login | logout | register
+ */
+export function eventListenerAccessControl(action: action) {
+  void (async () => {
+    const username = (document.getElementById('username') as HTMLInputElement).value;
+    const password = (document.getElementById('password') as HTMLInputElement).value;
+    console.log(`detected action: ${action}`);
+    const response = await fetch(`/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username: username, password: password }),
+    });
+    console.log('login clicked');
+
+    const result = (await response.json()) as loginResponse;
+
+    if (response.ok) {
+      const loginContainer = document.getElementById('login-container');
+      const logoutContainer = document.getElementById('logout-container');
+      if (action !== 'logout') {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'hidden';
+        }
+        if (logoutContainer) {
+          document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+          logoutContainer.style.visibility = 'visible';
+        }
+      } else {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'visible';
+        }
+        if (logoutContainer) {
+          logoutContainer.style.visibility = 'hidden';
+        }
+      }
+    } else {
+      alert(result.message);
+    }
+  })();
 }
