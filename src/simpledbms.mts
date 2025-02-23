@@ -806,6 +806,38 @@ export class Database {
   }
 
   /**
+   * Calculates an embedding for every document in a given collection and adds it into the vector database
+   *
+   * @param collectionName
+   */
+  public async embedCollection(collectionName: string): Promise<void> {}
+
+  /**
+   * Calculates an embedding for a specific document of a given collection
+   *
+   * @param documentId
+   * @param collectionName
+   */
+  public async embedDocument(documentId: Value, collectionName: string): Promise<Embedding | Embedding[] | undefined> {
+    return undefined;
+  }
+
+  /**
+   * Calculates an embedding for a specific field of a given document
+   *
+   * @param fieldName
+   * @param documentId
+   * @param collectionName
+   */
+  public async embedField(
+    fieldName: string,
+    documentId: Value,
+    collectionName: string,
+  ): Promise<Embedding | undefined> {
+    return undefined;
+  }
+
+  /**
    * @param embedding1 First embedding
    * @param embedding2 Second embedding
    * @returns Cosine similarity
