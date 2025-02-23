@@ -36,8 +36,9 @@
   "dependencies": {
     "bcryptjs": "3.0.1",
     "cookie-parser": "1.4.7",
-    "express": "4.21.1",
     "jsonwebtoken": "9.0.2",
+    "express": "4.21.2",
+    "node": "22.14.0",
     "node-fetch": "3.3.2"
   }
 }

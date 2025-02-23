@@ -1,3 +1,4 @@
+/* c8 ignore start browser */
 // @author Arnaud Vauterin
 // @date 2024-12-2
 
@@ -54,6 +55,25 @@ export function getActiveCollectionName(): string {
     const button = listItem.getElementsByTagName('button')[0];
     const colName = button.getAttribute('data-collection');
     if (button.getAttribute('active') === 'true' && colName) {
+      output = colName;
+    }
+  });
+  return output;
+}
+
+/**
+ * This function looks at the sidebar to determine which collection
+ * is currently active.
+ *
+ * @returns the name of the active collection
+ */
+export function getSelectedCollectionName(): string {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  let output = '';
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const colName = button.getAttribute('data-collection');
+    if (button.getAttribute('selected') === 'true' && colName) {
       output = colName;
     }
   });
@@ -235,4 +255,60 @@ export function getIdValueOfDocument(doc: Array<Field>): Value {
     if (field.name === 'id') output = field.value;
   });
   return output;
+}
+
+/**
+ * This function activates a collection in the collection
+ * list. It changes active = false to active = true in the html
+ * of the given collection.
+ * @param colName name of collection to be activated
+ */
+export function activateCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('active', 'true');
+    } else {
+      button.setAttribute('active', 'false');
+    }
+  });
+}
+
+/**
+ * This function activates a collection in the collection
+ * list. It changes active = false to active = true in the html
+ * of the given collection.
+ * @param colName name of collection to be activated
+ */
+export function selectCollection(colName: string) {
+  const colList = document.getElementById('collections') as HTMLUListElement;
+  Array.from(colList.getElementsByTagName('li')).forEach((listItem) => {
+    const button = listItem.getElementsByTagName('button')[0];
+    const buttonColName = button.getAttribute('data-collection');
+    if (buttonColName === colName) {
+      button.setAttribute('selected', 'true');
+    } else {
+      button.setAttribute('selected', 'false');
+    }
+  });
+}
+
+/**
+ * This function adds a circle to the title to signal
+ * to the user that there are unsaved changes.
+ */
+export function signalChange() {
+  const titleSpan = document.getElementById('title') as HTMLSpanElement;
+  titleSpan.textContent = '• Documents Viewer';
+}
+
+/**
+ * This function removes the circle in the title to signal
+ * that changes were saved.
+ */
+export function signalChangeSaved() {
+  const titleSpan = document.getElementById('title') as HTMLSpanElement;
+  titleSpan.textContent = 'Documents Viewer';
 }

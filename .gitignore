@@ -24,3 +24,7 @@ assets/test/
 *.db
 *.test
 file.txt
+
+.venv/
+
+bench-results.json
