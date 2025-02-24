@@ -46,82 +46,91 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
 export type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 
-// response of request
-
 export type traverseRequest = {
   startValue: Value; // or the expected type, e.g., number
   collectionName: string;
   fieldName: string;
   sortOrder: boolean; // or string, depending on the application
+  transactionID?: number;
 };
-
 export type sortRequest = {
   collectionName: string;
   fieldName: string;
   ascending: boolean;
+  transactionID?: number;
 };
-
 export type serverResponse = {
   result: undefined | Array<Array<Field>>;
   succesful: boolean;
   message: string;
 };
-
 export type filterRequest = {
   collectionName: string;
   fieldName: string;
   startValue: Value;
   endValue: Value;
+  transactionID?: number;
 };
 export type joinRequest = {
   collectionName1: string;
   collectionName2: string;
   fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
   otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
+  transactionID?: number;
 };
 export type projectRequest = {
   collectionName: string;
   fieldNames: Array<string>;
+  transactionID?: number;
 };
-
 export type groupRequest = {
   colName1: string;
   groupFieldName: string;
   operatorFieldName: string;
   operator: Operator;
+  transactionID?: number;
 };
-
 export type deleteFieldRequest = {
   documentId: string | number;
   collectionName: string;
   fieldName: string;
+  transactionID?: number;
 };
 export type addFieldRequest = {
   documentId: string | number;
   collectionName: string;
   fieldName: string;
   fieldValue: Value;
+  transactionID?: number;
 };
-
 export type deleteDocumentRequest = {
   documentId: string | number;
   collectionName: string;
+  transactionID?: number;
 };
-
 export type mutateFieldRequest = {
   documentId: string | number;
   collectionName: string;
   fieldName: string;
   newValue: Value;
+  transactionID?: number;
 };
 export type getDocumentRequest = {
   documentId: number | string;
   collectionName: string;
+  transactionID?: number;
 };
-
 export type renameCollectionRequest = {
   oldName: string;
   newName: string;
+  transactionID?: number;
+};
+export type onlyTransactionIDRequest = {
+  transactionID?: number;
+};
+export type createCollectionRequest = {
+  fields: Array<Field>;
+  transactionID?: number;
 };
 
 type response = {
@@ -143,6 +152,7 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
+export type startTransactionResponse = response & { result?: number };
 
 export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
@@ -184,15 +194,38 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
   });
 
+  /** start transaction
+   * GET REQUEST DONE
+   *
+   * Handles API call to start a transaction
+   *
+   */
+  app.get('/api/start-transaction', async (_req, res) => {
+    try {
+      const transactionID = await db.startTransaction(); // returns an ID
+      res.json({
+        result: transactionID,
+        succesful: true,
+        message: 'transaction started and ID sent to front succesfuly',
+      } as startTransactionResponse);
+    } catch (err) {
+      const error = err as Error;
+      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
+      server.close(finish);
+    }
+  });
+
   /** get collection-name
    * GET REQUEST DONE
    *
    * Handles API call to retrieve all the collection names
    *
    */
-  app.get('/api/collection-names', async (_req, res) => {
+  app.get('/api/collection-names', async (req: Request, res) => {
+    const body = req.body as onlyTransactionIDRequest;
+
     try {
-      const collectionNamesSet = await db.getCollectionNames(); // returns a set
+      const collectionNamesSet = await db.getCollectionNames(body.transactionID); // returns a set
       const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
       res.json({
         result: collectionNamesArray,
@@ -214,10 +247,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    *
    * @param collectionName the name of the collection user wants to retrieve
    */
-  app.get('/api/collection/:collectionName', async (req, res) => {
-    const collectionName = req.params.collectionName;
-
-    if (!(await db.getCollectionNames()).has(collectionName)) {
+  app.get('/api/collection/:collectionName', async (req: Request, res) => {
+    const { collectionName } = req.params;
+    const body = req.body as onlyTransactionIDRequest;
+    if (!(await db.getCollectionNames(body.transactionID)).has(collectionName)) {
       const response: errorResponse = {
         result: undefined,
         succesful: false,
@@ -227,7 +260,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       return;
     }
     try {
-      const collection: Collection | undefined = (await db.getCollection(collectionName)) as Collection; // Assume this returns a Set
+      const collection: Collection | undefined = (await db.getCollection(
+        collectionName,
+        body.transactionID,
+      )) as Collection; // Assume this returns a Set
       if (collection === undefined) {
         const response: errorResponse = {
           result: undefined,
@@ -264,14 +300,15 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    *
    * @param collectionName the name of the collection user wants to create
    */
-  app.get('/api/new-collection/:collectionName', async (req, res) => {
+  app.get('/api/new-collection/:collectionName', async (req: Request, res) => {
     const { collectionName } = req.params;
+    const body = req.body as onlyTransactionIDRequest;
 
     // Create an empty collection asynchronously
     try {
-      await db.createEmptyCollection(collectionName);
+      await db.createEmptyCollection(collectionName, body.transactionID);
       // Get the updated list of collection names asynchronously
-      const collectionNames = await db.getCollectionNames();
+      const collectionNames = await db.getCollectionNames(body.transactionID);
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
@@ -296,14 +333,15 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    * @param collectionName the name of the collection user wants to insert in
    */
   app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
-    const requestBody = req.body as Array<Field>;
+    const body = req.body as createCollectionRequest;
+    const fields = body.fields;
     const collectionName = req.params['collectionName'];
 
     // Create a Set to store Field objects
     const fieldMap = new Map<string, Value>();
 
     // Validate and populate the Set with fields
-    for (const item of requestBody) {
+    for (const item of fields) {
       if (item.name !== undefined && item.value !== undefined) {
         if (fieldMap.has(item.name)) {
           const response: errorResponse = {
@@ -329,8 +367,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     if (fieldMap.has('id')) {
       // insert the document
       try {
-        await db.createDocument(fieldMap, collectionName);
-        const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName);
+        await db.createDocument(fieldMap, collectionName, body.transactionID);
+        const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName, body.transactionID);
         const result = documentToArrayFields(insertedDocument!);
         const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
         res.status(200).json(response);
@@ -360,7 +398,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const collectionName = body.collectionName as unknown as string;
     const fieldName = body.fieldName as unknown as string;
 
-    await db.deleteField(collectionName, documentId, fieldName);
+    await db.deleteField(collectionName, documentId, fieldName, body.transactionID);
     // Respond to the client
     const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
     res.json(response);
@@ -377,7 +415,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const newField: Field = { name: fieldName, value: fieldValue }; // make field
 
     try {
-      await db.addField(collectionName, documentId, newField);
+      await db.addField(collectionName, documentId, newField, body.transactionID);
       // Respond to the client
       const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
       res.status(200).json(response);
@@ -390,10 +428,11 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   });
 
   // delete collection
-  app.delete('/api/delete-collection/:collectionname', async (req, res) => {
+  app.delete('/api/delete-collection/:collectionname', async (req: Request, res) => {
     const collectionName = req.params['collectionname'];
+    const body = req.body as onlyTransactionIDRequest;
     try {
-      await db.deleteCollection(collectionName);
+      await db.deleteCollection(collectionName, body.transactionID);
       const response: deleteCollectionResponse = {
         result: undefined,
         succesful: true,
@@ -415,7 +454,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const documentId = body.documentId;
     const collectionName = body.collectionName;
     try {
-      await db.deleteDocument(documentId, collectionName);
+      await db.deleteDocument(documentId, collectionName, body.transactionID);
       // Respond to the client
       const response: deleteDocuementResponse = {
         result: undefined,
@@ -451,8 +490,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const newValue = body.newValue;
     // dit zal aangepast moeten worden bij de nieuwe versie van de api
     try {
-      await db.changeFieldValue(collectionName, documentId, fieldName, newValue);
-      const storedValue = await db.getField(collectionName, documentId, fieldName);
+      await db.changeFieldValue(collectionName, documentId, fieldName, newValue, body.transactionID);
+      const storedValue = await db.getField(collectionName, documentId, fieldName, body.transactionID);
       if (storedValue !== undefined) {
         const response: mutateFieldResponse = {
           result: storedValue,
@@ -483,8 +522,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const newName = body.newName;
 
     try {
-      await db.renameCollection(oldName, newName);
-      const storedCollection = await db.getCollection(newName);
+      await db.renameCollection(oldName, newName, body.transactionID);
+      const storedCollection = await db.getCollection(newName, body.transactionID);
 
       if (storedCollection) {
         const storedName = storedCollection.name;
@@ -511,9 +550,10 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     }
   });
 
-  app.get('/api/commit', async (_req, res) => {
+  app.get('/api/commit', async (req: Request, res) => {
+    const body = req.body as onlyTransactionIDRequest;
     try {
-      await db.commit();
+      await db.commit(body.transactionID);
       const response: commitResponse = { result: undefined, succesful: true, message: `Commit made!` };
       res.status(200).json(response);
     } catch (err) {
@@ -529,7 +569,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const collectionName = body.collectionName;
 
     try {
-      const document = await db.getDocument(documentId, collectionName);
+      const document = await db.getDocument(documentId, collectionName, body.transactionID);
       if (document) {
         const response: getDocumentResponse = {
           result: documentToArrayFields(document),
@@ -569,8 +609,16 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
       : undefined;
     try {
-      globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
-      const document = await globalCursor.retrieveDocument();
+      globalCursor = await db.createCursor(
+        collectionName,
+        fieldName,
+        btreeKey,
+        undefined,
+        sortOrder,
+        undefined,
+        body.transactionID,
+      );
+      const document = await globalCursor.retrieveDocument(body.transactionID);
       if (document) {
         const response: traverseStartResponse = {
           result: documentToArrayFields(document),
@@ -597,12 +645,13 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     }
   });
 
-  app.get('/api/traverse/next', async (_req, res) => {
+  app.get('/api/traverse/next', async (req: Request, res) => {
+    const body = req.body as onlyTransactionIDRequest;
     if (globalCursor !== undefined) {
-      await globalCursor.advanceCursor();
+      await globalCursor.advanceCursor(body.transactionID);
 
-      if (!globalCursor.isDoneTraversing()) {
-        const temp = await globalCursor.retrieveDocument();
+      if (!globalCursor.isDoneTraversing(body.transactionID)) {
+        const temp = await globalCursor.retrieveDocument(body.transactionID);
 
         if (temp) {
           const result = documentToArrayFields(temp);
@@ -750,7 +799,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const fieldNames = body.fieldNames;
 
     try {
-      const collection = await db.getCollection(collectionName);
+      const collection = await db.getCollection(collectionName, body.transactionID);
       // i cannot make getCollection go wrong so this code cannot be tested
       if (!collection) {
         const response: errorResponse = {
