@@ -1,6 +1,6 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Ward Van Nuffelen
+// @date 2024-2-24
 
 import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit, fetchStartTransaction } from './fetchers.mjs';
 import {

@@ -1,6 +1,6 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin, Rik Robben
-// @date 2024-12-8
+// @author Arnaud Vauterin, Rik Robben, Ward Van Nuffelen
+// @date 2024-2-24
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { AlertUser } from './html-populators.mjs';

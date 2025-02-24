@@ -1,5 +1,5 @@
-// @author Eknoor Singh
-// @date 2024-12-15
+// @author Eknoor Singh, Ward Van Nuffelen
+// @date 2024-2-24
 
 import express, { response } from 'express';
 import type { Request, Response } from 'express';

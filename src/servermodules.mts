@@ -1,5 +1,5 @@
-// @author Mats Vanhamel
-// @date 2024-12-15
+// @author Mats Vanhamel, Ward Van Nuffelen
+// @date 2024-2-24
 
 import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
