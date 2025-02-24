@@ -312,7 +312,7 @@ export async function updateFields(transactionID?: number): Promise<void> {
         transactionID,
       );
     }
-    populateFields(newFields, transactionID);
+    populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
     populateHeader();
     populateDocuments(documents, transactionID);
@@ -640,7 +640,7 @@ export function populateEditDocument(
         deletedFields.push(fieldName);
         popupBody.removeChild(editField);
       });
-      editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput, transactionID));
+      editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput));
       popupBody.appendChild(editField);
     }
   });
@@ -669,7 +669,7 @@ export function populateEditDocument(
     });
     addField.appendChild(fieldNameInput);
     addField.appendChild(fieldValueInput);
-    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput, transactionID));
+    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
   });
   popupBody.appendChild(addFieldButton);
@@ -890,7 +890,7 @@ export function populateAddDocument(transactionID?: number): void {
   const addFieldButton = document.createElement('button');
   addFieldButton.classList.add('popup-button');
   addFieldButton.textContent = 'Add New Field';
-  function addField(name = '', transactionID?: number) {
+  function addField(name = '') {
     const addField = document.createElement('div');
     addField.classList.add('add-field');
     const fieldNameInput = document.createElement('input');
@@ -912,10 +912,10 @@ export function populateAddDocument(transactionID?: number): void {
     });
     addField.appendChild(fieldNameInput);
     addField.appendChild(fieldValueInput);
-    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput, transactionID));
+    addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
   }
-  addFieldButton.addEventListener('mousedown', () => addField('', transactionID));
+  addFieldButton.addEventListener('mousedown', () => addField());
 
   const makeDocButton = document.createElement('button');
   makeDocButton.classList.add('popup-button');
@@ -950,7 +950,7 @@ export function populateAddDocument(transactionID?: number): void {
   popupBody.appendChild(makeDocButton);
 
   getVisibleFields().forEach((v) => {
-    if (v !== 'id') addField(v, transactionID);
+    if (v !== 'id') addField(v);
   }); // premake fields
 }
 
@@ -963,8 +963,8 @@ export function populateAddDocument(transactionID?: number): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[], transactionID?: number): void {
-  populateFields(fields, transactionID);
+export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
+  populateFields(fields);
   updateView(documents);
 }
 
@@ -996,9 +996,9 @@ export async function handleIterateClick(transactionID?: number) {
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    populateFields(fields, transactionID);
+    populateFields(fields);
     populateDocument(documentList, doc, true, transactionID);
-    populateHeader(transactionID);
+    populateHeader();
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
     fieldsDiv.innerHTML = '';
     //add next button
@@ -1010,7 +1010,7 @@ export async function handleIterateClick(transactionID?: number) {
         const doc = await fetchNextIterator(transactionID);
         if (doc) {
           const fields = getFieldNamesFromDocuments([doc]);
-          populateFields(fields, transactionID);
+          populateFields(fields);
           documentList.innerHTML = '';
           populateDocument(documentList, doc, true, transactionID);
           const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
@@ -1047,9 +1047,9 @@ export async function handleSortClick(transactionID?: number) {
   const docs = await fetchSort(colName, fieldName, sortOrder, transactionID);
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
-    populateFields(fields, transactionID);
+    populateFields(fields);
     populateDocuments(docs, transactionID);
-    populateHeader(transactionID);
+    populateHeader();
   }
 }
 
@@ -1069,9 +1069,9 @@ export async function handleFilterClick(transactionID?: number) {
   const docs = await fetchFilter(colName, fieldName, startValue, endValue, transactionID);
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
-    populateFields(fields, transactionID);
+    populateFields(fields);
     populateDocuments(docs, transactionID);
-    populateHeader(transactionID);
+    populateHeader();
   }
 }
 
@@ -1137,8 +1137,8 @@ export async function handleJoinClick(transactionID?: number) {
     const documentList = document.getElementById('document-list') as HTMLDivElement;
     documentList.innerHTML = '';
     const fieldNames = getFieldNamesFromDocuments(docs);
-    populateHeaderWithFields(fieldNames, transactionID);
-    populateDocumentsWithAllFields(documentList, docs, fieldNames, transactionID);
+    populateHeaderWithFields(fieldNames);
+    populateDocumentsWithAllFields(documentList, docs, fieldNames);
   }
 }
 
@@ -1161,8 +1161,8 @@ export async function handleGroupClick(transactionID?: number) {
       const documentList = document.getElementById('document-list') as HTMLDivElement;
       documentList.innerHTML = '';
       const fieldNames = getFieldNamesFromDocuments(docs);
-      populateHeaderWithFields(fieldNames, transactionID);
-      populateDocumentsWithAllFields(documentList, docs, fieldNames, transactionID);
+      populateHeaderWithFields(fieldNames);
+      populateDocumentsWithAllFields(documentList, docs, fieldNames);
     }
   }
 }
@@ -1173,7 +1173,7 @@ export async function handleGroupClick(transactionID?: number) {
  * @param currentCollectionDocs the documents of the current collection
  *  */
 export function updateView(currentCollectionDocs: Array<Array<Field>>, transactionID?: number): void {
-  populateHeader(transactionID);
+  populateHeader();
   populateDocuments(currentCollectionDocs, transactionID);
 }
 
