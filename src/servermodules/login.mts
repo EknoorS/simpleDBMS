@@ -51,11 +51,11 @@ export async function createUser(db: Database, username: string, password: strin
 
 /**
  * Check if user login is valid
- * @returns status code: 0: success, -1: username not in DB, -2: wrong password
+ * @returns status code: 0: success, -1: username not in DB, -2: wrong password, -3: user collection undefined
  */
 export async function validLogin(db: Database, username: string, password: string): Promise<number> {
   if ((await db.getCollection(USERCOLLECTIONNAME)) === undefined) {
-    return -1;
+    return -3;
   }
   const userDoc = await db.getDocument(username, USERCOLLECTIONNAME);
   if (userDoc === undefined) {

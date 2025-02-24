@@ -41,7 +41,7 @@ export function createAuthRoutes(db: Database) {
       const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '5s' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
       res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
-    } else if (status === -1) {
+    } else if (status === -1 || status === -3) {
       res.json({ succesful: false, message: 'Invalid Username' });
     } else if (status === -2) {
       res.json({ succesful: false, message: 'Invalid Password' });
