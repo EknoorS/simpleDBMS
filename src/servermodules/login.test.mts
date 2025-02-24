@@ -18,8 +18,8 @@ describe('create users', async () => {
   const db = setup.database;
   it('valid user gets added', async () => {
     await createUser(db, 'testuser', 'test123');
-    expect(await db.getCollection('Users')).toBeDefined();
-    const userDoc = await db.getDocument('testuser', 'Users');
+    expect(await db.getCollection(USERCOLLECTIONNAME)).toBeDefined();
+    const userDoc = await db.getDocument('testuser', USERCOLLECTIONNAME);
     expect(userDoc).toBeDefined();
   });
 });
