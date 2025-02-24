@@ -93,7 +93,10 @@ export function getSelectedCollectionName(): string {
  * @returns an array of fields which contain the updated
  * fields
  */
-export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Promise<Array<Field>> {
+export async function getNewFieldValuesFromExistingFieldsAndFetch(
+  doc: Array<Field>,
+  transactionID?: number,
+): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   const documentId = getIdValueOfDocument(doc);
@@ -107,7 +110,7 @@ export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Fie
     const fieldString = inputElement.value;
     if (fieldString !== '') {
       const newField = fieldStringToValue(fieldName, fieldString);
-      await fetchChangeField(documentId, collectionName, newField.name, newField.value);
+      await fetchChangeField(documentId, collectionName, newField.name, newField.value, transactionID);
       output.push(newField);
     } else {
       doc.forEach((field) => {
@@ -128,7 +131,10 @@ export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Fie
  * @returns an array of fields which to be added to
  * the document
  */
-export async function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value): Promise<Array<Field>> {
+export async function getNewFieldValuesFromNewFieldsAndFetch(
+  documentId: Value,
+  transactionID?: number,
+): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   const collectionName = getActiveCollectionName();
@@ -140,7 +146,7 @@ export async function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value):
     const fieldString = inputValue.value;
     const newField = fieldStringToValue(fieldName, fieldString);
     if (fieldName !== '' && fieldString !== '') {
-      await fetchAddField(documentId, collectionName, newField.name, newField.value);
+      await fetchAddField(documentId, collectionName, newField.name, newField.value, transactionID);
       //check if field was added since field name should be unique
       output.push(newField);
     }
