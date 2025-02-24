@@ -142,16 +142,27 @@ async function main() {
 }
 main().catch(console.error);
 
+/**
+ * Start a transaction and save the ID
+ */
 async function startTransaction(): Promise<void> {
   return storeTransactionID(await fetchStartTransaction());
 }
 
+/**
+ * Store the transaction ID in session storage
+ * @param transactionID
+ */
 function storeTransactionID(transactionID?: number | void): void {
   const toStore = typeof transactionID === 'number' ? transactionID.toString() : 'undefined';
   sessionStorage.setItem('transactionID', toStore);
   return;
 }
 
+/**
+ * Retrieve the transaction ID from session storage
+ * @returns the transaction ID or 'undefined' if no transaction has started
+ */
 function retrieveTransactionID(): number | undefined {
   const storage = sessionStorage.getItem('transactionID');
   if (storage === null || storage === 'undefined') return undefined;

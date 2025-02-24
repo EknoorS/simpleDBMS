@@ -837,21 +837,24 @@ export class Database {
 
   // These functions make it so that multiple functions can aquire the same mutex of the write lock, then all run in 'parallel', then release the mutex.
   // Something like C++ smart pointers
-  // private acquireReadLockMultiuser(): Promise<void> {
-  //   if (this.nUsersReadLock === 0) {
-  //     this.multiuserReadLock = lockAcquire(this.writeLock);
-  //   }
-  //   this.nUsersReadLock++;
-  //   return this.multiuserReadLock;
-  // }
+  /*private acquireReadLockMultiuser(): Promise<void> {
+    if (this.nUsersReadLock === 0) {
+      this.multiuserReadLock = lockAcquire(this.writeLock);
+    }
+    this.nUsersReadLock++;
+    return this.multiuserReadLock;
+  }
 
-  // private releaseReadLockMultiuser(): void {
-  //   /* c8 ignore next unreachable */
-  //   if (this.nUsersReadLock === 0) throw new Error('Overreleased');
-  //   this.nUsersReadLock--;
-  //   if (this.nUsersReadLock === 0) lockRelease(this.writeLock);
-  // }
+  private releaseReadLockMultiuser(): void {
+    if (this.nUsersReadLock === 0) throw new Error('Overreleased');
+    this.nUsersReadLock--;
+    if (this.nUsersReadLock === 0) lockRelease(this.writeLock);
+  }*/
 
+  /**
+   * Start a transaction, an error will be thrown if one is already active
+   * @returns the transaction ID
+   */
   public async startTransaction(): Promise<number> {
     await lockAcquire(this.transactionLock);
     if (!this.transactionLockAcquired) throw new Error('There is already a transaction active, try again later');
@@ -862,12 +865,15 @@ export class Database {
     return result;
   }
 
+  /**
+   * Throws an error if the given transaction ID is wrong OR if it is outdated OR if there is no transaction active
+   * @param transactionID the ID that will be checked
+   */
   checkTransaction(transactionID?: number): void {
     if (transactionID === undefined) throw new Error('Transaction ID cannot be undefined');
     if (!this.transactionLockAcquired) throw new Error('There is no transaction active');
     if (transactionID !== this.transactionID)
       throw new Error(`This transaction ID (${transactionID}) is out of date, start a new transaction`);
-    return;
   }
 }
 
@@ -915,6 +921,8 @@ export class Cursor {
     this.end = endValue;
   }
   /**
+   * Retrieve the document the Cursor points to, it points to nothing when not advanced yet and it advances itself once when this is the case
+   * @param transactionID the ID of the transaction calling this method
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
   public async retrieveDocument(transactionID?: number): Promise<Document | undefined> {
@@ -932,6 +940,7 @@ export class Cursor {
   }
   /**
    * Advance the Cursor
+   * @param transactionID the ID of the transaction calling this method
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(transactionID?: number): Promise<[boolean, number | undefined]> {
@@ -966,6 +975,7 @@ export class Cursor {
   }
   /**
    * Check if Cursor is done traversing the whole Collection
+   * @param transactionID the ID of the transaction calling this method
    * @returns true if the Cursor is done traversing, false if not
    */
   public isDoneTraversing(transactionID?: number): boolean {

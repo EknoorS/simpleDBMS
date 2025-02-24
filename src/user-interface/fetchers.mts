@@ -540,6 +540,10 @@ export async function fetchRenameCollection(
   }
 }
 
+/**
+ * Start a transaction
+ * @returns the transaction ID, or void if the request didn't go through
+ */
 export async function fetchStartTransaction(): Promise<number | void> {
   const result = await fetchToType<startTransactionResponse>('/api/start-transaction', {
     method: 'POST',
