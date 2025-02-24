@@ -2,7 +2,7 @@
 // @author Arnaud Vauterin
 // @date 2024-12-2
 
-import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
+import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit, fetchStartTransaction } from './fetchers.mjs';
 import {
   populateCollections,
   populateAddCollection,
@@ -28,7 +28,8 @@ async function main() {
   commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
-      await fetchCommit();
+      await fetchCommit(retrieveTransactionID());
+      storeTransactionID(undefined);
       signalChangeSaved();
     })();
   });
@@ -39,57 +40,67 @@ async function main() {
     const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
-        const documents = await fetchDocumentsFromCollection(activeColName);
+        if (retrieveTransactionID() === undefined) await startTransaction();
+        const documents = await fetchDocumentsFromCollection(activeColName, retrieveTransactionID());
         if (documents) {
-          updateView(documents);
+          updateView(documents, retrieveTransactionID());
         }
       })();
     }
   });
 
-  const collections = await fetchCollectionNames();
+  if (retrieveTransactionID() === undefined) await startTransaction();
+  const collections = await fetchCollectionNames(retrieveTransactionID());
   if (collections) {
-    await populateCollections(collections);
+    await populateCollections(collections, retrieveTransactionID());
   }
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
   colAddButton.addEventListener('mousedown', () => {
-    openPopup();
-    populateAddCollection();
+    void (async () => {
+      openPopup();
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      populateAddCollection(retrieveTransactionID());
+    })();
   });
 
   const iterateButton = document.getElementById('iterate-start-button') as HTMLInputElement;
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleIterateClick();
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      await handleIterateClick(retrieveTransactionID());
     })();
   });
 
   const sortButton = document.getElementById('sort-button') as HTMLInputElement;
   sortButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleSortClick();
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      await handleSortClick(retrieveTransactionID());
     })();
   });
 
   const filterButton = document.getElementById('filter-button') as HTMLInputElement;
   filterButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleFilterClick();
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      await handleFilterClick(retrieveTransactionID());
     })();
   });
 
   const joinButton = document.getElementById('join-button') as HTMLInputElement;
   joinButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleJoinClick();
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      await handleJoinClick(retrieveTransactionID());
     })();
   });
 
   const groupButton = document.getElementById('group-button') as HTMLInputElement;
   groupButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleGroupClick();
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      await handleGroupClick(retrieveTransactionID());
     })();
   });
 
@@ -120,7 +131,8 @@ async function main() {
     void (async () => {
       const colName = getSelectedCollectionName();
       activateCollection(colName);
-      const documents = await fetchDocumentsFromCollection(colName);
+      if (retrieveTransactionID() === undefined) await startTransaction();
+      const documents = await fetchDocumentsFromCollection(colName, retrieveTransactionID());
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields);
@@ -129,3 +141,19 @@ async function main() {
   });
 }
 main().catch(console.error);
+
+async function startTransaction(): Promise<void> {
+  return storeTransactionID(await fetchStartTransaction());
+}
+
+function storeTransactionID(transactionID?: number | void): void {
+  const toStore = typeof transactionID === 'number' ? transactionID.toString() : 'undefined';
+  sessionStorage.setItem('transactionID', toStore);
+  return;
+}
+
+function retrieveTransactionID(): number | undefined {
+  const storage = sessionStorage.getItem('transactionID');
+  if (storage === null || storage === 'undefined') return undefined;
+  else return parseInt(storage);
+}
