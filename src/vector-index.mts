@@ -1,5 +1,5 @@
-// @author: Rik Robben
-// @date: 2025-2-22
+// @author: Rik Robben, Ilias Deschuyter
+// @date: 2025-2-25
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
@@ -86,12 +86,34 @@ export class HNSWIndex implements VectorIndex {
   async insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void> {
     throw new Error('Method not implemented.');
   }
+
+  ////
+
+  /**
+   * @param queryVector vector to find the approx. nearest neighbor vectors of
+   * @param k amount of vectors to return
+   * @returns approx. of k nearest nodes to queryVector in HNSWIndex and their corresponding cosine distances to queryVector
+   */
   async getNearestNeighbors(
-    embedding: Embedding,
+    queryVector: Embedding,
     k: number,
   ): Promise<[documents: VirtualAddress[], distance: number[]]> {
     throw new Error('Method not implemented.');
   }
+
+  /**
+   * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
+   * @param enterPoint node to start searching in the layer
+   * @param k amount of nodes to return
+   * @param layer the graph to search in
+   * @returns approx. of k nearest nodes to queryVector in layer
+   */
+  async searchLayer(queryVector: Embedding, enterPoint: Node, k: number, layer: Graph): Promise<Node[]> {
+    return [0];
+  }
+
+  ////
+
   async save(): Promise<void> {
     throw new Error('Method not implemented.');
   }
