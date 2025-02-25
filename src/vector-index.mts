@@ -21,8 +21,9 @@ export interface VectorIndex {
    *
    * @param embedding The embedding to search on
    * @param k The amount of nearest neighbors to return
+   * @returns Array of k virtualaddresses of the (approximate) nearest documents, and the cosine distance to these document embeddings
    */
-  getNearestNeighbors(embedding: Embedding, k: number): Promise<[embeddings: Embedding[], documents: VirtualAddress[]]>;
+  getNearestNeighbors(embedding: Embedding, k: number): Promise<[documents: VirtualAddress[], distance: number[]]>;
 
   /**
    * Saves the index (the add function also modifies the file)
@@ -30,11 +31,19 @@ export interface VectorIndex {
   save(): Promise<void>;
 }
 
+export type Node = VirtualAddress;
+
 /**
- * Graph of fixed node size and max amount of edges per node
+ * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
-class Graph {
-  public static async create(file: BlockFile, address: VirtualAddress | undefined): Promise<Graph> {
+class Graph<NodeData> {
+  constructor(file: BlockFile, address: VirtualAddress | undefined, max_edges: number) {}
+
+  public async getNeighbors(node: Node): Promise<Node[]> {
+    throw new Error('Method not implemented.');
+  }
+
+  public async addNode(nodeData: NodeData, neigbors: Node[]): Promise<void> {
     throw new Error('Method not implemented.');
   }
 }
@@ -50,7 +59,7 @@ export class HNSWIndex implements VectorIndex {
   async getNearestNeighbors(
     embedding: Embedding,
     k: number,
-  ): Promise<[embeddings: Embedding[], documents: VirtualAddress[]]> {
+  ): Promise<[documents: VirtualAddress[], distance: number[]]> {
     throw new Error('Method not implemented.');
   }
   async save(): Promise<void> {
