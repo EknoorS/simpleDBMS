@@ -1,0 +1,30 @@
+<html lang='en'>
+  <head>
+    <meta charset='UTF-8' />
+    <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+    <title>Documents Viewer</title>
+    <link rel='icon' type='image/svg' href='images/database.svg' />
+    <link rel='stylesheet' href='styles.css' />
+  </head>
+  <body>
+    <div class='navbar' id='navbar'>
+
+      <span id='title'>{{title}}</span>
+
+      <div id='logout-container' style='visibility: hidden; display: flex; align-items: center; gap: 10px;'>
+        <div class='welcome-message' id='welcome-message'></div>
+        <button id='privilege-button'>show privileges</button>
+        <button id='logout-button'>logout</button>
+
+      </div>
+
+    </div>
+
+    <main>
+      {{{body}}}
+    </main>
+
+    <!-- Include the JavaScript file -->
+    <script src='script.js' type='module'></script>
+  </body>
+</html>

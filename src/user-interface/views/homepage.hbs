@@ -1,0 +1,118 @@
+<div class='main-container'>
+  <div class='sidebar'>
+    <div class='collections-section'>
+      <h3>Collections</h3>
+      <ul id='collections'></ul>
+      <button id='load-collection'>Load</button>
+      <button id='add-collection'>Add Collection...</button>
+    </div>
+
+    <div class='fields-section'>
+      <h3>Fields</h3>
+      <div id='fields'></div>
+      <button id='lock-in'>Apply</button>
+    </div>
+
+    <div id='iterate-documents-section'>
+      <h3>Iterate</h3>
+      <div id='iterate-documents-menu' class='menu-div'>
+        <label for='field-selector-iterate'>Field:</label>
+        <input id='field-selector-iterate' type='text' placeholder='enter field' />
+        <label for='iterate-start-value-input-box'>Start:</label>
+        <input type='text' placeholder='start value' id='iterate-start-value-input-box' />
+        <label for='a-d-iterate'>Direction:</label>
+        <select id='a-d-iterate'>
+          <option value='ascending'>Ascending</option>
+          <option value='descending'>Descending</option>
+        </select>
+      </div>
+      <button id='iterate-start-button'>Start</button>
+    </div>
+
+    <div id='sort-documents-section'>
+      <h3>Sort</h3>
+      <div id='sort-documents-menu' class='menu-div'>
+        <label for='field-selector-sort'>Field:</label>
+        <input id='field-selector-sort' type='text' placeholder='enter field' />
+        <label for='a-d-sort'>Direction:</label>
+        <select id='a-d-sort'>
+          <option value='ascending'>Ascending</option>
+          <option value='descending'>Descending</option>
+        </select>
+      </div>
+      <button id='sort-button'>Sort</button>
+    </div>
+
+    <div id='filter-documents-section'>
+      <h3>Filter</h3>
+      <div id='filter-documents-menu' class='menu-div'>
+        <label for='field-selector-filter'>Field:</label>
+        <input id='field-selector-filter' type='text' placeholder='enter field' />
+        <label for='filter-start-value-input-box'>Start:</label>
+        <input type='text' placeholder='start value' id='filter-start-value-input-box' />
+        <label for='filter-end-value-input-box'>End:</label>
+        <input type='text' placeholder='end value' id='filter-end-value-input-box' />
+      </div>
+      <button id='filter-button'>Filter</button>
+    </div>
+
+    <div id='join-collections-section'>
+      <h3>Join</h3>
+      <div id='join-collections-menu' class='menu-div'>
+        <label for='join-collection-selector-1'>Collection 1:</label>
+        <select id='join-collection-selector-1'></select>
+        <label for='field-selector-join-1'>Field:</label>
+        <input id='field-selector-join-1' type='text' placeholder='enter field' />
+        <label for='join-collection-selector-2'>Collection 2:</label>
+        <select id='join-collection-selector-2'></select>
+        <label for='field-selector-join-2'>Field:</label>
+        <input id='field-selector-join-2' type='text' placeholder='enter field' />
+      </div>
+      <button id='join-button'>Join</button>
+    </div>
+
+    <div id='group-collections-section'>
+      <h3>Group</h3>
+      <div id='group-collections-menu' class='menu-div'>
+        <label for='group-collection-selector'>Collection:</label>
+        <select id='group-collection-selector'></select>
+        <label for='field-selector-group-1'>Field to group on:</label>
+        <input id='field-selector-group-1' type='text' placeholder='enter field' />
+        <label for='field-selector-group-2'>Field to operate on:</label>
+        <input id='field-selector-group-2' type='text' placeholder='enter field' />
+        <label for='operator-selector'>Operator:</label>
+        <select id='operator-selector'>
+          <option value='MAX'>MAX</option>
+          <option value='MIN'>MIN</option>
+          <option value='SUM'>SUM</option>
+          <option value='COUNT'>COUNT</option>
+        </select>
+      </div>
+      <button id='group-button'>Group</button>
+    </div>
+  </div>
+
+  <div class='middle-section'>
+    <div id='document-header' class='document-header'>
+      <a id='floppy-disk-icon'>
+        <img src='images/floppy-disk.svg' alt='Save' />
+      </a>
+    </div>
+    <div id='document-list' class='document-list'></div>
+    <div id='add-document-div'></div>
+  </div>
+
+  <div id='overlay-1' class='overlay' view='hidden'>
+    <div class='popup-window' id='popup-window'>
+      <div id='popup-header' class='popup-header'></div>
+      <div id='popup-body' class='popup-body'></div>
+    </div>
+  </div>
+
+  <div id='overlay-2' class='overlay' view='hidden'>
+    <div class='popup-window' id='popup-window-2'>
+      <div id='popup-header-2' class='popup-header'></div>
+      <div id='popup-body-2' class='popup-body'></div>
+    </div>
+  </div>
+</div>
