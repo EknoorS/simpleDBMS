@@ -146,7 +146,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     this.checkTransaction(transactionID);
-    if ((await this.getCollectionNames()).has(newCollectionName))
+    if ((await this.getCollectionNames(transactionID)).has(newCollectionName))
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
     this.validateCollectionName(newCollectionName);
 
@@ -637,7 +637,7 @@ export class Database {
   ): Promise<Field | undefined> {
     this.checkTransaction(transactionID);
 
-    const doc = await this.getDocument(documentId, collectionName);
+    const doc = await this.getDocument(documentId, collectionName, transactionID);
     /* c8 ignore next unreachable */
     if (doc === undefined) throw new Error("Document with given name doesn't exist");
     const value = doc.get(fieldName);
@@ -857,7 +857,7 @@ export class Database {
    */
   public async startTransaction(): Promise<number> {
     await lockAcquire(this.transactionLock);
-    if (!this.transactionLockAcquired) throw new Error('There is already a transaction active, try again later');
+    if (this.transactionLockAcquired) throw new Error('There is already a transaction active, try again later');
     this.transactionID++;
     const result = this.transactionID;
     this.transactionLockAcquired = true;
@@ -929,11 +929,11 @@ export class Cursor {
     this.database.checkTransaction(transactionID);
     // make function "getDataAtAddress"
     if (this.isDone) return undefined;
-    if (this.firstTimeRetrieving) await this.advanceCursor();
+    if (this.firstTimeRetrieving) await this.advanceCursor(transactionID);
     if (this.isDone) return undefined;
     const documentId = this.current!.id;
     this.firstTimeRetrieving = false;
-    const res = await this.database.getDocument(documentId, this.collectionName);
+    const res = await this.database.getDocument(documentId, this.collectionName, transactionID);
     /* c8 ignore next unreachable */
     if (res === undefined) throw new Error('Retrieved document undefined, but `next()` call did not return undefined');
     return res;
