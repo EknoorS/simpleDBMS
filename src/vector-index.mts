@@ -1,7 +1,9 @@
 // @author: Rik Robben
 // @date: 2025-2-22
 
+import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
+import type { LinkedBucketList } from './linked-bucket-list.mjs';
 import type { Embedding } from './ollama-api.mjs';
 
 /**
@@ -36,14 +38,42 @@ export type Node = VirtualAddress;
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
-class Graph<NodeData> {
-  constructor(file: BlockFile, address: VirtualAddress | undefined, max_edges: number) {}
+class Graph {
+  private file: BlockFile;
+  private bucketList: LinkedBucketList;
+  private maxEdges: number;
+
+  private constructor(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number) {
+    this.file = file;
+    this.maxEdges = maxEdges;
+  }
+
+  public static async create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Promise<Graph> {
+    throw new Error('Method not implemented.');
+  }
+
+  public static async load(
+    file: BlockFile,
+    address: VirtualAddress | undefined,
+    buf?: ByteString,
+    startInBuffer = 0,
+  ): Promise<Graph> {
+    throw new Error('Method not implemented.');
+  }
+
+  public async save(): Promise<void> {
+    throw new Error('Method not implemented.');
+  }
+
+  public async clear(): Promise<void> {
+    throw new Error('Method not implemented.');
+  }
 
   public async getNeighbors(node: Node): Promise<Node[]> {
     throw new Error('Method not implemented.');
   }
 
-  public async addNode(nodeData: NodeData, neigbors: Node[]): Promise<void> {
+  public async addNode(nodeData: Node | VirtualAddress, neigbors: Node[]): Promise<void> {
     throw new Error('Method not implemented.');
   }
 }
