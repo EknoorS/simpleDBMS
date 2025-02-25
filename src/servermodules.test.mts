@@ -17,43 +17,61 @@ const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
-  return { dbFile, database };
+  const transactionID = await database.startTransaction();
+  return { dbFile, database, transactionID };
 };
 const eqSetStrings = (xs: Set<string>, ys: Set<string>) => xs.size === ys.size && [...xs].every((x) => ys.has(x));
 
 describe('test grouping traversable', async () => {
   const setup = await setupDatabase();
   const db = setup.database;
+  const transactionID = setup.transactionID;
 
-  await db.createEmptyCollection('coll');
+  await db.createEmptyCollection('coll', transactionID);
 
   await db.createDocument(
     createDocument(createField('id', 1), createField('subject', 'math'), createField('score', 10)),
     'coll',
+    transactionID,
   );
   await db.createDocument(
     createDocument(createField('id', 2), createField('subject', 'math'), createField('score', 5)),
     'coll',
+    transactionID,
   );
   await db.createDocument(
     createDocument(createField('id', 3), createField('subject', 'math'), createField('score', 15)),
     'coll',
+    transactionID,
   );
   await db.createDocument(
     createDocument(createField('id', 4), createField('subject', 'physics'), createField('score', 20)),
     'coll',
+    transactionID,
   );
   await db.createDocument(
     createDocument(createField('id', 5), createField('subject', 'physics'), createField('score', 2)),
     'coll',
+    transactionID,
   );
-  await db.createDocument(createDocument(createField('id', 6), createField('subject', 'physics')), 'coll');
-  await db.createDocument(createDocument(createField('id', 7), createField('score', 2)), 'coll');
+  await db.createDocument(
+    createDocument(createField('id', 6), createField('subject', 'physics')),
+    'coll',
+    transactionID,
+  );
+  await db.createDocument(createDocument(createField('id', 7), createField('score', 2)), 'coll', transactionID);
   it('grouping traversable', async () => {
-    const maxGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MAX');
-    const minGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MIN');
-    const countGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'COUNT');
-    const sumGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'SUM');
+    const maxGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MAX', transactionID);
+    const minGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MIN', transactionID);
+    const countGrouping = await servermodules.groupOnTraversable(
+      db,
+      'coll',
+      'subject',
+      'score',
+      'COUNT',
+      transactionID,
+    );
+    const sumGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'SUM', transactionID);
 
     expect(
       documentsEqual(maxGrouping[0], createDocument(createField('id', 'math'), createField('MAX', 15))),
@@ -81,10 +99,17 @@ describe('test grouping traversable', async () => {
     ).toBeTruthy();
   });
   it('grouping non-traversable', async () => {
-    const maxGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MAX');
-    const minGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MIN');
-    const countGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'COUNT');
-    const sumGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'SUM');
+    const maxGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MAX', transactionID);
+    const minGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MIN', transactionID);
+    const countGrouping = await servermodules.groupOnNonTraversable(
+      db,
+      'coll',
+      'subject',
+      'score',
+      'COUNT',
+      transactionID,
+    );
+    const sumGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'SUM', transactionID);
 
     expect(
       maxGrouping.some((doc: Document) =>
@@ -276,25 +301,27 @@ describe('test joining', () => {
   it('getting join collection names', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
     await db.createEmptyCollection('coll1');
     await db.createEmptyCollection('coll2');
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 4), createField('coll1-val3', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 5)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('coll1-val3', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 5)), 'coll1', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val3', 3)), 'coll2', transactionID);
 
     const result = await servermodules.getJoinFieldNames(
       db,
       'coll1',
       'coll2',
       new Map<string, string>([['val2', 'val1']]),
+      transactionID,
     );
     const expected = new Set<string>(['id', 'val1/val2', 'coll1-val3', 'coll2-val3', 'coll1-coll1-val3']);
     expect(eqSetStrings(expected, result)).toBeTruthy();
