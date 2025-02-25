@@ -4,7 +4,7 @@
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
-import type { Embedding } from './ollama-api.mjs';
+import { bytesToEmbedding, EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 
 /**
  * Interface for vector search index
@@ -19,7 +19,7 @@ export interface VectorIndex {
   insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void>;
 
   /**
-   * Returns (approximately) the k nearest neigbors to the embedding using cosine distance
+   * Returns (approximately) the k nearest neighbors to the embedding using cosine distance
    *
    * @param embedding The embedding to search on
    * @param k The amount of nearest neighbors to return
@@ -40,7 +40,7 @@ export type Node = VirtualAddress;
 type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress };
 
 /**
- * Double connected graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
+ * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
 class Layer {
   private static nodeDataSize = 16;
@@ -71,15 +71,18 @@ class Layer {
     buf?: ByteString,
     startInBuffer = 0,
   ): Promise<Layer> {
-    throw new Error('Method not implemented.');
+    const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
+    // A bit ugly but don't want to write extra metadata for Layer
+    const maxEdges = Math.round((bucketList.getElementSize() - Layer.nodeDataSize) / Layer.edgeSize);
+    return new Layer(file, bucketList, maxEdges);
   }
 
-  public async save(): Promise<void> {
-    throw new Error('Method not implemented.');
+  public save(): Promise<void> {
+    return this.bucketList.save();
   }
 
-  public async clear(): Promise<void> {
-    throw new Error('Method not implemented.');
+  public clear(): Promise<void> {
+    return this.bucketList.clear();
   }
 
   /**
@@ -91,8 +94,9 @@ class Layer {
     return info[1];
   }
 
-  private async getEmbedding(nodeData: NodeData): Promise<Embedding> {
-    const embeddingPointer = nodeData.embeddingPointer;
+  private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
+    const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
+    return bytesToEmbedding(embeddingBytes);
   }
 
   private async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
@@ -110,7 +114,41 @@ class Layer {
     return [nodeData, neighbors];
   }
 
-  public async selectNeighbors(node: Node, amount: number): Promise<Node[]> {}
+  private async getEmbeddingPointer(node: Node): Promise<VirtualAddress> {
+    const embeddingPointerBytes = await this.file.read(node + Layer.embeddingPointerOffset, 8);
+    const embeddingPointer = embeddingPointerBytes.readDoubleLE(0);
+    return embeddingPointer;
+  }
+
+  private static kLargestIndices(arr: number[], k: number): number[] {
+    return arr
+      .map((value, index) => ({ value, index })) // Pair values with indices
+      .sort((a, b) => b.value - a.value) // Sort by value descending
+      .slice(0, k) // Take the top k elements
+      .map(({ index }) => index); // Extract indices
+  }
+
+  /**
+   * Selects the amount closest neighbors to the node, if the node doesn't have amount neighbors it returns all the layers
+   *
+   * @param node Node to select neighbors for
+   * @param amount Amount of neighbors to select
+   */
+  public async selectNeighbors(node: Node, amount: number): Promise<Node[]> {
+    const [nodeData, neighbors] = await this.getNodeInfo(node);
+    if (neighbors.length <= amount) {
+      return neighbors;
+    }
+    const nodeEmbedding = await this.getEmbedding(nodeData.embeddingPointer);
+    const neighborsDistance = new Array<number>(neighbors.length);
+    for (let i = 0; i < neighbors.length; i++) {
+      const neighborEmbedding = await this.getEmbedding(await this.getEmbeddingPointer(neighbors[i]));
+      neighborsDistance[i] = Layer.calculateCosineSimilarity(nodeEmbedding, neighborEmbedding);
+    }
+    const closestIndices = Layer.kLargestIndices(neighborsDistance, amount);
+    const res = Array.from({ length: amount }, (_, i) => neighbors[closestIndices[i]]);
+    return res;
+  }
 
   /**
    * @param nodeData The data to save in the node
@@ -124,7 +162,26 @@ class Layer {
       nodeAsBytes.writeDoubleLE(neighbors[i], Layer.nodeDataSize + i * Layer.edgeSize);
     }
     const [node, _] = await this.bucketList.insert(nodeAsBytes);
+
+    for (let i = 0; i < neighbors.length; i++) {
+      const neighborsToKeep = await this.selectNeighbors(neighbors[i], this.maxEdges - 1);
+      const newEdges = Buffer.alloc(neighborsToKeep.length + 8);
+      for (let j = 0; i < neighborsToKeep.length; j++) {
+        newEdges.writeDoubleLE(neighborsToKeep[j], j * 8);
+      }
+      newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
+      this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
+    }
     return node;
+  }
+
+  /**
+   * @param embedding1 First embedding
+   * @param embedding2 Second embedding
+   * @returns Cosine similarity
+   */
+  private static calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    return embedding1.reduce((sum, val, i) => sum + val * embedding2[i], 0);
   }
 }
 
