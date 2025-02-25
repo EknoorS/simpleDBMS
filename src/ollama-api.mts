@@ -10,9 +10,9 @@ const MODEL = 'nomic-embed-text';
 /**
  * DEFAULT_EMBEDDING_DIM-long, normalized
  */
-export type Embedding = Branded<Float32Array, 'TrimmedModelEmbedding'>;
+export type Embedding = Branded<Buffer, 'TrimmedModelEmbedding'>;
 export function makeRawDBChunk(emb: Embedding768n): Embedding {
-  const ans = new Float32Array(EMBEDDING_DIM);
+  const ans = Buffer.allocUnsafe(EMBEDDING_DIM * 4);
   let norm = 0;
   for (let j = 0; j < EMBEDDING_DIM; j++) {
     const val = emb[j];
@@ -20,7 +20,7 @@ export function makeRawDBChunk(emb: Embedding768n): Embedding {
   }
   norm = 1 / Math.sqrt(norm);
   for (let j = 0; j < EMBEDDING_DIM; j++) {
-    ans[j] = emb[j] * norm;
+    ans.writeFloatLE(emb[j] * norm, j * 4);
   }
   return ans as Embedding;
 }

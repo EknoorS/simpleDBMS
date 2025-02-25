@@ -34,11 +34,11 @@ describe('makeRawDBChunk', () => {
   it('only changes the data type and flattens', async () => {
     const ee = await embed1('first');
     const db = makeRawDBChunk(ee);
-    expect(db.length).toEqual(EMBEDDING_DIM);
+    expect(db.length).toEqual(EMBEDDING_DIM * 4);
     let norm = 0;
     for (let i = 0; i < EMBEDDING_DIM - 1; i++) {
-      expect(db[i] / db[i + 1]).toBeCloseTo(ee[i] / ee[i + 1]);
-      norm += db[i] ** 2;
+      expect(db.readFloatLE(i * 4) / db.readFloatLE((i + 1) * 4)).toBeCloseTo(ee[i] / ee[i + 1]);
+      norm += db.readFloatLE(i * 4) ** 2;
     }
     expect(norm).toBeLessThan(1 + 0.05); // Due to a lot of calculations, 5% tolerance
     expect(norm).toBeGreaterThan(1 - 0.05);

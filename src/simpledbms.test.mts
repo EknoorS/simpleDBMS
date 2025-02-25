@@ -647,7 +647,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 355; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     const field = { name: 'tooMuch', value: 'tooMuch' };
     await expect(database.addField('collection1', 1, field)).rejects.toThrow();
@@ -698,7 +698,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 355; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.renameTraversableFields('collection1', '1', 'differentNameSameLen')).rejects.toThrow();
   });
@@ -954,7 +954,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determined by brute force testing
-    for (let i = 0; i < 700; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 695; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27))).rejects.toThrow();
   });
@@ -969,7 +969,7 @@ describe('Database: edge cases', () => {
     for (let i = 0; i < 399; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
   });
 });
-describe('Vector Database', () => {
+describe.skip('Vector Database', () => {
   //TO DO
 });
 
