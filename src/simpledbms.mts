@@ -498,7 +498,7 @@ export class Database {
     startValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
     /* c8 ignore next unreachable */
-    traversingOrder?: boolean,
+    traversingOrder: boolean = true,
     inclusive: boolean = true,
     hint?: number,
   ): Promise<Cursor> {
@@ -508,9 +508,10 @@ export class Database {
     const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
-    if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    if (fieldBTreeRoot === undefined) {
+      return new Cursor(collectionName, null, this, hint, traversingOrder, startValue, endValue, inclusive);
+    }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    if (traversingOrder === undefined) traversingOrder = true;
     return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue, inclusive);
   }
   /* Commiting */
@@ -793,7 +794,7 @@ export class Database {
  */
 export class Cursor {
   private collectionName: string;
-  private btree: BTree<FieldBTreeKey, void>;
+  private btree: BTree<FieldBTreeKey, void> | null;
   private current?: FieldBTreeKey;
   private end: FieldBTreeKey | undefined;
   private firstTimeRetrieving: boolean;
@@ -806,7 +807,7 @@ export class Cursor {
    * Creates a Cursor object
    *
    * @param collectionName the name of the Collection that is traversed
-   * @param btree the BTree object to traverse
+   * @param btree the BTree object to traverse, if null => empty cursor that is directly done
    * @param database the DB object for which the traversing has to be done
    * @param traversingOrder order in which to traverse ('true' is increasing of startingValue, 'false' is decreasing of startingValue)
    * @param startingValue value where traversing has to start
@@ -814,7 +815,7 @@ export class Cursor {
    */
   constructor(
     collectionName: string,
-    btree: BTree<FieldBTreeKey, void>,
+    btree: BTree<FieldBTreeKey, void> | null,
     database: Database,
     hint: number | undefined,
     traversingOrder: boolean,
@@ -823,15 +824,20 @@ export class Cursor {
     inclusive: boolean = true,
   ) {
     this.collectionName = collectionName;
-    this.btree = btree;
     this.current = startingValue;
     this.firstTimeRetrieving = true;
-    this.isDone = false;
     this.traversingOrder = traversingOrder;
     this.database = database;
     this.hint = hint;
     this.end = endValue;
     this.inclusive = inclusive;
+    if (btree) {
+      this.btree = btree;
+      this.isDone = false;
+    } else {
+      this.btree = null;
+      this.isDone = true;
+    }
   }
   /**
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
@@ -853,6 +859,9 @@ export class Cursor {
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(): Promise<[boolean, number | undefined]> {
+    if (!this.btree) {
+      return [false, this.hint];
+    }
     let next = undefined;
     if (this.firstTimeRetrieving && this.inclusive) {
       if (this.traversingOrder) {

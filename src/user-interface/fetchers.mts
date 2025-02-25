@@ -42,6 +42,7 @@ import type {
  * @returns The result as the given Type or void if an error occured
  */
 async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<Type | void> {
+  console.log('doing a fetch of type: ', endpoint);
   const response = await fetch(endpoint, init);
   if (!response.ok) {
     const error = (await response.json()) as errorResponse;

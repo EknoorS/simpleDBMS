@@ -16,6 +16,7 @@ import {
   fetchJoin,
   fetchGroup,
   fetchRenameCollection,
+  fetchPage,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -31,6 +32,7 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
+  getFirstDocId,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { PAGE_SIZE } from './script.js';
@@ -41,7 +43,7 @@ import { PAGE_SIZE } from './script.js';
  *
  * @param collections an array of the names of all the collections
  */
-export async function populateCollections(collections: Array<string>): Promise<void> {
+export function populateCollections(collections: Array<string>): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
@@ -53,12 +55,12 @@ export async function populateCollections(collections: Array<string>): Promise<v
   collections.forEach((colName) => {
     populateCollection(colName);
   });
-  if (collections.length !== 0) {
+  /*if (collections.length !== 0) {
     await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
     await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
     await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
     await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
-  }
+  }*/
 }
 
 export function populateCollection(colName: string) {
@@ -246,10 +248,17 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
  * This function updates the fields section according to the change in
  * fields of one document.
  */
-export async function updateFields(): Promise<void> {
+export async function updateFields(startId?: Value): Promise<void> {
   //get the new set of documents
   const collectionName = getActiveCollectionName();
-  const documents = await fetchDocumentsFromCollection(collectionName);
+  if (startId === undefined) {
+    startId = getFirstDocId();
+    if (startId === undefined) {
+      populateFields([]);
+      return;
+    }
+  }
+  const documents = await fetchPage(collectionName, startId, PAGE_SIZE, true);
   if (documents) {
     const newFields = getFieldNamesFromDocuments(documents);
     const newFieldsSet = new Set<string>();
@@ -262,7 +271,7 @@ export async function updateFields(): Promise<void> {
       if (newFieldsSet.has(fieldName)) newVisibleFields.push(fieldName);
     });
 
-    const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
+    /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
     if (collectionSelector1.value === collectionName)
       await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1', newFields);
     const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
@@ -272,11 +281,11 @@ export async function updateFields(): Promise<void> {
     if (collectionSelector3.value === collectionName) {
       await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1', newFields);
       await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2', newFields);
-    }
+    }*/
     populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
     populateHeader();
-    populateDocuments(documents);
+    populateDocuments(documents, PAGE_SIZE);
   }
 }
 
@@ -339,13 +348,9 @@ export function populateDocuments(documents: Array<Array<Field>>, pageNumber: nu
   const pageNumberSpan = document.createElement('span');
   pageNumberSpan.classList.add('page-number');
   pageNumberSpan.textContent = pageNumber.toString();
-  if (!(pageNumber === 1)) {
-    prevDiv.appendChild(previous);
-  }
+  prevDiv.appendChild(previous);
   pageNumberDiv.appendChild(pageNumberSpan);
-  if (!(documents.length >= PAGE_SIZE)) {
-    nextDiv.appendChild(next);
-  }
+  nextDiv.appendChild(next);
 }
 
 /**
@@ -508,7 +513,7 @@ export function populateAddCollection(): void {
       if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
-        await populateCollections(collectionNames);
+        populateCollections(collectionNames);
         selectCollection(oldSelectedColName);
         activateCollection(oldActiveColName);
         signalChange();
@@ -913,7 +918,7 @@ export function populateAddDocument(): void {
       if (docOrVoid) {
         const documentList = document.getElementById('document-list') as HTMLDivElement;
         populateDocument(documentList, docOrVoid);
-        await updateFields();
+        await updateFields(documentId);
         signalChange();
         closePopup();
       }
@@ -1022,7 +1027,7 @@ export async function handleSortClick() {
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
-    populateDocuments(docs);
+    populateDocuments(docs, PAGE_SIZE);
     populateHeader();
   }
 }
@@ -1044,7 +1049,7 @@ export async function handleFilterClick() {
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
-    populateDocuments(docs);
+    populateDocuments(docs, PAGE_SIZE);
     populateHeader();
   }
 }
@@ -1147,7 +1152,7 @@ export async function handleGroupClick() {
  *  */
 export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
   populateHeader();
-  populateDocuments(currentCollectionDocs);
+  populateDocuments(currentCollectionDocs, PAGE_SIZE);
 }
 
 /**

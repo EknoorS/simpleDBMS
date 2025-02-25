@@ -312,3 +312,33 @@ export function signalChangeSaved() {
   const titleSpan = document.getElementById('title') as HTMLSpanElement;
   titleSpan.textContent = 'Documents Viewer';
 }
+
+/**
+ * Gets the documentId of the first portrayed document in the document table
+ * returns undefined if there are no documents shown
+ */
+export function getFirstDocId(): Value | undefined {
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const documents = documentList.getElementsByClassName('document');
+  const doc = documents[0];
+  const spans = doc.getElementsByTagName('span');
+  const id = spans[0].textContent;
+  if (id) {
+    return idFieldStringToStringOrNumber(id);
+  } else return undefined;
+}
+
+/**
+ * Gets the documentId of the last portrayed document in the document table
+ * returns undefined if there are no documents shown
+ */
+export function getLastDocId(): Value | undefined {
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const documents = documentList.getElementsByClassName('document');
+  const doc = documents[documents.length - 1];
+  const spans = doc.getElementsByTagName('span');
+  const id = spans[0].textContent;
+  if (id) {
+    return idFieldStringToStringOrNumber(id);
+  } else return undefined;
+}

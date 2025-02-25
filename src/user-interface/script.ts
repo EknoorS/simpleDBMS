@@ -2,7 +2,7 @@
 // @author Arnaud Vauterin
 // @date 2024-12-2
 
-import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
+import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit, fetchPage } from './fetchers.mjs';
 import {
   populateCollections,
   populateAddCollection,
@@ -18,7 +18,7 @@ import {
 import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
-export const PAGE_SIZE = 20;
+export const PAGE_SIZE = 10;
 
 /**
  * Main function to be run by html
@@ -51,7 +51,7 @@ async function main() {
 
   const collections = await fetchCollectionNames();
   if (collections) {
-    await populateCollections(collections);
+    populateCollections(collections);
   }
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
@@ -122,7 +122,7 @@ async function main() {
     void (async () => {
       const colName = getSelectedCollectionName();
       activateCollection(colName);
-      const documents = await fetchDocumentsFromCollection(colName);
+      const documents = await fetchPage(colName, false, PAGE_SIZE, true);
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields);
