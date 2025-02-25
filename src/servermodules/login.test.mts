@@ -4,7 +4,7 @@
 import { it, expect, describe } from 'vitest';
 import { Database } from '../simpledbms.mjs';
 import { MockFile } from '../file.mjs';
-import { createUser } from './login.mjs';
+import { createUser, USERCOLLECTIONNAME } from './login.mjs';
 
 const setupDatabase = async () => {
   const dbFile = new MockFile();
