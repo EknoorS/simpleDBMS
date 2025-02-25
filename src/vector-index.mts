@@ -36,50 +36,41 @@ export interface VectorIndex {
 // node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
 
-interface GraphConfig<NodeData> {
-  nodeDataSize(): number;
-
-  toBytes(nodeData: NodeData): ByteString;
-
-  fromBytes(buf: ByteString): NodeData;
-}
+// dataPointer is either pointer to lower layer, or pointer to document data
+type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress };
 
 /**
- * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
+ * Double connected graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
-class Graph<NodeData> {
+class Layer {
+  private static nodeDataSize = 16;
   private static edgeSize = 8;
+  private static embeddingPointerOffset = 0;
+  private static dataPointerOffset = 0;
   private file: BlockFile;
   private bucketList: LinkedBucketList;
   private maxEdges: number;
   private nodeSize: number;
-  private config: GraphConfig<NodeData>;
 
-  private constructor(config: GraphConfig<NodeData>, file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
+  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
     this.file = file;
     this.bucketList = bucketList;
     this.maxEdges = maxEdges;
-    this.nodeSize = config.nodeDataSize() + Graph.edgeSize * maxEdges;
-    this.config = config;
+    this.nodeSize = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
   }
 
-  public static create<NodeData>(
-    config: GraphConfig<NodeData>,
-    file: BlockFile,
-    address: VirtualAddress | undefined,
-    maxEdges: number,
-  ): Graph<NodeData> {
-    const elementSizeinBytes = config.nodeDataSize() + Graph.edgeSize * maxEdges;
+  public static create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Layer {
+    const elementSizeinBytes = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
     const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes);
-    return new Graph(config, file, bucketList, maxEdges);
+    return new Layer(file, bucketList, maxEdges);
   }
 
-  public static async load<NodeData>(
+  public static async load(
     file: BlockFile,
     address: VirtualAddress | undefined,
     buf?: ByteString,
     startInBuffer = 0,
-  ): Promise<Graph<NodeData>> {
+  ): Promise<Layer> {
     throw new Error('Method not implemented.');
   }
 
@@ -96,22 +87,44 @@ class Graph<NodeData> {
    * @returns The neighbors of the node (max maxEdges in size)
    */
   public async getNeighbors(node: Node): Promise<Node[]> {
-    const nodeData = await this.file.read(node, this.nodeSize);
+    const info = await this.getNodeInfo(node);
+    return info[1];
+  }
+
+  private async getEmbedding(nodeData: NodeData): Promise<Embedding> {
+    const embeddingPointer = nodeData.embeddingPointer;
+  }
+
+  private async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
+    const nodeBytes = await this.file.read(node, this.nodeSize);
+    const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
+    const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
+    const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
     const neighbors = new Array<Node>();
     for (let i = 0; i < this.maxEdges; i++) {
-      const neighbor = nodeData.readDoubleLE(this.config.nodeDataSize() + i * Graph.edgeSize);
+      const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
       if (neighbor !== 0) {
         neighbors.push(neighbor);
       }
     }
-    return neighbors;
+    return [nodeData, neighbors];
   }
 
-  public async addNode(nodeData: NodeData, neighbors: Node[]): Promise<Node> {
-    const nodeAsBytes = Buffer.allocUnsafe(this.nodeSize);
-    this.config.toBytes(nodeData).copy(nodeAsBytes);
+  public async selectNeighbors(node: Node, amount: number): Promise<Node[]> {}
 
-    this.bucketList.insert();
+  /**
+   * @param nodeData The data to save in the node
+   * @param neighbors The neighbors of the node
+   */
+  public async addNode(nodeData: NodeData, neighbors: Node[]): Promise<Node> {
+    const nodeAsBytes = Buffer.alloc(this.nodeSize);
+    nodeAsBytes.writeDoubleLE(nodeData.embeddingPointer, Layer.embeddingPointerOffset);
+    nodeAsBytes.writeDoubleLE(nodeData.dataPointer, Layer.dataPointerOffset);
+    for (let i = 0; i < neighbors.length; i++) {
+      nodeAsBytes.writeDoubleLE(neighbors[i], Layer.nodeDataSize + i * Layer.edgeSize);
+    }
+    const [node, _] = await this.bucketList.insert(nodeAsBytes);
+    return node;
   }
 }
 
