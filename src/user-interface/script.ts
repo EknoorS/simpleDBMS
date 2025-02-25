@@ -39,13 +39,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     navbar.appendChild(commitButton);
 
-    //const loginButton = document.getElementById('login-button') as HTMLButtonElement;
-    //const registerButton = document.getElementById('register-button') as HTMLButtonElement;
+    const loginButton = document.getElementById('login-button') as HTMLButtonElement;
+    const registerButton = document.getElementById('register-button') as HTMLButtonElement;
     const logoutButton = document.getElementById('logout-button') as HTMLButtonElement;
     const privilegeButton = document.getElementById('privilege-button') as HTMLButtonElement;
 
-    //loginButton.addEventListener('mousedown', () => eventListenerAccessControl('login'));
-    //registerButton.addEventListener('mousedown', () => eventListenerAccessControl('register'));
+    loginButton.addEventListener('mousedown', () => eventListenerAccessControl('login'));
+    registerButton.addEventListener('mousedown', () => eventListenerAccessControl('register'));
     logoutButton.addEventListener('mousedown', () => eventListenerAccessControl('logout'));
     privilegeButton.addEventListener('mousedown', () => updateAuthInformation());
 

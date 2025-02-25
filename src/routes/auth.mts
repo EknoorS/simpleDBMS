@@ -12,6 +12,7 @@ import { createUser, USERCOLLECTIONNAME, validLogin } from '../servermodules/log
 type cookie = { token: string };
 export type auths = { write: boolean; read: boolean; admin: boolean };
 export type tokenPayload = { username: string; auths: auths };
+export const SECRET : string = 'secret';
 
 type response = {
   succesful: boolean;
@@ -25,7 +26,6 @@ export type loginResponse = response;
 
 export function createAuthRoutes(db: Database) {
   const router = Router();
-  const SECRET: string = 'secret';
 
   // Log in user, creating session token on success
   router.post('/login', async (req: Request, res: Response) => {
@@ -38,7 +38,7 @@ export function createAuthRoutes(db: Database) {
         write: ((await db.getField(USERCOLLECTIONNAME, username, 'write')) as Field).value as boolean,
       };
       const unsignedToken = { username: username, auths: auths } as tokenPayload;
-      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '5s' });
+      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '100s' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
       res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
     } else if (status === -1 || status === -3) {

@@ -3,7 +3,7 @@
 
 import express, { response } from 'express';
 import { engine } from 'express-handlebars';
-
+import jwt from 'jsonwebtoken';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
@@ -29,7 +29,7 @@ import {
   sortNonTraversable,
   sortTraversable,
 } from './servermodules/dataprocessing.mjs';
-import { createAuthRoutes } from './routes/auth.mjs';
+import { createAuthRoutes, SECRET } from './routes/auth.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -174,12 +174,30 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   const server = app.listen(port, () => {
     console.log(`Server running on http://localhost:${port}`);
   });
+
+  const authenticateUser = (req: { cookies: { token: any; }; }, res: { locals: { user: string | jwt.JwtPayload | null; }; }, next: () => void) => {
+    const token = req.cookies.token; // Get token from cookies
+
+    if (!token) {
+        res.locals.user = null; // No user authenticated
+        return next();
+    }
+
+    try {
+        const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
+        res.locals.user = decoded; // Make user available in Handlebars
+    } catch (err) {
+        res.locals.user = null; // Invalid token
+    }
+
+    next();
+  };
   app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
   app.use(cookieParser());
-
+  app.use(authenticateUser);
   // Set Handlebars as the view engine
   app.engine('hbs',
      engine({

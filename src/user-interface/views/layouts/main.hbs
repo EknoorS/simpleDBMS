@@ -8,15 +8,18 @@
   </head>
   <body>
     <div class='navbar' id='navbar'>
-
+      
       <span id='title'>{{title}}</span>
+      {{#if user}}
+        <div id='logout-container' style='visibility: visible; display: flex; align-items: center; gap: 10px;'>
+          <div class='welcome-message' id='welcome-message'></div>
+          <button id='privilege-button'>show privileges</button>
+          <button id='logout-button'>logout</button>
+        </div>
+      {{else}}
+          {{> login}}
+      {{/if}}
 
-      <div id='logout-container' style='visibility: hidden; display: flex; align-items: center; gap: 10px;'>
-        <div class='welcome-message' id='welcome-message'></div>
-        <button id='privilege-button'>show privileges</button>
-        <button id='logout-button'>logout</button>
-
-      </div>
 
     </div>
 
