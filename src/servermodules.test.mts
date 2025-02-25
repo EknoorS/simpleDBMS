@@ -22,7 +22,7 @@ const setupDatabase = async () => {
 };
 const eqSetStrings = (xs: Set<string>, ys: Set<string>) => xs.size === ys.size && [...xs].every((x) => ys.has(x));
 
-describe('test grouping traversable', async () => {
+describe.sequential('test grouping traversable', async () => {
   const setup = await setupDatabase();
   const db = setup.database;
   const transactionID = setup.transactionID;
@@ -61,6 +61,7 @@ describe('test grouping traversable', async () => {
   );
   await db.createDocument(createDocument(createField('id', 7), createField('score', 2)), 'coll', transactionID);
   it('grouping traversable', async () => {
+    console.log('=========================', transactionID);
     const maxGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MAX', transactionID);
     const minGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MIN', transactionID);
     const countGrouping = await servermodules.groupOnTraversable(
@@ -303,8 +304,8 @@ describe('test joining', () => {
     const db = setup.database;
     const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
     await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1', transactionID);
     await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1', transactionID);
@@ -330,9 +331,10 @@ describe('test joining', () => {
   it('getting join collection names edge cases', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
     await db.createDocument(
       createDocument(
@@ -342,6 +344,7 @@ describe('test joining', () => {
         createField('sharedField', 9),
       ),
       'coll1',
+      transactionID,
     );
     await db.createDocument(
       createDocument(
@@ -352,6 +355,7 @@ describe('test joining', () => {
         createField('coll1-sharedField_2', 11),
       ),
       'coll2',
+      transactionID,
     );
 
     const result = await servermodules.getJoinFieldNames(
@@ -359,6 +363,7 @@ describe('test joining', () => {
       'coll1',
       'coll2',
       new Map<string, string>([['val2', 'val1']]),
+      transactionID,
     );
     const expected = new Set<string>([
       'id',
@@ -371,14 +376,20 @@ describe('test joining', () => {
     ]);
     expect(eqSetStrings(expected, result)).toBeTruthy();
 
-    await db.createEmptyCollection('coll3');
-    await db.createEmptyCollection('coll4');
-    await db.createDocument(createDocument(createField('id', 1)), 'coll3');
-    await db.createDocument(createDocument(createField('id', 1)), 'coll4');
+    await db.createEmptyCollection('coll3', transactionID);
+    await db.createEmptyCollection('coll4', transactionID);
+    await db.createDocument(createDocument(createField('id', 1)), 'coll3', transactionID);
+    await db.createDocument(createDocument(createField('id', 1)), 'coll4', transactionID);
     expect(
       eqSetStrings(
         new Set<string>(['id']),
-        await servermodules.getJoinFieldNames(db, 'coll3', 'coll4', new Map<string, string>([['id', 'id']])),
+        await servermodules.getJoinFieldNames(
+          db,
+          'coll3',
+          'coll4',
+          new Map<string, string>([['id', 'id']]),
+          transactionID,
+        ),
       ),
     ).toBeTruthy();
   });
@@ -400,16 +411,17 @@ describe('test joining', () => {
   it('joining collections on traversables with unique values', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('people');
-    await db.createDocument(personDoc1, 'people');
-    await db.createDocument(personDoc2, 'people');
-    await db.createDocument(personDoc3, 'people');
+    await db.createEmptyCollection('people', transactionID);
+    await db.createDocument(personDoc1, 'people', transactionID);
+    await db.createDocument(personDoc2, 'people', transactionID);
+    await db.createDocument(personDoc3, 'people', transactionID);
 
-    await db.createEmptyCollection('salaries');
-    await db.createDocument(salaryDoc1, 'salaries');
-    await db.createDocument(salaryDoc2, 'salaries');
-    await db.createDocument(salaryDoc3, 'salaries');
+    await db.createEmptyCollection('salaries', transactionID);
+    await db.createDocument(salaryDoc1, 'salaries', transactionID);
+    await db.createDocument(salaryDoc2, 'salaries', transactionID);
+    await db.createDocument(salaryDoc3, 'salaries', transactionID);
 
     const personJoinSalary1 = await servermodules.joinOnTraversables(
       db,
@@ -418,6 +430,7 @@ describe('test joining', () => {
       'pid',
       'id',
       new Map<string, string>(),
+      transactionID,
     );
 
     const personJoinSalary2 = await servermodules.joinOnTraversables(
@@ -427,6 +440,7 @@ describe('test joining', () => {
       'id',
       'pid',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(
@@ -475,21 +489,22 @@ describe('test joining', () => {
   it('joining collections on traversables with consecutive equal values in both collections', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 3), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 4), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 5), createField('val1', 4)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 5), createField('val1', 4)), 'coll1', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 4), createField('val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 5), createField('val2', 5)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val2', 2)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 5), createField('val2', 5)), 'coll2', transactionID);
 
     const resultCollection = {
       name: 'coll1 join coll2',
@@ -511,6 +526,7 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
@@ -518,19 +534,20 @@ describe('test joining', () => {
   it('joining collections on traversables with consecutive equal values in one collection', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 3), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 4), createField('val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 2)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('val1', 3)), 'coll1', transactionID);
 
     // Collection2 has less Documents
-    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('val2', 5)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 1), createField('val2', 1)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val2', 5)), 'coll2', transactionID);
 
     const resultCollection = {
       name: 'coll1 join coll2',
@@ -548,12 +565,13 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection1, resultCollection)).toBeTruthy();
 
     // Collection2 has equal amount of Documents
-    await db.createDocument(createDocument(createField('id', 4), createField('val2', 6)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 4), createField('val2', 6)), 'coll2', transactionID);
 
     const joinedCollection2 = await servermodules.joinOnTraversables(
       db,
@@ -562,12 +580,13 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection2, resultCollection)).toBeTruthy();
 
     // Collection2 has more Documents
-    await db.createDocument(createDocument(createField('id', 5), createField('val2', 6)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 5), createField('val2', 6)), 'coll2', transactionID);
 
     const joinedCollection3 = await servermodules.joinOnTraversables(
       db,
@@ -576,6 +595,7 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection3, resultCollection)).toBeTruthy();
@@ -584,19 +604,20 @@ describe('test joining', () => {
   it('joining collections on traversables with consecutive equal values in the other collection', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
     // Collection1 has less Documents
-    await db.createDocument(createDocument(createField('id', 1), createField('val1', 1)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 3), createField('val1', 5)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 1), createField('val1', 1)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val1', 5)), 'coll1', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('val2', 2)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 4), createField('val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 1), createField('val2', 2)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('val2', 3)), 'coll2', transactionID);
 
     const resultCollection = {
       name: 'coll1 join coll2',
@@ -614,12 +635,13 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection1, resultCollection)).toBeTruthy();
 
     // Collection1 has equal amount of Documents
-    await db.createDocument(createDocument(createField('id', 4), createField('val1', 6)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 4), createField('val1', 6)), 'coll1', transactionID);
 
     const joinedCollection2 = await servermodules.joinOnTraversables(
       db,
@@ -628,12 +650,13 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection2, resultCollection)).toBeTruthy();
 
     // Collection1 has more Documents
-    await db.createDocument(createDocument(createField('id', 5), createField('val1', 6)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 5), createField('val1', 6)), 'coll1', transactionID);
 
     const joinedCollection3 = await servermodules.joinOnTraversables(
       db,
@@ -642,6 +665,7 @@ describe('test joining', () => {
       'val1',
       'val2',
       new Map<string, string>(),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection3, resultCollection)).toBeTruthy();
@@ -650,17 +674,18 @@ describe('test joining', () => {
   it('joining collections on multiple fields with one traversable', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 1)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 1)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 2)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 2)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2', transactionID);
 
     const resultCollection = {
       name: 'coll1 join coll2',
@@ -674,6 +699,7 @@ describe('test joining', () => {
       'id',
       'id',
       new Map<string, string>([['_val2', '_val1']]),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
@@ -682,21 +708,22 @@ describe('test joining', () => {
   it('joining collections on non-traversables', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('coll1');
-    await db.createEmptyCollection('coll2');
+    await db.createEmptyCollection('coll1', transactionID);
+    await db.createEmptyCollection('coll2', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 2)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 3), createField('_val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1');
-    await db.createDocument(createDocument(createField('id', 5), createField('_val1', 4)), 'coll1');
+    await db.createDocument(createDocument(createField('id', 1), createField('_val1', 2)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('_val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('_val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('_val1', 3)), 'coll1', transactionID);
+    await db.createDocument(createDocument(createField('id', 5), createField('_val1', 4)), 'coll1', transactionID);
 
-    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 1)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 2)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 4), createField('_val2', 3)), 'coll2');
-    await db.createDocument(createDocument(createField('id', 5), createField('_val2', 5)), 'coll2');
+    await db.createDocument(createDocument(createField('id', 1), createField('_val2', 1)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 2), createField('_val2', 2)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('_val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 4), createField('_val2', 3)), 'coll2', transactionID);
+    await db.createDocument(createDocument(createField('id', 5), createField('_val2', 5)), 'coll2', transactionID);
 
     const resultCollection = {
       name: 'coll1 join coll2',
@@ -716,6 +743,7 @@ describe('test joining', () => {
       'coll1',
       'coll2',
       new Map<string, string>([['_val2', '_val1']]),
+      transactionID,
     );
 
     expect(collectionsEqual(joinedCollection, resultCollection)).toBeTruthy();
@@ -724,6 +752,7 @@ describe('test joining', () => {
   it('error when given non-existent collection', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
     void expect(
       servermodules.joinOnNonTraversables(
@@ -731,6 +760,7 @@ describe('test joining', () => {
         'non-existent-collection1',
         'non-existent-collection2',
         new Map<string, string>([['field1', 'field2']]),
+        transactionID,
       ),
     ).rejects.toThrow();
 
@@ -742,6 +772,7 @@ describe('test joining', () => {
         'field1',
         'field2',
         new Map<string, string>(),
+        transactionID,
       ),
     ).rejects.toThrow();
   });
@@ -749,26 +780,29 @@ describe('test joining', () => {
   it('error when given field not in collection for traversable join', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('a');
-    await db.createEmptyCollection('b');
+    await db.createEmptyCollection('a', transactionID);
+    await db.createEmptyCollection('b', transactionID);
 
     void expect(
-      servermodules.joinOnTraversables(db, 'a', 'b', 'field1', 'field2', new Map<string, string>()),
+      servermodules.joinOnTraversables(db, 'a', 'b', 'field1', 'field2', new Map<string, string>(), transactionID),
     ).rejects.toThrow();
   });
   it('return empty when given field not in collection for non-traversable join', async () => {
     const setup = await setupDatabase();
     const db = setup.database;
+    const transactionID = setup.transactionID;
 
-    await db.createEmptyCollection('a');
-    await db.createEmptyCollection('b');
+    await db.createEmptyCollection('a', transactionID);
+    await db.createEmptyCollection('b', transactionID);
 
     const joinedCollection = await servermodules.joinOnNonTraversables(
       db,
       'a',
       'b',
       new Map<string, string>([['field1', 'field2']]),
+      transactionID,
     );
 
     expect(joinedCollection.name).toBe('a join b');
@@ -779,6 +813,7 @@ describe('test joining', () => {
 describe('test sorting', async () => {
   const setup = await setupDatabase();
   const db = setup.database;
+  const transactionID = setup.transactionID;
 
   const doc1: Document = createDocument(
     createField('id', 5),
@@ -802,19 +837,31 @@ describe('test sorting', async () => {
     createField('mixed', false),
   );
 
-  await db.createEmptyCollection('sortCollection');
-  await db.createDocument(doc1, 'sortCollection');
-  await db.createDocument(doc2, 'sortCollection');
-  await db.createDocument(doc3, 'sortCollection');
+  await db.createEmptyCollection('sortCollection', transactionID);
+  await db.createDocument(doc1, 'sortCollection', transactionID);
+  await db.createDocument(doc2, 'sortCollection', transactionID);
+  await db.createDocument(doc3, 'sortCollection', transactionID);
 
   it('sorting on int as traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'id', true);
+    const sortAscend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'id',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc3)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'id', false);
+    const sortDescend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'id',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc1)).toBeTruthy();
@@ -822,13 +869,25 @@ describe('test sorting', async () => {
   });
 
   it('sorting on int as non-traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'id', true);
+    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'id',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc3)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'id', false);
+    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'id',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc1)).toBeTruthy();
@@ -836,13 +895,25 @@ describe('test sorting', async () => {
   });
 
   it('sorting on string as traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'string', true);
+    const sortAscend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'string',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc1)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'string', false);
+    const sortDescend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'string',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc2)).toBeTruthy();
@@ -850,26 +921,50 @@ describe('test sorting', async () => {
   });
 
   it('sorting on string as non-traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'string', true);
+    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'string',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc1)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'string', false);
+    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'string',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(2) as Document, doc3)).toBeTruthy();
   });
   it('sorting on bool as traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'bool', true);
+    const sortAscend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'bool',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc3)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'bool', false);
+    const sortDescend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'bool',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc2)).toBeTruthy();
@@ -877,13 +972,25 @@ describe('test sorting', async () => {
   });
 
   it('sorting on bool as non-traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'bool', true);
+    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'bool',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc3)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'bool', false);
+    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'bool',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc2)).toBeTruthy();
@@ -891,13 +998,25 @@ describe('test sorting', async () => {
   });
 
   it('sorting on mixed types as traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'mixed', true);
+    const sortAscend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'mixed',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc2)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'mixed', false);
+    const sortDescend: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'mixed',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc1)).toBeTruthy();
@@ -905,13 +1024,25 @@ describe('test sorting', async () => {
   });
 
   it('sorting on mixed types as non-traversable', async () => {
-    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'mixed', true);
+    const sortAscend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'mixed',
+      true,
+      transactionID,
+    );
     expect(sortAscend).toHaveLength(3);
     expect(documentsEqual(sortAscend.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(1) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(sortAscend.at(2) as Document, doc2)).toBeTruthy();
 
-    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(db, 'sortCollection', 'mixed', false);
+    const sortDescend: Array<Document> = await servermodules.sortNonTraversable(
+      db,
+      'sortCollection',
+      'mixed',
+      false,
+      transactionID,
+    );
     expect(sortDescend).toHaveLength(3);
     expect(documentsEqual(sortDescend.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(sortDescend.at(1) as Document, doc1)).toBeTruthy();
@@ -919,7 +1050,13 @@ describe('test sorting', async () => {
   });
 
   it('sorting on field which is not in documents does not return these documents', async () => {
-    const sortTraversable: Array<Document> = await servermodules.sortTraversable(db, 'sortCollection', 'unique', true);
+    const sortTraversable: Array<Document> = await servermodules.sortTraversable(
+      db,
+      'sortCollection',
+      'unique',
+      true,
+      transactionID,
+    );
     expect(sortTraversable).toHaveLength(1);
     expect(documentsEqual(sortTraversable.at(0) as Document, doc1)).toBeTruthy();
 
@@ -928,6 +1065,7 @@ describe('test sorting', async () => {
       'sortCollection',
       'unique',
       true,
+      transactionID,
     );
     expect(sortNonTraversable).toHaveLength(1);
     expect(documentsEqual(sortNonTraversable.at(0) as Document, doc1)).toBeTruthy();
@@ -1006,6 +1144,7 @@ describe('test projecting', () => {
 describe('test filtering', async () => {
   const setup = await setupDatabase();
   const db = setup.database;
+  const transactionID = setup.transactionID;
 
   const doc1: Document = createDocument(
     createField('id', 5),
@@ -1029,24 +1168,45 @@ describe('test filtering', async () => {
     createField('mixed', false),
   );
 
-  await db.createEmptyCollection('filterCollection');
-  await db.createDocument(doc1, 'filterCollection');
-  await db.createDocument(doc2, 'filterCollection');
-  await db.createDocument(doc3, 'filterCollection');
+  await db.createEmptyCollection('filterCollection', transactionID);
+  await db.createDocument(doc1, 'filterCollection', transactionID);
+  await db.createDocument(doc2, 'filterCollection', transactionID);
+  await db.createDocument(doc3, 'filterCollection', transactionID);
   it('filter on int as traversable', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'id', 4, 9);
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'id',
+      4,
+      9,
+      transactionID,
+    );
     expect(filtered).toHaveLength(2);
     expect(documentsEqual(filtered.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc3)).toBeTruthy();
   });
   it('filter on int as non-traversable', async () => {
-    const filtered: Array<Document> = await servermodules.filterNonTraversable(db, 'filterCollection', 'id', 4, 9);
+    const filtered: Array<Document> = await servermodules.filterNonTraversable(
+      db,
+      'filterCollection',
+      'id',
+      4,
+      9,
+      transactionID,
+    );
     expect(filtered).toHaveLength(2);
     expect(documentsEqual(filtered.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc3)).toBeTruthy();
   });
   it('filter on string as traversable', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'string', 'a', 'e');
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'string',
+      'a',
+      'e',
+      transactionID,
+    );
     expect(filtered).toHaveLength(2);
     expect(documentsEqual(filtered.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc2)).toBeTruthy();
@@ -1058,13 +1218,21 @@ describe('test filtering', async () => {
       'string',
       'a',
       'e',
+      transactionID,
     );
     expect(filtered).toHaveLength(2);
     expect(documentsEqual(filtered.at(0) as Document, doc3)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc2)).toBeTruthy();
   });
   it('filter on bool as traversable', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'bool', true, true);
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'bool',
+      true,
+      true,
+      transactionID,
+    );
     expect(filtered).toHaveLength(2);
     expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc3)).toBeTruthy();
@@ -1076,6 +1244,7 @@ describe('test filtering', async () => {
       'bool',
       true,
       true,
+      transactionID,
     );
     expect(filtered).toHaveLength(2);
     expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
@@ -1088,12 +1257,20 @@ describe('test filtering', async () => {
       'mixed',
       true,
       't',
+      transactionID,
     );
     expect(filtered1).toHaveLength(2);
     expect(documentsEqual(filtered1.at(0) as Document, doc1)).toBeTruthy();
     expect(documentsEqual(filtered1.at(1) as Document, doc2)).toBeTruthy();
 
-    const filtered2: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'mixed', false, 7);
+    const filtered2: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'mixed',
+      false,
+      7,
+      transactionID,
+    );
     expect(filtered2).toHaveLength(1);
     expect(documentsEqual(filtered2.at(0) as Document, doc3)).toBeTruthy();
   });
@@ -1104,6 +1281,7 @@ describe('test filtering', async () => {
       'mixed',
       true,
       't',
+      transactionID,
     );
     expect(filtered1).toHaveLength(2);
     expect(documentsEqual(filtered1.at(0) as Document, doc1)).toBeTruthy();
@@ -1115,12 +1293,20 @@ describe('test filtering', async () => {
       'mixed',
       false,
       7,
+      transactionID,
     );
     expect(filtered2).toHaveLength(1);
     expect(documentsEqual(filtered2.at(0) as Document, doc3)).toBeTruthy();
   });
   it('filter startvalue is inclusive', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'id', 3, 100);
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'id',
+      3,
+      100,
+      transactionID,
+    );
     expect(filtered).toHaveLength(3);
     expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc1)).toBeTruthy();
@@ -1132,6 +1318,7 @@ describe('test filtering', async () => {
       'id',
       3,
       100,
+      transactionID,
     );
     expect(filteredNonTraversable).toHaveLength(3);
     expect(documentsEqual(filteredNonTraversable.at(0) as Document, doc2)).toBeTruthy();
@@ -1139,7 +1326,14 @@ describe('test filtering', async () => {
     expect(documentsEqual(filteredNonTraversable.at(2) as Document, doc3)).toBeTruthy();
   });
   it('filter endvalue is inclusive', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'id', 3, 8);
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'id',
+      3,
+      8,
+      transactionID,
+    );
     expect(filtered).toHaveLength(3);
     expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
     expect(documentsEqual(filtered.at(1) as Document, doc1)).toBeTruthy();
@@ -1151,6 +1345,7 @@ describe('test filtering', async () => {
       'id',
       3,
       8,
+      transactionID,
     );
     expect(filteredNonTraversable).toHaveLength(3);
     expect(documentsEqual(filteredNonTraversable.at(0) as Document, doc2)).toBeTruthy();
@@ -1158,7 +1353,14 @@ describe('test filtering', async () => {
     expect(documentsEqual(filteredNonTraversable.at(2) as Document, doc3)).toBeTruthy();
   });
   it('filter on startvalue equal to endvalue returns document with this value', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'id', 3, 3);
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'id',
+      3,
+      3,
+      transactionID,
+    );
     expect(filtered).toHaveLength(1);
     expect(documentsEqual(filtered.at(0) as Document, doc2)).toBeTruthy();
 
@@ -1168,24 +1370,40 @@ describe('test filtering', async () => {
       'id',
       3,
       3,
+      transactionID,
     );
     expect(filteredNonTraversable).toHaveLength(1);
     expect(documentsEqual(filteredNonTraversable.at(0) as Document, doc2)).toBeTruthy();
   });
   it('filter on startvalue larger than endvalue throws error', async () => {
-    void (await expect(servermodules.filterTraversable(db, 'filterCollection', 'id', 5, 3)).rejects.toThrow());
-    void (await expect(servermodules.filterTraversable(db, 'filterCollection', 'id', 'string', 3)).rejects.toThrow());
-    void (await expect(servermodules.filterTraversable(db, 'filterCollection', 'id', true, false)).rejects.toThrow());
-    void (await expect(servermodules.filterNonTraversable(db, 'filterCollection', 'id', 5, 3)).rejects.toThrow());
     void (await expect(
-      servermodules.filterNonTraversable(db, 'filterCollection', 'id', 'string', 3),
+      servermodules.filterTraversable(db, 'filterCollection', 'id', 5, 3, transactionID),
     ).rejects.toThrow());
     void (await expect(
-      servermodules.filterNonTraversable(db, 'filterCollection', 'id', true, false),
+      servermodules.filterTraversable(db, 'filterCollection', 'id', 'string', 3, transactionID),
+    ).rejects.toThrow());
+    void (await expect(
+      servermodules.filterTraversable(db, 'filterCollection', 'id', true, false, transactionID),
+    ).rejects.toThrow());
+    void (await expect(
+      servermodules.filterNonTraversable(db, 'filterCollection', 'id', 5, 3, transactionID),
+    ).rejects.toThrow());
+    void (await expect(
+      servermodules.filterNonTraversable(db, 'filterCollection', 'id', 'string', 3, transactionID),
+    ).rejects.toThrow());
+    void (await expect(
+      servermodules.filterNonTraversable(db, 'filterCollection', 'id', true, false, transactionID),
     ).rejects.toThrow());
   });
   it('filter on a field not present in all documents, will not return these documents', async () => {
-    const filtered: Array<Document> = await servermodules.filterTraversable(db, 'filterCollection', 'unique', 0, 2);
+    const filtered: Array<Document> = await servermodules.filterTraversable(
+      db,
+      'filterCollection',
+      'unique',
+      0,
+      2,
+      transactionID,
+    );
     expect(filtered).toHaveLength(1);
     expect(documentsEqual(filtered.at(0) as Document, doc1)).toBeTruthy();
 
@@ -1195,6 +1413,7 @@ describe('test filtering', async () => {
       'unique',
       0,
       2,
+      transactionID,
     );
     expect(filteredNonTraversable).toHaveLength(1);
     expect(documentsEqual(filteredNonTraversable.at(0) as Document, doc1)).toBeTruthy();

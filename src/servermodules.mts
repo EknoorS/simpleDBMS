@@ -342,7 +342,15 @@ export async function groupOnTraversable(
   transactionID?: number,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
-  const cursor = await db.createCursor(collectionName, groupFieldName, btreeKey, undefined, true, transactionID);
+  const cursor = await db.createCursor(
+    collectionName,
+    groupFieldName,
+    btreeKey,
+    undefined,
+    true,
+    undefined,
+    transactionID,
+  );
   const groupedCollection: Array<Document> = new Array<Document>();
 
   let groupingValue: Value | undefined = undefined;
