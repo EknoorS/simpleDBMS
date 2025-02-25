@@ -130,6 +130,7 @@ export type pageRequest = {
   startId: Value;
   amount: number;
   inclusive: boolean;
+  sortOrder: boolean;
 };
 
 type response = {
@@ -151,6 +152,7 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
+export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean };
 
 export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
@@ -823,19 +825,31 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const startId = body.startId;
     const amount = body.amount;
     const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
     try {
-      const result = await paginate(db, colName, true, startId, amount, inclusive);
-      const documents = [];
-      for (const element of result) {
-        const doc = documentToArrayFields(element);
-        documents.push(doc);
+      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive);
+      if (result[0]) {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+        };
+        res.json(response);
+      } else {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+        };
+        res.json(response);
       }
-      const response: collectionResponse = {
-        result: documents,
-        succesful: true,
-        message: `Page retrieved`,
-      };
-      res.json(response); // Send the transformed array of objects
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };

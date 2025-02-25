@@ -2,7 +2,7 @@
 // @author Arnaud Vauterin
 // @date 2024-12-2
 
-import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit, fetchPage } from './fetchers.mjs';
+import { fetchCollectionNames, fetchCommit, fetchPage } from './fetchers.mjs';
 import {
   populateCollections,
   populateAddCollection,
@@ -15,7 +15,7 @@ import {
   handleGroupClick,
   handleCollectionClick,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
+import { activateCollection, getFieldNamesFromDocuments, getFirstDocId } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 export const PAGE_SIZE = 10;
@@ -41,7 +41,11 @@ async function main() {
     const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
-        const documents = await fetchDocumentsFromCollection(activeColName);
+        let startId = getFirstDocId();
+        if (startId === undefined) {
+          startId = false;
+        }
+        const documents = await fetchPage(activeColName, startId, PAGE_SIZE, true, true);
         if (documents) {
           updateView(documents);
         }
@@ -122,11 +126,12 @@ async function main() {
     void (async () => {
       const colName = getSelectedCollectionName();
       activateCollection(colName);
-      const documents = await fetchPage(colName, false, PAGE_SIZE, true);
+      const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);
+      let fields = new Array<string>();
       if (documents) {
-        const fields = getFieldNamesFromDocuments(documents);
-        handleCollectionClick(documents, fields);
+        fields = getFieldNamesFromDocuments(documents);
       }
+      handleCollectionClick(documents, fields);
     })();
   });
 }

@@ -32,6 +32,7 @@ import type {
   renameCollectionRequest,
   renameCollectionResponse,
   pageRequest,
+  pageResponse,
 } from '../server.mjs';
 
 /**
@@ -42,7 +43,6 @@ import type {
  * @returns The result as the given Type or void if an error occured
  */
 async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<Type | void> {
-  console.log('doing a fetch of type: ', endpoint);
   const response = await fetch(endpoint, init);
   if (!response.ok) {
     const error = (await response.json()) as errorResponse;
@@ -486,6 +486,7 @@ export async function fetchRenameCollection(oldColName: string, newColName: stri
  * @param startId the id of the first document wanted
  * @param amount the amount of documents wanted
  * @param inclusive include the first document or not
+ * @param sortOrder true = ascending, false = descending
  * @returns the documents of the collection
  */
 export async function fetchPage(
@@ -493,9 +494,16 @@ export async function fetchPage(
   startId: Value,
   amount: number,
   inclusive: boolean,
+  sortOrder: boolean,
 ): Promise<Array<Array<Field>> | void> {
-  const body = { colName: colName, startId: startId, amount: amount, inclusive: inclusive } as pageRequest;
-  const result = await fetchToType<collectionResponse>('/api/getPage', {
+  const body = {
+    colName: colName,
+    startId: startId,
+    amount: amount,
+    inclusive: inclusive,
+    sortOrder: sortOrder,
+  } as pageRequest;
+  const result = await fetchToType<pageResponse>('/api/getPage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -503,7 +511,7 @@ export async function fetchPage(
   if (result) {
     if (!result.succesful) {
       AlertUser('Message', result.message);
-    } else {
+    } else if (!result.lastPage) {
       return result.result;
     }
   }

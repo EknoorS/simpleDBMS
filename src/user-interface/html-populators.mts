@@ -33,6 +33,7 @@ import {
   fieldStringToValue,
   activateCollection,
   getFirstDocId,
+  getLastDocId,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { PAGE_SIZE } from './script.js';
@@ -254,11 +255,10 @@ export async function updateFields(startId?: Value): Promise<void> {
   if (startId === undefined) {
     startId = getFirstDocId();
     if (startId === undefined) {
-      populateFields([]);
-      return;
+      startId = false;
     }
   }
-  const documents = await fetchPage(collectionName, startId, PAGE_SIZE, true);
+  const documents = await fetchPage(collectionName, startId, PAGE_SIZE, true, true);
   if (documents) {
     const newFields = getFieldNamesFromDocuments(documents);
     const newFieldsSet = new Set<string>();
@@ -285,7 +285,7 @@ export async function updateFields(startId?: Value): Promise<void> {
     populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
     populateHeader();
-    populateDocuments(documents, PAGE_SIZE);
+    populateDocuments(documents);
   }
 }
 
@@ -293,10 +293,13 @@ export async function updateFields(startId?: Value): Promise<void> {
  * This function populates the header of the documents
  * with the names of all visible fields.
  *  */
-export function populateHeader(): void {
+export function populateHeader(fields?: string[]): void {
   const documentHeader = document.getElementById('document-header') as HTMLElement;
   documentHeader.innerHTML = '';
-  getVisibleFields().forEach((field) => {
+  if (fields === undefined) {
+    fields = getVisibleFields();
+  }
+  fields.forEach((field) => {
     documentHeader.innerHTML += '<span class="field">' + field + '</span>';
   });
   documentHeader.innerHTML += '<span class="dummy-span"></span>';
@@ -315,16 +318,17 @@ export function populateHeaderWithFields(fields: Array<string>) {
  * of a collection. It also adds a button to add a new document.
  *
  * @param documents this is the array of documents
- * @param pageNumber the page number of the documents
  *  */
-export function populateDocuments(documents: Array<Array<Field>>, pageNumber: number): void {
+export function populateDocuments(documents: Array<Array<Field>> | void): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   documentList.innerHTML = '';
   addDocumentDiv.innerHTML = '';
-  documents.forEach((doc) => {
-    populateDocument(documentList, doc);
-  });
+  if (documents) {
+    documents.forEach((doc) => {
+      populateDocument(documentList, doc);
+    });
+  }
   const addDoc = document.createElement('button');
   addDoc.textContent = 'Add document...';
   addDoc.addEventListener('mousedown', () => {
@@ -345,11 +349,45 @@ export function populateDocuments(documents: Array<Array<Field>>, pageNumber: nu
   const previous = document.createElement('a');
   previous.classList.add('next-previous');
   previous.textContent = '<';
-  const pageNumberSpan = document.createElement('span');
-  pageNumberSpan.classList.add('page-number');
-  pageNumberSpan.textContent = pageNumber.toString();
+  const pageSpan = document.createElement('span');
+  pageSpan.classList.add('page-number');
+  pageSpan.setAttribute('id', 'page-number');
+  pageSpan.textContent = 'page';
+
+  next.addEventListener('mousedown', () => {
+    void (async () => {
+      const colName = getActiveCollectionName();
+      let startId = getLastDocId();
+      if (startId === undefined) {
+        startId = false;
+      }
+      const documents = await fetchPage(colName, startId, PAGE_SIZE, false, true);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        populateFields(fields);
+        updateView(documents);
+      }
+    })();
+  });
+
+  previous.addEventListener('mousedown', () => {
+    void (async () => {
+      const colName = getActiveCollectionName();
+      let startId = getFirstDocId();
+      if (startId === undefined) {
+        startId = '\uFFFF';
+      }
+      const documents = await fetchPage(colName, startId, PAGE_SIZE, false, false);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        populateFields(fields);
+        updateView(documents.reverse());
+      }
+    })();
+  });
+
   prevDiv.appendChild(previous);
-  pageNumberDiv.appendChild(pageNumberSpan);
+  pageNumberDiv.appendChild(pageSpan);
   nextDiv.appendChild(next);
 }
 
@@ -361,10 +399,18 @@ export function populateDocuments(documents: Array<Array<Field>>, pageNumber: nu
  * @param documentList a list for all documents
  * @param doc the document
  */
-export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>, iterating: boolean = false): void {
+export function populateDocument(
+  documentList: HTMLDivElement,
+  doc: Array<Field>,
+  iterating: boolean = false,
+  fields?: string[],
+): void {
   const div = document.createElement('div');
   div.className = 'document';
-  getVisibleFields().forEach((fieldName) => {
+  if (fields === undefined) {
+    fields = getVisibleFields();
+  }
+  fields.forEach((fieldName) => {
     let documentHasField = false;
     doc.forEach((field) => {
       if (field.name === fieldName) {
@@ -659,13 +705,10 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('mousedown', () => {
     void (async () => {
-      //update the documents
-      deletedFields.forEach((fieldName) => {
-        void (async () => {
-          const collectionName = getActiveCollectionName();
-          await fetchDeleteField(documentId, collectionName, fieldName);
-        })();
-      });
+      const collectionName = getActiveCollectionName();
+      for (const fieldName of deletedFields) {
+        await fetchDeleteField(documentId, collectionName, fieldName);
+      }
       const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc);
       const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
@@ -908,8 +951,10 @@ export function populateAddDocument(): void {
         const fieldName = fieldNameInput.value;
         const fieldValueInput = div.getElementsByTagName('input')[1];
         const fieldValueString = fieldValueInput.value;
-        const field = fieldStringToValue(fieldName, fieldValueString);
-        doc.push(field);
+        if (!(fieldValueString === '')) {
+          const field = fieldStringToValue(fieldName, fieldValueString);
+          doc.push(field);
+        }
       }
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
@@ -942,7 +987,7 @@ export function populateAddDocument(): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
+export function handleCollectionClick(documents: Array<Array<Field>> | void, fields: string[]): void {
   populateFields(fields);
   updateView(documents);
 }
@@ -954,7 +999,7 @@ export function handleCollectionClick(documents: Array<Array<Field>>, fields: st
  */
 export async function handleIterateClick() {
   //make request to server
-  const colName = getActiveCollectionName();
+  const colName = getSelectedCollectionName();
   const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLInputElement;
   const fieldName = fieldsSelectorIterate.value;
   const ADSelectorIterate = document.getElementById('a-d-iterate') as HTMLSelectElement;
@@ -975,9 +1020,14 @@ export async function handleIterateClick() {
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    populateFields(fields);
-    populateDocument(documentList, doc, true);
-    populateHeader();
+    const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+    prevDiv.innerHTML = '';
+    const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+    nextDiv.innerHTML = '';
+    const pageDiv = document.getElementById('page-number-div') as HTMLDivElement;
+    pageDiv.innerHTML = '';
+    populateHeader(fields);
+    populateDocument(documentList, doc, true, fields);
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
     fieldsDiv.innerHTML = '';
     //add next button
@@ -989,9 +1039,9 @@ export async function handleIterateClick() {
         const doc = await fetchNextIterator();
         if (doc) {
           const fields = getFieldNamesFromDocuments([doc]);
-          populateFields(fields);
+          populateHeader(fields);
           documentList.innerHTML = '';
-          populateDocument(documentList, doc, true);
+          populateDocument(documentList, doc, true, fields);
           const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
           fieldsDiv.innerHTML = '';
         } else {
@@ -1027,7 +1077,7 @@ export async function handleSortClick() {
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
-    populateDocuments(docs, PAGE_SIZE);
+    populateDocuments(docs);
     populateHeader();
   }
 }
@@ -1049,7 +1099,7 @@ export async function handleFilterClick() {
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
-    populateDocuments(docs, PAGE_SIZE);
+    populateDocuments(docs);
     populateHeader();
   }
 }
@@ -1149,10 +1199,11 @@ export async function handleGroupClick() {
  * This function updates the document header and document list.
  *
  * @param currentCollectionDocs the documents of the current collection
+ * @param pageNumber the number of the page
  *  */
-export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
+export function updateView(currentCollectionDocs: Array<Array<Field>> | void): void {
   populateHeader();
-  populateDocuments(currentCollectionDocs, PAGE_SIZE);
+  populateDocuments(currentCollectionDocs);
 }
 
 /**
