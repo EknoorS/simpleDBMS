@@ -3,7 +3,7 @@
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
-import type { LinkedBucketList } from './linked-bucket-list.mjs';
+import { LinkedBucketList } from './linked-bucket-list.mjs';
 import type { Embedding } from './ollama-api.mjs';
 
 /**
@@ -33,23 +33,31 @@ export interface VectorIndex {
   save(): Promise<void>;
 }
 
+// node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
 
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
 class Graph {
+  private static nodeDataSize = 8;
+  private static edgeSize = 8;
   private file: BlockFile;
   private bucketList: LinkedBucketList;
   private maxEdges: number;
+  private nodeSize: number;
 
-  private constructor(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number) {
+  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
     this.file = file;
+    this.bucketList = bucketList;
     this.maxEdges = maxEdges;
+    this.nodeSize = Graph.nodeDataSize + Graph.edgeSize * maxEdges;
   }
 
-  public static async create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Promise<Graph> {
-    throw new Error('Method not implemented.');
+  public static create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Graph {
+    const elementSizeinBytes = Graph.nodeDataSize + Graph.edgeSize * maxEdges;
+    const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes);
+    return new Graph(file, bucketList, maxEdges);
   }
 
   public static async load(
@@ -69,8 +77,20 @@ class Graph {
     throw new Error('Method not implemented.');
   }
 
+  /**
+   * @param node The node to get the neighbors for
+   * @returns The neighbors of the node (max maxEdges in size)
+   */
   public async getNeighbors(node: Node): Promise<Node[]> {
-    throw new Error('Method not implemented.');
+    const nodeData = await this.file.read(node, this.nodeSize);
+    const neighbors = new Array<Node>();
+    for (let i = 0; i < this.maxEdges; i++) {
+      const neighbor = nodeData.readDoubleLE(Graph.nodeDataSize + i * Graph.edgeSize);
+      if (neighbor !== 0) {
+        neighbors.push(neighbor);
+      }
+    }
+    return neighbors;
   }
 
   public async addNode(nodeData: Node | VirtualAddress, neigbors: Node[]): Promise<void> {
