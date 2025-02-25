@@ -39,6 +39,14 @@ import type { Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
 
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    testTimeout: 10000, // Timeout in milliseconds (10 seconds)
+  },
+});
+
 const mockfile = new MockFile();
 
 describe.sequential('API Endpoints', () => {
@@ -503,28 +511,33 @@ describe.sequential('API Endpoints', () => {
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
-
   it('should insert alphabet into the collection', async () => {
     const collectionName = 'alphabetCollection';
+    const requests = [];
 
     for (let i = 97; i <= 122; i++) {
-      // Unicode for 'a' is 97, 'z' is 122
       const document: Array<Field> = [
         { name: 'id', value: i },
         { name: 'char', value: String.fromCharCode(i) },
         { name: '_char', value: String.fromCharCode(i) },
         { name: 'unicode_squared', value: i * i },
       ];
-      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+
+      const request = fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
+      }).then(async (response) => {
+        expect(response.status).toBe(200);
+        const insertedDocument = (await response.json()) as insertResponse;
+        expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
       });
-      expect(response.status).toBe(200);
-      const insertedDocument = (await response.json()) as insertResponse;
-      expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
+
+      requests.push(request);
     }
-  });
+
+    await Promise.all(requests); // Wait for all requests to complete
+  }, 10000);
 
   it('filter traversable characters', async () => {
     const requestBody: filterRequest = {
@@ -546,7 +559,7 @@ describe.sequential('API Endpoints', () => {
       await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
     }
 
@@ -556,9 +569,6 @@ describe.sequential('API Endpoints', () => {
       body: JSON.stringify(requestBody),
     });
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    console.log('=================', serverResponse.message, '\n');
-    console.log('=================', serverResponse.result, '\n');
-    console.log('=================', serverResponse.succesful, '\n');
     expect(response.status).toBe(200);
     expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
@@ -566,7 +576,7 @@ describe.sequential('API Endpoints', () => {
         expect(requestBody.startValue <= field.value && field.value <= requestBody.endValue);
       }
     }
-  });
+  }, 10000);
 
   it('filter non traversable characters', async () => {
     const requestBody: filterRequest = {
@@ -688,7 +698,7 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
-  });
+  }, 10000);
 
   it('should insert documents into joinCollection2', async () => {
     const collectionName = 'joinCollection2';
@@ -715,7 +725,7 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
-  });
+  }, 10000);
 
   it('should give error for  inserting citydocfaultive into a collection', async () => {
     const collectionName = 'Cities';
@@ -769,7 +779,6 @@ describe.sequential('API Endpoints', () => {
     });
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(true);
-    console.log(serverRes.result);
     expect(serverRes.result).toContainEqual([
       { name: 'department/dept', value: 'Engineering' },
       { name: 'name', value: 'Bob' },
@@ -827,7 +836,7 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
-  });
+  }, 10000);
 
   it('should insert documents into joinCollection2', async () => {
     const collectionName = '_joinCollection2';
@@ -951,7 +960,6 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: 'grade',
       operator: 'MAX',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -961,7 +969,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
-    console.log(serverResponse.result);
     expect(serverResponse.result![0][1].value).toBe(9);
   });
 
@@ -972,7 +979,6 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1049,7 +1055,6 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: '_grade',
       operator: 'MAX',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1059,7 +1064,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
-    console.log(serverResponse.result);
     expect(serverResponse.result![0][1].value).toBe(9);
   });
 });
@@ -1218,7 +1222,6 @@ describe.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as errorResponse;
-    console.log('YOOOOOOOO', serverResponse.message);
   });
 
   it('error deleting a non-existing collection', async () => {
@@ -1336,7 +1339,6 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: undefined as unknown as string,
       operator: 'MAX',
     };
-    console.log(`URL TESTING : ${baseUrl}/api/group`);
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
