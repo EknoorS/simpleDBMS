@@ -682,7 +682,7 @@ describe.sequential('API Endpoints', () => {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -709,7 +709,7 @@ describe.sequential('API Endpoints', () => {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -723,7 +723,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(citydocfaultive),
+      body: JSON.stringify({ fields: citydocfaultive }),
     });
     expect(response.status).toBe(400);
     const message: insertResponse = (await response.json()) as insertResponse;
@@ -747,7 +747,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(citydocNoId),
+      body: JSON.stringify({ fields: citydocNoId }),
     });
     expect(response.status).toBe(400);
     const message = (await response.json()) as insertResponse;
@@ -1034,7 +1034,7 @@ describe.sequential('API Endpoints', () => {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -1096,12 +1096,14 @@ describe.sequential('API Recovarble errors', () => {
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([
-        { name: 'id', value: 'New-York2' },
-        { name: 'Population', value: 1896187 },
-        { name: 'Population', value: 1 },
-        { name: 'Park', value: 'Central Park' },
-      ]),
+      body: JSON.stringify({
+        fields: [
+          { name: 'id', value: 'New-York2' },
+          { name: 'Population', value: 1896187 },
+          { name: 'Population', value: 1 },
+          { name: 'Park', value: 'Central Park' },
+        ],
+      }),
     });
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as insertResponse;
@@ -1129,7 +1131,7 @@ describe.sequential('API Recovarble errors', () => {
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc2),
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
   });
@@ -1174,7 +1176,7 @@ describe.sequential('API Endpoints Errors', () => {
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc2),
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
   });
@@ -1200,7 +1202,7 @@ describe.sequential('API Endpoints Errors', () => {
     expect(updatedCollectionNames1.result).toContain(collectionName1);
 
     const collectionName2 = 'newNameCollection';
-    const response2 = await fetch(`${baseUrl}/api/new-collection/${collectionName2}`);
+    const response2 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName2}`);
     expect(response2.status).toBe(201);
     const updatedCollectionNames2: newCollectionResponse = (await response2.json()) as newCollectionResponse;
     expect(updatedCollectionNames2.result).toContain(collectionName2);
@@ -1317,7 +1319,7 @@ describe.sequential('API Endpoints Errors', () => {
       otherFieldNameMap: undefined,
     };
 
-    const response = await fetch(`${baseUrl}/api/join`, {
+    const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1335,7 +1337,7 @@ describe.sequential('API Endpoints Errors', () => {
       operator: 'MAX',
     };
     console.log(`URL TESTING : ${baseUrl}/api/group`);
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1350,7 +1352,7 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1364,7 +1366,7 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
