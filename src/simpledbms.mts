@@ -6,7 +6,7 @@ import { BTree } from './btree.mjs';
 import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import type { Embedding } from './ollama-api.mjs';
+import { EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 
 /**
  * Type for values of Field objects
@@ -803,16 +803,6 @@ export class Database {
    */
   public async getEmbedding(documentId: Value, collectionName: string): Promise<Embedding | undefined> {
     return undefined;
-  }
-
-  /**
-   *
-   * @param embedding1 First embedding
-   * @param embedding2 Second embedding
-   * @returns Cosine similarity
-   */
-  public async calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): Promise<number> {
-    return 0;
   }
 }
 

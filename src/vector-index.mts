@@ -4,7 +4,7 @@
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
 import type { LinkedBucketList } from './linked-bucket-list.mjs';
-import type { Embedding } from './ollama-api.mjs';
+import { EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 
 /**
  * Interface for vector search index
@@ -38,7 +38,7 @@ export type Node = VirtualAddress;
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
-class Graph {
+class Layer {
   private file: BlockFile;
   private bucketList: LinkedBucketList;
   private maxEdges: number;
@@ -105,11 +105,85 @@ export class HNSWIndex implements VectorIndex {
    * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
    * @param enterPoint node to start searching in the layer
    * @param k amount of nodes to return
-   * @param layer the graph to search in
+   * @param layer the layer to search in
    * @returns approx. of k nearest nodes to queryVector in layer
    */
-  async searchLayer(queryVector: Embedding, enterPoint: Node, k: number, layer: Graph): Promise<Node[]> {
-    return [0];
+  async searchLayer(queryVector: Embedding, enterPoint: Node, k: number, layer: Layer): Promise<Set<Node>> {
+    const visitedElements: Set<Node> = new Set([enterPoint]);
+    const candidates: Set<Node> = new Set([enterPoint]);
+    const currentNearest: Set<Node> = new Set([enterPoint]);
+    let nearestElementC; //Nearest element in candidates
+    let furthestElementN; //Furthest element in currentNearest
+    let cosine = 0;
+    let cosineStoreC = -2;
+    let cosineStoreN = 2;
+    while (candidates.size !== 0) {
+      //Nearest element in candidates
+      for (const c of candidates) {
+        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(c));
+        if (cosine > cosineStoreC) {
+          cosineStoreC = cosine;
+          nearestElementC = c;
+        }
+      }
+      //Furthest element in currentNearest
+      for (const n of currentNearest) {
+        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+        if (cosine < cosineStoreN) {
+          cosineStoreN = cosine;
+        }
+      }
+      if (cosineStoreC > cosineStoreN) {
+        break;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+      for (const e of await layer.getNeighbors(nearestElementC!)) {
+        if (!visitedElements.has(e)) {
+          visitedElements.add(e);
+          //Furthest element in currentNearest
+          for (const n of currentNearest) {
+            cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+            if (cosine < cosineStoreN) {
+              cosineStoreN = cosine;
+              furthestElementN = n;
+            }
+          }
+          cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(e));
+          if (cosine < cosineStoreN || currentNearest.size < k) {
+            candidates.add(e);
+            currentNearest.add(e);
+            if (currentNearest.size > k) {
+              // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+              currentNearest.delete(furthestElementN!);
+            }
+          }
+        }
+      }
+    }
+    return currentNearest;
+  }
+
+  /**
+   * @param embedding1 First embedding
+   * @param embedding2 Second embedding
+   * @returns Cosine similarity
+   */
+  public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    let cosine = 0;
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      cosine += embedding1[i] * embedding2[i];
+    }
+    return cosine;
+  }
+
+  /**
+   * Reads the embedding associated with a give node
+   *
+   * @param node node to read the embedding of
+   * @returns embedding associated with node
+   */
+  private async readEmbedding(node: Node): Promise<Embedding> {
+    throw new Error('Method not implemented.');
   }
 
   ////
@@ -140,10 +214,6 @@ export class HNSWIndex implements VectorIndex {
    * @param address Address of the index zero block
    */
   public static load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {
-    throw new Error('Method not implemented.');
-  }
-
-  private async readEmbedding(address: VirtualAddress): Promise<Embedding> {
     throw new Error('Method not implemented.');
   }
 }
