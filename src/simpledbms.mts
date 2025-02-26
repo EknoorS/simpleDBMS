@@ -51,6 +51,8 @@ export class Database {
   private transactionID = 0;
   private transactionLockAcquired = false;
 
+  methodLock: AsyncLock = [];
+
   // private multiuserReadLock: Promise<void> = Promise.resolve();
   // private nUsersReadLock: number = 0;
 
@@ -90,6 +92,7 @@ export class Database {
    */
   public async createEmptyCollection(collectionName: string, transactionID?: number): Promise<void> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
     this.validateCollectionName(collectionName);
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
@@ -97,6 +100,7 @@ export class Database {
     const indexBTreeRoot = await this.file.alloc();
     const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
     await collectionsBTree.insert(collectionName, collectionAddresses);
+    lockRelease(this.methodLock);
   }
   /**
    * Delete a collection
@@ -105,10 +109,14 @@ export class Database {
    */
   public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
-    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
     const indexBTreeRoot = collectionAddresses.virtualAddress2;
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
@@ -133,6 +141,7 @@ export class Database {
     }
     await this.deleteIndexBTree(indexBTreeRoot);
     await collectionsBTree.remove(collectionName);
+    lockRelease(this.methodLock);
   }
   /**
    * Rename collection
@@ -146,17 +155,22 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     this.checkTransaction(transactionID);
-    if ((await this.getCollectionNames(transactionID)).has(newCollectionName))
+    await lockAcquire(this.methodLock);
+    if ((await this.getCollectionNamesPrivate()).has(newCollectionName)) {
+      lockRelease(this.methodLock);
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
+    }
     this.validateCollectionName(newCollectionName);
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
     if (!collectionAddresses) {
+      lockRelease(this.methodLock);
       throw new Error('Collection with this old name does not exist.');
     }
     await collectionsBTree.insert(newCollectionName, collectionAddresses);
     await collectionsBTree.remove(oldCollectionName);
+    lockRelease(this.methodLock);
   }
   /* Document-level methods */
   /**
@@ -167,7 +181,11 @@ export class Database {
    */
   public async createDocument(document: Document, collectionName: string, transactionID?: number): Promise<void> {
     this.checkTransaction(transactionID);
-    if (!document.has('id')) throw new Error('Document must contain an "id" field.');
+    await lockAcquire(this.methodLock);
+    if (!document.has('id')) {
+      lockRelease(this.methodLock);
+      throw new Error('Document must contain an "id" field.');
+    }
 
     let keys = document.keys();
     for (const key of keys) {
@@ -184,6 +202,7 @@ export class Database {
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     // Check if document id is unique
     if ((await documentBTree.get(idValue)) !== undefined) {
+      lockRelease(this.methodLock);
       throw new Error(
         `A document with the ID "${idValue}" already exists in the collection "${collectionName}", ID should be unique.`,
       );
@@ -216,6 +235,7 @@ export class Database {
         await fieldBTree.insert(fieldKey);
       }
     }
+    lockRelease(this.methodLock);
   }
   /**
    * Deletes a document
@@ -225,6 +245,7 @@ export class Database {
    */
   public async deleteDocument(documentId: Value, collectionName: string, transactionID?: number): Promise<void> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -235,6 +256,7 @@ export class Database {
     );
     const documentAddressInFile = await documentBTree.get(documentId);
     if (documentAddressInFile === undefined) {
+      lockRelease(this.methodLock);
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
     }
     const document = await this.deleteDocumentFromAddress(documentBTree, documentId, documentAddressInFile);
@@ -252,6 +274,7 @@ export class Database {
         }
       }
     }
+    lockRelease(this.methodLock);
   }
   /**
    * Add a field to a given document in a given collection
@@ -267,18 +290,25 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
     this.validateFieldNameAndValue(field.name, field.value);
-    if (field.name === 'id') throw new Error(`The field "id" already exists`);
+    if (field.name === 'id') {
+      lockRelease(this.methodLock);
+      throw new Error(`The field "id" already exists`);
+    }
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
-    if (documentAddressInFile === undefined)
+    if (documentAddressInFile === undefined) {
+      lockRelease(this.methodLock);
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    }
 
     // Load document
     const document: Document = await this.addressToDocument(documentAddressInFile);
     if (document.has(field.name)) {
+      lockRelease(this.methodLock);
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
       );
@@ -298,12 +328,16 @@ export class Database {
 
     // The number of blocks occupied by the document cannot exceed the original amount of blocks allocated for the document
     if (toWrite.length > documentAddressInFile.maxLength) {
+      lockRelease(this.methodLock);
       throw new Error('Document size exceeds original amount of blocks');
     }
     await this.file.write(documentAddressInFile.virtualAddress, toWrite);
 
     // Find/Create Field BTree
-    if (this.isFieldNonTraversable(field.name)) return;
+    if (this.isFieldNonTraversable(field.name)) {
+      lockRelease(this.methodLock);
+      return;
+    }
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(field.name);
     if (fieldBTreeRoot !== undefined) {
@@ -315,6 +349,7 @@ export class Database {
       await fieldBTree.insert({ value: field.value, id: documentId });
       await indexBTree.insert(field.name, fieldBTreeRoot);
     }
+    lockRelease(this.methodLock);
   }
   /**
    * Delete a given field of a given document of a given collection
@@ -330,13 +365,19 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     this.checkTransaction(transactionID);
-    if (fieldName === 'id') throw new Error(`Field with name "id" cannot be deleted`);
+    await lockAcquire(this.methodLock);
+    if (fieldName === 'id') {
+      lockRelease(this.methodLock);
+      throw new Error(`Field with name "id" cannot be deleted`);
+    }
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
-    if (documentAddressInFile === undefined)
+    if (documentAddressInFile === undefined) {
+      lockRelease(this.methodLock);
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    }
     const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
@@ -354,16 +395,23 @@ export class Database {
       }
       await this.file.write(documentAddressInFile.virtualAddress, toWrite);
     } else {
+      lockRelease(this.methodLock);
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
     }
 
-    if (this.isFieldNonTraversable(fieldName)) return;
+    if (this.isFieldNonTraversable(fieldName)) {
+      lockRelease(this.methodLock);
+      return;
+    }
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
-    if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    if (fieldBTreeRoot === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: valueFromDocument, id: documentId });
     if (await fieldBTree.isEmpty()) {
@@ -371,6 +419,7 @@ export class Database {
       await this.file.free(fieldBTreeRoot);
       await indexBTree.remove(fieldName);
     }
+    lockRelease(this.methodLock);
   }
   /* Field-level methods */
   /**
@@ -390,14 +439,20 @@ export class Database {
     /* c8 ignore next unreachable */
   ): Promise<void> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
     this.validateFieldNameAndValue(fieldName, newValue);
-    if (fieldName === 'id') throw new Error(`Value of Field with name "id" cannot be changed`);
+    if (fieldName === 'id') {
+      lockRelease(this.methodLock);
+      throw new Error(`Value of Field with name "id" cannot be changed`);
+    }
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
-    if (documentAddressInFile === undefined)
+    if (documentAddressInFile === undefined) {
+      lockRelease(this.methodLock);
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+    }
     const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
@@ -406,6 +461,7 @@ export class Database {
       const serializedDocument = JSON.stringify([...document]);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       if (toWrite.length > documentAddressInFile.maxLength) {
+        lockRelease(this.methodLock);
         throw new Error('Document size exceeds original amount of blocks');
       }
       await this.file.write(documentAddressInFile.virtualAddress, toWrite);
@@ -418,19 +474,27 @@ export class Database {
         });
       }
     } else {
+      lockRelease(this.methodLock);
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
     }
 
-    if (this.isFieldNonTraversable(fieldName)) return;
+    if (this.isFieldNonTraversable(fieldName)) {
+      lockRelease(this.methodLock);
+      return;
+    }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
-    if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    if (fieldBTreeRoot === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: valueFromDocument, id: documentId });
     await fieldBTree.insert({ value: newValue, id: documentId });
+    lockRelease(this.methodLock);
   }
   /**
    * Rename all fields with given field name of a given document in a given collection
@@ -446,15 +510,29 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     this.checkTransaction(transactionID);
-    if (this.isFieldNonTraversable(oldFieldName)) throw new Error(`Given Field is a non-traversable Field`);
-    if (oldFieldName === 'id') throw new Error(`Field "id" cannot be renamed`);
-    if (newFieldName === 'id') throw new Error(`Field cannot be renamed to "id"`);
+    await lockAcquire(this.methodLock);
+
+    if (this.isFieldNonTraversable(oldFieldName)) {
+      lockRelease(this.methodLock);
+      throw new Error(`Given Field is a non-traversable Field`);
+    }
+    if (oldFieldName === 'id') {
+      lockRelease(this.methodLock);
+      throw new Error(`Field "id" cannot be renamed`);
+    }
+    if (newFieldName === 'id') {
+      lockRelease(this.methodLock);
+      throw new Error(`Field cannot be renamed to "id"`);
+    }
     this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(oldFieldName);
-    if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${oldFieldName}" doesn't exist`);
+    if (fieldBTreeRoot === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Field with name "${oldFieldName}" doesn't exist`);
+    }
     await indexBTree.remove(oldFieldName);
     await indexBTree.insert(newFieldName, fieldBTreeRoot);
 
@@ -472,8 +550,10 @@ export class Database {
       const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
       const documentAddressInFile = await documentsBTree.get(documentId);
       /* c8 ignore next 2 */
-      if (documentAddressInFile === undefined)
+      if (documentAddressInFile === undefined) {
+        lockRelease(this.methodLock);
         throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+      }
 
       // Load document
       const document: Document = await this.addressToDocument(documentAddressInFile);
@@ -492,15 +572,19 @@ export class Database {
             maxLength: documentAddressInFile.maxLength,
           });
         }
-        if (toWrite.length > documentAddressInFile.maxLength)
+        if (toWrite.length > documentAddressInFile.maxLength) {
+          lockRelease(this.methodLock);
           throw new Error('Document size exceeds original amount of blocks');
+        }
         await this.file.write(documentAddressInFile.virtualAddress, toWrite);
       } /* c8 ignore next 4 unreachable*/ else {
+        lockRelease(this.methodLock);
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );
       }
     }
+    lockRelease(this.methodLock);
   }
   /* c8 ignore next */
   /* Cursor */
@@ -524,15 +608,23 @@ export class Database {
     transactionID?: number,
   ): Promise<Cursor> {
     this.checkTransaction(transactionID);
-    if (this.isFieldNonTraversable(fieldName)) throw new Error(`Cursor objects can only be made of traversable Fields`);
+    await lockAcquire(this.methodLock);
+    if (this.isFieldNonTraversable(fieldName)) {
+      lockRelease(this.methodLock);
+      throw new Error(`Cursor objects can only be made of traversable Fields`);
+    }
 
     // Find zero block of the Collection with given name
     const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
-    if (fieldBTreeRoot === undefined) throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    if (fieldBTreeRoot === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+    }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     if (traversingOrder === undefined) traversingOrder = true;
+    lockRelease(this.methodLock);
     return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue);
   }
   /* Commiting */
@@ -541,8 +633,10 @@ export class Database {
    */
   public async commit(transactionID?: number): Promise<void> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
     await this.file.commit();
     this.transactionLockAcquired = false;
+    lockRelease(this.methodLock);
     return;
   }
   /* Getters */
@@ -553,6 +647,7 @@ export class Database {
    */
   public async getDatabase(transactionID?: number): Promise<Map<string, Set<Document>>> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
     const result = new Map<string, Set<Document>>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
@@ -571,6 +666,7 @@ export class Database {
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
+    lockRelease(this.methodLock);
     return result;
   }
   /**
@@ -581,9 +677,11 @@ export class Database {
    */
   public async getCollection(collectionName: string, transactionID?: number): Promise<Collection | undefined> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
+      lockRelease(this.methodLock);
       return undefined;
     }
     const documents = [];
@@ -594,6 +692,7 @@ export class Database {
       documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
     }
     const documentSet = new Set(await Promise.all(documents));
+    lockRelease(this.methodLock);
     return { name: collectionName, documents: documentSet };
   }
   /**
@@ -609,9 +708,26 @@ export class Database {
     transactionID?: number,
   ): Promise<Document | undefined> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("Collection with given name doesn't exist");
+    }
+    const documentKeyValue = await documentBTree.get(documentId);
+    if (documentKeyValue === undefined) {
+      lockRelease(this.methodLock);
+      return undefined;
+    }
+    const document = await this.addressToDocument(documentKeyValue);
+    lockRelease(this.methodLock);
+    return document;
+  }
+  async getDocumentPrivate(documentId: Value, collectionName: string): Promise<Document | undefined> {
+    const documentBTree = await this.getDocumentBTree(collectionName);
+    if (documentBTree === undefined) {
+      lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
     }
     const documentKeyValue = await documentBTree.get(documentId);
@@ -636,12 +752,20 @@ export class Database {
     transactionID?: number,
   ): Promise<Field | undefined> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
-    const doc = await this.getDocument(documentId, collectionName, transactionID);
+    const doc = await this.getDocumentPrivate(documentId, collectionName);
     /* c8 ignore next unreachable */
-    if (doc === undefined) throw new Error("Document with given name doesn't exist");
+    if (doc === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("Document with given name doesn't exist");
+    }
     const value = doc.get(fieldName);
-    if (value !== undefined) return { name: fieldName, value: value } as Field;
+    if (value !== undefined) {
+      lockRelease(this.methodLock);
+      return { name: fieldName, value: value } as Field;
+    }
+    lockRelease(this.methodLock);
     return undefined;
   }
   /**
@@ -662,7 +786,20 @@ export class Database {
    */
   public async getCollectionNames(transactionID?: number): Promise<Set<string>> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
+    const result = new Set<string>();
+    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    let collectionKeyValue = await collectionsBTree.next();
+    while (collectionKeyValue !== undefined) {
+      result.add(collectionKeyValue[0]);
+      const hint = collectionKeyValue[2];
+      collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
+    }
+    lockRelease(this.methodLock);
+    return result;
+  }
+  private async getCollectionNamesPrivate(): Promise<Set<string>> {
     const result = new Set<string>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
@@ -682,6 +819,7 @@ export class Database {
   /* c8 ignore start */
   public async visualizeBTrees(transactionID?: number): Promise<string> {
     this.checkTransaction(transactionID);
+    await lockAcquire(this.methodLock);
 
     let result = ``;
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
@@ -703,6 +841,7 @@ export class Database {
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
+    lockRelease(this.methodLock);
     return result;
   }
   /* c8 ignore end */
@@ -737,7 +876,10 @@ export class Database {
       const hint = retrievedFromBTree[2];
       retrievedFromBTree = await BTree.next(currentToRemove, hint);
     }
-    if (!(await BTree.isEmpty())) throw new Error("This shouldn't be possible");
+    if (!(await BTree.isEmpty())) {
+      lockRelease(this.methodLock);
+      throw new Error("This shouldn't be possible");
+    }
     await BTree.free();
   }
   /**
@@ -747,9 +889,11 @@ export class Database {
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
-    if (collectionAddresses === undefined)
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
       /* c8 ignore next */
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    }
     return [collectionAddresses.virtualAddress1, collectionAddresses.virtualAddress2];
   }
   /**
@@ -774,8 +918,10 @@ export class Database {
    * @param documentAddress Address of the document, has to be block aligned with current implementation
    */
   private async addressToDocument(serializedDocument: VirtualAddressAndLength): Promise<Document> {
-    if (serializedDocument.length <= 0)
+    if (serializedDocument.length <= 0) {
+      lockRelease(this.methodLock);
       throw new Error('Invalid document format: Length cannot be less than or equal to zero');
+    }
 
     const buffer = await this.file.read(serializedDocument.virtualAddress, serializedDocument.length);
 
@@ -797,6 +943,7 @@ export class Database {
     serializedDocument?: VirtualAddressAndLength,
   ): Promise<Document> {
     if (serializedDocument === undefined) {
+      lockRelease(this.methodLock);
       throw new Error(`documentAddressInFile is undefined.`);
     }
     // Load document
@@ -810,25 +957,40 @@ export class Database {
   }
   /* Private methods - Validate input */
   private validateCollectionName(name: string): void {
-    if (name.length === 0) throw new Error(`Invalid collection name. Must be non-empty. Received ""`);
-    if (name.length > MAXIMUM_LENGTH_COLLECTION_NAME)
+    if (name.length === 0) {
+      lockRelease(this.methodLock);
+      throw new Error(`Invalid collection name. Must be non-empty. Received ""`);
+    }
+    if (name.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
+      lockRelease(this.methodLock);
       throw new Error(
         `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters. Received "${name}"`,
       );
+    }
   }
   private validateFieldNameAndValue(name: string, value: Value): void {
-    if (name.length === 0) throw new Error(`Invalid field name. Must be non-empty. Received ""`);
-    if (name.length > MAXIMUM_LENGTH_FIELD_NAME)
+    if (name.length === 0) {
+      lockRelease(this.methodLock);
+      throw new Error(`Invalid field name. Must be non-empty. Received ""`);
+    }
+    if (name.length > MAXIMUM_LENGTH_FIELD_NAME) {
+      lockRelease(this.methodLock);
       throw new Error(
         `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_FIELD_NAME} characters. Received "${name}"`,
       );
+    }
 
     if (typeof value === 'string') {
-      if (!this.isFieldNonTraversable(name) && value.length > MAXIMUM_LENGTH_FIELD_VALUE)
+      if (!this.isFieldNonTraversable(name) && value.length > MAXIMUM_LENGTH_FIELD_VALUE) {
+        lockRelease(this.methodLock);
         throw new Error(
           `Traversable field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Consider making the field non-traversible. Received "${value}"`,
         );
-      if (value.length === 0) throw new Error(`Field value empty. Received ""`);
+      }
+      if (value.length === 0) {
+        lockRelease(this.methodLock);
+        throw new Error(`Field value empty. Received ""`);
+      }
     }
   }
   private isFieldNonTraversable(name: string): boolean {
@@ -930,15 +1092,26 @@ export class Cursor {
    */
   public async retrieveDocument(transactionID?: number): Promise<Document | undefined> {
     this.database.checkTransaction(transactionID);
+    await lockAcquire(this.database.methodLock);
     // make function "getDataAtAddress"
-    if (this.isDone) return undefined;
-    if (this.firstTimeRetrieving) await this.advanceCursor(transactionID);
-    if (this.isDone) return undefined;
+    if (this.isDone) {
+      lockRelease(this.database.methodLock);
+      return undefined;
+    }
+    if (this.firstTimeRetrieving) await this.advanceCursorPrivate();
+    if (this.isDone) {
+      lockRelease(this.database.methodLock);
+      return undefined;
+    }
     const documentId = this.current!.id;
     this.firstTimeRetrieving = false;
-    const res = await this.database.getDocument(documentId, this.collectionName, transactionID);
+    const res = await this.database.getDocumentPrivate(documentId, this.collectionName);
     /* c8 ignore next unreachable */
-    if (res === undefined) throw new Error('Retrieved document undefined, but `next()` call did not return undefined');
+    if (res === undefined) {
+      lockRelease(this.database.methodLock);
+      throw new Error('Retrieved document undefined, but `next()` call did not return undefined');
+    }
+    lockRelease(this.database.methodLock);
     return res;
   }
   /**
@@ -948,6 +1121,42 @@ export class Cursor {
    */
   public async advanceCursor(transactionID?: number): Promise<[boolean, number | undefined]> {
     this.database.checkTransaction(transactionID);
+    await lockAcquire(this.database.methodLock);
+    this.firstTimeRetrieving = false;
+    let next = undefined;
+    if (this.traversingOrder) {
+      next = await this.btree.next(this.current, this.hint);
+    } else {
+      next = await this.btree.prev(this.current, this.hint);
+    }
+    if (next === undefined) {
+      this.isDone = true;
+      lockRelease(this.database.methodLock);
+      return [false, this.hint];
+    } else if (this.end !== undefined) {
+      this.current = next[0];
+      this.hint = next[2];
+      if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
+        this.isDone = true;
+        lockRelease(this.database.methodLock);
+        return [false, this.hint];
+      } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
+        this.isDone = true;
+        lockRelease(this.database.methodLock);
+        return [false, this.hint];
+      } else {
+        lockRelease(this.database.methodLock);
+        return [true, this.hint];
+      }
+    } else {
+      this.current = next[0];
+      this.hint = next[2];
+      lockRelease(this.database.methodLock);
+      return [true, this.hint];
+    }
+  }
+
+  private async advanceCursorPrivate(): Promise<[boolean, number | undefined]> {
     this.firstTimeRetrieving = false;
     let next = undefined;
     if (this.traversingOrder) {
@@ -981,8 +1190,10 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns true if the Cursor is done traversing, false if not
    */
-  public isDoneTraversing(transactionID?: number): boolean {
+  public async isDoneTraversing(transactionID?: number): Promise<boolean> {
     this.database.checkTransaction(transactionID);
+    await lockAcquire(this.database.methodLock);
+    lockRelease(this.database.methodLock);
     return this.isDone;
   }
 
