@@ -546,22 +546,6 @@ describe.sequential('API Endpoints', () => {
       startValue: 'e',
       endValue: 'x',
     };
-    const collectionName = 'alphabetCollection';
-
-    for (let i = 97; i <= 122; i++) {
-      // Unicode for 'a' is 97, 'z' is 122
-      const document: Array<Field> = [
-        { name: 'id', value: i },
-        { name: 'char', value: String.fromCharCode(i) },
-        { name: '_char', value: String.fromCharCode(i) },
-        { name: 'unicode_squared', value: i * i },
-      ];
-      await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fields: document }),
-      });
-    }
 
     const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
@@ -830,7 +814,7 @@ describe.sequential('API Endpoints', () => {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -857,7 +841,7 @@ describe.sequential('API Endpoints', () => {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -945,7 +929,7 @@ describe.sequential('API Endpoints', () => {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
