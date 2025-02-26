@@ -857,7 +857,10 @@ export class Database {
    */
   public async startTransaction(): Promise<number> {
     await lockAcquire(this.transactionLock);
-    if (this.transactionLockAcquired) throw new Error('There is already a transaction active, try again later');
+    if (this.transactionLockAcquired) {
+      lockRelease(this.transactionLock);
+      throw new Error('There is already a transaction active, try again later');
+    }
     this.transactionID++;
     const result = this.transactionID;
     this.transactionLockAcquired = true;

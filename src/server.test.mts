@@ -537,7 +537,7 @@ describe.sequential('API Endpoints', () => {
     }
 
     await Promise.all(requests); // Wait for all requests to complete
-  }, 10000);
+  });
 
   it('filter traversable characters', async () => {
     const requestBody: filterRequest = {
@@ -1221,7 +1221,7 @@ describe.sequential('API Endpoints Errors', () => {
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as errorResponse;
+    (await response.json()) as errorResponse;
   });
 
   it('error deleting a non-existing collection', async () => {
