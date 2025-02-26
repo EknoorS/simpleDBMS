@@ -81,7 +81,7 @@ export async function sortTraversable(
   );
   const sortedCollection: Array<Document> = new Array<Document>();
 
-  while (!cursor.isDoneTraversing(transactionID)) {
+  while (!(await cursor.isDoneTraversing(transactionID))) {
     sortedCollection.push((await cursor.retrieveDocument(transactionID)) as Document);
     await cursor.advanceCursor(transactionID);
   }
@@ -154,7 +154,7 @@ export async function filterTraversable(
   const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, true, undefined, transactionID);
   const filteredCollection: Array<Document> = new Array<Document>();
 
-  while (!cursor.isDoneTraversing(transactionID)) {
+  while (!(await cursor.isDoneTraversing(transactionID))) {
     const currentDoc = (await cursor.retrieveDocument(transactionID)) as Document;
     const currentValue = getValueOfField(currentDoc, fieldName) as Value;
     if (compareValues(currentValue, endValue) <= 0) {
@@ -266,7 +266,7 @@ export async function joinOnTraversables(
   let currentValue1: Value = getValueOfField(currentDoc1 as Document, travFieldName1) as Value;
   let currentValue2: Value = getValueOfField(currentDoc2 as Document, travFieldName2) as Value;
 
-  while (!(cursor1.isDoneTraversing(transactionID) || cursor2.isDoneTraversing(transactionID))) {
+  while (!(await cursor1.isDoneTraversing(transactionID)) || (await cursor2.isDoneTraversing(transactionID))) {
     const compare: number = compareValues(currentValue1, currentValue2);
     if (compare < 0) {
       // First value is smaller, advance first cursor
@@ -287,7 +287,7 @@ export async function joinOnTraversables(
       const equalDocuments1 = new Array<Document>();
       const equalDocuments2 = new Array<Document>();
 
-      while (currentValue1 === compValue && !cursor1.isDoneTraversing(transactionID)) {
+      while (currentValue1 === compValue && !(await cursor1.isDoneTraversing(transactionID))) {
         equalDocuments1.push(currentDoc1!);
         await cursor1.advanceCursor(transactionID);
         currentDoc1 = await cursor1.retrieveDocument(transactionID);
@@ -296,7 +296,7 @@ export async function joinOnTraversables(
         }
       }
 
-      while (currentValue2 === compValue && !cursor2.isDoneTraversing(transactionID)) {
+      while (currentValue2 === compValue && !(await cursor2.isDoneTraversing(transactionID))) {
         equalDocuments2.push(currentDoc2!);
         await cursor2.advanceCursor(transactionID);
         currentDoc2 = await cursor2.retrieveDocument(transactionID);
@@ -355,7 +355,7 @@ export async function groupOnTraversable(
 
   let groupingValue: Value | undefined = undefined;
   let operationResult: number | undefined = undefined;
-  while (!cursor.isDoneTraversing(transactionID)) {
+  while (!(await cursor.isDoneTraversing(transactionID))) {
     const currentDoc: Document = (await cursor.retrieveDocument(transactionID)) as Document;
     const currentGroup: Value = getValueOfField(currentDoc, groupFieldName) as Value;
     const currentValue: Value | undefined = getValueOfField(currentDoc, operateFieldName);
