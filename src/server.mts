@@ -656,7 +656,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor(parsedID);
 
-      if (!globalCursor.isDoneTraversing(parsedID)) {
+      if (!(await globalCursor.isDoneTraversing(parsedID))) {
         const temp = await globalCursor.retrieveDocument(parsedID);
 
         if (temp) {
