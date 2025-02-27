@@ -61,7 +61,6 @@ describe.sequential('test grouping traversable', async () => {
   );
   await db.createDocument(createDocument(createField('id', 7), createField('score', 2)), 'coll', transactionID);
   it('grouping traversable', async () => {
-    console.log('=========================', transactionID);
     const maxGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MAX', transactionID);
     const minGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MIN', transactionID);
     const countGrouping = await servermodules.groupOnTraversable(

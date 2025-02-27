@@ -560,7 +560,7 @@ describe.sequential('API Endpoints', () => {
         expect(requestBody.startValue <= field.value && field.value <= requestBody.endValue);
       }
     }
-  }, 10000);
+  });
 
   it('filter non traversable characters', async () => {
     const requestBody: filterRequest = {
@@ -682,7 +682,7 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
-  }, 10000);
+  });
 
   it('should insert documents into joinCollection2', async () => {
     const collectionName = 'joinCollection2';
@@ -709,7 +709,7 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
-  }, 10000);
+  });
 
   it('should give error for  inserting citydocfaultive into a collection', async () => {
     const collectionName = 'Cities';
@@ -746,6 +746,7 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(400);
     const message = (await response.json()) as insertResponse;
     expect(message.message).toContain('Provide an id for the document');
+    console.log('================= REACHED');
   });
 
   it('Join collection traversable', async () => {
@@ -755,12 +756,13 @@ describe.sequential('API Endpoints', () => {
       fieldNames: ['department', 'dept'],
       otherFieldNameMap: undefined,
     };
-
+    console.log('================= REACHED');
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
+    console.log('================= REACHED');
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(true);
     expect(serverRes.result).toContainEqual([
@@ -776,6 +778,7 @@ describe.sequential('API Endpoints', () => {
       { name: 'id', value: '1 - A' },
       { name: 'location', value: 'Building 1' },
     ]);
+    console.log('================= REACHED');
   });
   // make it non traversable
 
@@ -820,7 +823,7 @@ describe.sequential('API Endpoints', () => {
       const insertedDocument = (await response.json()) as insertResponse;
       expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
     }
-  }, 10000);
+  });
 
   it('should insert documents into joinCollection2', async () => {
     const collectionName = '_joinCollection2';
