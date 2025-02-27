@@ -59,11 +59,13 @@ describe.sequential('API Endpoints', () => {
     });
     const transaction = await fetch(`${baseUrl}/api/start-transaction`);
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
+    console.log('=================== beforeAll');
   });
   afterAll(async () => {
     await fetch(`${baseUrl}/api/commit/${transactionID}`);
     close();
     await finishP;
+    console.log('=================== afterAll');
   });
   const baseUrl = 'http://localhost:3000';
 
@@ -1058,7 +1060,7 @@ describe.sequential('API Endpoints', () => {
 describe.sequential('API Recovarble errors', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
-  beforeAll(async () => {
+  beforeEach(async () => {
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
     [close, finishP] = await startServer(mockfile, false).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
@@ -1066,11 +1068,14 @@ describe.sequential('API Recovarble errors', () => {
     });
     const transaction = await fetch(`${baseUrl}/api/start-transaction`);
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
+    console.log('=================== beforeEach');
   });
-  afterAll(async () => {
+  afterEach(async () => {
+    await fetch(`${baseUrl}/api/commit/${transactionID}`);
     close();
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
+    console.log('=================== afterEach');
   });
   const baseUrl = 'http://localhost:3000';
 
@@ -1139,11 +1144,14 @@ describe.sequential('API Endpoints Errors', () => {
     });
     const transaction = await fetch(`${baseUrl}/api/start-transaction`);
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
+    console.log('=================== beforeAll');
   });
   afterEach(async () => {
-    //close();
+    await fetch(`${baseUrl}/api/commit/${transactionID}`);
+    close();
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
+    console.log('=================== afterAll');
   });
   const baseUrl = 'http://localhost:3000';
 
@@ -1392,7 +1400,6 @@ describe.sequential('commit', () => {
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
-    await fetch(`${baseUrl}/api/commit/${transactionID}`);
     close();
     await finishP;
   });

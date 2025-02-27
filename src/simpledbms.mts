@@ -51,7 +51,7 @@ export class Database {
   private transactionID = 0;
   private transactionLockAcquired = false;
 
-  methodLock: AsyncLock = [];
+  public methodLock: AsyncLock = [];
 
   // private multiuserReadLock: Promise<void> = Promise.resolve();
   // private nUsersReadLock: number = 0;
