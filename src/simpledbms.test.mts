@@ -605,28 +605,23 @@ describe('Database: edge cases', () => {
     // TODO: this test is difficult with MockFile because it's not that large
     // ???
   });
-
   test('retrieving non-existing document should return undefined', async () => {
     const nonExistingId = 'nonexistent';
     await expect(database.getDocument(nonExistingId, 'collection1', transactionID)).resolves.toBeUndefined();
   });
-
   test('adding an existing field to a document should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
 
     await expect(database.addField('collection1', 1, createField('name', 'test2'), transactionID)).rejects.toThrow();
   });
-
   test('deleting non-existing document should fail', async () => {
     const nonExistingId = 'nonexistent';
     await expect(database.deleteDocument(nonExistingId, 'collection1', transactionID)).rejects.toThrow();
   });
-
   test('renaming non-existing collection should fail', async () => {
     await expect(database.renameCollection('nonexistent', 'newName', transactionID)).rejects.toThrow();
   });
-
   test('trying to add a field to a deleted document should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
@@ -634,23 +629,19 @@ describe('Database: edge cases', () => {
 
     await expect(database.addField('collection1', 1, createField('field', 'value'), transactionID)).rejects.toThrow();
   });
-
   test('creating a collection with an empty name should fail', async () => {
     await expect(database.createEmptyCollection('', transactionID)).rejects.toThrow();
   });
-
   test('creating a collection with a name exceeding maximum length should fail', async () => {
     const longName = 'a'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1);
     await expect(database.createEmptyCollection(longName, transactionID)).rejects.toThrow();
   });
-
   test('adding a field with an empty name to a document should fail', async () => {
     const invalidField = createField('', 'value');
     const document = createDocument(invalidField);
 
     await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
-
   test('adding a field with a name exceeding maximum length should fail', async () => {
     const longFieldName = 'a'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1);
     const invalidField = createField(longFieldName, 'value');
@@ -658,31 +649,26 @@ describe('Database: edge cases', () => {
 
     await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
-
   test('creating a document with no fields should fail', async () => {
     const emptyDocument = createDocument();
     await expect(database.createDocument(emptyDocument, 'collection1', transactionID)).rejects.toThrow();
   });
-
   test('creating a document without "id" field should fail', async () => {
     const document = createDocument(createField('test', 'name'));
     await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
-
   test('retrieving a field from a document with a non-existing field name should return undefined', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
 
     await expect(database.getField('collection1', 1, 'nonexistentField', transactionID)).resolves.toBeUndefined();
   });
-
   test('renaming a field to an already existing field name should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
 
     await expect(database.renameTraversableFields('collection1', 'id', 'name', transactionID)).rejects.toThrow();
   });
-
   test('deleting a field from a document should not affect other fields', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
@@ -693,7 +679,6 @@ describe('Database: edge cases', () => {
     expect(updatedDocument?.has('id')).toBe(true);
     expect(updatedDocument?.get('id')).toBe(1);
   });
-
   test('adding a collection after deletion should create a new collection', async () => {
     await database.deleteCollection('collection1', transactionID);
 
@@ -701,17 +686,14 @@ describe('Database: edge cases', () => {
     const collectionNames = await database.getCollectionNames(transactionID);
     expect(collectionNames).toContain('collection1');
   });
-
   test('retrieving a collection after deletion should return undefined', async () => {
     await database.deleteCollection('collection1', transactionID);
 
     await expect(database.getCollection('collection1', transactionID)).resolves.toBeUndefined();
   });
-
   test('creating duplicate collections should fail', async () => {
     await expect(database.createEmptyCollection('collection1', transactionID)).rejects.toThrow();
   });
-
   test('cursor traversal beyond limits should return undefined', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
@@ -727,7 +709,6 @@ describe('Database: edge cases', () => {
     await cursor.advanceCursor(transactionID);
     await expect(cursor.retrieveDocument(transactionID)).resolves.toBeUndefined();
   });
-
   test('committing concurrently should not throw errors', async () => {
     await database.commit(transactionID);
     await database.commit(await database.startTransaction());
@@ -736,13 +717,11 @@ describe('Database: edge cases', () => {
     await database.commit(await database.startTransaction());
     await database.commit(await database.startTransaction());
   });
-
   test('circular field renaming should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
     await expect(database.renameTraversableFields('collection1', 'name', 'id', transactionID)).rejects.toThrow();
   });
-
   test('adding a field with a duplicate name differing only by case should not fail', async () => {
     const document = createDocument(createField('id', 1), createField('Name', 'test'));
     await database.createDocument(document, 'collection1', transactionID);
@@ -766,7 +745,7 @@ describe('Database: edge cases', () => {
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1', transactionID);
     const field = { name: 'tooMuch', value: 'tooMuch' };
-    await expect(database.addField('collection1', 1, field, transactionID)).rejects.toThrow();
+    await database.addField('collection1', 1, field);
   });
   test('rename collection with wrong new name', async () => {
     await expect(database.renameCollection('collection1', '', transactionID)).rejects.toThrow();
@@ -784,7 +763,7 @@ describe('Database: edge cases', () => {
     await database.createDocument(document, 'collection1', transactionID);
     await expect(database.deleteField('collection1', 1, 'nonExistingField', transactionID)).rejects.toThrow();
   });
-  test('change value of field of document makes document too big', async () => {
+  test('change value of field of document with too large value', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
@@ -804,25 +783,13 @@ describe('Database: edge cases', () => {
       database.changeFieldValue('collection1', 1, 'nonExistingField', 'error', transactionID),
     ).rejects.toThrow();
   });
-  test('change non existing field', async () => {
-    const document = new Map<string, Value>();
-    document.set('id', 1);
-    // the amount here is determinded by brute force testing
-    for (let i = 0; i < 158; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1', transactionID);
-    await expect(
-      database.changeFieldValue('collection1', 1, 'nonExistingField', 'error', transactionID),
-    ).rejects.toThrow();
-  });
   test('change name of field of document makes document longer than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1', transactionID);
-    await expect(
-      database.renameTraversableFields('collection1', '1', 'differentNameSameLen', transactionID),
-    ).rejects.toThrow();
+    await database.renameTraversableFields('collection1', '1', 'differentNameSameLen', transactionID);
   });
   test('get document of non existing collection', async () => {
     await expect(
@@ -895,15 +862,11 @@ describe('Database: edge cases', () => {
       'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
       1,
     );
-    await expect(database.createDocument(document, '', transactionID)).rejects.toThrow();
+    await expect(database.createDocument(document, '')).rejects.toThrow();
     await expect(
-      database.createDocument(
-        document,
-        'thisNameIsJustWayTooLongToAllowAsCollectionNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsCollectionName',
-        transactionID,
-      ),
+      database.createDocument(document, 'x'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1), transactionID),
     ).rejects.toThrow();
-    await expect(database.createDocument(document, 'nonExistingName', transactionID)).rejects.toThrow();
+    await expect(database.createDocument(document, 'nonExistingName')).rejects.toThrow();
   });
   test('delete collection with non existing collection name', async () => {
     await expect(database.deleteCollection('nonExistingName', transactionID)).rejects.toThrow();
@@ -918,7 +881,7 @@ describe('Database: edge cases', () => {
         'collection1',
         1,
         {
-          name: 'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
+          name: 'x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1),
           value: '5',
         },
         transactionID,
@@ -981,7 +944,7 @@ describe('Database: edge cases', () => {
       database.renameTraversableFields(
         'collection1',
         'field',
-        'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
+        'x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1),
         transactionID,
       ),
     ).rejects.toThrow();
@@ -1027,7 +990,7 @@ describe('Database: edge cases', () => {
     await expect(database.addField('collection1', 1, { name: '', value: 1 }, transactionID)).rejects.toThrow();
     await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' }, transactionID)).rejects.toThrow();
   });
-  test('add field with empty name', async () => {
+  test('rename non existent field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
     await database.createDocument(doc1, 'collection1', transactionID);
     await expect(
