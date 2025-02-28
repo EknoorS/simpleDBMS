@@ -137,6 +137,21 @@ describe('Database: minimal requirements', () => {
   });
 });
 describe.sequential('Database: use cases', () => {
+  test('start transaction', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.open(dbFile);
+
+    const transactionID1 = await database.startTransaction();
+    expect(transactionID1).toEqual(1);
+    await database.commit(transactionID1);
+
+    const transactionID2 = await database.startTransaction();
+    expect(transactionID2).toEqual(2);
+    await database.createEmptyCollection('1', transactionID2);
+    await expect(database.createEmptyCollection('2', transactionID1)).rejects.toThrow();
+    await database.commit(transactionID2);
+  });
   test('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
