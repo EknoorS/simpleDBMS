@@ -1,5 +1,5 @@
-// @author Eknoor Singh
-// @date 2024-12-15
+// @author Eknoor Singh, Ward Van Nuffelen
+// @date 2025-2-28
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
 import fetch from 'node-fetch';

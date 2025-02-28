@@ -1,5 +1,5 @@
-// @author Mats Vanhamel
-// @date 2024-12-15
+// @author Mats Vanhamel, Ward Van Nuffelen
+// @date 2025-2-28
 
 import { it, expect, describe, beforeAll } from 'vitest';
 import * as servermodules from './servermodules.mjs';
