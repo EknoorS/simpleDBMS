@@ -1028,11 +1028,11 @@ export class Database {
    * Start a transaction, an error will be thrown if one is already active
    * @returns the transaction ID
    */
-  public async startTransaction(): Promise<number> {
+  public async startTransaction(): Promise<number | undefined> {
     await lockAcquire(this.transactionLock);
     if (this.transactionLockAcquired) {
       lockRelease(this.transactionLock);
-      throw new Error('There is already a transaction active, try again later');
+      return undefined;
     }
     this.transactionID++;
     const result = this.transactionID;
@@ -1201,10 +1201,8 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns true if the Cursor is done traversing, false if not
    */
-  public async isDoneTraversing(transactionID?: number): Promise<boolean> {
+  public isDoneTraversing(transactionID?: number): boolean {
     this.database.checkTransaction(transactionID);
-    await lockAcquire(this.database.methodLock);
-    lockRelease(this.database.methodLock);
     return this.isDone;
   }
 

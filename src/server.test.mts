@@ -39,14 +39,6 @@ import type { Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
 
-import { defineConfig } from 'vitest/config';
-
-export default defineConfig({
-  test: {
-    testTimeout: 10000, // Timeout in milliseconds (10 seconds)
-  },
-});
-
 const mockfile = new MockFile();
 
 describe.sequential('API Endpoints', () => {
@@ -59,13 +51,11 @@ describe.sequential('API Endpoints', () => {
     });
     const transaction = await fetch(`${baseUrl}/api/start-transaction`);
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
-    console.log('=================== beforeAll');
   });
   afterAll(async () => {
     await fetch(`${baseUrl}/api/commit/${transactionID}`);
     close();
     await finishP;
-    console.log('=================== afterAll');
   });
   const baseUrl = 'http://localhost:3000';
 
@@ -688,29 +678,33 @@ describe.sequential('API Endpoints', () => {
 
   it('should insert documents into joinCollection2', async () => {
     const collectionName = 'joinCollection2';
-    const documents = [
-      [
-        { name: 'id', value: 'A' },
-        { name: 'dept', value: 'HR' },
-        { name: 'location', value: 'Building 1' },
-      ],
-      [
-        { name: 'id', value: 'B' },
-        { name: 'dept', value: 'Engineering' },
-        { name: 'location', value: 'Building 2' },
-      ],
+    let documents = [
+      { name: 'id', value: 'A' },
+      { name: 'dept', value: 'HR' },
+      { name: 'location', value: 'Building 1' },
     ];
+    let response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: documents }),
+    });
+    expect(response.status).toBe(200);
+    let insertedDocument = (await response.json()) as insertResponse;
+    expect(insertedDocument.result).toEqual(expect.arrayContaining(documents));
 
-    for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fields: document }),
-      });
-      expect(response.status).toBe(200);
-      const insertedDocument = (await response.json()) as insertResponse;
-      expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
-    }
+    documents = [
+      { name: 'id', value: 'B' },
+      { name: 'dept', value: 'Engineering' },
+      { name: 'location', value: 'Building 2' },
+    ];
+    response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: documents }),
+    });
+    expect(response.status).toBe(200);
+    insertedDocument = (await response.json()) as insertResponse;
+    expect(insertedDocument.result).toEqual(expect.arrayContaining(documents));
   });
 
   it('should give error for  inserting citydocfaultive into a collection', async () => {
@@ -739,16 +733,15 @@ describe.sequential('API Endpoints', () => {
 
   it('should give error for  inserting no id into a collection', async () => {
     const collectionName = 'Cities';
-    await new Promise((res, _rej) => setTimeout(res, 100));
+
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fields: citydocNoId }),
     });
     expect(response.status).toBe(400);
-    const message = (await response.json()) as insertResponse;
+    const message: insertResponse = (await response.json()) as insertResponse;
     expect(message.message).toContain('Provide an id for the document');
-    console.log('================= REACHED');
   });
 
   it('Join collection traversable', async () => {
@@ -758,13 +751,11 @@ describe.sequential('API Endpoints', () => {
       fieldNames: ['department', 'dept'],
       otherFieldNameMap: undefined,
     };
-    console.log('================= REACHED');
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
-    console.log('================= REACHED');
     const serverRes = (await response.json()) as serverResponse;
     expect(serverRes.succesful).toBe(true);
     expect(serverRes.result).toContainEqual([
@@ -780,7 +771,6 @@ describe.sequential('API Endpoints', () => {
       { name: 'id', value: '1 - A' },
       { name: 'location', value: 'Building 1' },
     ]);
-    console.log('================= REACHED');
   });
   // make it non traversable
 
@@ -1060,7 +1050,7 @@ describe.sequential('API Endpoints', () => {
 describe.sequential('API Recovarble errors', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
-  beforeEach(async () => {
+  beforeAll(async () => {
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
     [close, finishP] = await startServer(mockfile, false).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
@@ -1068,14 +1058,11 @@ describe.sequential('API Recovarble errors', () => {
     });
     const transaction = await fetch(`${baseUrl}/api/start-transaction`);
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
-    console.log('=================== beforeEach');
   });
-  afterEach(async () => {
-    await fetch(`${baseUrl}/api/commit/${transactionID}`);
+  afterAll(async () => {
     close();
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
-    console.log('=================== afterEach');
   });
   const baseUrl = 'http://localhost:3000';
 
@@ -1122,7 +1109,7 @@ describe.sequential('API Recovarble errors', () => {
     expect(serverResponse.message).toEqual('Collection does not exist in the database');
   });
 
-  it('should give error for  inserting into a non existing collection', async () => {
+  it('should give error for inserting into a non existing collection', async () => {
     const collectionName = 'foo';
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
@@ -1134,7 +1121,7 @@ describe.sequential('API Recovarble errors', () => {
 });
 
 describe.sequential('API Endpoints Errors', () => {
-  let /*close: () => void*/ finishP: Promise<void>;
+  let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
     const mockfile = new MockFile();
@@ -1144,14 +1131,10 @@ describe.sequential('API Endpoints Errors', () => {
     });
     const transaction = await fetch(`${baseUrl}/api/start-transaction`);
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
-    console.log('=================== beforeAll');
   });
   afterEach(async () => {
-    await fetch(`${baseUrl}/api/commit/${transactionID}`);
-    close();
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
-    console.log('=================== afterAll');
   });
   const baseUrl = 'http://localhost:3000';
 

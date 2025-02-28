@@ -186,7 +186,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    */
   app.get('/api/start-transaction', async (_req, res) => {
     try {
-      const transactionID: number = await db.startTransaction(); // returns an ID
+      const transactionID: number | undefined = await db.startTransaction(); // returns an ID
       res.json({
         result: transactionID,
         succesful: true,
@@ -656,7 +656,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor(parsedID);
 
-      if (!(await globalCursor.isDoneTraversing(parsedID))) {
+      if (!globalCursor.isDoneTraversing(parsedID)) {
         const temp = await globalCursor.retrieveDocument(parsedID);
 
         if (temp) {
