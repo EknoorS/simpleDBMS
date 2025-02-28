@@ -26,7 +26,7 @@ export interface File {
   /**
    * Closes file (doesn't sync changes)
    */
-  close(): Promise<void>;
+  close(enofrceSync?: boolean): Promise<void>;
   /**
    * Syncs the writes made to the file to memory
    */
@@ -187,10 +187,10 @@ export class MockFile implements File {
     return Promise.resolve();
   }
 
-  public close() {
+  public close(enofrceSync = true) {
     assert(this.opened);
     this.opened = false;
-    if (this.newSectors.size !== 0) throw new Error("Closed the file without sync'ing first.");
+    if (enofrceSync && this.newSectors.size !== 0) throw new Error("Closed the file without sync'ing first.");
     return Promise.resolve();
   }
 
