@@ -95,7 +95,7 @@ export class Database {
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
-    const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4);
+    const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
     const collectionAddresses = {
       virtualAddress1: documentBTreeRoot,
       virtualAddress2: indexBTreeRoot,
