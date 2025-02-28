@@ -184,9 +184,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    * Handles API call to start a transaction
    *
    */
-  app.get('/api/start-transaction', async (_req, res) => {
+  app.get('/api/start-transaction', (_req, res) => {
     try {
-      const transactionID: number | undefined = await db.startTransaction(); // returns an ID
+      const transactionID: number | undefined = db.startTransaction(); // returns an ID
       res.json({
         result: transactionID,
         succesful: true,

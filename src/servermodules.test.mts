@@ -17,7 +17,7 @@ const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
-  const transactionID = await database.startTransaction();
+  const transactionID = database.startTransaction();
   return { dbFile, database, transactionID };
 };
 const eqSetStrings = (xs: Set<string>, ys: Set<string>) => xs.size === ys.size && [...xs].every((x) => ys.has(x));

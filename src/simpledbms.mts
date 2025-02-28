@@ -47,7 +47,6 @@ export class Database {
   private file: BlockFile;
 
   /** MULTI-USER CONTEXT */
-  private transactionLock: AsyncLock = [];
   private transactionID = 0;
   private transactionLockAcquired = false;
 
@@ -1028,16 +1027,13 @@ export class Database {
    * Start a transaction, an error will be thrown if one is already active
    * @returns the transaction ID
    */
-  public async startTransaction(): Promise<number | undefined> {
-    await lockAcquire(this.transactionLock);
+  public startTransaction(): number | undefined {
     if (this.transactionLockAcquired) {
-      lockRelease(this.transactionLock);
       return undefined;
     }
     this.transactionID++;
     const result = this.transactionID;
     this.transactionLockAcquired = true;
-    lockRelease(this.transactionLock);
     return result;
   }
 
