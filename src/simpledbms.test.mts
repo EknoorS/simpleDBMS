@@ -745,7 +745,7 @@ describe('Database: edge cases', () => {
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1', transactionID);
     const field = { name: 'tooMuch', value: 'tooMuch' };
-    await database.addField('collection1', 1, field);
+    await database.addField('collection1', 1, field, transactionID);
   });
   test('rename collection with wrong new name', async () => {
     await expect(database.renameCollection('collection1', '', transactionID)).rejects.toThrow();

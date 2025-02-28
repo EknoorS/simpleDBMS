@@ -332,13 +332,7 @@ export class Database {
         maxLength: newMaxLength,
       });
     }
-
-    // The number of blocks occupied by the document cannot exceed the original amount of blocks allocated for the document
-    if (toWrite.length > documentAddressInFile.maxLength) {
-      lockRelease(this.methodLock);
-      throw new Error('Document size exceeds original amount of blocks');
-    }
-    await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+    await this.file.write(newAddress, toWrite);
 
     // Find/Create Field BTree
     if (this.isFieldNonTraversable(field.name)) {
