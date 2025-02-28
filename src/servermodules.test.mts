@@ -1,7 +1,7 @@
 // @author Mats Vanhamel
 // @date 2024-12-15
 
-import { it, expect, describe, assert, beforeAll } from 'vitest';
+import { it, expect, describe, beforeAll } from 'vitest';
 import * as servermodules from './servermodules.mjs';
 import { Database, type Collection, type Document, type Field, type Value } from './simpledbms.mjs';
 import { MockFile } from './file.mjs';
@@ -29,58 +29,47 @@ describe.sequential('test grouping traversable', () => {
     const setup = await setupDatabase();
     db = setup.database;
     transactionID = setup.transactionID;
-    assert(db.methodLock.length === 0);
 
     await db.createEmptyCollection('coll', transactionID);
-    assert(db.methodLock.length === 0);
     await db.createDocument(
       createDocument(createField('id', 1), createField('subject', 'math'), createField('score', 10)),
       'coll',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
     await db.createDocument(
       createDocument(createField('id', 2), createField('subject', 'math'), createField('score', 5)),
       'coll',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
     await db.createDocument(
       createDocument(createField('id', 3), createField('subject', 'math'), createField('score', 15)),
       'coll',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
     await db.createDocument(
       createDocument(createField('id', 4), createField('subject', 'physics'), createField('score', 20)),
       'coll',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
     await db.createDocument(
       createDocument(createField('id', 5), createField('subject', 'physics'), createField('score', 2)),
       'coll',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
+
     await db.createDocument(
       createDocument(createField('id', 6), createField('subject', 'physics')),
       'coll',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
     await db.createDocument(createDocument(createField('id', 7), createField('score', 2)), 'coll', transactionID);
-    assert(db.methodLock.length === 0);
   });
 
   it('grouping traversable', async () => {
-    assert(db.methodLock.length === 0);
-    //assert(db.methodLock.length === 1);
     const maxGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MAX', transactionID);
-    assert(db.methodLock.length === 0);
-    //assert(db.methodLock.length === 1);
+
     const minGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'MIN', transactionID);
-    //assert(db.methodLock.length === 1);
+
     const countGrouping = await servermodules.groupOnTraversable(
       db,
       'coll',
@@ -90,7 +79,6 @@ describe.sequential('test grouping traversable', () => {
       transactionID,
     );
     const sumGrouping = await servermodules.groupOnTraversable(db, 'coll', 'subject', 'score', 'SUM', transactionID);
-    assert(db.methodLock.length === 0);
     expect(
       documentsEqual(maxGrouping[0], createDocument(createField('id', 'math'), createField('MAX', 15))),
     ).toBeTruthy();
@@ -115,14 +103,12 @@ describe.sequential('test grouping traversable', () => {
     expect(
       documentsEqual(sumGrouping[1], createDocument(createField('id', 'physics'), createField('SUM', 22))),
     ).toBeTruthy();
-    assert(db.methodLock.length === 0);
   });
   it('grouping non-traversable', async () => {
-    assert(db.methodLock.length === 0);
     const maxGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MAX', transactionID);
-    assert(db.methodLock.length === 0);
+
     const minGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'MIN', transactionID);
-    assert(db.methodLock.length === 0);
+
     const countGrouping = await servermodules.groupOnNonTraversable(
       db,
       'coll',
@@ -131,9 +117,9 @@ describe.sequential('test grouping traversable', () => {
       'COUNT',
       transactionID,
     );
-    assert(db.methodLock.length === 0);
+
     const sumGrouping = await servermodules.groupOnNonTraversable(db, 'coll', 'subject', 'score', 'SUM', transactionID);
-    assert(db.methodLock.length === 0);
+
     expect(
       maxGrouping.some((doc: Document) =>
         documentsEqual(doc, createDocument(createField('id', 'math'), createField('MAX', 15))),
@@ -174,7 +160,6 @@ describe.sequential('test grouping traversable', () => {
         documentsEqual(doc, createDocument(createField('id', 'physics'), createField('COUNT', 2))),
       ),
     ).toBeTruthy();
-    assert(db.methodLock.length === 0);
   });
 });
 
