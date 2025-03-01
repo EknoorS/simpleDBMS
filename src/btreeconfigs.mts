@@ -9,8 +9,11 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type FieldBTreeKey,
   type Value,
-  type DoubleVirtualAddress,
+  type MetadataAndDoubleVirtualAddress,
   type VirtualAddressAndLength,
+  MAX_FLAGS,
+  type DoubleVirtualAddress,
+  FLAGS_BYTES,
 } from './simpledbms.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
@@ -269,5 +272,35 @@ export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAd
     const va1 = bytesToPointer(startBuffer.subarray(0, 8));
     const va2 = bytesToPointer(startBuffer.subarray(8, 16));
     return [{ virtualAddress1: va1, virtualAddress2: va2 }, 16];
+  }
+}
+
+export class StringMetadataDoubleVAConfig implements BTreeConfig<string, MetadataAndDoubleVirtualAddress> {
+  compareKeys(key1: string, key2: string): number {
+    return key1.localeCompare(key2);
+  }
+  keyToBytes(key: string): ByteString {
+    const keyBuffer = Buffer.from(key);
+    /* c8 ignore next unreachable */
+    if (keyBuffer.indexOf(0) !== -1) throw new Error(`String contains a null byte: ${keyBuffer.toString()}`);
+    const bufferNull = Buffer.from([0x00]);
+    return Buffer.concat([keyBuffer, bufferNull]);
+  }
+  valueToBytes(value: MetadataAndDoubleVirtualAddress): ByteString {
+    return Buffer.concat([
+      value.metadata.permissionFlags,
+      pointerToBytes(value.virtualAddress1) as Buffer,
+      pointerToBytes(value.virtualAddress2) as Buffer,
+    ]);
+  }
+  bytesToKey(startBuffer: ByteString): [string, number] {
+    const nullByteIndex = startBuffer.indexOf(0x00);
+    return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+  }
+  bytesToValue(startBuffer: ByteString): [MetadataAndDoubleVirtualAddress, number] {
+    const meta = {permissionFlags: startBuffer.subarray(0, FLAGS_BYTES) as Buffer};
+    const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
+    const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
+    return [{ metadata: meta, virtualAddress1: va1, virtualAddress2: va2 }, 16 + FLAGS_BYTES];
   }
 }

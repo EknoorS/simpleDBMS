@@ -3,7 +3,13 @@
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
-import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
+import {
+  StringVAConfig,
+  DocumentBTreeConfig,
+  FieldBTreeConfig,
+  StringDoubleVAConfig,
+  StringMetadataDoubleVAConfig,
+} from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
 
@@ -29,10 +35,27 @@ export type Field = { name: string; value: Value };
  * Type for Documents
  */
 export type Document = Map<string, Value>;
+
+export type PermissionSchema = {
+  read: boolean;
+  write: boolean;
+};
+
+export type CollectionMetadata = { permissionFlags: Array<PermissionSchema> };
+
 /**
  * Type for concatenated VA
  */
-export type DoubleVirtualAddress = { virtualAddress1: VirtualAddress; virtualAddress2: VirtualAddress };
+export type DoubleVirtualAddress = {
+  virtualAddress1: VirtualAddress;
+  virtualAddress2: VirtualAddress;
+};
+
+export type MetadataAndDoubleVirtualAddress = {
+  metadata: CollectionMetadata;
+  virtualAddress1: VirtualAddress;
+  virtualAddress2: VirtualAddress;
+};
 
 export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
 
@@ -40,6 +63,10 @@ export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
 export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const VIRTUAL_ADDRESS_LENGTH = 8;
+
+export const MAX_FLAGS = 8;
+export const BITS_PER_FLAG = 2;
+export const FLAGS_BYTES = Math.ceil((MAX_FLAGS * BITS_PER_FLAG) / 8);
 
 export class Database {
   private file: BlockFile;
@@ -79,10 +106,19 @@ export class Database {
    */
   public async createEmptyCollection(collectionName: string): Promise<void> {
     this.validateCollectionName(collectionName);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
-    const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
+    const collectionMetadata: CollectionMetadata = { permissionFlags: new Array<PermissionSchema>() };
+    const collectionAddresses = {
+      metadata: collectionMetadata,
+      virtualAddress1: documentBTreeRoot,
+      virtualAddress2: indexBTreeRoot,
+    };
     await collectionsBTree.insert(collectionName, collectionAddresses);
   }
   /**
@@ -91,7 +127,11 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
@@ -130,7 +170,11 @@ export class Database {
     if ((await this.getCollectionNames()).has(newCollectionName))
       throw Error('The new name collection name is already occupied!');
     this.validateCollectionName(newCollectionName);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
     if (!collectionAddresses) {
       throw new Error('Collection with this old name does not exist.');
@@ -509,7 +553,11 @@ export class Database {
    */
   public async getDatabase(): Promise<Map<string, Set<Document>>> {
     const result = new Map<string, Set<Document>>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       const collectionName = collectionKeyValue[0];
@@ -601,7 +649,11 @@ export class Database {
    */
   public async getCollectionNames(): Promise<Set<string>> {
     const result = new Set<string>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
@@ -619,7 +671,11 @@ export class Database {
   /* c8 ignore start */
   public async visualizeBTrees(): Promise<string> {
     let result = ``;
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     result += `Collection BTree\n`;
     result += await collectionsBTree.visualize();
     let collectionKeyValue = await collectionsBTree.next();
@@ -680,7 +736,11 @@ export class Database {
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined)
       /* c8 ignore next */
