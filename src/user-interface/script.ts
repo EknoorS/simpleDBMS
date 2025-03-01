@@ -18,6 +18,9 @@ import {
 import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
+const TIMEOUT_DURATION = 60000; // 60 seconds
+let timeoutId: NodeJS.Timeout | null = null;
+
 /**
  * Main function to be run by html
  *  */
@@ -27,6 +30,7 @@ async function main() {
   commitButton.classList.add('medium-button');
   commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
   commitButton.addEventListener('mousedown', () => {
+    resetTimer();
     void (async () => {
       await fetchCommit(retrieveTransactionID());
       storeTransactionID(undefined);
@@ -37,6 +41,7 @@ async function main() {
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
+    resetTimer();
     const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
@@ -58,6 +63,7 @@ async function main() {
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
   colAddButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       openPopup();
       if (retrieveTransactionID() === undefined) await startTransaction();
       populateAddCollection(retrieveTransactionID());
@@ -67,6 +73,7 @@ async function main() {
   const iterateButton = document.getElementById('iterate-start-button') as HTMLInputElement;
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       if (retrieveTransactionID() === undefined) await startTransaction();
       await handleIterateClick(retrieveTransactionID());
     })();
@@ -75,6 +82,7 @@ async function main() {
   const sortButton = document.getElementById('sort-button') as HTMLInputElement;
   sortButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       if (retrieveTransactionID() === undefined) await startTransaction();
       await handleSortClick(retrieveTransactionID());
     })();
@@ -83,6 +91,7 @@ async function main() {
   const filterButton = document.getElementById('filter-button') as HTMLInputElement;
   filterButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       if (retrieveTransactionID() === undefined) await startTransaction();
       await handleFilterClick(retrieveTransactionID());
     })();
@@ -91,6 +100,7 @@ async function main() {
   const joinButton = document.getElementById('join-button') as HTMLInputElement;
   joinButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       if (retrieveTransactionID() === undefined) await startTransaction();
       await handleJoinClick(retrieveTransactionID());
     })();
@@ -99,36 +109,16 @@ async function main() {
   const groupButton = document.getElementById('group-button') as HTMLInputElement;
   groupButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       if (retrieveTransactionID() === undefined) await startTransaction();
       await handleGroupClick(retrieveTransactionID());
     })();
   });
 
-  /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
-  collectionSelector1.addEventListener('change', () => {
-    void (async () => {
-      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
-    })();
-  });
-
-  const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
-  collectionSelector2.addEventListener('change', () => {
-    void (async () => {
-      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
-    })();
-  });
-
-  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
-  collectionSelector3.addEventListener('change', () => {
-    void (async () => {
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
-    })();
-  });*/
-
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
+      resetTimer();
       const colName = getSelectedCollectionName();
       activateCollection(colName);
       if (retrieveTransactionID() === undefined) await startTransaction();
@@ -146,7 +136,7 @@ main().catch(console.error);
  * Start a transaction and save the ID
  */
 async function startTransaction(): Promise<void> {
-  return storeTransactionID(await fetchStartTransaction());
+  storeTransactionID(await fetchStartTransaction());
 }
 
 /**
@@ -154,9 +144,10 @@ async function startTransaction(): Promise<void> {
  * @param transactionID
  */
 function storeTransactionID(transactionID?: number | void): void {
-  const toStore = typeof transactionID === 'number' ? transactionID.toString() : 'undefined';
-  sessionStorage.setItem('transactionID', toStore);
-  return;
+  if (typeof transactionID === 'number') {
+    sessionStorage.setItem('transactionID', transactionID.toString());
+    resetTimer();
+  } else sessionStorage.setItem('transactionID', 'undefined');
 }
 
 /**
@@ -167,4 +158,14 @@ function retrieveTransactionID(): number | undefined {
   const storage = sessionStorage.getItem('transactionID');
   if (storage === null || storage === 'undefined') return undefined;
   else return parseInt(storage);
+}
+
+function resetTimer() {
+  if (timeoutId) clearTimeout(timeoutId);
+  timeoutId = setTimeout(() => {
+    void (async () => {
+      await fetchCommit(retrieveTransactionID()); // Q: Now a transaction is commited when the user is idle for 60 seconds, do we instead need to cancel the commit ???
+      storeTransactionID(undefined);
+    })();
+  }, TIMEOUT_DURATION);
 }
