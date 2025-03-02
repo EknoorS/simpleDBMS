@@ -12,10 +12,10 @@ import {
 import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 import {
   FLAGS_BYTES,
-  MAX_FLAGS,
   VIRTUAL_ADDRESS_LENGTH,
   type DoubleVirtualAddress,
   type MetadataAndDoubleVirtualAddress,
+  type PermissionSchema,
   type VirtualAddressAndLength,
 } from './simpledbms.mjs';
 
@@ -255,9 +255,23 @@ describe('StringMetadataDoubleVAConfig', () => {
   });
 
   it('should serialize and deserialize a value (MetadataAndDoubleVirtualAddress) correctly', () => {
-    const flags = Buffer.alloc(FLAGS_BYTES, );
+    const flag_3bit_1: PermissionSchema = { valid: true, write: true, read: false };
+    const flag_3bit_2: PermissionSchema = { valid: true, write: false, read: true };
+    const flag_3bit_invalid: PermissionSchema = { valid: false, write: false, read: false };
+
     const value: MetadataAndDoubleVirtualAddress = {
-      metadata: { permissionFlags: flags },
+      metadata: {
+        permissionFlags: new Array<PermissionSchema>(
+          flag_3bit_1,
+          flag_3bit_2,
+          flag_3bit_invalid,
+          flag_3bit_1,
+          flag_3bit_2,
+          flag_3bit_invalid,
+          flag_3bit_1,
+          flag_3bit_2,
+        ), // 8 flag maximum set in MAX_FLAGS
+      },
       virtualAddress1: 12345678,
       virtualAddress2: 87654321,
     };
@@ -266,9 +280,20 @@ describe('StringMetadataDoubleVAConfig', () => {
     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
-    //expect(deserializedValue.metadata.permissionFlags).toEqual(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]));
+    expect(deserializedValue.metadata.permissionFlags).toEqual(
+      new Array<PermissionSchema>(
+        flag_3bit_1,
+        flag_3bit_2,
+        flag_3bit_invalid,
+        flag_3bit_1,
+        flag_3bit_2,
+        flag_3bit_invalid,
+        flag_3bit_1,
+        flag_3bit_2,
+      ),
+    );
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
-    expect(length).toBe(16); // DoubleVirtualAddress is 16 bytes (8 + 8)
+    expect(length).toBe(16 + FLAGS_BYTES);
   });
 });

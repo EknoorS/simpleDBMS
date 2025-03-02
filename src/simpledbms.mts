@@ -37,9 +37,11 @@ export type Field = { name: string; value: Value };
 export type Document = Map<string, Value>;
 
 export type PermissionSchema = {
-  read: boolean;
+  valid: boolean;
   write: boolean;
+  read: boolean
 };
+export const permissionSchemaKeys: Array<keyof PermissionSchema> = ['valid', 'write', 'read'];
 
 export type CollectionMetadata = { permissionFlags: Array<PermissionSchema> };
 
@@ -65,7 +67,7 @@ export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export const MAX_FLAGS = 8;
-export const BITS_PER_FLAG = 2;
+export const BITS_PER_FLAG = permissionSchemaKeys.length;
 export const FLAGS_BYTES = Math.ceil((MAX_FLAGS * BITS_PER_FLAG) / 8);
 
 export class Database {

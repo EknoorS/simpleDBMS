@@ -11,10 +11,14 @@ import {
   type Value,
   type MetadataAndDoubleVirtualAddress,
   type VirtualAddressAndLength,
-  MAX_FLAGS,
   type DoubleVirtualAddress,
   FLAGS_BYTES,
+  permissionSchemaKeys,
+  type PermissionSchema,
 } from './simpledbms.mjs';
+import { compressFlags, decompressFlags } from './accesscontrol.mjs';
+
+
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -288,7 +292,7 @@ export class StringMetadataDoubleVAConfig implements BTreeConfig<string, Metadat
   }
   valueToBytes(value: MetadataAndDoubleVirtualAddress): ByteString {
     return Buffer.concat([
-      value.metadata.permissionFlags,
+      compressFlags(value.metadata.permissionFlags, FLAGS_BYTES),
       pointerToBytes(value.virtualAddress1) as Buffer,
       pointerToBytes(value.virtualAddress2) as Buffer,
     ]);
@@ -298,9 +302,9 @@ export class StringMetadataDoubleVAConfig implements BTreeConfig<string, Metadat
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
   bytesToValue(startBuffer: ByteString): [MetadataAndDoubleVirtualAddress, number] {
-    const meta = {permissionFlags: startBuffer.subarray(0, FLAGS_BYTES) as Buffer};
+    const flags = decompressFlags<PermissionSchema>(startBuffer.subarray(0, FLAGS_BYTES) as Buffer, permissionSchemaKeys);
     const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
     const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
-    return [{ metadata: meta, virtualAddress1: va1, virtualAddress2: va2 }, 16 + FLAGS_BYTES];
+    return [{ metadata: {permissionFlags: flags}, virtualAddress1: va1, virtualAddress2: va2 }, 16 + FLAGS_BYTES];
   }
 }
