@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2025-2-13
+// @date: 2025-03-02
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -39,7 +39,7 @@ export type Document = Map<string, Value>;
 export type PermissionSchema = {
   valid: boolean;
   write: boolean;
-  read: boolean
+  read: boolean;
 };
 export const permissionSchemaKeys: Array<keyof PermissionSchema> = ['valid', 'write', 'read'];
 
@@ -755,7 +755,7 @@ export class Database {
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
   private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
-    const collectionsBTree = new BTree(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree(new StringMetadataDoubleVAConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       return undefined;

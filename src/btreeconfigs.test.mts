@@ -1,5 +1,5 @@
-// @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2025-2-13
+// @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter, Mats Vanhamel
+// @date: 2025-03-02
 
 import { describe, it, expect } from 'vitest';
 import {

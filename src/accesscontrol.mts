@@ -1,3 +1,6 @@
+// @author: Mats Vanhamel
+// @date: 2025-03-02
+
 export function compressFlags(flags: Array<Record<string, boolean>>, size_pad?: number): Buffer {
   let cnt = 0;
   let byte = 0;
@@ -17,11 +20,11 @@ export function compressFlags(flags: Array<Record<string, boolean>>, size_pad?: 
   byteArray.push(byte);
   if (size_pad !== undefined) {
     if (size_pad < byteArray.length) {
-        throw new Error("Can't pad flag buffer to less bytes than needed for flags");
+      throw new Error("Can't pad flag buffer to less bytes than needed for flags");
     }
     const padByte = 0;
     while (size_pad > byteArray.length) {
-        byteArray.push(padByte);
+      byteArray.push(padByte);
     }
   }
   return Buffer.from(byteArray);

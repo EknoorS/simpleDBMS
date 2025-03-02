@@ -1,3 +1,6 @@
+// @author: Mats Vanhamel
+// @date: 2025-03-02
+
 import { it, expect, describe } from 'vitest';
 import { compressFlags, decompressFlags } from './accesscontrol.mjs';
 
