@@ -7,7 +7,6 @@ import {
   StringVAConfig,
   DocumentBTreeConfig,
   FieldBTreeConfig,
-  StringDoubleVAConfig,
   StringMetadataDoubleVAConfig,
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
