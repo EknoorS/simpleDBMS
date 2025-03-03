@@ -14,9 +14,10 @@ import {
   handleJoinClick,
   handleGroupClick,
   handleCollectionClick,
+  switchPage,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments, getFirstDocId } from './html-util.mjs';
-import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
+import { activateCollection, getFieldNamesFromDocuments, setPageDivDefault } from './html-util.mjs';
+import { signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 export const PAGE_SIZE = 10;
 
@@ -38,14 +39,9 @@ async function main() {
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
-    const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
-        let startId = getFirstDocId();
-        if (startId === undefined) {
-          startId = false;
-        }
-        const documents = await fetchPage(activeColName, startId, PAGE_SIZE, true, true);
+        const documents = await switchPage(true, true);
         if (documents) {
           updateView(documents);
         }
@@ -124,6 +120,7 @@ async function main() {
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
+      setPageDivDefault();
       const colName = getSelectedCollectionName();
       activateCollection(colName);
       const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);

@@ -314,31 +314,121 @@ export function signalChangeSaved() {
 }
 
 /**
- * Gets the documentId of the first portrayed document in the document table
- * returns undefined if there are no documents shown
+ * Gets the documentId and potentially the value of the field fieldName
+ * of the first portrayed document in the document table
+ * returns undefined if there are no documents shown.
+ *
+ * @param fieldName fieldName of the wanted value
  */
-export function getFirstDocId(): Value | undefined {
+export function getFirstDocIdAndValue(fieldName?: string): [Value | undefined, Value | undefined] {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const documents = documentList.getElementsByClassName('document');
   const doc = documents[0];
+  if (!doc) {
+    return [undefined, undefined];
+  }
   const spans = doc.getElementsByTagName('span');
-  const id = spans[0].textContent;
-  if (id) {
-    return idFieldStringToStringOrNumber(id);
-  } else return undefined;
+  const idString = spans[0].textContent;
+  if (idString) {
+    const id = idFieldStringToStringOrNumber(idString);
+    let value: Value | undefined = undefined;
+    if (fieldName) {
+      Array.from(spans).forEach((span) => {
+        if (span.id === 'field-value-' + fieldName) {
+          const valueString = span.textContent;
+          if (valueString) {
+            value = stringToValue(valueString);
+          }
+        }
+      });
+    }
+    return [id, value];
+  }
+  return [undefined, undefined];
 }
 
 /**
- * Gets the documentId of the last portrayed document in the document table
- * returns undefined if there are no documents shown
+ * Gets the documentId and potentially the value of the field fieldName
+ * of the last portrayed document in the document table
+ * returns undefined if there are no documents shown.
+ *
+ * @param fieldName fieldName of the wanted value
  */
-export function getLastDocId(): Value | undefined {
+export function getLastDocIdAndValue(fieldName?: Value): [Value | undefined, Value | undefined] {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const documents = documentList.getElementsByClassName('document');
   const doc = documents[documents.length - 1];
+  if (!doc) {
+    return [undefined, undefined];
+  }
   const spans = doc.getElementsByTagName('span');
-  const id = spans[0].textContent;
-  if (id) {
-    return idFieldStringToStringOrNumber(id);
-  } else return undefined;
+  const idString = spans[0].textContent;
+  if (idString) {
+    const id = idFieldStringToStringOrNumber(idString);
+    let value: Value | undefined = undefined;
+    if (fieldName) {
+      Array.from(spans).forEach((span) => {
+        if (span.id === 'field-value-' + fieldName) {
+          const valueString = span.textContent;
+          if (valueString) {
+            value = stringToValue(valueString);
+          }
+        }
+      });
+    }
+    return [id, value];
+  }
+  return [undefined, undefined];
+}
+
+/**
+ * This function clears all the attributes of the page
+ * div which holds the mode and metadata so that
+ * the pagination know how to sort/filter.
+ * And sets it to default.
+ */
+export function setPageDivDefault() {
+  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
+  pageDiv.setAttribute('mode', 'default');
+  pageDiv.removeAttribute('field-name');
+  pageDiv.removeAttribute('sort-order');
+  pageDiv.removeAttribute('start-value');
+  pageDiv.removeAttribute('end-value');
+}
+
+/**
+ * This function clears all the attributes of the page
+ * div which holds the mode and metadata so that
+ * the pagination know how to sort/filter.
+ * And sets it to sort.
+ *
+ * @param fieldName fieldname on which we are sorting
+ * @param sortOrder ascending or descending
+ */
+export function setPageDivSort(fieldName: string, sortOrder: string) {
+  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
+  pageDiv.setAttribute('mode', 'sort');
+  pageDiv.setAttribute('field-name', fieldName);
+  pageDiv.setAttribute('sort-order', sortOrder);
+  pageDiv.removeAttribute('start-value');
+  pageDiv.removeAttribute('end-value');
+}
+
+/**
+ * This function clears all the attributes of the page
+ * div which holds the mode and metadata so that
+ * the pagination know how to sort/filter.
+ * And sets it to filter.
+ *
+ * @param fieldName fieldname on which we are filtering
+ * @param startValue first value of filter (in string form)
+ * @param endValue last value of filter (in string form)
+ */
+export function setPageDivFilter(fieldName: string, startValue: string, endValue: string) {
+  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
+  pageDiv.setAttribute('mode', 'filter');
+  pageDiv.setAttribute('field-name', fieldName);
+  pageDiv.removeAttribute('sort-order');
+  pageDiv.setAttribute('start-value', startValue);
+  pageDiv.setAttribute('end-value', endValue);
 }

@@ -33,6 +33,8 @@ import type {
   renameCollectionResponse,
   pageRequest,
   pageResponse,
+  sortedPageRequest,
+  filteredPageRequest,
 } from '../server.mjs';
 
 /**
@@ -504,6 +506,102 @@ export async function fetchPage(
     sortOrder: sortOrder,
   } as pageRequest;
   const result = await fetchToType<pageResponse>('/api/getPage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else if (!result.lastPage) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function fetches a page of documents of a collection
+ * from the daemon. These documentsare sorted on a field.
+ *
+ * @param colName the name of the collection to get the documents from
+ * @param fieldName name of the field to be sorted on
+ * @param startId the id of the first document wanted
+ * @param startValue the first value of the field to be shown
+ * @param amount the amount of documents wanted
+ * @param inclusive include the first document or not
+ * @param sortOrder true = ascending, false = descending
+ * @returns the documents of the collection
+ */
+export async function fetchSortedPage(
+  colName: string,
+  fieldName: string,
+  startId: Value,
+  startValue: Value,
+  amount: number,
+  inclusive: boolean,
+  sortOrder: boolean,
+): Promise<Array<Array<Field>> | void> {
+  const body = {
+    colName: colName,
+    fieldName: fieldName,
+    startId: startId,
+    startValue: startValue,
+    amount: amount,
+    inclusive: inclusive,
+    sortOrder: sortOrder,
+  } as sortedPageRequest;
+  const result = await fetchToType<pageResponse>('/api/getSortedPage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else if (!result.lastPage) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function fetches a page of documents of a collection
+ * from the daemon. These documentsare filtered on a field.
+ *
+ * @param colName the name of the collection to get the documents from
+ * @param fieldName name of the field to be filtered on
+ * @param startIdPage the id of the first document wanted
+ * @param startValuePage the first value of the field to be shown
+ * @param amount the amount of documents wanted
+ * @param inclusive include the first document or not
+ * @param sortOrder true = ascending, false = descending
+ * @param endValue the value of the field of the last document of the filter
+ * @param startValue the value of the filed of the first document of the filter
+ * @returns the documents of the collection
+ */
+export async function fetchFilteredPage(
+  colName: string,
+  fieldName: string,
+  startIdPage: Value,
+  startValuePage: Value,
+  amount: number,
+  inclusive: boolean,
+  sortOrder: boolean,
+  endValue: Value,
+  startValue: Value,
+): Promise<Array<Array<Field>> | void> {
+  const body = {
+    colName: colName,
+    fieldName: fieldName,
+    startIdPage: startIdPage,
+    startValuePage: startValuePage,
+    amount: amount,
+    inclusive: inclusive,
+    sortOrder: sortOrder,
+    endValue: endValue,
+    startValue: startValue,
+  } as filteredPageRequest;
+  const result = await fetchToType<pageResponse>('/api/getFilteredPage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

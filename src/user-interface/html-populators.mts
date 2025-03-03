@@ -11,12 +11,12 @@ import {
   fetchAddDocument,
   fetchStartIterator,
   fetchNextIterator,
-  fetchSort,
-  fetchFilter,
   fetchJoin,
   fetchGroup,
   fetchRenameCollection,
   fetchPage,
+  fetchSortedPage,
+  fetchFilteredPage,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -32,8 +32,10 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
-  getFirstDocId,
-  getLastDocId,
+  getFirstDocIdAndValue,
+  getLastDocIdAndValue,
+  setPageDivSort,
+  setPageDivFilter,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { PAGE_SIZE } from './script.js';
@@ -252,13 +254,13 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
 export async function updateFields(startId?: Value): Promise<void> {
   //get the new set of documents
   const collectionName = getActiveCollectionName();
+  let documents: Array<Array<Field>> | void;
   if (startId === undefined) {
-    startId = getFirstDocId();
-    if (startId === undefined) {
-      startId = false;
-    }
+    documents = await switchPage(true, true);
+  } else {
+    //TO DO: maybe make this function call use the right sorting mode according to html
+    documents = await fetchPage(collectionName, startId, PAGE_SIZE, true, true);
   }
-  const documents = await fetchPage(collectionName, startId, PAGE_SIZE, true, true);
   if (documents) {
     const newFields = getFieldNamesFromDocuments(documents);
     const newFieldsSet = new Set<string>();
@@ -336,7 +338,6 @@ export function populateDocuments(documents: Array<Array<Field>> | void): void {
     populateAddDocument();
   });
   addDocumentDiv.appendChild(addDoc);
-
   const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
   prevDiv.innerHTML = '';
   const nextDiv = document.getElementById('next-div') as HTMLDivElement;
@@ -356,12 +357,7 @@ export function populateDocuments(documents: Array<Array<Field>> | void): void {
 
   next.addEventListener('mousedown', () => {
     void (async () => {
-      const colName = getActiveCollectionName();
-      let startId = getLastDocId();
-      if (startId === undefined) {
-        startId = false;
-      }
-      const documents = await fetchPage(colName, startId, PAGE_SIZE, false, true);
+      const documents = await switchPage(false, true);
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
         populateFields(fields);
@@ -372,16 +368,11 @@ export function populateDocuments(documents: Array<Array<Field>> | void): void {
 
   previous.addEventListener('mousedown', () => {
     void (async () => {
-      const colName = getActiveCollectionName();
-      let startId = getFirstDocId();
-      if (startId === undefined) {
-        startId = '\uFFFF';
-      }
-      const documents = await fetchPage(colName, startId, PAGE_SIZE, false, false);
+      const documents = await switchPage(false, false);
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
         populateFields(fields);
-        updateView(documents.reverse());
+        updateView(documents);
       }
     })();
   });
@@ -1068,18 +1059,26 @@ export async function handleSortClick() {
   const ADSelectorSort = document.getElementById('a-d-sort') as HTMLSelectElement;
   const AD = ADSelectorSort.value;
   let sortOrder = true;
+  let startId: Value;
+  let startValue: Value;
   if (AD === 'ascending') {
     sortOrder = true;
+    startId = false;
+    startValue = false;
   } else {
     sortOrder = false;
+    startId = '\uFFFF';
+    startValue = '\uFFFF';
   }
-  const docs = await fetchSort(colName, fieldName, sortOrder);
+  setPageDivSort(fieldName, AD);
+  const docs = await fetchSortedPage(colName, fieldName, startId, startValue, PAGE_SIZE, true, sortOrder);
+  let fields = new Array<string>();
   if (docs) {
-    const fields = getFieldNamesFromDocuments(docs);
-    populateFields(fields);
-    populateDocuments(docs);
-    populateHeader();
+    fields = getFieldNamesFromDocuments(docs);
   }
+  populateFields(fields);
+  populateDocuments(docs);
+  populateHeader();
 }
 
 /**
@@ -1095,7 +1094,18 @@ export async function handleFilterClick() {
   const startValue = stringToValue(startValueInputBox.value);
   const endValueInputBox = document.getElementById('filter-end-value-input-box') as HTMLInputElement;
   const endValue = stringToValue(endValueInputBox.value);
-  const docs = await fetchFilter(colName, fieldName, startValue, endValue);
+  setPageDivFilter(fieldName, startValueInputBox.value, endValueInputBox.value);
+  const docs = await fetchFilteredPage(
+    colName,
+    fieldName,
+    false,
+    startValue,
+    PAGE_SIZE,
+    true,
+    true,
+    endValue,
+    startValue,
+  );
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
@@ -1275,4 +1285,129 @@ export function checkFieldBox(field: string): void {
       inputBox.checked = true;
     }
   });
+}
+
+/**
+ * This function looks at how the state of the html is right now
+ * to determine the arguments of a fetchPage call automatically
+ * to make next and previous page calls easy.
+ *
+ * TO DO: fix fields with images
+ * (if last document has a field with an image, the first page gets loaded again)
+ *
+ * @param same decides if the current page is fetched
+ * @param next decides if the next (true) or previous (false) page is fetched
+ * note that this parameter does nothing if same parameter is true;
+ */
+export async function switchPage(same: boolean, next: boolean): Promise<Array<Array<Field>> | void> {
+  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
+  const colName = getActiveCollectionName();
+  const mode = pageDiv.getAttribute('mode');
+  let documents: Array<Array<Field>> | void = undefined;
+  let startIdPage: Value | undefined;
+  let startValuePage: Value | undefined;
+  let sortOrder: boolean;
+  let inclusive: boolean;
+  if (mode === 'default') {
+    //get first document of cursor/page and sorting order
+    if (same) {
+      [startIdPage] = getFirstDocIdAndValue();
+      sortOrder = true;
+      inclusive = true;
+    } else {
+      if (next) [startIdPage] = getLastDocIdAndValue();
+      else [startIdPage] = getFirstDocIdAndValue();
+      if (next) sortOrder = true;
+      else sortOrder = false;
+      inclusive = false;
+    }
+    if (startIdPage === undefined) startIdPage = false;
+
+    documents = await fetchPage(colName, startIdPage, PAGE_SIZE, inclusive, sortOrder);
+  } else if (mode === 'sort') {
+    const fieldName = pageDiv.getAttribute('field-name');
+    const sortOrderString = pageDiv.getAttribute('sort-order');
+
+    if (fieldName && sortOrderString) {
+      checkFieldBox(fieldName);
+      //get first document of cursor/page and sorting order
+      if (same) {
+        [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
+        if (sortOrderString === 'ascending') sortOrder = true;
+        else sortOrder = false;
+        inclusive = true;
+      } else {
+        if (next) [startIdPage, startValuePage] = getLastDocIdAndValue(fieldName);
+        else [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
+        if ((sortOrderString === 'ascending' && next) || (sortOrderString === 'descending' && !next)) sortOrder = true;
+        else sortOrder = false;
+        inclusive = false;
+      }
+      if (startIdPage === undefined) startIdPage = false;
+      if (startValuePage === undefined) startValuePage = false;
+      documents = await fetchSortedPage(
+        colName,
+        fieldName,
+        startIdPage,
+        startValuePage,
+        PAGE_SIZE,
+        inclusive,
+        sortOrder,
+      );
+    }
+  } else if (mode === 'filter') {
+    const fieldName = pageDiv.getAttribute('field-name');
+    const startValueString = pageDiv.getAttribute('start-value');
+    const endValueString = pageDiv.getAttribute('end-value');
+    if (fieldName && startValueString && endValueString) {
+      checkFieldBox(fieldName);
+      let startValue = stringToValue(startValueString);
+      let endValue = stringToValue(endValueString);
+      if (same) {
+        [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
+        sortOrder = true;
+        inclusive = true;
+      } else {
+        if (next) {
+          [startIdPage, startValuePage] = getLastDocIdAndValue(fieldName);
+          sortOrder = true;
+        } else {
+          [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
+          sortOrder = false;
+          [startValue, endValue] = [endValue, startValue];
+        }
+        inclusive = false;
+      }
+      console.log(
+        colName,
+        fieldName,
+        startIdPage,
+        startValuePage,
+        PAGE_SIZE,
+        inclusive,
+        sortOrder,
+        endValue,
+        startValue,
+      );
+      if (startIdPage && startValuePage) {
+        documents = await fetchFilteredPage(
+          colName,
+          fieldName,
+          startIdPage,
+          startValuePage,
+          PAGE_SIZE,
+          inclusive,
+          sortOrder,
+          endValue,
+          startValue,
+        );
+      }
+    }
+  }
+  if (documents) {
+    if (!next) {
+      documents = documents.reverse();
+    }
+    return documents;
+  }
 }

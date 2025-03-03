@@ -26,6 +26,8 @@ import {
   sortNonTraversable,
   sortTraversable,
   paginate,
+  sortTraversablePaginated,
+  filterTraversablePaginated,
 } from './servermodules.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -131,6 +133,28 @@ export type pageRequest = {
   amount: number;
   inclusive: boolean;
   sortOrder: boolean;
+};
+
+export type sortedPageRequest = {
+  colName: string;
+  fieldName: string;
+  startId: Value;
+  startValue: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+};
+
+export type filteredPageRequest = {
+  colName: string;
+  fieldName: string;
+  startIdPage: Value;
+  startValuePage: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+  endValue: Value;
+  startValue: Value;
 };
 
 type response = {
@@ -828,6 +852,110 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const sortOrder = body.sortOrder;
     try {
       const result = await paginate(db, colName, sortOrder, startId, amount, inclusive);
+      if (result[0]) {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+        };
+        res.json(response);
+      } else {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getSortedPage', async (req, res) => {
+    const body: sortedPageRequest = req.body as sortedPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startId = body.startId;
+    const startValue = body.startValue;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const result = await sortTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        sortOrder,
+        startValue,
+        startId,
+        amount,
+        inclusive,
+      );
+      if (result[0]) {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+        };
+        res.json(response);
+      } else {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getFilteredPage', async (req, res) => {
+    const body: filteredPageRequest = req.body as filteredPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startIdPage = body.startIdPage;
+    const startValuePage = body.startValuePage;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const endValue = body.endValue;
+    const startValue = body.startValue;
+    try {
+      const result = await filterTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        startValue,
+        endValue,
+        sortOrder,
+        startIdPage,
+        startValuePage,
+        amount,
+        inclusive,
+      );
       if (result[0]) {
         const documents = [];
         for (const element of result) {
