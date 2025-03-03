@@ -508,8 +508,10 @@ export class Database {
     const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
-    if (fieldBTreeRoot === undefined) {
+    if (fieldBTreeRoot === undefined && fieldName === 'id') {
       return new Cursor(collectionName, null, this, hint, traversingOrder, startValue, endValue, inclusive);
+    } else if (fieldBTreeRoot === undefined) {
+      throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue, inclusive);
