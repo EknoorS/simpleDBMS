@@ -1378,17 +1378,6 @@ export async function switchPage(same: boolean, next: boolean): Promise<Array<Ar
         }
         inclusive = false;
       }
-      console.log(
-        colName,
-        fieldName,
-        startIdPage,
-        startValuePage,
-        PAGE_SIZE,
-        inclusive,
-        sortOrder,
-        endValue,
-        startValue,
-      );
       if (startIdPage && startValuePage) {
         documents = await fetchFilteredPage(
           colName,
