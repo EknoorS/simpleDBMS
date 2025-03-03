@@ -299,20 +299,22 @@ export class Database {
     await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
+    let newAddress = documentAddressInFile.virtualAddress;
     if (toWrite.length !== documentAddressInFile.length) {
-      await documentsBTree.remove(documentId);
+      let newMaxLength = documentAddressInFile.maxLength;
+      if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
+        newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+        // following line already removes in btree
+        await this.deleteDocumentFromAddress(documentsBTree, documentId, collectionName, documentAddressInFile, false);
+        newAddress = await this.file.alloc(newMaxLength);
+      } else await documentsBTree.remove(documentId);
       await documentsBTree.insert(documentId, {
-        virtualAddress: documentAddressInFile.virtualAddress,
+        virtualAddress: newAddress,
         length: toWrite.length,
-        maxLength: documentAddressInFile.maxLength,
+        maxLength: newMaxLength,
       });
     }
-
-    // The number of blocks occupied by the document cannot exceed the original amount of blocks allocated for the document
-    if (toWrite.length > documentAddressInFile.maxLength) {
-      throw new Error('Document size exceeds original amount of blocks');
-    }
-    await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+    await this.file.write(newAddress, toWrite);
 
     // Find/Create Field BTree
     if (this.isFieldNonTraversable(field.name)) return;
@@ -351,15 +353,28 @@ export class Database {
       await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
+      let newAddress = documentAddressInFile.virtualAddress;
       if (toWrite.length !== documentAddressInFile.length) {
-        await documentsBTree.remove(documentId);
+        let newMaxLength = documentAddressInFile.maxLength;
+        if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
+          newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
+          // following line already removes in btree
+          await this.deleteDocumentFromAddress(
+            documentsBTree,
+            documentId,
+            collectionName,
+            documentAddressInFile,
+            false,
+          );
+          newAddress = await this.file.alloc(newMaxLength);
+        } else await documentsBTree.remove(documentId);
         await documentsBTree.insert(documentId, {
-          virtualAddress: documentAddressInFile.virtualAddress,
+          virtualAddress: newAddress,
           length: toWrite.length,
-          maxLength: documentAddressInFile.maxLength,
+          maxLength: newMaxLength,
         });
       }
-      await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+      await this.file.write(newAddress, toWrite);
     } else {
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
@@ -411,18 +426,28 @@ export class Database {
       await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
-      if (toWrite.length > documentAddressInFile.maxLength) {
-        throw new Error('Document size exceeds original amount of blocks');
-      }
-      await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+      let newAddress = documentAddressInFile.virtualAddress;
       if (toWrite.length !== documentAddressInFile.length) {
-        await documentsBTree.remove(documentId);
+        let newMaxLength = documentAddressInFile.maxLength;
+        if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
+          newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
+          // following line already removes in btree
+          await this.deleteDocumentFromAddress(
+            documentsBTree,
+            documentId,
+            collectionName,
+            documentAddressInFile,
+            false,
+          );
+          newAddress = await this.file.alloc(newMaxLength);
+        } else await documentsBTree.remove(documentId);
         await documentsBTree.insert(documentId, {
-          virtualAddress: documentAddressInFile.virtualAddress,
+          virtualAddress: newAddress,
           length: toWrite.length,
-          maxLength: documentAddressInFile.maxLength,
+          maxLength: newMaxLength,
         });
       }
+      await this.file.write(newAddress, toWrite);
     } else {
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
@@ -490,17 +515,28 @@ export class Database {
         await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
         const serializedDocument = this.documentToJSON(documentWithMetadata);
         const toWrite = Buffer.from(serializedDocument) as ByteString;
+        let newAddress = documentAddressInFile.virtualAddress;
         if (toWrite.length !== documentAddressInFile.length) {
-          await documentsBTree.remove(documentId);
+          let newMaxLength = documentAddressInFile.maxLength;
+          if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
+            newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
+            // following line already removes in btree
+            await this.deleteDocumentFromAddress(
+              documentsBTree,
+              documentId,
+              collectionName,
+              documentAddressInFile,
+              false,
+            );
+            newAddress = await this.file.alloc(newMaxLength);
+          } else await documentsBTree.remove(documentId);
           await documentsBTree.insert(documentId, {
-            virtualAddress: documentAddressInFile.virtualAddress,
+            virtualAddress: newAddress,
             length: toWrite.length,
-            maxLength: documentAddressInFile.maxLength,
+            maxLength: newMaxLength,
           });
         }
-        if (toWrite.length > documentAddressInFile.maxLength)
-          throw new Error('Document size exceeds original amount of blocks');
-        await this.file.write(documentAddressInFile.virtualAddress, toWrite);
+        await this.file.write(newAddress, toWrite);
       } /* c8 ignore next 4 unreachable*/ else {
         throw new Error(
           `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
@@ -788,17 +824,12 @@ export class Database {
     documentBTree: BTree<Value, VirtualAddressAndLength>,
     documentId: Value,
     collectionName: string,
-    serializedDocument?: VirtualAddressAndLength,
+    serializedDocument: VirtualAddressAndLength,
+    removeEmbedding = true,
   ): Promise<DocumentWithMetadata> {
-    if (serializedDocument === undefined) {
-      throw new Error(`documentAddressInFile is undefined.`);
-    }
     // Load document
     const document = await this.addressToDocument(serializedDocument);
-    // for (let i = 0; i < maxLength / BLOCK_SIZE; i++) {
-    //   await this.file.free(documentAddressInFile + i * BLOCK_SIZE);
-    // }
-    await this.removeEmbedding(documentId, collectionName, document);
+    if (removeEmbedding) await this.removeEmbedding(documentId, collectionName, document);
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentId);
     return document;
