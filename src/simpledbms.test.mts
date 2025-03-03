@@ -341,7 +341,7 @@ describe.sequential('Database: use cases', () => {
 
     await database.changeFieldValue('name', 1, 'field', 'newValue');
     dbFile.crash();
-    blockFile = await PageTableFile.open(dbFile);
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = Database.openFromBlockfile(blockFile);
     expect((await database.getField('name', 1, 'field'))?.value).not.toBe('newValue');
     expect((await database.getField('name', 1, 'field'))?.value).toBe('oldValue');
