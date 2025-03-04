@@ -55,6 +55,11 @@ export type traverseRequest = {
   sortOrder: boolean; // or string, depending on the application
 };
 
+export type searchRequest = {
+  collectionName: string;
+  query: string;
+};
+
 export type sortRequest = {
   collectionName: string;
   fieldName: string;
@@ -144,7 +149,11 @@ export type traverseStartResponse = response & { result: Field[]; done: boolean 
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
 
-export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
+export async function startServer(
+  databaseFile: File,
+  wait = true,
+  silent = false,
+): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
@@ -158,7 +167,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    * SETUP WEBPAGE BENEATH
    */
   const server = app.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}`);
+    if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
 
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
@@ -642,6 +651,23 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     }
   });
 
+  app.post('/api/search', async (req, res) => {
+    const body = req.body as searchRequest;
+    const collectionName: string = body.collectionName;
+    const query: string = body.query;
+
+    let result: Array<Array<Field>> = [];
+    try {
+      result = (await db.search(collectionName, query)).map(documentToArrayFields);
+      res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
   app.post('/api/sort', async (req, res) => {
     const body = req.body as sortRequest;
     const collectionName: string = body.collectionName;
@@ -810,38 +836,39 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   });
 
   // Cleanup logic
-  const cleanup = async () => {
-    console.log('Cleaning up...');
+  let cleanedUp = false;
+  async function cleanup(forced = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    process.removeListener('SIGINT', onInt); // Don't clean up twice.
+    process.removeListener('SIGTERM', onInt);
+    if (!silent) console.log('Cleaning up...');
     if (databaseFile) {
       try {
-        await databaseFile.close();
-        console.log('File closed');
+        await databaseFile.close(!silent && !forced);
+        if (!silent) console.log('File closed');
       } catch (err) {
         console.error('Error closing file:', err);
       }
     }
     server.close(() => {
-      console.log('Server closed');
+      if (!silent) console.log('Server closed');
       if (process.env['NODE_ENV'] !== 'test') {
         process.exit(0); // Only exit in non-test environments
       }
     });
-  };
+  }
 
   // Cleanup logic
-  process.on('SIGINT', () => {
-    cleanup().catch((err) => {
+  function onInt() {
+    cleanup(true).catch((err) => {
       console.error('Error during cleanup:', err);
       process.exit(1); // Exit with error code
     });
-  });
+  }
+  process.on('SIGINT', onInt);
 
-  process.on('SIGTERM', () => {
-    cleanup().catch((err) => {
-      console.error('Error during cleanup:', err);
-      process.exit(1);
-    });
-  });
+  process.on('SIGTERM', onInt);
 
   if (wait) {
     await finishP;
