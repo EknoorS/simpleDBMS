@@ -12,7 +12,7 @@ import { createUser, USERCOLLECTIONNAME, validLogin } from '../servermodules/log
 type cookie = { token: string };
 export type auths = { write: boolean; read: boolean; admin: boolean };
 export type tokenPayload = { username: string; auths: auths };
-export const SECRET : string = 'secret';
+export const SECRET: string = 'secret';
 
 type response = {
   succesful: boolean;
@@ -40,9 +40,9 @@ export function createAuthRoutes(db: Database) {
       const unsignedToken = { username: username, auths: auths } as tokenPayload;
       const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '100s' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
-      res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
+      res.redirect('/');
     } else if (status === -1 || status === -3) {
-      res.json({ succesful: false, message: 'Invalid Username' });
+      res.render('error', { 'show-error': true, 'error-message': 'Invalid username' });
     } else if (status === -2) {
       res.json({ succesful: false, message: 'Invalid Password' });
     } else {
@@ -55,8 +55,9 @@ export function createAuthRoutes(db: Database) {
     const { username, password } = req.body as loginRequest;
     const status = await createUser(db, username, password);
     if (status === 0) {
-      res.json({ succesful: true, message: 'User created' } as loginResponse);
+      res.redirect('/');
     } else if (status === -1) {
+      res.render('error', { 'show-error': true, 'error-message': 'Username already exists' });
       res.json({ succesful: false, message: 'Username already exists' } as loginResponse);
     } else res.json({ succesful: false, message: 'Unknown error' } as loginResponse);
   });
@@ -79,7 +80,7 @@ export function createAuthRoutes(db: Database) {
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
     res.clearCookie('token');
-    res.json({ message: 'Logged out' });
+    res.redirect('/');
   });
 
   return router;

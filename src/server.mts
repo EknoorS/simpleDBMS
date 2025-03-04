@@ -4,7 +4,7 @@
 import express, { response } from 'express';
 import { engine } from 'express-handlebars';
 import jwt from 'jsonwebtoken';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import cookieParser from 'cookie-parser';
@@ -175,37 +175,42 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     console.log(`Server running on http://localhost:${port}`);
   });
 
-  const authenticateUser = (req: { cookies: { token: any; }; }, res: { locals: { user: string | jwt.JwtPayload | null; }; }, next: () => void) => {
-    const token = req.cookies.token; // Get token from cookies
-
+  const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
+    const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
+  
     if (!token) {
-        res.locals.user = null; // No user authenticated
-        return next();
+      res.locals['user'] = null; // No user authenticated
+      return next();
     }
-
+  
     try {
-        const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
-        res.locals.user = decoded; // Make user available in Handlebars
+      const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
+      console.log("-----  DECODED VERSION:", decoded);
+      res.locals['user'] = decoded; // Make user available in Handlebars
     } catch (err) {
-        res.locals.user = null; // Invalid token
+      console.log("-----  ERROR TRYING TO DECODE VERSION:", err);
+      res.locals['user'] = null; // Invalid token
     }
-
+  
     next();
   };
+
   app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
+  app.use(express.urlencoded({ extended: true }));
   app.use(express.json());
   app.use(cookieParser());
   app.use(authenticateUser);
   // Set Handlebars as the view engine
-  app.engine('hbs',
-     engine({
+  app.engine(
+    'hbs',
+    engine({
       extname: '.hbs',
       defaultLayout: 'main', // This is the base template
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
-      partialsDir: path.join(__dirname, 'user-interface/views', 'partials'),
-    })
+      partialsDir: path.join(__dirname, 'user-interface/views/partials'),
+    }),
   );
   app.set('view engine', 'hbs');
   app.set('views', path.join(__dirname, 'user-interface/views'));
@@ -219,7 +224,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   }
   const db: Database = await Database.open(databaseFile);
 
-  app.use('/api', createAuthRoutes(db));
+  app.use(createAuthRoutes(db));
 
   /**
    *  GET REQUEST DONE
@@ -231,6 +236,12 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     res.render('homepage', { title: 'Documents Viewer' });
   });
 
+  app.get('/login', (_req, res) => {
+    res.render('login', { title: 'Login Page' });
+  });
+  app.get('/register', (_req, res) => {
+    res.render('register', { title: 'Register Page' });
+  });
   /** get collection-name
    * GET REQUEST DONE
    *

@@ -24,7 +24,9 @@ body {
   display: flex;
   flex: 1;
 }
-
+main {
+  align-self: auto;
+}
 /* Sidebar styles */
 .sidebar {
   width: 25%;
@@ -328,3 +330,64 @@ input {
   padding: 5px;
   border-radius: 5px;
 }
+
+/* LOGIN START*/
+
+.login-logout-form {
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+  width: 300px;
+  text-align: center;
+}
+
+.error-background {
+  background: rgb(243, 82, 82);
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: -3px 14px 10px rgba(0, 0, 0, 0.1);
+  width: 300px;
+  text-align: center;
+  justify-self: center;
+  margin-top: 100px;
+  width: 90%;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-control {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  font-size: 16px;
+}
+
+.btn-primary {
+  background-color: #007bff;
+  color: white;
+  border: none;
+  padding: 10px 15px;
+  cursor: pointer;
+  border-radius: 5px;
+  font-size: 16px;
+  width: 100%;
+}
+
+.btn-primary:hover {
+  background-color: #0056b3;
+}
+
+a {
+  color: #f200ff;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* LOGIN END*/
