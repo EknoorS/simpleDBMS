@@ -194,12 +194,12 @@ export class Layer {
 export class HNSWIndex implements VectorIndex {
   private layers: Layer[];
 
-  private constructor(file: BlockFile, address: VirtualAddress) {
+  private constructor(_file: BlockFile, _address: VirtualAddress) {
     throw new Error('Method not implemented.');
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
-  async insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void> {
+  async insert(_embedding: VirtualAddress, _document: VirtualAddress): Promise<void> {
     throw new Error('Method not implemented.');
   }
 
@@ -341,7 +341,7 @@ export class HNSWIndex implements VectorIndex {
    * @returns embedding associated with node
    */
   // eslint-disable-next-line @typescript-eslint/require-await
-  private async readEmbedding(node: Node): Promise<Embedding> {
+  private async readEmbedding(_node: Node): Promise<Embedding> {
     throw new Error('Method not implemented.');
   }
 
@@ -360,9 +360,9 @@ export class HNSWIndex implements VectorIndex {
    * @param approxAmount Approximate amount of embeddings that will be in the index (needed for HNSW layer amount)
    */
   public static create(
-    file: BlockFile,
-    address: VirtualAddress | undefined,
-    approxAmount: number,
+    _file: BlockFile,
+    _address: VirtualAddress | undefined,
+    _approxAmount: number,
   ): Promise<VectorIndex> {
     throw new Error('Method not implemented.');
   }
@@ -373,7 +373,7 @@ export class HNSWIndex implements VectorIndex {
    * @param file File where the index is stored
    * @param address Address of the index zero block
    */
-  public static load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {
+  public static load(_file: BlockFile, _address: VirtualAddress): Promise<VectorIndex> {
     throw new Error('Method not implemented.');
   }
 }
