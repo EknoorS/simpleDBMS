@@ -432,7 +432,7 @@ describe.sequential('Database: use cases', () => {
     const transactionID2 = database.startTransaction();
     await database.changeFieldValue('name', 1, 'field', 'newValue', transactionID2);
     dbFile.crash();
-    blockFile = await PageTableFile.open(dbFile);
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = Database.openFromBlockfile(blockFile);
     const transactionID3 = database.startTransaction();
     expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');

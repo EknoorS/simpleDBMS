@@ -39,13 +39,11 @@ import type { Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
 
-const mockfile = new MockFile();
-
 describe.sequential('API Endpoints', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
-    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+    [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
@@ -1052,7 +1050,7 @@ describe.sequential('API Recovarble errors', () => {
   let transactionID: number;
   beforeAll(async () => {
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
-    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+    [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
@@ -1124,8 +1122,7 @@ describe.sequential('API Endpoints Errors', () => {
   let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
-    const mockfile = new MockFile();
-    [, finishP] = await startServer(mockfile, false).catch((error) => {
+    [, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
@@ -1357,10 +1354,11 @@ describe.sequential('API Endpoints Errors', () => {
 
 describe.sequential('start and stop server', () => {
   it('should start and handle server shutdown gracefully', async () => {
-    const close = await startServer(mockfile, false).catch((error) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    void (await startServer(new MockFile(), false, true).catch((error) => {
       console.error('Error while trying to start server in server.test.ts:', error);
       throw error;
-    });
+    }));
 
     // Simulate Ctrl+C by emitting SIGINT
     process.emit('SIGINT');
@@ -1375,7 +1373,7 @@ describe.sequential('commit', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
-    [close, finishP] = await startServer(mockfile, false).catch((error) => {
+    [close, finishP] = await startServer(new MockFile(), false).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
