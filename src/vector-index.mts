@@ -70,7 +70,6 @@ export class Layer {
   ): Promise<Layer> {
     const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
     // A bit ugly but don't want to write extra metadata for Layer
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
     const maxEdges = Math.round((bucketList.getElementSize() - Layer.nodeDataSize) / Layer.edgeSize);
     return new Layer(file, bucketList, maxEdges);
   }
@@ -148,7 +147,6 @@ export class Layer {
 
   private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
     const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
     return bytesToEmbedding(embeddingBytes);
   }
 
