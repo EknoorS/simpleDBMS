@@ -37,7 +37,7 @@ export interface VectorIndex {
 export type Node = VirtualAddress;
 
 // dataPointer is either pointer to lower layer, or pointer to document data
-type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress };
+export type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress };
 
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
@@ -110,10 +110,16 @@ export class Layer {
   }
 
   /**
+   * Adds node to the graph with given neighbors, checks all the neighbors and adds a connection back to this node,
+   * if neighbor already has maxEdges neighbors then the furthest one gets deleted and this one gets added anyways.
+   *
    * @param nodeData The data to save in the node
-   * @param neighbors The neighbors of the node
+   * @param neighbors The neighbors of the node, must be max maxEdges in size
    */
   public async addNode(nodeData: NodeData, neighbors: Node[]): Promise<Node> {
+    if (neighbors.length > this.maxEdges) {
+      throw new Error(`Neighbors can be max ${this.maxEdges} in length`);
+    }
     const nodeAsBytes = Buffer.alloc(this.nodeSize);
     nodeAsBytes.writeDoubleLE(nodeData.embeddingPointer, Layer.embeddingPointerOffset);
     nodeAsBytes.writeDoubleLE(nodeData.dataPointer, Layer.dataPointerOffset);
@@ -124,12 +130,12 @@ export class Layer {
 
     for (let i = 0; i < neighbors.length; i++) {
       const neighborsToKeep = await this.selectNeighbors(neighbors[i], this.maxEdges - 1);
-      const newEdges = Buffer.alloc(neighborsToKeep.length + 8);
-      for (let j = 0; i < neighborsToKeep.length; j++) {
+      const newEdges = Buffer.alloc(neighborsToKeep.length * 8 + 8);
+      for (let j = 0; j < neighborsToKeep.length; j++) {
         newEdges.writeDoubleLE(neighborsToKeep[j], j * 8);
       }
       newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
-      this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
+      await this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
   }
