@@ -59,7 +59,7 @@ export class Layer {
 
   public static create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Layer {
     const elementSizeinBytes = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
-    const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes); // TODO how many?
+    const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes, 32); // TODO how many?
     return new Layer(file, bucketList, maxEdges);
   }
 

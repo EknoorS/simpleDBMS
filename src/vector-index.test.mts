@@ -23,7 +23,7 @@ async function fillLayer(
   const embeddings = new Array<Embedding>();
   const nodesData = new Array<NodeData>();
   const nodes = new Array<Node>();
-  const embeddingAddress = await blockFile.alloc(1024);
+  const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
   const embeddingLength = EMBEDDING_DIM * 4;
   for (let i = 0; i < amountEmbeddings; i++) {
     const embedding = Buffer.alloc(EMBEDDING_DIM * 4) as Embedding;
