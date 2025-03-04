@@ -106,8 +106,10 @@ export class Layer {
     const neighborsDistance = new Array<number>(neighbors.length);
     for (let i = 0; i < neighbors.length; i++) {
       const neighborEmbedding = await this.getEmbedding(await this.getEmbeddingPointer(neighbors[i]));
+      // console.log(neighborEmbedding);
       neighborsDistance[i] = Layer.calculateCosineSimilarity(nodeEmbedding, neighborEmbedding);
     }
+    // console.log(neighborsDistance);
     const closestIndices = Layer.kLargestIndices(neighborsDistance, amount);
     const res = Array.from({ length: amount }, (_, i) => neighbors[closestIndices[i]]);
     return res;

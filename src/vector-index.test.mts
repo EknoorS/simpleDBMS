@@ -5,7 +5,14 @@ import { describe, expect, test } from 'vitest';
 import { Layer, type NodeData, type Node } from './vector-index.mjs';
 import { MockFile } from './file.mjs';
 import { PageTableFile } from './freeblockfile.mjs';
-import { embed1, EMBEDDING_DIM, embeddingToBytes, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
+import {
+  bytesToEmbedding,
+  embed1,
+  EMBEDDING_DIM,
+  embeddingToBytes,
+  makeRawDBChunk,
+  type Embedding,
+} from './ollama-api.mjs';
 
 describe('Layer', () => {
   test('creating a layer', async () => {
@@ -62,11 +69,15 @@ describe('Layer', () => {
       embedding[i + 1] = 1 / Math.sqrt(2);
       embeddings.push(embedding);
       await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+      const test = await blockFile.read(embeddingAddress + i * embeddingLength, EMBEDDING_DIM * 4);
+      console.log(bytesToEmbedding(test));
       nodesData.push({ embeddingPointer: embeddingAddress + i * embeddingLength, dataPointer: 0 });
-      nodes.push(await layer.addNode(nodesData[i], nodes.slice(0, 3)));
+      nodes.push(await layer.addNode(nodesData[i], nodes.slice(i - 3, i)));
     }
     expect(embeddingLength).toEqual(embeddingToBytes(embeddings[0]).length);
 
+    // console.log(nodes);
+    // console.log(await layer.getNeighbors(nodes[amountEmbeddings - 1]));
     const closestLast = await layer.selectNeighbors(nodes[amountEmbeddings - 1], 1);
     // second to last neighbor should be the closest
     expect([nodes[amountEmbeddings - 2]]).toEqual(closestLast);
