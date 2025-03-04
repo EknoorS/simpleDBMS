@@ -16,7 +16,7 @@ import {
   handleCollectionClick,
   switchPage,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments, setPageDivDefault } from './html-util.mjs';
+import { activateCollection, getFieldNamesFromDocuments, setPageDivDefault, spamDocuments } from './html-util.mjs';
 import { signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 export const PAGE_SIZE = 10;
@@ -129,6 +129,15 @@ async function main() {
         handleCollectionClick(documents, fields);
       }
     })();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey && event.key === 'd') {
+      event.preventDefault();
+      void (async () => {
+        await spamDocuments();
+      })();
+    }
   });
 }
 main().catch(console.error);

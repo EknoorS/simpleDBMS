@@ -3,7 +3,9 @@
 // @date 2024-12-2
 
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField } from './fetchers.mjs';
+import { fetchChangeField, fetchAddField, fetchPage, fetchAddDocument } from './fetchers.mjs';
+import { handleCollectionClick } from './html-populators.mjs';
+import { PAGE_SIZE } from './script.js';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -431,4 +433,48 @@ export function setPageDivFilter(fieldName: string, startValue: string, endValue
   pageDiv.removeAttribute('sort-order');
   pageDiv.setAttribute('start-value', startValue);
   pageDiv.setAttribute('end-value', endValue);
+}
+
+/**
+ * Function makes a bunch of documents so that you dont have to do it.
+ */
+export async function spamDocuments(): Promise<void> {
+  const colName = getActiveCollectionName();
+  if (colName !== '') {
+    const temp = await fetchPage(colName, `\uFFFF`, 1, true, false);
+    if (temp) {
+      let newId: number;
+      if (temp.length < 1) {
+        newId = 'a'.charCodeAt(0);
+      } else {
+        const lastDoc = temp[0];
+        const id = getIdValueOfDocument(lastDoc);
+        if (typeof id === 'number' || typeof id === 'boolean') {
+          newId = 'a'.charCodeAt(0);
+        } else {
+          newId = id.charCodeAt(0) + 1;
+        }
+      }
+      for (let i = 0; i < 26; i++) {
+        const code = newId + i;
+        if (code > 122) {
+          break;
+        }
+        await fetchAddDocument(
+          [
+            { name: 'id', value: String.fromCharCode(code) },
+            { name: 'field', value: Math.floor(Math.random() * 19 + 1) },
+          ],
+          colName,
+        );
+      }
+      setPageDivDefault();
+      const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        handleCollectionClick(documents, fields);
+      }
+      signalChange();
+    }
+  }
 }

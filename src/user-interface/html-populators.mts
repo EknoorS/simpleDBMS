@@ -630,6 +630,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   popupBody.innerHTML = '';
   const documentId = getIdValueOfDocument(doc);
   const deletedFields = new Array<string>();
+  const setOfFieldNames = new Set<string>();
 
   doc.forEach((field) => {
     if (field.name !== 'id') {
@@ -657,17 +658,20 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       });
       editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput));
       popupBody.appendChild(editField);
+      setOfFieldNames.add(field.name);
     }
   });
 
   const addFieldButton = document.createElement('button');
   addFieldButton.classList.add('popup-button');
   addFieldButton.textContent = 'Add New Field';
-  addFieldButton.addEventListener('mousedown', () => {
+
+  function addField(name = '') {
     const addField = document.createElement('div');
     addField.classList.add('add-field');
     const fieldNameInput = document.createElement('input');
     fieldNameInput.type = 'text';
+    fieldNameInput.value = name;
     fieldNameInput.placeholder = 'enter field name';
     fieldNameInput.classList.add('add-field-name-input-box');
     fieldNameInput.name = 'add-field-name-input-box';
@@ -686,8 +690,17 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
     addField.appendChild(fieldValueInput);
     addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
-  });
+  }
+
+  addFieldButton.addEventListener('mousedown', () => addField());
   popupBody.appendChild(addFieldButton);
+
+  getVisibleFields().forEach((v) => {
+    if (v !== 'id' && !setOfFieldNames.has(v)) {
+      addField(v);
+      setOfFieldNames.add(v);
+    }
+  });
 
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
   applyChangesButton.classList.add('popup-button');
