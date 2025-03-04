@@ -86,4 +86,32 @@ describe('Layer', () => {
     // first and third neighbors should be the closest
     expect([nodes[0], nodes[2]]).toEqual(neighborsSecond);
   });
+  test('save and load test', async () => {
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile);
+    const layer = Layer.create(blockFile, 0, 3);
+    const embeddings = new Array<Embedding>();
+    const nodesData = new Array<NodeData>();
+    const nodes = new Array<Node>();
+    const amountEmbeddings = 6;
+    const embeddingAddress = await blockFile.alloc(4096);
+    const embeddingLength = EMBEDDING_DIM * 4;
+    for (let i = 0; i < amountEmbeddings; i++) {
+      const embedding = new Float32Array(EMBEDDING_DIM) as Embedding;
+      embedding[i] = 1 / Math.sqrt(2);
+      embedding[i + 1] = 1 / Math.sqrt(2);
+      embeddings.push(embedding);
+      await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+      nodesData.push({ embeddingPointer: embeddingAddress + i * embeddingLength, dataPointer: 0 });
+      nodes.push(await layer.addNode(nodesData[i], nodes.slice(i - 3, i)));
+    }
+    expect(embeddingLength).toEqual(embeddingToBytes(embeddings[0]).length);
+    const firstNeighbors = await layer.getNeighbors(nodes[0]);
+
+    await layer.save();
+
+    const loadedLayer = await Layer.load(blockFile, 0);
+    expect(await loadedLayer.getNeighbors(nodes[0])).toEqual(firstNeighbors);
+  });
 });
