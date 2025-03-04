@@ -176,7 +176,7 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
-export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean };
+export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean; emptyCollection: boolean };
 
 export async function startServer(
   databaseFile: File,
@@ -856,7 +856,25 @@ export async function startServer(
     const sortOrder = body.sortOrder;
     try {
       const result = await paginate(db, colName, sortOrder, startId, amount, inclusive);
-      if (result[0]) {
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
         const documents = [];
         for (const element of result) {
           const doc = documentToArrayFields(element);
@@ -867,14 +885,7 @@ export async function startServer(
           succesful: true,
           message: `Page retrieved`,
           lastPage: false,
-        };
-        res.json(response);
-      } else {
-        const response: pageResponse = {
-          result: undefined,
-          succesful: true,
-          message: `Last page`,
-          lastPage: true,
+          emptyCollection: false,
         };
         res.json(response);
       }
@@ -906,7 +917,25 @@ export async function startServer(
         amount,
         inclusive,
       );
-      if (result[0]) {
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
         const documents = [];
         for (const element of result) {
           const doc = documentToArrayFields(element);
@@ -917,14 +946,7 @@ export async function startServer(
           succesful: true,
           message: `Page retrieved`,
           lastPage: false,
-        };
-        res.json(response);
-      } else {
-        const response: pageResponse = {
-          result: undefined,
-          succesful: true,
-          message: `Last page`,
-          lastPage: true,
+          emptyCollection: false,
         };
         res.json(response);
       }
@@ -960,7 +982,25 @@ export async function startServer(
         amount,
         inclusive,
       );
-      if (result[0]) {
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
         const documents = [];
         for (const element of result) {
           const doc = documentToArrayFields(element);
@@ -971,14 +1011,7 @@ export async function startServer(
           succesful: true,
           message: `Page retrieved`,
           lastPage: false,
-        };
-        res.json(response);
-      } else {
-        const response: pageResponse = {
-          result: undefined,
-          succesful: true,
-          message: `Last page`,
-          lastPage: true,
+          emptyCollection: false,
         };
         res.json(response);
       }

@@ -321,16 +321,14 @@ export function populateHeaderWithFields(fields: Array<string>) {
  *
  * @param documents this is the array of documents
  *  */
-export function populateDocuments(documents: Array<Array<Field>> | void): void {
+export function populateDocuments(documents: Array<Array<Field>>): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   documentList.innerHTML = '';
   addDocumentDiv.innerHTML = '';
-  if (documents) {
-    documents.forEach((doc) => {
-      populateDocument(documentList, doc);
-    });
-  }
+  documents.forEach((doc) => {
+    populateDocument(documentList, doc);
+  });
   const addDoc = document.createElement('button');
   addDoc.textContent = 'Add document...';
   addDoc.addEventListener('mousedown', () => {
@@ -978,7 +976,7 @@ export function populateAddDocument(): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>> | void, fields: string[]): void {
+export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
   populateFields(fields);
   updateView(documents);
 }
@@ -1072,13 +1070,12 @@ export async function handleSortClick() {
   }
   setPageDivSort(fieldName, AD);
   const docs = await fetchSortedPage(colName, fieldName, startId, startValue, PAGE_SIZE, true, sortOrder);
-  let fields = new Array<string>();
   if (docs) {
-    fields = getFieldNamesFromDocuments(docs);
+    const fields = getFieldNamesFromDocuments(docs);
+    populateFields(fields);
+    populateDocuments(docs);
+    populateHeader();
   }
-  populateFields(fields);
-  populateDocuments(docs);
-  populateHeader();
 }
 
 /**
@@ -1211,7 +1208,7 @@ export async function handleGroupClick() {
  * @param currentCollectionDocs the documents of the current collection
  * @param pageNumber the number of the page
  *  */
-export function updateView(currentCollectionDocs: Array<Array<Field>> | void): void {
+export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
   populateHeader();
   populateDocuments(currentCollectionDocs);
 }

@@ -124,11 +124,10 @@ async function main() {
       const colName = getSelectedCollectionName();
       activateCollection(colName);
       const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);
-      let fields = new Array<string>();
       if (documents) {
-        fields = getFieldNamesFromDocuments(documents);
+        const fields = getFieldNamesFromDocuments(documents);
+        handleCollectionClick(documents, fields);
       }
-      handleCollectionClick(documents, fields);
     })();
   });
 }

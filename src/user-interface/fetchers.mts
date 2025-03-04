@@ -513,6 +513,8 @@ export async function fetchPage(
   if (result) {
     if (!result.succesful) {
       AlertUser('Message', result.message);
+    } else if (result.emptyCollection) {
+      return [];
     } else if (!result.lastPage) {
       return result.result;
     }
@@ -558,6 +560,8 @@ export async function fetchSortedPage(
   if (result) {
     if (!result.succesful) {
       AlertUser('Message', result.message);
+    } else if (result.emptyCollection) {
+      return [];
     } else if (!result.lastPage) {
       return result.result;
     }
@@ -609,6 +613,8 @@ export async function fetchFilteredPage(
   if (result) {
     if (!result.succesful) {
       AlertUser('Message', result.message);
+    } else if (result.emptyCollection) {
+      return [];
     } else if (!result.lastPage) {
       return result.result;
     }
