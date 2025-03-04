@@ -1,5 +1,5 @@
-// @author: Rik Robben
-// @date: 2025-2-25
+// @author: Rik Robben, Ilias Deschuyter
+// @date: 2025-3-4
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
@@ -25,7 +25,11 @@ export interface VectorIndex {
    * @param k The amount of nearest neighbors to return
    * @returns Array of k virtualaddresses of the (approximate) nearest documents, and the cosine distance to these document embeddings
    */
-  getNearestNeighbors(embedding: Embedding, k: number): Promise<[documents: VirtualAddress[], distance: number[]]>;
+  getNearestNeighbors(
+    embedding: Embedding,
+    k: number,
+    n: number,
+  ): Promise<[documents: VirtualAddress[], distance: number[]]>;
 
   /**
    * Saves the index (the add function also modifies the file)
@@ -66,6 +70,7 @@ export class Layer {
   ): Promise<Layer> {
     const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
     // A bit ugly but don't want to write extra metadata for Layer
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
     const maxEdges = Math.round((bucketList.getElementSize() - Layer.nodeDataSize) / Layer.edgeSize);
     return new Layer(file, bucketList, maxEdges);
   }
@@ -129,7 +134,7 @@ export class Layer {
         newEdges.writeDoubleLE(neighborsToKeep[j], j * 8);
       }
       newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
-      this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
+      await this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
   }
@@ -143,10 +148,11 @@ export class Layer {
 
   private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
     const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
     return bytesToEmbedding(embeddingBytes);
   }
 
-  private async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
+  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
     const nodeBytes = await this.file.read(node, this.nodeSize);
     const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
     const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
@@ -186,19 +192,162 @@ export class Layer {
 }
 
 export class HNSWIndex implements VectorIndex {
-  private constructor(file: BlockFile, address: VirtualAddress) {
+  private layers: Layer[];
+
+  private constructor(_file: BlockFile, _address: VirtualAddress) {
     throw new Error('Method not implemented.');
   }
 
-  async insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async insert(_embedding: VirtualAddress, _document: VirtualAddress): Promise<void> {
     throw new Error('Method not implemented.');
   }
+
+  ////
+
+  /**
+   * @param queryVector vector to find the approx. nearest neighbor vectors of
+   * @param k amount of vectors to return
+   * @param n amount of intermediate vectors to find (algorithm parameter) (>=k)
+   * @returns approx. of k nearest nodes to queryVector in HNSWIndex and their corresponding cosine distances to queryVector
+   */
   async getNearestNeighbors(
-    embedding: Embedding,
+    queryVector: Embedding,
     k: number,
+    n: number,
   ): Promise<[documents: VirtualAddress[], distance: number[]]> {
+    let currentNearest: Set<Node> = new Set();
+    let entryPoint: Node = 0; //TO DO: GET ENTRY POINT
+    let L: number = this.layers.length - 1;
+    let cosine = 0;
+    let cosineStoreN = -2;
+    for (; L > 0; L--) {
+      currentNearest = await this.searchLayer(queryVector, entryPoint, 1, this.layers[L]);
+      for (const n of currentNearest) {
+        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+        if (cosine > cosineStoreN) {
+          cosineStoreN = cosine;
+          entryPoint = n;
+        }
+      }
+    }
+    currentNearest = await this.searchLayer(queryVector, entryPoint, n, this.layers[0]);
+
+    const neighborArray = Array.from(currentNearest);
+
+    const scoredNeighbors = await Promise.all(
+      neighborArray.map(async (node) => {
+        const embedding = await this.readEmbedding(node);
+        const sim = this.calculateCosineSimilarity(queryVector, embedding);
+        return { node, sim };
+      }),
+    );
+
+    scoredNeighbors.sort((a, b) => b.sim - a.sim);
+
+    const topK = scoredNeighbors.slice(0, k);
+
+    const documents: VirtualAddress[] = await Promise.all(
+      topK.map(async ({ node }) => {
+        const info = await this.layers[0].getNodeInfo(node);
+        return info[0].dataPointer;
+      }),
+    );
+
+    const distances: number[] = topK.map(({ sim }) => 1 - sim);
+
+    return [documents, distances];
+  }
+
+  /**
+   * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
+   * @param enterPoint node to start searching in the layer
+   * @param k amount of nodes to return
+   * @param layer the layer to search in
+   * @returns approx. of k nearest nodes to queryVector in layer
+   */
+  async searchLayer(queryVector: Embedding, enterPoint: Node, k: number, layer: Layer): Promise<Set<Node>> {
+    const visitedElements: Set<Node> = new Set([enterPoint]);
+    const candidates: Set<Node> = new Set([enterPoint]);
+    const currentNearest: Set<Node> = new Set([enterPoint]);
+    let nearestElementC; //Nearest element in candidates
+    let furthestElementN; //Furthest element in currentNearest
+    let cosine = 0;
+    let cosineStoreC = -2;
+    let cosineStoreN = 2;
+    while (candidates.size !== 0) {
+      //Nearest element in candidates
+      for (const c of candidates) {
+        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(c));
+        if (cosine > cosineStoreC) {
+          cosineStoreC = cosine;
+          nearestElementC = c;
+        }
+      }
+      //Furthest element in currentNearest
+      for (const n of currentNearest) {
+        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+        if (cosine < cosineStoreN) {
+          cosineStoreN = cosine;
+        }
+      }
+      if (cosineStoreC > cosineStoreN) {
+        break;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+      for (const e of await layer.getNeighbors(nearestElementC!)) {
+        if (!visitedElements.has(e)) {
+          visitedElements.add(e);
+          //Furthest element in currentNearest
+          for (const n of currentNearest) {
+            cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+            if (cosine < cosineStoreN) {
+              cosineStoreN = cosine;
+              furthestElementN = n;
+            }
+          }
+          cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(e));
+          if (cosine < cosineStoreN || currentNearest.size < k) {
+            candidates.add(e);
+            currentNearest.add(e);
+            if (currentNearest.size > k) {
+              // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+              currentNearest.delete(furthestElementN!);
+            }
+          }
+        }
+      }
+    }
+    return currentNearest;
+  }
+
+  /**
+   * @param embedding1 First embedding
+   * @param embedding2 Second embedding
+   * @returns Cosine similarity
+   */
+  public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    let cosine = 0;
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      cosine += embedding1[i] * embedding2[i];
+    }
+    return cosine;
+  }
+
+  /**
+   * Reads the embedding associated with a give node
+   *
+   * @param node node to read the embedding of
+   * @returns embedding associated with node
+   */
+  // eslint-disable-next-line @typescript-eslint/require-await
+  private async readEmbedding(_node: Node): Promise<Embedding> {
     throw new Error('Method not implemented.');
   }
+
+  ////
+
+  // eslint-disable-next-line @typescript-eslint/require-await
   async save(): Promise<void> {
     throw new Error('Method not implemented.');
   }
@@ -211,9 +360,9 @@ export class HNSWIndex implements VectorIndex {
    * @param approxAmount Approximate amount of embeddings that will be in the index (needed for HNSW layer amount)
    */
   public static create(
-    file: BlockFile,
-    address: VirtualAddress | undefined,
-    approxAmount: number,
+    _file: BlockFile,
+    _address: VirtualAddress | undefined,
+    _approxAmount: number,
   ): Promise<VectorIndex> {
     throw new Error('Method not implemented.');
   }
@@ -224,11 +373,7 @@ export class HNSWIndex implements VectorIndex {
    * @param file File where the index is stored
    * @param address Address of the index zero block
    */
-  public static load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {
-    throw new Error('Method not implemented.');
-  }
-
-  private async readEmbedding(address: VirtualAddress): Promise<Embedding> {
+  public static load(_file: BlockFile, _address: VirtualAddress): Promise<VectorIndex> {
     throw new Error('Method not implemented.');
   }
 }

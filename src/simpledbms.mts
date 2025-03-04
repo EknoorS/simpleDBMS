@@ -6,7 +6,7 @@ import { BTree } from './btree.mjs';
 import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import type { Embedding } from './ollama-api.mjs';
+import { type Embedding } from './ollama-api.mjs';
 
 /**
  * Type for values of Field objects
@@ -784,7 +784,7 @@ export class Database {
    * @param collectionName Collection of document to add embedding for
    * @param embedding The embedding
    */
-  public async addEmbedding(documentId: Value, collectionName: string, embedding: Embedding): Promise<void> {}
+  public async addEmbedding(_documentId: Value, _collectionName: string, _embedding: Embedding): Promise<void> {}
 
   /**
    * Changes embedding of document, if document is too large adds multiple embeddings
@@ -793,7 +793,7 @@ export class Database {
    * @param collectionName Collection of document to add embedding for
    * @param embedding The embedding
    */
-  public async changeEmbedding(documentId: Value, collectionName: string, embedding: Embedding): Promise<void> {}
+  public async changeEmbedding(_documentId: Value, _collectionName: string, _embedding: Embedding): Promise<void> {}
 
   /**
    * Returns an embedding or undefined if the document doesn't have an embedding
@@ -801,18 +801,9 @@ export class Database {
    * @param documentId Id of document to get embedding for
    * @param collectionName Collection of document
    */
-  public async getEmbedding(documentId: Value, collectionName: string): Promise<Embedding | undefined> {
+  // eslint-disable-next-line @typescript-eslint/require-await
+  public async getEmbedding(_documentId: Value, _collectionName: string): Promise<Embedding | undefined> {
     return undefined;
-  }
-
-  /**
-   *
-   * @param embedding1 First embedding
-   * @param embedding2 Second embedding
-   * @returns Cosine similarity
-   */
-  public async calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): Promise<number> {
-    return 0;
   }
 }
 

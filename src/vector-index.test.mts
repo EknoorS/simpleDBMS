@@ -1,11 +1,8 @@
 // @author Rik Robben
 // @date 2025-03-04
 
-import { describe, expect, test } from 'vitest';
-import { Layer } from './vector-index.mjs';
+import { describe, test } from 'vitest';
 
 describe('Layer', () => {
-  test('creating a layer', async () => {
-    Layer;
-  });
+  test('creating a layer', async () => {});
 });
