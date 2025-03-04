@@ -1047,7 +1047,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
-    console.log('COWABUNGA', serverResponse.result);
     expect(serverResponse.result?.length).toBe(2); // Finds both cities
   });
 });
