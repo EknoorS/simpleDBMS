@@ -1,5 +1,5 @@
 // @author: Rik Robben
-// @date: 2025-2-22
+// @date: 2025-2-25
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
@@ -42,7 +42,7 @@ type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress 
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
-class Layer {
+export class Layer {
   private static nodeDataSize = 16;
   private static edgeSize = 8;
   private static embeddingPointerOffset = 0;
@@ -51,13 +51,6 @@ class Layer {
   private bucketList: LinkedBucketList;
   private maxEdges: number;
   private nodeSize: number;
-
-  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
-    this.file = file;
-    this.bucketList = bucketList;
-    this.maxEdges = maxEdges;
-    this.nodeSize = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
-  }
 
   public static create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Layer {
     const elementSizeinBytes = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
@@ -94,42 +87,8 @@ class Layer {
     return info[1];
   }
 
-  private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
-    const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
-    return bytesToEmbedding(embeddingBytes);
-  }
-
-  private async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
-    const nodeBytes = await this.file.read(node, this.nodeSize);
-    const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
-    const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
-    const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
-    const neighbors = new Array<Node>();
-    for (let i = 0; i < this.maxEdges; i++) {
-      const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
-      if (neighbor !== 0) {
-        neighbors.push(neighbor);
-      }
-    }
-    return [nodeData, neighbors];
-  }
-
-  private async getEmbeddingPointer(node: Node): Promise<VirtualAddress> {
-    const embeddingPointerBytes = await this.file.read(node + Layer.embeddingPointerOffset, 8);
-    const embeddingPointer = embeddingPointerBytes.readDoubleLE(0);
-    return embeddingPointer;
-  }
-
-  private static kLargestIndices(arr: number[], k: number): number[] {
-    return arr
-      .map((value, index) => ({ value, index })) // Pair values with indices
-      .sort((a, b) => b.value - a.value) // Sort by value descending
-      .slice(0, k) // Take the top k elements
-      .map(({ index }) => index); // Extract indices
-  }
-
   /**
-   * Selects the amount closest neighbors to the node, if the node doesn't have amount neighbors it returns all the layers
+   * Selects the amount closest neighbors to the node, if the node doesn't have amount neighbors it returns all the neighbors
    *
    * @param node Node to select neighbors for
    * @param amount Amount of neighbors to select
@@ -173,6 +132,47 @@ class Layer {
       this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
+  }
+
+  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
+    this.file = file;
+    this.bucketList = bucketList;
+    this.maxEdges = maxEdges;
+    this.nodeSize = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
+  }
+
+  private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
+    const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
+    return bytesToEmbedding(embeddingBytes);
+  }
+
+  private async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
+    const nodeBytes = await this.file.read(node, this.nodeSize);
+    const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
+    const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
+    const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+    const neighbors = new Array<Node>();
+    for (let i = 0; i < this.maxEdges; i++) {
+      const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
+      if (neighbor !== 0) {
+        neighbors.push(neighbor);
+      }
+    }
+    return [nodeData, neighbors];
+  }
+
+  private async getEmbeddingPointer(node: Node): Promise<VirtualAddress> {
+    const embeddingPointerBytes = await this.file.read(node + Layer.embeddingPointerOffset, 8);
+    const embeddingPointer = embeddingPointerBytes.readDoubleLE(0);
+    return embeddingPointer;
+  }
+
+  private static kLargestIndices(arr: number[], k: number): number[] {
+    return arr
+      .map((value, index) => ({ value, index })) // Pair values with indices
+      .sort((a, b) => b.value - a.value) // Sort by value descending
+      .slice(0, k) // Take the top k elements
+      .map(({ index }) => index); // Extract indices
   }
 
   /**
