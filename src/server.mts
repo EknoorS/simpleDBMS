@@ -159,7 +159,11 @@ export type auths = { write: boolean; read: boolean; admin: boolean };
 export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
 
-export async function startServer(databaseFile: File, wait = true): Promise<[() => void, Promise<void>]> {
+export async function startServer(
+  databaseFile: File,
+  wait = true,
+  silent = false,
+): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
@@ -172,7 +176,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    * SETUP WEBPAGE BENEATH
    */
   const server = app.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}`);
+    if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
 
   const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
@@ -868,38 +872,39 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   });
 
   // Cleanup logic
-  const cleanup = async () => {
-    console.log('Cleaning up...');
+  let cleanedUp = false;
+  async function cleanup(forced = false) {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    process.removeListener('SIGINT', onInt); // Don't clean up twice.
+    process.removeListener('SIGTERM', onInt);
+    if (!silent) console.log('Cleaning up...');
     if (databaseFile) {
       try {
-        await databaseFile.close();
-        console.log('File closed');
+        await databaseFile.close(!silent && !forced);
+        if (!silent) console.log('File closed');
       } catch (err) {
         console.error('Error closing file:', err);
       }
     }
     server.close(() => {
-      console.log('Server closed');
+      if (!silent) console.log('Server closed');
       if (process.env['NODE_ENV'] !== 'test') {
         process.exit(0); // Only exit in non-test environments
       }
     });
-  };
+  }
 
   // Cleanup logic
-  process.on('SIGINT', () => {
-    cleanup().catch((err) => {
+  function onInt() {
+    cleanup(true).catch((err) => {
       console.error('Error during cleanup:', err);
       process.exit(1); // Exit with error code
     });
-  });
+  }
+  process.on('SIGINT', onInt);
 
-  process.on('SIGTERM', () => {
-    cleanup().catch((err) => {
-      console.error('Error during cleanup:', err);
-      process.exit(1);
-    });
-  });
+  process.on('SIGTERM', onInt);
 
   if (wait) {
     await finishP;
