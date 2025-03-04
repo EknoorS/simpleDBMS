@@ -108,4 +108,8 @@ export class LinkedBucketList {
     }
     this.firstBucketAddress = 0;
   }
+
+  public getElementSize(): number {
+    return this.elementSize;
+  }
 }

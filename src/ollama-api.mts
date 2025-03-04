@@ -3,6 +3,7 @@
 
 import ollama from 'ollama';
 import type { Branded } from './utils.mjs';
+import type { ByteString } from './bytestring.mjs';
 
 export const DEFAULT_EMBEDDING_DIM = 768; // nomic-embed-text does 768
 export const EMBEDDING_DIM = 256; // Choose one of: 64, 128, 256, 512, 768
@@ -24,6 +25,16 @@ export function makeRawDBChunk(emb: Embedding768n): Embedding {
   }
   return ans as Embedding;
 }
+
+export function embeddingToBytes(emb: Embedding): ByteString {
+  return new Uint8Array(emb.buffer) as Buffer as ByteString;
+}
+
+export function bytesToEmbedding(buf: ByteString): Embedding {
+  const ans = new Float32Array((buf as Buffer).buffer);
+  return ans as Embedding;
+}
+
 export type Embedding768n = Branded<number[], 'ModelEmbedding'>;
 async function embedoll(input: string[]): Promise<Embedding768n[]> {
   const response = await ollama.embed({ model: MODEL, input: input });

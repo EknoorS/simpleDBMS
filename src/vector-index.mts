@@ -1,10 +1,10 @@
 // @author: Rik Robben, Ilias Deschuyter
-// @date: 2025-2-25
+// @date: 2025-3-4
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
-import type { LinkedBucketList } from './linked-bucket-list.mjs';
-import { EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
+import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { bytesToEmbedding, EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 
 /**
  * Interface for vector search index
@@ -19,13 +19,17 @@ export interface VectorIndex {
   insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void>;
 
   /**
-   * Returns (approximately) the k nearest neigbors to the embedding using cosine distance
+   * Returns (approximately) the k nearest neighbors to the embedding using cosine distance
    *
    * @param embedding The embedding to search on
    * @param k The amount of nearest neighbors to return
    * @returns Array of k virtualaddresses of the (approximate) nearest documents, and the cosine distance to these document embeddings
    */
-  getNearestNeighbors(embedding: Embedding, k: number): Promise<[documents: VirtualAddress[], distance: number[]]>;
+  getNearestNeighbors(
+    embedding: Embedding,
+    k: number,
+    n: number,
+  ): Promise<[documents: VirtualAddress[], distance: number[]]>;
 
   /**
    * Saves the index (the add function also modifies the file)
@@ -33,23 +37,29 @@ export interface VectorIndex {
   save(): Promise<void>;
 }
 
+// node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
+
+// dataPointer is either pointer to lower layer, or pointer to document data
+type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress };
 
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
-class Layer {
+export class Layer {
+  private static nodeDataSize = 16;
+  private static edgeSize = 8;
+  private static embeddingPointerOffset = 0;
+  private static dataPointerOffset = 0;
   private file: BlockFile;
   private bucketList: LinkedBucketList;
   private maxEdges: number;
+  private nodeSize: number;
 
-  private constructor(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number) {
-    this.file = file;
-    this.maxEdges = maxEdges;
-  }
-
-  public static async create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Promise<Graph> {
-    throw new Error('Method not implemented.');
+  public static create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Layer {
+    const elementSizeinBytes = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
+    const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes);
+    return new Layer(file, bucketList, maxEdges);
   }
 
   public static async load(
@@ -57,24 +67,127 @@ class Layer {
     address: VirtualAddress | undefined,
     buf?: ByteString,
     startInBuffer = 0,
-  ): Promise<Graph> {
-    throw new Error('Method not implemented.');
+  ): Promise<Layer> {
+    const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
+    // A bit ugly but don't want to write extra metadata for Layer
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+    const maxEdges = Math.round((bucketList.getElementSize() - Layer.nodeDataSize) / Layer.edgeSize);
+    return new Layer(file, bucketList, maxEdges);
   }
 
-  public async save(): Promise<void> {
-    throw new Error('Method not implemented.');
+  public save(): Promise<void> {
+    return this.bucketList.save();
   }
 
-  public async clear(): Promise<void> {
-    throw new Error('Method not implemented.');
+  public clear(): Promise<void> {
+    return this.bucketList.clear();
   }
 
+  /**
+   * @param node The node to get the neighbors for
+   * @returns The neighbors of the node (max maxEdges in size)
+   */
   public async getNeighbors(node: Node): Promise<Node[]> {
-    throw new Error('Method not implemented.');
+    const info = await this.getNodeInfo(node);
+    return info[1];
   }
 
-  public async addNode(nodeData: Node | VirtualAddress, neigbors: Node[]): Promise<void> {
-    throw new Error('Method not implemented.');
+  /**
+   * Selects the amount closest neighbors to the node, if the node doesn't have amount neighbors it returns all the neighbors
+   *
+   * @param node Node to select neighbors for
+   * @param amount Amount of neighbors to select
+   */
+  public async selectNeighbors(node: Node, amount: number): Promise<Node[]> {
+    const [nodeData, neighbors] = await this.getNodeInfo(node);
+    if (neighbors.length <= amount) {
+      return neighbors;
+    }
+    const nodeEmbedding = await this.getEmbedding(nodeData.embeddingPointer);
+    const neighborsDistance = new Array<number>(neighbors.length);
+    for (let i = 0; i < neighbors.length; i++) {
+      const neighborEmbedding = await this.getEmbedding(await this.getEmbeddingPointer(neighbors[i]));
+      neighborsDistance[i] = Layer.calculateCosineSimilarity(nodeEmbedding, neighborEmbedding);
+    }
+    const closestIndices = Layer.kLargestIndices(neighborsDistance, amount);
+    const res = Array.from({ length: amount }, (_, i) => neighbors[closestIndices[i]]);
+    return res;
+  }
+
+  /**
+   * @param nodeData The data to save in the node
+   * @param neighbors The neighbors of the node
+   */
+  public async addNode(nodeData: NodeData, neighbors: Node[]): Promise<Node> {
+    const nodeAsBytes = Buffer.alloc(this.nodeSize);
+    nodeAsBytes.writeDoubleLE(nodeData.embeddingPointer, Layer.embeddingPointerOffset);
+    nodeAsBytes.writeDoubleLE(nodeData.dataPointer, Layer.dataPointerOffset);
+    for (let i = 0; i < neighbors.length; i++) {
+      nodeAsBytes.writeDoubleLE(neighbors[i], Layer.nodeDataSize + i * Layer.edgeSize);
+    }
+    const [node, _] = await this.bucketList.insert(nodeAsBytes);
+
+    for (let i = 0; i < neighbors.length; i++) {
+      const neighborsToKeep = await this.selectNeighbors(neighbors[i], this.maxEdges - 1);
+      const newEdges = Buffer.alloc(neighborsToKeep.length + 8);
+      for (let j = 0; i < neighborsToKeep.length; j++) {
+        newEdges.writeDoubleLE(neighborsToKeep[j], j * 8);
+      }
+      newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
+      await this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
+    }
+    return node;
+  }
+
+  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
+    this.file = file;
+    this.bucketList = bucketList;
+    this.maxEdges = maxEdges;
+    this.nodeSize = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
+  }
+
+  private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
+    const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
+    return bytesToEmbedding(embeddingBytes);
+  }
+
+  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
+    const nodeBytes = await this.file.read(node, this.nodeSize);
+    const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
+    const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
+    const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+    const neighbors = new Array<Node>();
+    for (let i = 0; i < this.maxEdges; i++) {
+      const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
+      if (neighbor !== 0) {
+        neighbors.push(neighbor);
+      }
+    }
+    return [nodeData, neighbors];
+  }
+
+  private async getEmbeddingPointer(node: Node): Promise<VirtualAddress> {
+    const embeddingPointerBytes = await this.file.read(node + Layer.embeddingPointerOffset, 8);
+    const embeddingPointer = embeddingPointerBytes.readDoubleLE(0);
+    return embeddingPointer;
+  }
+
+  private static kLargestIndices(arr: number[], k: number): number[] {
+    return arr
+      .map((value, index) => ({ value, index })) // Pair values with indices
+      .sort((a, b) => b.value - a.value) // Sort by value descending
+      .slice(0, k) // Take the top k elements
+      .map(({ index }) => index); // Extract indices
+  }
+
+  /**
+   * @param embedding1 First embedding
+   * @param embedding2 Second embedding
+   * @returns Cosine similarity
+   */
+  private static calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    return embedding1.reduce((sum, val, i) => sum + val * embedding2[i], 0);
   }
 }
 
@@ -85,6 +198,7 @@ export class HNSWIndex implements VectorIndex {
     throw new Error('Method not implemented.');
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await
   async insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void> {
     throw new Error('Method not implemented.');
   }
@@ -133,7 +247,13 @@ export class HNSWIndex implements VectorIndex {
 
     const topK = scoredNeighbors.slice(0, k);
 
-    const documents: VirtualAddress[] = topK.map(({ node }) => layers[0].getNodeInfo(node)[0]);
+    const documents: VirtualAddress[] = await Promise.all(
+      topK.map(async ({ node }) => {
+        const info = await this.layers[0].getNodeInfo(node);
+        return info[0].dataPointer;
+      }),
+    );
+
     const distances: number[] = topK.map(({ sim }) => 1 - sim);
 
     return [documents, distances];
@@ -220,12 +340,14 @@ export class HNSWIndex implements VectorIndex {
    * @param node node to read the embedding of
    * @returns embedding associated with node
    */
+  // eslint-disable-next-line @typescript-eslint/require-await
   private async readEmbedding(node: Node): Promise<Embedding> {
     throw new Error('Method not implemented.');
   }
 
   ////
 
+  // eslint-disable-next-line @typescript-eslint/require-await
   async save(): Promise<void> {
     throw new Error('Method not implemented.');
   }
