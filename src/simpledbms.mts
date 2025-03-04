@@ -888,7 +888,7 @@ export class Database {
       collectionAddresses.linkedBucketListBytes,
     );
 
-    const embedding = makeRawDBChunk(await embed1(JSON.stringify(document)));
+    const embedding = makeRawDBChunk(await embed1(JSON.stringify([...document.document])));
     const address = await embeddingsBucketList.insert(embedding);
     document.embeddingAddress = address;
 
@@ -922,7 +922,7 @@ export class Database {
 
     await embeddingsBucketList.remove(document.embeddingAddress);
 
-    const embedding = makeRawDBChunk(await embed1(JSON.stringify(document)));
+    const embedding = makeRawDBChunk(await embed1(JSON.stringify([...document.document])));
     const address = await embeddingsBucketList.insert(embedding);
     document.embeddingAddress = address;
 
