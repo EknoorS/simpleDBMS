@@ -149,6 +149,12 @@ export async function deleteCollection(colName: string) {
   collectionSelector1.removeChild(collectionOption1);
   collectionSelector2.removeChild(collectionOption2);
   collectionSelector3.removeChild(collectionOption3);
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  nextDiv.innerHTML = '';
+  pageNumberDiv.innerHTML = '';
 }
 
 /**

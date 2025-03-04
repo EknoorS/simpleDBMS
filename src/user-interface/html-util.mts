@@ -440,41 +440,34 @@ export function setPageDivFilter(fieldName: string, startValue: string, endValue
  */
 export async function spamDocuments(): Promise<void> {
   const colName = getActiveCollectionName();
-  if (colName !== '') {
-    const temp = await fetchPage(colName, `\uFFFF`, 1, true, false);
-    if (temp) {
-      let newId: number;
-      if (temp.length < 1) {
-        newId = 'a'.charCodeAt(0);
-      } else {
-        const lastDoc = temp[0];
-        const id = getIdValueOfDocument(lastDoc);
-        if (typeof id === 'number' || typeof id === 'boolean') {
-          newId = 'a'.charCodeAt(0);
-        } else {
-          newId = id.charCodeAt(0) + 1;
-        }
-      }
-      for (let i = 0; i < 26; i++) {
-        const code = newId + i;
-        if (code > 122) {
+  const documents = await fetchPage(colName, false, 1, true, true);
+  if (documents && documents.length < 1) {
+    let id = 'aaa';
+    for (let i = 0; i < 1000; i++) {
+      if (id === 'zzz') break;
+      await fetchAddDocument(
+        [
+          { name: 'id', value: id },
+          { name: 'field', value: Math.floor(Math.random() * 100) },
+        ],
+        colName,
+      );
+      let index = 0;
+      let code = id.charCodeAt(id.length - index - 1);
+      while (index < id.length) {
+        if (code < 'z'.charCodeAt(0)) {
           break;
         }
-        await fetchAddDocument(
-          [
-            { name: 'id', value: String.fromCharCode(code) },
-            { name: 'field', value: Math.floor(Math.random() * 19 + 1) },
-          ],
-          colName,
-        );
+        id = id.slice(0, id.length - index - 1) + 'a' + id.slice(id.length - index);
+        index++;
+        code = id.charCodeAt(id.length - index - 1);
       }
-      setPageDivDefault();
-      const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);
-      if (documents) {
-        const fields = getFieldNamesFromDocuments(documents);
-        handleCollectionClick(documents, fields);
-      }
-      signalChange();
+      id = id.slice(0, id.length - index - 1) + String.fromCharCode(code + 1) + id.slice(id.length - index);
+    }
+    const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);
+    if (documents) {
+      const fields = getFieldNamesFromDocuments(documents);
+      handleCollectionClick(documents, fields);
     }
   }
 }
