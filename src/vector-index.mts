@@ -23,6 +23,7 @@ export interface VectorIndex {
    *
    * @param embedding The embedding to search on
    * @param k The amount of nearest neighbors to return
+   * @param n The amount of intermediate vectors to find (algorithm parameter) (>=k)
    * @returns Array of k virtualaddresses of the (approximate) nearest documents, and the cosine distance to these document embeddings
    */
   getNearestNeighbors(
@@ -132,14 +133,14 @@ export class Layer {
     }
     const [node, _] = await this.bucketList.insert(nodeAsBytes);
 
-    for (let i = 0; i < neighbors.length; i++) {
-      const neighborsToKeep = await this.selectNeighbors(neighbors[i], this.maxEdges - 1);
+    for (const neighbor of neighbors) {
+      const neighborsToKeep = await this.selectNeighbors(neighbor, this.maxEdges - 1);
       const newEdges = Buffer.alloc(neighborsToKeep.length * 8 + 8);
       for (let j = 0; j < neighborsToKeep.length; j++) {
         newEdges.writeDoubleLE(neighborsToKeep[j], j * 8);
       }
       newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
-      await this.file.write(neighbors[i] + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
+      await this.file.write(neighbor + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
   }
@@ -151,7 +152,7 @@ export class Layer {
     this.nodeSize = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
   }
 
-  private async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
+  public async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
     const embeddingBytes = await this.file.read(embeddingPointer, EMBEDDING_DIM * 4);
     return bytesToEmbedding(embeddingBytes);
   }
@@ -228,7 +229,10 @@ export class HNSWIndex implements VectorIndex {
     for (; L > 0; L--) {
       currentNearest = await this.searchLayer(queryVector, entryPoint, 1, this.layers[L]);
       for (const n of currentNearest) {
-        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+        cosine = this.calculateCosineSimilarity(
+          queryVector,
+          await this.layers[L].getEmbedding((await this.layers[L].getNodeInfo(n))[0].embeddingPointer),
+        );
         if (cosine > cosineStoreN) {
           cosineStoreN = cosine;
           entryPoint = n;
@@ -241,7 +245,9 @@ export class HNSWIndex implements VectorIndex {
 
     const scoredNeighbors = await Promise.all(
       neighborArray.map(async (node) => {
-        const embedding = await this.readEmbedding(node);
+        const embedding = await this.layers[L].getEmbedding(
+          (await this.layers[0].getNodeInfo(node))[0].embeddingPointer,
+        );
         const sim = this.calculateCosineSimilarity(queryVector, embedding);
         return { node, sim };
       }),
@@ -282,7 +288,10 @@ export class HNSWIndex implements VectorIndex {
     while (candidates.size !== 0) {
       //Nearest element in candidates
       for (const c of candidates) {
-        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(c));
+        cosine = this.calculateCosineSimilarity(
+          queryVector,
+          await layer.getEmbedding((await layer.getNodeInfo(c))[0].embeddingPointer),
+        );
         if (cosine > cosineStoreC) {
           cosineStoreC = cosine;
           nearestElementC = c;
@@ -290,7 +299,10 @@ export class HNSWIndex implements VectorIndex {
       }
       //Furthest element in currentNearest
       for (const n of currentNearest) {
-        cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+        cosine = this.calculateCosineSimilarity(
+          queryVector,
+          await layer.getEmbedding((await layer.getNodeInfo(n))[0].embeddingPointer),
+        );
         if (cosine < cosineStoreN) {
           cosineStoreN = cosine;
         }
@@ -304,13 +316,19 @@ export class HNSWIndex implements VectorIndex {
           visitedElements.add(e);
           //Furthest element in currentNearest
           for (const n of currentNearest) {
-            cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
+            cosine = this.calculateCosineSimilarity(
+              queryVector,
+              await layer.getEmbedding((await layer.getNodeInfo(n))[0].embeddingPointer),
+            );
             if (cosine < cosineStoreN) {
               cosineStoreN = cosine;
               furthestElementN = n;
             }
           }
-          cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(e));
+          cosine = this.calculateCosineSimilarity(
+            queryVector,
+            await layer.getEmbedding((await layer.getNodeInfo(e))[0].embeddingPointer),
+          );
           if (cosine < cosineStoreN || currentNearest.size < k) {
             candidates.add(e);
             currentNearest.add(e);
@@ -336,17 +354,6 @@ export class HNSWIndex implements VectorIndex {
       cosine += embedding1[i] * embedding2[i];
     }
     return cosine;
-  }
-
-  /**
-   * Reads the embedding associated with a give node
-   *
-   * @param node node to read the embedding of
-   * @returns embedding associated with node
-   */
-  // eslint-disable-next-line @typescript-eslint/require-await
-  private async readEmbedding(_node: Node): Promise<Embedding> {
-    throw new Error('Method not implemented.');
   }
 
   ////
