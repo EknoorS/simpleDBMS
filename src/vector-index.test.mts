@@ -33,7 +33,7 @@ describe('Layer', () => {
     const embeddingAddress = await blockFile.alloc(1024);
     const embeddingLength = EMBEDDING_DIM * 4;
     for (let i = 0; i < amountEmbeddings; i++) {
-      const embedding = new Float32Array(EMBEDDING_DIM) as Embedding;
+      const embedding = new Buffer(EMBEDDING_DIM) as Embedding;
       embedding[i] = 1 / Math.sqrt(2);
       embedding[i + 1] = 1 / Math.sqrt(2);
       embeddings.push(embedding);
@@ -64,7 +64,7 @@ describe('Layer', () => {
     const embeddingAddress = await blockFile.alloc(1024);
     const embeddingLength = EMBEDDING_DIM * 4;
     for (let i = 0; i < amountEmbeddings; i++) {
-      const embedding = new Float32Array(EMBEDDING_DIM) as Embedding;
+      const embedding = new Buffer(EMBEDDING_DIM) as Embedding;
       embedding[i] = 1 / Math.sqrt(2);
       embedding[i + 1] = 1 / Math.sqrt(2);
       embeddings.push(embedding);

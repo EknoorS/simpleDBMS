@@ -2,9 +2,10 @@
 // @date: 2025-2-13
 
 import { describe, it, expect } from 'vitest';
-import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
+import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig, StringDoubleVALBLConfig } from './btreeconfigs.mjs';
 import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
-import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddress, type VirtualAddressAndLength } from './simpledbms.mjs';
+import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddressLBL, type VirtualAddressAndLength } from './simpledbms.mjs';
+import { LinkedBucketList } from './linked-bucket-list.mjs';
 
 describe('FieldBTreeConfig', () => {
   const btreeConfig = new FieldBTreeConfig();
@@ -186,8 +187,8 @@ describe('DocumentBTreeConfig', () => {
   });
 });
 
-describe('StringDoubleVAConfig', () => {
-  const btreeConfig = new StringDoubleVAConfig();
+describe('StringTripleVAConfig', () => {
+  const btreeConfig = new StringDoubleVALBLConfig();
 
   it('should compare keys in reverse lexicographical order', () => {
     expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
@@ -207,9 +208,10 @@ describe('StringDoubleVAConfig', () => {
 
   it('should serialize and deserialize a value (DoubleVirtualAddress) correctly', () => {
     // Mock DoubleVirtualAddress as an object with two numbers
-    const value: DoubleVirtualAddress = {
+    const value: DoubleVirtualAddressLBL = {
       virtualAddress1: 12345678,
       virtualAddress2: 87654321,
+      linkedBucketListBytes: Buffer.alloc(LinkedBucketList.lengthInBytes, 0x12),
     };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
@@ -218,6 +220,7 @@ describe('StringDoubleVAConfig', () => {
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
-    expect(length).toBe(16); // DoubleVirtualAddress is 16 bytes (8 + 8)
+    expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
+    expect(length).toBe(16 + LinkedBucketList.lengthInBytes); // DoubleVirtualAddress is 16 bytes (8 + 8)
   });
 });

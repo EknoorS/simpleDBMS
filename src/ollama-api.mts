@@ -11,9 +11,9 @@ const MODEL = 'nomic-embed-text';
 /**
  * DEFAULT_EMBEDDING_DIM-long, normalized
  */
-export type Embedding = Branded<Float32Array, 'TrimmedModelEmbedding'>;
+export type Embedding = Branded<Buffer, 'TrimmedModelEmbedding'>;
 export function makeRawDBChunk(emb: Embedding768n): Embedding {
-  const ans = new Float32Array(EMBEDDING_DIM);
+  const ans = Buffer.allocUnsafe(EMBEDDING_DIM * 4);
   let norm = 0;
   for (let j = 0; j < EMBEDDING_DIM; j++) {
     const val = emb[j];
@@ -21,18 +21,17 @@ export function makeRawDBChunk(emb: Embedding768n): Embedding {
   }
   norm = 1 / Math.sqrt(norm);
   for (let j = 0; j < EMBEDDING_DIM; j++) {
-    ans[j] = emb[j] * norm;
+    ans.writeFloatLE(emb[j] * norm, j * 4);
   }
   return ans as Embedding;
 }
 
 export function embeddingToBytes(emb: Embedding): ByteString {
-  return new Uint8Array(emb.buffer) as Buffer as ByteString;
+  return emb as ByteString;
 }
 
 export function bytesToEmbedding(buf: ByteString): Embedding {
-  const ans = new Float32Array((buf as Buffer).buffer);
-  return ans as Embedding;
+  return buf as Embedding;
 }
 
 export type Embedding768n = Branded<number[], 'ModelEmbedding'>;
@@ -112,8 +111,10 @@ try {
   ollamaRunning = true;
 } catch (error) {
   if (error instanceof Error && error.cause instanceof Error && error.cause.message?.includes('ECONNREFUSED')) {
-    console.error(error);
-    console.error('\n\nOllama server not found! Using fallback');
+    if (process.env['NODE_ENV'] !== 'test') {
+      console.error(error);
+      console.error('\n\nOllama server not found! Using fallback');
+    }
     ollamaRunning = false;
   } else throw error;
 }
