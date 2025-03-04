@@ -1365,7 +1365,6 @@ describe.sequential('start and stop server', () => {
 
     // Optionally, wait a bit to allow shutdown logic to complete
     await new Promise((resolve) => setTimeout(resolve, 100));
-    console.log(close);
   });
 });
 
