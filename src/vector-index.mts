@@ -79,6 +79,8 @@ class Layer {
 }
 
 export class HNSWIndex implements VectorIndex {
+  private layers: Layer[];
+
   private constructor(file: BlockFile, address: VirtualAddress) {
     throw new Error('Method not implemented.');
   }
@@ -92,7 +94,7 @@ export class HNSWIndex implements VectorIndex {
   /**
    * @param queryVector vector to find the approx. nearest neighbor vectors of
    * @param k amount of vectors to return
-   * @param n amount of intermediate vectors to find (algorithm parameter)
+   * @param n amount of intermediate vectors to find (algorithm parameter) (>=k)
    * @returns approx. of k nearest nodes to queryVector in HNSWIndex and their corresponding cosine distances to queryVector
    */
   async getNearestNeighbors(
@@ -102,11 +104,11 @@ export class HNSWIndex implements VectorIndex {
   ): Promise<[documents: VirtualAddress[], distance: number[]]> {
     let currentNearest: Set<Node> = new Set();
     let entryPoint: Node = 0; //TO DO: GET ENTRY POINT
-    let L: number = 0; //TO DO: GET AMOUNT OF LEVELS - 1
+    let L: number = this.layers.length - 1;
     let cosine = 0;
     let cosineStoreN = -2;
     for (; L > 0; L--) {
-      currentNearest = await this.searchLayer(queryVector, entryPoint, 1, this.getLayer(L)); //TO DO getLayer()
+      currentNearest = await this.searchLayer(queryVector, entryPoint, 1, this.layers[L]);
       for (const n of currentNearest) {
         cosine = this.calculateCosineSimilarity(queryVector, await this.readEmbedding(n));
         if (cosine > cosineStoreN) {
@@ -115,8 +117,26 @@ export class HNSWIndex implements VectorIndex {
         }
       }
     }
-    currentNearest = await this.searchLayer(queryVector, entryPoint, n, this.getLayer(0));
-    // TO DO CONVERT CURRENT NEAREST INTO THE EXPECTED RETURN TYPE
+    currentNearest = await this.searchLayer(queryVector, entryPoint, n, this.layers[0]);
+
+    const neighborArray = Array.from(currentNearest);
+
+    const scoredNeighbors = await Promise.all(
+      neighborArray.map(async (node) => {
+        const embedding = await this.readEmbedding(node);
+        const sim = this.calculateCosineSimilarity(queryVector, embedding);
+        return { node, sim };
+      }),
+    );
+
+    scoredNeighbors.sort((a, b) => b.sim - a.sim);
+
+    const topK = scoredNeighbors.slice(0, k);
+
+    const documents: VirtualAddress[] = topK.map(({ node }) => layers[0].getNodeInfo(node)[0]);
+    const distances: number[] = topK.map(({ sim }) => 1 - sim);
+
+    return [documents, distances];
   }
 
   /**
