@@ -970,7 +970,7 @@ export class Database {
    */
   public async getEmbedding(document: DocumentWithMetadata): Promise<Embedding | undefined> {
     if (document.embeddingAddress === undefined) return undefined;
-    return (await this.file.read(document.embeddingAddress[0], EMBEDDING_DIM)) as Embedding;
+    return (await this.file.read(document.embeddingAddress[0], EMBEDDING_DIM * 4)) as Embedding;
   }
 
   /**
@@ -981,9 +981,29 @@ export class Database {
   public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
     let cosine = 0;
     for (let i = 0; i < EMBEDDING_DIM; i++) {
-      cosine += embedding1[i] * embedding2[i];
+      cosine += embedding1.readFloatLE(i * 4) * embedding2.readFloatLE(i * 4);
     }
     return cosine;
+  }
+
+  // TODO linear search for now
+  public async search(collectionName: string, query: string): Promise<Document[]> {
+    const [documentBTreeRoot, _indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const queryEmb = makeRawDBChunk(await embed1(query));
+    let res = await documentsBTree.next();
+    const matches: [number, Document][] = [];
+    while (res !== undefined) {
+      const document = await this.addressToDocument(res[1]);
+      const emb = await this.getEmbedding(document);
+      if (emb !== undefined) {
+        const score = this.calculateCosineSimilarity(emb, queryEmb);
+        matches.push([score, document.document]);
+      }
+      res = await documentsBTree.next(res[0], res[2]);
+    }
+    matches.sort((a, b) => b[0] - a[0]);
+    return matches.slice(0, Math.min(5, matches.length)).map((a) => a[1]);
   }
 }
 

@@ -101,8 +101,10 @@ try {
   ollamaRunning = true;
 } catch (error) {
   if (error instanceof Error && error.cause instanceof Error && error.cause.message?.includes('ECONNREFUSED')) {
-    console.error(error);
-    console.error('\n\nOllama server not found! Using fallback');
+    if (process.env['NODE_ENV'] !== 'test') {
+      console.error(error);
+      console.error('\n\nOllama server not found! Using fallback');
+    }
     ollamaRunning = false;
   } else throw error;
 }
