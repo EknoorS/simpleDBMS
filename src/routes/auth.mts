@@ -7,11 +7,16 @@ import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 //import { createUser } from '../servermodules/login.mjs';
 import { Database, type Field } from '../simpledbms.mjs';
-import { createUser, USERCOLLECTIONNAME, validLogin } from '../servermodules/login.mjs';
+import {
+  createUser,
+  decompressUserFlags,
+  USERCOLLECTIONNAME,
+  validLogin,
+  type authFlags,
+} from '../servermodules/login.mjs';
 
 type cookie = { token: string };
-export type auths = { write: boolean; read: boolean; admin: boolean };
-export type tokenPayload = { username: string; auths: auths };
+export type tokenPayload = { username: string; authFlags: string };
 
 type response = {
   succesful: boolean;
@@ -22,23 +27,20 @@ export type loginRequest = {
   password: string;
 };
 export type loginResponse = response;
+export const SECRET: string = 'secret';
 
 export function createAuthRoutes(db: Database) {
   const router = Router();
-  const SECRET: string = 'secret';
 
   // Log in user, creating session token on success
   router.post('/login', async (req: Request, res: Response) => {
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password);
     if (status === 0) {
-      const auths: auths = {
-        admin: ((await db.getField(USERCOLLECTIONNAME, username, 'admin')) as Field).value as boolean,
-        read: ((await db.getField(USERCOLLECTIONNAME, username, 'read')) as Field).value as boolean,
-        write: ((await db.getField(USERCOLLECTIONNAME, username, 'write')) as Field).value as boolean,
-      };
-      const unsignedToken = { username: username, auths: auths } as tokenPayload;
-      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '5s' });
+      const userAuthFlags: string = ((await db.getField(USERCOLLECTIONNAME, username, 'flags')) as Field)
+        .value as string;
+      const unsignedToken = { username: username, authFlags: userAuthFlags } as tokenPayload;
+      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1m' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
       res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
     } else if (status === -1 || status === -3) {
@@ -83,4 +85,17 @@ export function createAuthRoutes(db: Database) {
   });
 
   return router;
+}
+
+export function getAuthsFromCookie(req: Request): authFlags | undefined {
+  const token = (req.cookies as cookie).token;
+  if (!token) {
+    return undefined;
+  }
+  try {
+    const decoded = jwt.verify(token, SECRET) as tokenPayload;
+    return decompressUserFlags(decoded.authFlags);
+  } catch {
+    return undefined;
+  }
 }

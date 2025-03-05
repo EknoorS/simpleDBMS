@@ -27,7 +27,8 @@ import {
   sortNonTraversable,
   sortTraversable,
 } from './servermodules/dataprocessing.mjs';
-import { createAuthRoutes } from './routes/auth.mjs';
+import { createAuthRoutes, getAuthsFromCookie } from './routes/auth.mjs';
+import { endSession } from './user-interface/html-util.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -390,18 +391,23 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const fieldName = body.fieldName;
     const fieldValue = body.fieldValue;
 
-    const newField: Field = { name: fieldName, value: fieldValue }; // make field
+    const userAuths = getAuthsFromCookie(req);
+    if (userAuths === undefined) {
+      endSession();
+    } else {
+      const newField: Field = { name: fieldName, value: fieldValue }; // make field
 
-    try {
-      await db.addField(collectionName, documentId, newField);
-      // Respond to the client
-      const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
-      res.status(200).json(response);
-    } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      try {
+        await db.addField(collectionName, documentId, newField, userAuths);
+        // Respond to the client
+        const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
+        res.status(200).json(response);
+      } catch (err) {
+        const error = err as Error;
+        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+        res.status(400).json(response);
+        server.close(finish);
+      }
     }
   });
 

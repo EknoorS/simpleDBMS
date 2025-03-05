@@ -395,6 +395,30 @@ export function eventListenerAccessControl(action: action) {
   })();
 }
 
+export function endSession() {
+  void (async () => {
+    await fetch(`/api/logout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    const loginContainer = document.getElementById('login-container');
+    const logoutContainer = document.getElementById('logout-container');
+    const privilegeContainer = document.getElementById('privilege-container');
+    if (loginContainer) {
+      loginContainer.style.visibility = 'visible';
+    }
+    if (logoutContainer) {
+      logoutContainer.style.visibility = 'hidden';
+    }
+    if (privilegeContainer) {
+      privilegeContainer.style.visibility = 'hidden';
+    }
+    alert('Session Token Invalid!');
+  })();
+}
+
 export function updateAuthInformation() {
   void (async () => {
     const response = await fetch(`/api/me`, {
@@ -408,8 +432,7 @@ export function updateAuthInformation() {
       const privileges = { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
       updatePrivileges(privileges);
     } else {
-      alert('Invalid Session Token!');
-      eventListenerAccessControl('logout');
+      endSession();
     }
   })();
 }

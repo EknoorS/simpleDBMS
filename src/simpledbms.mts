@@ -11,6 +11,7 @@ import {
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
+import type { authFlags } from './servermodules/login.mjs';
 
 /**
  * Type for values of Field objects
@@ -40,6 +41,8 @@ export type PermissionSchema = {
   write: boolean;
   read: boolean;
 };
+export type Permission = keyof PermissionSchema;
+
 export const permissionSchemaKeys: Array<keyof PermissionSchema> = ['valid', 'write', 'read'];
 
 export type CollectionMetadata = { permissionFlags: Array<PermissionSchema> };
@@ -283,11 +286,11 @@ export class Database {
    * @param documentId document with this id has to exist
    * @param field field to add to the document with given id of the given collection
    */
-  public async addField(collectionName: string, documentId: Value, field: Field): Promise<void> {
+  public async addField(collectionName: string, documentId: Value, field: Field, userAuthFlags?: authFlags): Promise<void> {
     this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id')
       throw new Error(`Name of Field that has to be added cannot be "id", all Documents already have this Field`);
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRootIfPermitted(collectionName, 'write', userAuthFlags);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
@@ -749,6 +752,29 @@ export class Database {
     return [collectionAddresses.virtualAddress1, collectionAddresses.virtualAddress2];
   }
   /**
+   * @param collectionName name of the Collection whereof Document BTree & index BTree root have to be returned
+   * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
+   */
+  private async getDocumentBTreeRootAndIndexBTreeRootIfPermitted(
+    collectionName: string,
+    permission: Permission,
+    userAuthFlags?: authFlags,
+  ) {
+    const collectionsBTree = new BTree<string, MetadataAndDoubleVirtualAddress>(
+      new StringMetadataDoubleVAConfig(),
+      this.file,
+      0,
+    );
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined)
+      /* c8 ignore next */
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+    if (userAuthFlags !== undefined) {
+      checkCollectionPermission(collectionAddresses.metadata.permissionFlags, userAuthFlags, permission);
+    }
+    return [collectionAddresses.virtualAddress1, collectionAddresses.virtualAddress2];
+  }
+  /**
    *
    * @param collectionName name of collection
    * @returns BTree of collection with given name or undefined if it doesn't exist
@@ -942,4 +968,16 @@ export class Cursor {
     const valueComparison = compareValues(key1.value, key2.value);
     return valueComparison !== 0 ? valueComparison : compareValues(key1.id, key2.id);
   }
+}
+function checkCollectionPermission(
+  collectionFlags: Array<PermissionSchema>,
+  userAuthFlags: authFlags,
+  permission: Permission,
+) {
+  for (let i = 0; i < MAX_FLAGS; i++) {
+    if (userAuthFlags[i] && collectionFlags[i][permission] && collectionFlags[i]['valid']) {
+      return;
+    }
+  }
+  throw new Error('User does not have ' + permission.toString() + ' permission for this collection!');
 }
