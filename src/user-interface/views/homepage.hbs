@@ -1,7 +1,13 @@
 <div class='main-container'>
   <div class='sidebar'>
     <div class='collections-section'>
-      <h3>Collections</h3>
+      <div style="display: flex;">
+        <h3>Collections</h3>
+        <a id='floppy-disk-icon' style="15px">
+          <img src='images/floppy-disk.svg' alt='Save' />
+        </a>
+      </div>
+      
       <ul id='collections'></ul>
       <button id='load-collection'>Load</button>
       <button id='add-collection'>Add Collection...</button>
@@ -94,9 +100,6 @@
 
   <div class='middle-section'>
     <div id='document-header' class='document-header'>
-      <a id='floppy-disk-icon'>
-        <img src='images/floppy-disk.svg' alt='Save' />
-      </a>
     </div>
     <div id='document-list' class='document-list'></div>
     <div id='add-document-div'></div>

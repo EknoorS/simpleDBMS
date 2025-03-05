@@ -29,7 +29,6 @@ document.addEventListener('DOMContentLoaded', () => {
    * Main function to be run by html
    *  */
   async function main() {
-    const navbar = document.getElementById('navbar') as HTMLDivElement;
     const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
     commitButton.addEventListener('mousedown', () => {
       void (async () => {
@@ -37,7 +36,6 @@ document.addEventListener('DOMContentLoaded', () => {
         signalChangeSaved();
       })();
     });
-    navbar.appendChild(commitButton);
 
     const loginButton = document.getElementById('login-button') as HTMLButtonElement;
     const registerButton = document.getElementById('register-button') as HTMLButtonElement;
