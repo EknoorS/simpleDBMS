@@ -18,7 +18,7 @@ import {
 import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
-const TIMEOUT_DURATION = 60000; // 60 seconds
+const TIMEOUT_DURATION = 60000 * 60 * 24; // 60 seconds * 60 minutes * 24 hours
 let timeoutId: NodeJS.Timeout | null = null;
 
 /**

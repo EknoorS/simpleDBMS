@@ -1024,8 +1024,8 @@ export class Database {
   }*/
 
   /**
-   * Start a transaction, an error will be thrown if one is already active
-   * @returns the transaction ID
+   * Start a transaction
+   * @returns the transaction ID or undefined if another user is already active
    */
   public startTransaction(): number | undefined {
     if (this.transactionLockAcquired) {
