@@ -26,6 +26,7 @@ import {
   type projectRequest,
   type renameCollectionRequest,
   type renameCollectionResponse,
+  type searchRequest,
   type serverResponse,
   type sortRequest,
   type traverseNextResponse,
@@ -1030,6 +1031,23 @@ describe.sequential('API Endpoints', () => {
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
     expect(serverResponse.result![0][1].value).toBe(9);
+  });
+
+  it('search cities', async () => {
+    const requestBody: searchRequest = {
+      collectionName: 'Cities',
+      query: 'mayor',
+    };
+    const response = await fetch(`${baseUrl}/api/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.status).toBe(200);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesful);
+    expect(serverResponse.result?.length).toBe(2); // Finds both cities
   });
 });
 

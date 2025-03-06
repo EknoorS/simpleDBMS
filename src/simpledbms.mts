@@ -1,11 +1,13 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date: 2025-2-13
+// @date: 2025-2-18
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
-import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
+import { StringVAConfig, DocumentBTreeConfig, FieldBTreeConfig, StringDoubleVALBLConfig } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
+import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
+import { LinkedBucketList } from './linked-bucket-list.mjs';
 
 /**
  * Type for values of Field objects
@@ -30,9 +32,20 @@ export type Field = { name: string; value: Value };
  */
 export type Document = Map<string, Value>;
 /**
+ * Type for Documents with Metadata like embedding addresses
+ */
+export type DocumentWithMetadata = {
+  document: Document;
+  embeddingAddress?: [ea: VirtualAddress, ba: VirtualAddress];
+};
+/**
  * Type for concatenated VA
  */
-export type DoubleVirtualAddress = { virtualAddress1: VirtualAddress; virtualAddress2: VirtualAddress };
+export type DoubleVirtualAddressLBL = {
+  virtualAddress1: VirtualAddress;
+  virtualAddress2: VirtualAddress;
+  linkedBucketListBytes: ByteString;
+};
 
 export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
 
@@ -79,10 +92,16 @@ export class Database {
    */
   public async createEmptyCollection(collectionName: string): Promise<void> {
     this.validateCollectionName(collectionName);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
-    const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
+    const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
+    const collectionAddresses = {
+      virtualAddress1: documentBTreeRoot,
+      virtualAddress2: indexBTreeRoot,
+      linkedBucketListBytes: embeddingsBucketList.toBytes(),
+    };
+    // TODO: allocate embedding btree, and pointer to HSNW graph
     await collectionsBTree.insert(collectionName, collectionAddresses);
   }
   /**
@@ -91,11 +110,16 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string): Promise<void> {
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
-    const collectionAddresses = await collectionsBTree.get(collectionName);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    let collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
     const indexBTreeRoot = collectionAddresses.virtualAddress2;
+    let embeddingsBucketList = await LinkedBucketList.fromBytes(
+      this.file,
+      undefined,
+      collectionAddresses.linkedBucketListBytes,
+    );
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
       this.file,
@@ -105,7 +129,7 @@ export class Database {
     let retrievedFromDocumentBTree = await documentBTree.next();
     while (retrievedFromDocumentBTree !== undefined) {
       const [currentId, currentAddress] = retrievedFromDocumentBTree;
-      await this.deleteDocumentFromAddress(documentBTree, currentId, currentAddress);
+      await this.deleteDocumentFromAddress(documentBTree, currentId, collectionName, currentAddress);
       retrievedFromDocumentBTree = await documentBTree.next(currentId);
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -117,7 +141,14 @@ export class Database {
       retrievedFromIndexBTree = await indexBTree.next(currentName, hint);
     }
     await this.deleteIndexBTree(indexBTreeRoot);
+    collectionAddresses = await collectionsBTree.get(collectionName);
     await collectionsBTree.remove(collectionName);
+    embeddingsBucketList = await LinkedBucketList.fromBytes(
+      this.file,
+      undefined,
+      collectionAddresses!.linkedBucketListBytes,
+    );
+    await embeddingsBucketList.clear();
   }
   /**
    * Rename collection
@@ -130,7 +161,7 @@ export class Database {
     if ((await this.getCollectionNames()).has(newCollectionName))
       throw Error('The new name collection name is already occupied!');
     this.validateCollectionName(newCollectionName);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
     if (!collectionAddresses) {
       throw new Error('Collection with this old name does not exist.');
@@ -169,7 +200,9 @@ export class Database {
       );
     }
     // Store document and update document b-tree
-    const serializedDocument = JSON.stringify([...document]);
+    const documentWithMetadata: DocumentWithMetadata = { document: document };
+    await this.addEmbedding(idValue, collectionName, documentWithMetadata);
+    const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
     const documentBlockAddress = await this.file.alloc(maxLength);
@@ -215,13 +248,18 @@ export class Database {
     if (documentAddressInFile === undefined) {
       throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
     }
-    const document = await this.deleteDocumentFromAddress(documentBTree, documentId, documentAddressInFile);
-    const keys = document.keys();
+    const documentWithMetadata = await this.deleteDocumentFromAddress(
+      documentBTree,
+      documentId,
+      collectionName,
+      documentAddressInFile,
+    );
+    const keys = documentWithMetadata.document.keys();
     for (const key of keys) {
       if (!this.isFieldNonTraversable(key)) {
         const fieldBTreeAddress = (await indexBTree.get(key)) as VirtualAddress;
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-        const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: document.get(key)! };
+        const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: documentWithMetadata.document.get(key)! };
         await fieldBTree.remove(fieldBTreeKey);
         if (await fieldBTree.isEmpty()) {
           await fieldBTree.free();
@@ -249,7 +287,8 @@ export class Database {
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
     // Load document
-    const document: Document = await this.addressToDocument(documentAddressInFile);
+    const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
+    const document = documentWithMetadata.document;
     if (document.has(field.name)) {
       throw new Error(
         `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
@@ -257,7 +296,8 @@ export class Database {
     }
 
     document.set(field.name, field.value);
-    const serializedDocument = JSON.stringify([...document]);
+    await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+    const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     let newAddress = documentAddressInFile.virtualAddress;
     if (toWrite.length !== documentAddressInFile.length) {
@@ -265,7 +305,7 @@ export class Database {
       if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
         newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
         // following line already removes in btree
-        await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+        await this.deleteDocumentFromAddress(documentsBTree, documentId, collectionName, documentAddressInFile, false);
         newAddress = await this.file.alloc(newMaxLength);
       } else await documentsBTree.remove(documentId);
       await documentsBTree.insert(documentId, {
@@ -304,12 +344,14 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
-    const document: Document = await this.addressToDocument(documentAddressInFile);
+    const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
+    const document = documentWithMetadata.document;
 
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
       document.delete(fieldName);
-      const serializedDocument = JSON.stringify([...document]);
+      await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+      const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
       if (toWrite.length !== documentAddressInFile.length) {
@@ -317,7 +359,13 @@ export class Database {
         if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
           newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
           // following line already removes in btree
-          await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+          await this.deleteDocumentFromAddress(
+            documentsBTree,
+            documentId,
+            collectionName,
+            documentAddressInFile,
+            false,
+          );
           newAddress = await this.file.alloc(newMaxLength);
         } else await documentsBTree.remove(documentId);
         await documentsBTree.insert(documentId, {
@@ -369,12 +417,14 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentId);
     if (documentAddressInFile === undefined)
       throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
-    const document: Document = await this.addressToDocument(documentAddressInFile);
+    const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
+    const document = documentWithMetadata.document;
 
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
       document.set(fieldName, newValue);
-      const serializedDocument = JSON.stringify([...document]);
+      await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+      const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
       if (toWrite.length !== documentAddressInFile.length) {
@@ -382,7 +432,13 @@ export class Database {
         if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
           newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
           // following line already removes in btree
-          await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+          await this.deleteDocumentFromAddress(
+            documentsBTree,
+            documentId,
+            collectionName,
+            documentAddressInFile,
+            false,
+          );
           newAddress = await this.file.alloc(newMaxLength);
         } else await documentsBTree.remove(documentId);
         await documentsBTree.insert(documentId, {
@@ -449,13 +505,15 @@ export class Database {
         throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
 
       // Load document
-      const document: Document = await this.addressToDocument(documentAddressInFile);
+      const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
+      const document = documentWithMetadata.document;
 
       const valueFromDocument = document.get(oldFieldName);
       if (valueFromDocument !== undefined) {
         document.delete(oldFieldName);
         document.set(newFieldName, valueFromDocument);
-        const serializedDocument = JSON.stringify([...document]);
+        await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+        const serializedDocument = this.documentToJSON(documentWithMetadata);
         const toWrite = Buffer.from(serializedDocument) as ByteString;
         let newAddress = documentAddressInFile.virtualAddress;
         if (toWrite.length !== documentAddressInFile.length) {
@@ -463,7 +521,13 @@ export class Database {
           if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
             newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE);
             // following line already removes in btree
-            await this.deleteDocumentFromAddress(documentsBTree, documentId, documentAddressInFile);
+            await this.deleteDocumentFromAddress(
+              documentsBTree,
+              documentId,
+              collectionName,
+              documentAddressInFile,
+              false,
+            );
             newAddress = await this.file.alloc(newMaxLength);
           } else await documentsBTree.remove(documentId);
           await documentsBTree.insert(documentId, {
@@ -527,7 +591,7 @@ export class Database {
    */
   public async getDatabase(): Promise<Map<string, Set<Document>>> {
     const result = new Map<string, Set<Document>>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       const collectionName = collectionKeyValue[0];
@@ -535,7 +599,7 @@ export class Database {
       const documents = new Set<Document>();
       let documentKeyValue = await documentBTree.next();
       while (documentKeyValue !== undefined) {
-        documents.add(await this.addressToDocument(documentKeyValue[1]));
+        documents.add((await this.addressToDocument(documentKeyValue[1])).document);
         const hint = documentKeyValue[2];
         documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
       }
@@ -559,7 +623,7 @@ export class Database {
     const documents = [];
     let documentKeyValue = await documentBTree.next();
     while (documentKeyValue !== undefined) {
-      documents.push(this.addressToDocument(documentKeyValue[1]));
+      documents.push((await this.addressToDocument(documentKeyValue[1])).document);
       const hint = documentKeyValue[2];
       documentKeyValue = await documentBTree.next(documentKeyValue[0], hint);
     }
@@ -583,7 +647,7 @@ export class Database {
       return undefined;
     }
     const document = await this.addressToDocument(documentKeyValue);
-    return document;
+    return document.document;
   }
   /**
    * Get a value of a given field of a given document in a given collection
@@ -619,7 +683,7 @@ export class Database {
    */
   public async getCollectionNames(): Promise<Set<string>> {
     const result = new Set<string>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
@@ -637,7 +701,7 @@ export class Database {
   /* c8 ignore start */
   public async visualizeBTrees(): Promise<string> {
     let result = ``;
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     result += `Collection BTree\n`;
     result += await collectionsBTree.visualize();
     let collectionKeyValue = await collectionsBTree.next();
@@ -698,7 +762,7 @@ export class Database {
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
-    const collectionsBTree = new BTree<string, DoubleVirtualAddress>(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined)
       /* c8 ignore next */
@@ -711,7 +775,7 @@ export class Database {
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
   private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
-    const collectionsBTree = new BTree(new StringDoubleVAConfig(), this.file, 0);
+    const collectionsBTree = new BTree(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       return undefined;
@@ -722,18 +786,30 @@ export class Database {
     return documentBTree;
   }
   /* Private methods - Document helper functions */
+  private documentToJSON(document: DocumentWithMetadata): string {
+    const json = {
+      document: [...document.document],
+      embeddingAddress: document.embeddingAddress,
+    };
+    return JSON.stringify(json);
+  }
   /**
    *
    * @param documentAddress Address of the document, has to be block aligned with current implementation
    */
-  private async addressToDocument(serializedDocument: VirtualAddressAndLength): Promise<Document> {
+  private async addressToDocument(serializedDocument: VirtualAddressAndLength): Promise<DocumentWithMetadata> {
     if (serializedDocument.length <= 0)
       throw new Error('Invalid document format: Length cannot be less than or equal to zero');
 
     const buffer = await this.file.read(serializedDocument.virtualAddress, serializedDocument.length);
 
     const sector = buffer.toString(undefined, 0, serializedDocument.length);
-    const result = new Map<string, Value>(JSON.parse(sector) as [string, Value][]) as Document;
+    const json = JSON.parse(sector) as Omit<DocumentWithMetadata, 'document'> & { document: [string, Value][] };
+    const document = new Map<string, Value>(json.document) as Document;
+    const result = {
+      document: document,
+      embeddingAddress: json.embeddingAddress,
+    };
     return result;
   }
   /**
@@ -747,13 +823,13 @@ export class Database {
   private async deleteDocumentFromAddress(
     documentBTree: BTree<Value, VirtualAddressAndLength>,
     documentId: Value,
-    serializedDocument?: VirtualAddressAndLength,
-  ): Promise<Document> {
-    if (serializedDocument === undefined) {
-      throw new Error(`documentAddressInFile is undefined.`);
-    }
+    collectionName: string,
+    serializedDocument: VirtualAddressAndLength,
+    removeEmbedding = true,
+  ): Promise<DocumentWithMetadata> {
     // Load document
     const document = await this.addressToDocument(serializedDocument);
+    if (removeEmbedding) await this.removeEmbedding(documentId, collectionName, document);
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentId);
     return document;
@@ -783,6 +859,151 @@ export class Database {
   }
   private isFieldNonTraversable(name: string): boolean {
     return name.startsWith('_');
+  }
+
+  // -----------------------------------------------------------------------------------------------------------------------
+  // Vector Database
+  // -----------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * Adds embedding of document to the Vector Database, if document is too large adds multiple embeddings,
+   * if embedding already exists it returns an error
+   *
+   * @param documentId Id of document to add embedding for
+   * @param collectionName Collection of document to add embedding for
+   * @param document document to add embedding to (it will get mutated)
+   */
+  public async addEmbedding(
+    documentId: Value,
+    collectionName: string,
+    document: DocumentWithMetadata,
+  ): Promise<DocumentWithMetadata> {
+    if (document.embeddingAddress) throw new Error(`Document ${collectionName}/${documentId} already embedded`);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    const embeddingsBucketList = await LinkedBucketList.fromBytes(
+      this.file,
+      undefined,
+      collectionAddresses.linkedBucketListBytes,
+    );
+
+    const embedding = makeRawDBChunk(await embed1(JSON.stringify([...document.document])));
+    const address = await embeddingsBucketList.insert(embedding);
+    document.embeddingAddress = address;
+
+    collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+    return document;
+  }
+
+  /**
+   * Changes embedding of document, if document is too large adds multiple embeddings
+   *
+   * @param documentId Id of document to add embedding for
+   * @param collectionName Collection of document to add embedding for
+   */
+  public async updateEmbedding(
+    documentId: Value,
+    collectionName: string,
+    document: DocumentWithMetadata,
+  ): Promise<DocumentWithMetadata> {
+    if (document.embeddingAddress === undefined)
+      throw new Error(`Document ${collectionName}/${documentId} not embedded`);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    const embeddingsBucketList = await LinkedBucketList.fromBytes(
+      this.file,
+      undefined,
+      collectionAddresses.linkedBucketListBytes,
+    );
+
+    await embeddingsBucketList.remove(document.embeddingAddress);
+
+    const embedding = makeRawDBChunk(await embed1(JSON.stringify([...document.document])));
+    const address = await embeddingsBucketList.insert(embedding);
+    document.embeddingAddress = address;
+
+    collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+    return document;
+  }
+
+  /**
+   * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
+   *
+   * @param documentId Id of document to add embedding for
+   * @param collectionName Collection of document to add embedding for
+   * @param embedding The embedding
+   */
+  public async removeEmbedding(
+    documentId: Value,
+    collectionName: string,
+    document: DocumentWithMetadata,
+  ): Promise<void> {
+    if (document.embeddingAddress === undefined)
+      throw new Error(`Document ${collectionName}/${documentId} not embedded`);
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    const embeddingsBucketList = await LinkedBucketList.fromBytes(
+      this.file,
+      undefined,
+      collectionAddresses.linkedBucketListBytes,
+    );
+
+    await embeddingsBucketList.remove(document.embeddingAddress);
+
+    collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+  }
+
+  /**
+   * Returns an embedding or undefined if the document doesn't have an embedding
+   *
+   * @param documentId Id of document to get embedding for
+   * @param collectionName Collection of document
+   */
+  public async getEmbedding(document: DocumentWithMetadata): Promise<Embedding | undefined> {
+    if (document.embeddingAddress === undefined) return undefined;
+    return (await this.file.read(document.embeddingAddress[0], EMBEDDING_DIM * 4)) as Embedding;
+  }
+
+  /**
+   * @param embedding1 First embedding
+   * @param embedding2 Second embedding
+   * @returns Cosine similarity
+   */
+  public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    let cosine = 0;
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      cosine += embedding1.readFloatLE(i * 4) * embedding2.readFloatLE(i * 4);
+    }
+    return cosine;
+  }
+
+  // TODO linear search for now
+  public async search(collectionName: string, query: string): Promise<Document[]> {
+    const [documentBTreeRoot, _indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
+    const queryEmb = makeRawDBChunk(await embed1(query));
+    let res = await documentsBTree.next();
+    const matches: [number, Document][] = [];
+    while (res !== undefined) {
+      const document = await this.addressToDocument(res[1]);
+      const emb = await this.getEmbedding(document);
+      if (emb !== undefined) {
+        const score = this.calculateCosineSimilarity(emb, queryEmb);
+        matches.push([score, document.document]);
+      }
+      res = await documentsBTree.next(res[0], res[2]);
+    }
+    matches.sort((a, b) => b[0] - a[0]);
+    return matches.slice(0, Math.min(5, matches.length)).map((a) => a[1]);
   }
 }
 
