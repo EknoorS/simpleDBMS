@@ -1,5 +1,5 @@
-// @author Eknoor Singh
-// @date 2024-12-15
+// @author Eknoor Singh, Ward Van Nuffelen
+// @date 2025-2-28
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
 import fetch from 'node-fetch';
@@ -14,6 +14,7 @@ import {
   type deleteDocumentRequest,
   type deleteFieldRequest,
   type deleteFieldResponse,
+  type errorResponse,
   type filterRequest,
   type getDocumentRequest,
   type getDocumentResponse,
@@ -28,6 +29,7 @@ import {
   type renameCollectionResponse,
   type serverResponse,
   type sortRequest,
+  type startTransactionResponse,
   type traverseNextResponse,
   type traverseRequest,
   type traverseStartResponse,
@@ -39,13 +41,17 @@ import { beforeEach } from 'vitest';
 
 describe.sequential('API Endpoints', () => {
   let close: () => void, finishP: Promise<void>;
+  let transactionID: number;
   beforeAll(async () => {
     [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
+    await fetch(`${baseUrl}/api/commit/${transactionID}`);
     close();
     await finishP;
   });
@@ -60,7 +66,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection Cities', async () => {
     const collectionName = 'Cities';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+
     expect(response.status).toBe(201);
     const updatedCollectionNames: newCollectionResponse = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -75,10 +83,10 @@ describe.sequential('API Endpoints', () => {
   it('should insert citydoc1 into a collection', async () => {
     const collectionName = 'Cities';
 
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc1),
+      body: JSON.stringify({ fields: cityDoc1 }),
     });
     expect(response.status).toBe(200);
     const insertedDocument: insertResponse = (await response.json()) as insertResponse;
@@ -95,10 +103,10 @@ describe.sequential('API Endpoints', () => {
   it('should insert citydoc2 into a collection', async () => {
     const collectionName = 'Cities';
 
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc2),
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(200);
     const insertedDocument = (await response.json()) as insertResponse;
@@ -106,21 +114,21 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('should fetch all collection names', async () => {
-    const response = await fetch(`${baseUrl}/api/collection-names`);
+    const response = await fetch(`${baseUrl}/api/collection-names/${transactionID}`);
     expect(response.status).toBe(200);
     const collectionNames = (await response.json()) as collectionsNamesResponse;
     expect(collectionNames.result).toEqual(['Cities']);
   });
 
   it('give status 400 if collection does noet exits', async () => {
-    const response = await fetch(`${baseUrl}/api/collection/foo`);
+    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/foo`);
     expect(response.status).toBe(400);
     const message = (await response.json()) as newCollectionResponse;
     expect(message.message).toBe('Collectionname provided does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
-    const response = await fetch(`${baseUrl}/api/collection/Cities`);
+    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/Cities`);
     expect(response.status).toBe(200);
     const documents = (await response.json()) as collectionResponse;
     expect(documents.result).toEqual(expect.arrayContaining([cityDoc1, cityDoc2]));
@@ -128,7 +136,7 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection', async () => {
     const collectionName = 'TestCollection';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -140,10 +148,10 @@ describe.sequential('API Endpoints', () => {
       { name: 'id', value: 'TestCity' },
       { name: 'Population', value: 5000 },
     ];
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(document),
+      body: JSON.stringify({ fields: document }),
     });
     expect(response.status).toBe(200);
     const insertedDocument = (await response.json()) as insertResponse;
@@ -156,7 +164,7 @@ describe.sequential('API Endpoints', () => {
       collectionName: 'TestCollection',
       fieldName: 'Population',
     };
-    const response = await fetch(`${baseUrl}/api/delete-field`, {
+    const response = await fetch(`${baseUrl}/api/delete-field/${transactionID}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
 
@@ -172,7 +180,7 @@ describe.sequential('API Endpoints', () => {
       documentId: 'TestCity',
       collectionName: 'TestCollection',
     };
-    const response = await fetch(`${baseUrl}/api/delete-documents`, {
+    const response = await fetch(`${baseUrl}/api/delete-documents/${transactionID}`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -184,7 +192,7 @@ describe.sequential('API Endpoints', () => {
 
   it('should delete a collection', async () => {
     const collectionName = 'TestCollection';
-    const response = await fetch(`${baseUrl}/api/delete-collection/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
       method: 'DELETE',
     });
     expect(response.status).toBe(200);
@@ -202,7 +210,7 @@ describe.sequential('API Endpoints', () => {
     };
 
     // Act
-    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+    const response = await fetch(`${baseUrl}/api/mutate-field/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -224,7 +232,7 @@ describe.sequential('API Endpoints', () => {
       newValue: 1000000,
     };
     // Act
-    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+    const response = await fetch(`${baseUrl}/api/mutate-field/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -244,7 +252,7 @@ describe.sequential('API Endpoints', () => {
       collectionName: 'Cities',
     };
     // Act
-    const response = await fetch(`${baseUrl}/api/get-document`, {
+    const response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -270,7 +278,7 @@ describe.sequential('API Endpoints', () => {
     };
 
     // Act
-    const response = await fetch(`${baseUrl}/api/add-field`, {
+    const response = await fetch(`${baseUrl}/api/add-field/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -282,16 +290,10 @@ describe.sequential('API Endpoints', () => {
     expect(result.message).toContain('Field added succesfuly');
   });
 
-  it('make commit', async () => {
-    const response = await fetch(`${baseUrl}/api/commit`);
-    expect(response.status).toBe(200);
-    const message = (await response.json()) as commitResponse;
-    expect(message.succesful).toBe(true);
-  });
-
   it('should create a new collection for traversing', async () => {
     const collectionName = 'traverseCollection';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -306,10 +308,10 @@ describe.sequential('API Endpoints', () => {
         { name: 'Population', value: randomInt(100) },
         { name: '_Population', value: randomInt(100) },
       ];
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -319,7 +321,7 @@ describe.sequential('API Endpoints', () => {
 
   it('next', async () => {
     for (let i = 6; i < 10; i++) {
-      const response = await fetch(`${baseUrl}/api/traverse/next`, {
+      const response = await fetch(`${baseUrl}/api/traverse/next/${transactionID}`, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -337,20 +339,20 @@ describe.sequential('API Endpoints', () => {
       sortOrder: true, // dit zal stijgend zijn
     };
 
-    const response = await fetch(`${baseUrl}/api/traverse/start`, {
+    const response = await fetch(`${baseUrl}/api/traverse/start/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
-    expect(response.status).toBe(200);
     const serverResponse = (await response.json()) as traverseStartResponse;
+    expect(response.status).toBe(200);
 
     const body: getDocumentRequest = {
       documentId: 5,
       collectionName: 'traverseCollection',
     };
     // Act
-    const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
+    const responseForDocument = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -362,7 +364,7 @@ describe.sequential('API Endpoints', () => {
 
   it('next until done', async () => {
     for (let i = 6; i < 10; i++) {
-      const response = await fetch(`${baseUrl}/api/traverse/next`, {
+      const response = await fetch(`${baseUrl}/api/traverse/next/${transactionID}`, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -374,7 +376,7 @@ describe.sequential('API Endpoints', () => {
         documentId: i,
         collectionName: 'traverseCollection',
       };
-      const responseForDocument = await fetch(`${baseUrl}/api/get-document`, {
+      const responseForDocument = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -385,7 +387,7 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('next when done', async () => {
-    const response = await fetch(`${baseUrl}/api/traverse/next`, {
+    const response = await fetch(`${baseUrl}/api/traverse/next/${transactionID}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -401,11 +403,12 @@ describe.sequential('API Endpoints', () => {
       ascending: true,
     };
 
-    const response = await fetch(`${baseUrl}/api/sort/`, {
+    const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
+
     expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
@@ -433,7 +436,7 @@ describe.sequential('API Endpoints', () => {
       ascending: true,
     };
 
-    const response = await fetch(`${baseUrl}/api/sort/`, {
+    const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -466,13 +469,14 @@ describe.sequential('API Endpoints', () => {
       endValue: 7,
     };
 
-    const response = await fetch(`${baseUrl}/api/filter/`, {
+    const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
-    expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(response.status).toBe(200);
+
     expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
       // (requestBody.startValue as number)  (requestBody.endValue as number)
@@ -492,32 +496,37 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for filtering of characters', async () => {
     const collectionName = 'alphabetCollection';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
-
   it('should insert alphabet into the collection', async () => {
     const collectionName = 'alphabetCollection';
+    const requests = [];
 
     for (let i = 97; i <= 122; i++) {
-      // Unicode for 'a' is 97, 'z' is 122
       const document: Array<Field> = [
         { name: 'id', value: i },
         { name: 'char', value: String.fromCharCode(i) },
         { name: '_char', value: String.fromCharCode(i) },
         { name: 'unicode_squared', value: i * i },
       ];
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+
+      const request = fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
+      }).then(async (response) => {
+        expect(response.status).toBe(200);
+        const insertedDocument = (await response.json()) as insertResponse;
+        expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
       });
-      expect(response.status).toBe(200);
-      const insertedDocument = (await response.json()) as insertResponse;
-      expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
+
+      requests.push(request);
     }
+
+    await Promise.all(requests); // Wait for all requests to complete
   });
 
   it('filter traversable characters', async () => {
@@ -528,13 +537,13 @@ describe.sequential('API Endpoints', () => {
       endValue: 'x',
     };
 
-    const response = await fetch(`${baseUrl}/api/filter`, {
+    const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
-    expect(response.status).toBe(200);
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(response.status).toBe(200);
     expect(serverResponse.succesful);
     for (const result of serverResponse.result!) {
       for (const field of result) {
@@ -551,7 +560,7 @@ describe.sequential('API Endpoints', () => {
       endValue: 'x',
     };
 
-    const response = await fetch(`${baseUrl}/api/filter`, {
+    const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -572,7 +581,7 @@ describe.sequential('API Endpoints', () => {
       fieldNames: ['bar', 'foo'],
     };
 
-    const response = await fetch(`${baseUrl}/api/project`, {
+    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -585,7 +594,7 @@ describe.sequential('API Endpoints', () => {
       oldName: 'alphabetCollection',
       newName: 'newNameCollection',
     };
-    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+    const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -604,7 +613,7 @@ describe.sequential('API Endpoints', () => {
       fieldNames: ['id', 'char'],
     };
 
-    const response = await fetch(`${baseUrl}/api/project`, {
+    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -624,15 +633,15 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for joining', async () => {
     const collectionName = 'joinCollection1';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
 
-  it('should create a new collection for joining', async () => {
+  it('should create another new collection for joining', async () => {
     const collectionName = 'joinCollection2';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -654,10 +663,10 @@ describe.sequential('API Endpoints', () => {
     ];
 
     for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -667,38 +676,42 @@ describe.sequential('API Endpoints', () => {
 
   it('should insert documents into joinCollection2', async () => {
     const collectionName = 'joinCollection2';
-    const documents = [
-      [
-        { name: 'id', value: 'A' },
-        { name: 'dept', value: 'HR' },
-        { name: 'location', value: 'Building 1' },
-      ],
-      [
-        { name: 'id', value: 'B' },
-        { name: 'dept', value: 'Engineering' },
-        { name: 'location', value: 'Building 2' },
-      ],
+    let documents = [
+      { name: 'id', value: 'A' },
+      { name: 'dept', value: 'HR' },
+      { name: 'location', value: 'Building 1' },
     ];
+    let response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: documents }),
+    });
+    expect(response.status).toBe(200);
+    let insertedDocument = (await response.json()) as insertResponse;
+    expect(insertedDocument.result).toEqual(expect.arrayContaining(documents));
 
-    for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
-      });
-      expect(response.status).toBe(200);
-      const insertedDocument = (await response.json()) as insertResponse;
-      expect(insertedDocument.result).toEqual(expect.arrayContaining(document));
-    }
+    documents = [
+      { name: 'id', value: 'B' },
+      { name: 'dept', value: 'Engineering' },
+      { name: 'location', value: 'Building 2' },
+    ];
+    response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: documents }),
+    });
+    expect(response.status).toBe(200);
+    insertedDocument = (await response.json()) as insertResponse;
+    expect(insertedDocument.result).toEqual(expect.arrayContaining(documents));
   });
 
   it('should give error for  inserting citydocfaultive into a collection', async () => {
     const collectionName = 'Cities';
 
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(citydocfaultive),
+      body: JSON.stringify({ fields: citydocfaultive }),
     });
     expect(response.status).toBe(400);
     const message: insertResponse = (await response.json()) as insertResponse;
@@ -718,14 +731,14 @@ describe.sequential('API Endpoints', () => {
 
   it('should give error for  inserting no id into a collection', async () => {
     const collectionName = 'Cities';
-    await new Promise((res, _rej) => setTimeout(res, 100));
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(citydocNoId),
+      body: JSON.stringify({ fields: citydocNoId }),
     });
     expect(response.status).toBe(400);
-    const message = (await response.json()) as insertResponse;
+    const message: insertResponse = (await response.json()) as insertResponse;
     expect(message.message).toContain('Provide an id for the document');
   });
 
@@ -736,8 +749,7 @@ describe.sequential('API Endpoints', () => {
       fieldNames: ['department', 'dept'],
       otherFieldNameMap: undefined,
     };
-
-    const response = await fetch(`${baseUrl}/api/join`, {
+    const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -762,15 +774,15 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for joining', async () => {
     const collectionName = '_joinCollection1';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
 
-  it('should create a new collection for joining', async () => {
+  it('should create another new collection for joining', async () => {
     const collectionName = '_joinCollection2';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -792,10 +804,10 @@ describe.sequential('API Endpoints', () => {
     ];
 
     for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -819,10 +831,10 @@ describe.sequential('API Endpoints', () => {
     ];
 
     for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -838,7 +850,7 @@ describe.sequential('API Endpoints', () => {
       otherFieldNameMap: undefined,
     };
 
-    const response = await fetch(`${baseUrl}/api/join`, {
+    const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -865,7 +877,7 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for grouping', async () => {
     const collectionName = 'students';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -907,10 +919,10 @@ describe.sequential('API Endpoints', () => {
     ];
 
     for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -925,7 +937,7 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: 'grade',
       operator: 'MAX',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -944,7 +956,7 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -960,7 +972,7 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for grouping', async () => {
     const collectionName = 'pupils';
-    const response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -1002,10 +1014,10 @@ describe.sequential('API Endpoints', () => {
     ];
 
     for (const document of documents) {
-      const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+      const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(document),
+        body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
       const insertedDocument = (await response.json()) as insertResponse;
@@ -1020,7 +1032,7 @@ describe.sequential('API Endpoints', () => {
       operatorFieldName: '_grade',
       operator: 'MAX',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1035,12 +1047,15 @@ describe.sequential('API Endpoints', () => {
 
 describe.sequential('API Recovarble errors', () => {
   let close: () => void, finishP: Promise<void>;
+  let transactionID: number;
   beforeAll(async () => {
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
     [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
     close();
@@ -1059,15 +1074,17 @@ describe.sequential('API Recovarble errors', () => {
   it('should throw error adding document with double field', async () => {
     const collectionName = 'Cities';
 
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([
-        { name: 'id', value: 'New-York2' },
-        { name: 'Population', value: 1896187 },
-        { name: 'Population', value: 1 },
-        { name: 'Park', value: 'Central Park' },
-      ]),
+      body: JSON.stringify({
+        fields: [
+          { name: 'id', value: 'New-York2' },
+          { name: 'Population', value: 1896187 },
+          { name: 'Population', value: 1 },
+          { name: 'Park', value: 'Central Park' },
+        ],
+      }),
     });
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as insertResponse;
@@ -1080,7 +1097,7 @@ describe.sequential('API Recovarble errors', () => {
       fieldNames: ['bar', 'foo'],
     };
 
-    const response = await fetch(`${baseUrl}/api/project`, {
+    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1090,27 +1107,29 @@ describe.sequential('API Recovarble errors', () => {
     expect(serverResponse.message).toEqual('Collection does not exist in the database');
   });
 
-  it('should give error for  inserting into a non existing collection', async () => {
+  it('should give error for inserting into a non existing collection', async () => {
     const collectionName = 'foo';
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc2),
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
   });
 });
 
 describe.sequential('API Endpoints Errors', () => {
-  let /*close: () => void*/ finishP: Promise<void>;
+  let /*close: () => void,*/ finishP: Promise<void>;
+  let transactionID: number;
   beforeEach(async () => {
     [, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterEach(async () => {
-    //close();
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
   });
@@ -1125,18 +1144,18 @@ describe.sequential('API Endpoints Errors', () => {
 
   it('should throw error creating a new existing collection Cities', async () => {
     const collectionName = 'Cities';
-    let response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
-    response = await fetch(`${baseUrl}/api/new-collection/${collectionName}`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(400);
   });
 
   it('should throw error adding document into a collection that doenst exist', async () => {
     const collectionName = 'foo';
 
-    const response = await fetch(`${baseUrl}/api/insert/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cityDoc2),
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
   });
@@ -1146,7 +1165,7 @@ describe.sequential('API Endpoints Errors', () => {
       oldName: 'foo',
       newName: 'bar',
     };
-    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+    const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1156,13 +1175,13 @@ describe.sequential('API Endpoints Errors', () => {
 
   it('error renaming a collection to a collection that already exists', async () => {
     const collectionName1 = 'Cities';
-    const response1 = await fetch(`${baseUrl}/api/new-collection/${collectionName1}`);
+    const response1 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName1}`);
     expect(response1.status).toBe(201);
     const updatedCollectionNames1: newCollectionResponse = (await response1.json()) as newCollectionResponse;
     expect(updatedCollectionNames1.result).toContain(collectionName1);
 
     const collectionName2 = 'newNameCollection';
-    const response2 = await fetch(`${baseUrl}/api/new-collection/${collectionName2}`);
+    const response2 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName2}`);
     expect(response2.status).toBe(201);
     const updatedCollectionNames2: newCollectionResponse = (await response2.json()) as newCollectionResponse;
     expect(updatedCollectionNames2.result).toContain(collectionName2);
@@ -1171,17 +1190,18 @@ describe.sequential('API Endpoints Errors', () => {
       oldName: 'Cities',
       newName: 'newNameCollection', //collection with this name already exists
     };
-    const response = await fetch(`${baseUrl}/api/rename/collection`, {
+    const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
+    (await response.json()) as errorResponse;
   });
 
   it('error deleting a non-existing collection', async () => {
     const collectionName = 'foo';
-    const response = await fetch(`${baseUrl}/api/delete-collection/${collectionName}`, {
+    const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
       method: 'DELETE',
     });
     expect(response.status).toBe(400);
@@ -1192,7 +1212,7 @@ describe.sequential('API Endpoints Errors', () => {
     const requestBody = ['', 'Cities'];
 
     // Act
-    const response = await fetch(`${baseUrl}/api/get-document`, {
+    const response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1211,7 +1231,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
 
     // Act
-    const response = await fetch(`${baseUrl}/api/add-field`, {
+    const response = await fetch(`${baseUrl}/api/add-field/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1226,7 +1246,7 @@ describe.sequential('API Endpoints Errors', () => {
     const requestBody = ['Paris', 'Cities', 'id', 'foo'];
 
     // Act
-    const response = await fetch(`${baseUrl}/api/mutate-field`, {
+    const response = await fetch(`${baseUrl}/api/mutate-field/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1243,7 +1263,7 @@ describe.sequential('API Endpoints Errors', () => {
       sortOrder: true, // dit zal stijgend zijn
     };
 
-    const response = await fetch(`${baseUrl}/api/traverse/start`, {
+    const response = await fetch(`${baseUrl}/api/traverse/start/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1259,7 +1279,7 @@ describe.sequential('API Endpoints Errors', () => {
       endValue: 7,
     };
 
-    const response = await fetch(`${baseUrl}/api/filter/`, {
+    const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1277,7 +1297,7 @@ describe.sequential('API Endpoints Errors', () => {
       otherFieldNameMap: undefined,
     };
 
-    const response = await fetch(`${baseUrl}/api/join`, {
+    const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1294,7 +1314,7 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: undefined as unknown as string,
       operator: 'MAX',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1309,7 +1329,7 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1323,7 +1343,7 @@ describe.sequential('API Endpoints Errors', () => {
       operatorFieldName: 'grade',
       operator: 'MIN',
     };
-    const response = await fetch(`${baseUrl}/api/group`, {
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -1345,5 +1365,29 @@ describe.sequential('start and stop server', () => {
 
     // Optionally, wait a bit to allow shutdown logic to complete
     await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+});
+
+describe.sequential('commit', () => {
+  let close: () => void, finishP: Promise<void>;
+  let transactionID: number;
+  beforeAll(async () => {
+    [close, finishP] = await startServer(new MockFile(), false).catch((error) => {
+      console.log('Error while trying to start server in server.test.ts: ', error);
+      throw error;
+    });
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    transactionID = ((await transaction.json()) as startTransactionResponse).result!;
+  });
+  afterAll(async () => {
+    close();
+    await finishP;
+  });
+  const baseUrl = 'http://localhost:3000';
+  it('make commit', async () => {
+    const response = await fetch(`${baseUrl}/api/commit/${transactionID}`);
+    expect(response.status).toBe(200);
+    const message = (await response.json()) as commitResponse;
+    expect(message.succesful).toBe(true);
   });
 });
