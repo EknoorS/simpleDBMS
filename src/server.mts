@@ -198,7 +198,6 @@ export async function startServer(
       console.log('-----  DECODED VERSION:', decoded);
       res.locals['user'] = decoded; // Make user available in Handlebars
     } catch (err) {
-      console.log('-----  ERROR TRYING TO DECODE VERSION:', err);
       res.locals['user'] = null; // Invalid token
     }
 
@@ -367,6 +366,7 @@ export async function startServer(
   app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
     const requestBody = req.body as Array<Field>;
     const collectionName = req.params['collectionName'];
+    console.log(requestBody)
 
     // Create a Set to store Field objects
     const fieldMap = new Map<string, Value>();

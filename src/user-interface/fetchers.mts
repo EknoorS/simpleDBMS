@@ -132,7 +132,8 @@ export async function fetchDeleteCollection(collectionName: string): Promise<voi
  * @returns the document added to the collection
  */
 export async function fetchAddDocument(document: Field[], collectionName: string): Promise<Array<Field> | void> {
-  const result = await fetchToType<insertResponse>(`api/insert/${collectionName}`, {
+  console.log(document)
+  const result = await fetchToType<insertResponse>(`/api/insert/${collectionName}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(document),
