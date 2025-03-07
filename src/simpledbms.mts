@@ -37,6 +37,9 @@ export type DoubleVirtualAddress = { virtualAddress1: VirtualAddress; virtualAdd
 
 export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
 
+type Operation = { function: string; oldState?: State; newState?: State };
+type State = { value: Value; collectionName?: string; documenID?: number; fieldName?: string };
+
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
 export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
@@ -1007,6 +1010,7 @@ export class Database {
     return name.startsWith('_');
   }
 
+  /* Locking functions */
   // These functions make it so that multiple functions can aquire the same mutex of the write lock, then all run in 'parallel', then release the mutex.
   // Something like C++ smart pointers
   /*private acquireReadLockMultiuser(): Promise<void> {
@@ -1047,6 +1051,44 @@ export class Database {
     if (transactionID !== this.transactionID)
       throw new Error(`This transaction ID (${transactionID}) is out of date, start a new transaction`);
   }
+
+  /* Logging functions */
+  /**
+   * Write operation to log
+   * @param transactionID ID of the transaction that performs the operation
+   * @param operation the operation performed
+   */
+  private writeToLog(transactionID: number, operation: Operation): void {
+    this.checkCollectionAccess(transactionID, operation);
+  }
+  /**
+   * Clear transaction from log
+   * @param transactionID ID of the operation to clear from log
+   */
+  private clearFromLog(transactionID: number): void {}
+  /**
+   * Acquire collections for a certain transaction
+   * @param transactionID ID of the transaction that tries to
+   * @param collectionNames names of the collections the transaction wants to acquire for modifying
+   */
+  private aqcuireCollectionAccess(transactionID: number, collectionNames: string[]): void | undefined {}
+  /**
+   * Check the permissions (each transaction is associated with (a number of) collection(s))
+   * @param transactionID
+   * @param operation
+   */
+  private checkCollectionAccess(transactionID: number, collectionName: string): number | undefined {
+    return undefined;
+  }
+  /**
+   * Free collections of a given transaction
+   * @param transactionID ID of the transaction of which the collections can be freed
+   */
+  private freeCollectionAccess(transactionID: number): void {}
+  /**
+   * Use log to restore database file in consistent state
+   */
+  private async restore(): Promise<void> {}
 }
 
 /**
