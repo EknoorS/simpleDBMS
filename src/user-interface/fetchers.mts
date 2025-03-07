@@ -31,6 +31,7 @@ import type {
   deleteDocumentRequest,
   renameCollectionRequest,
   renameCollectionResponse,
+  searchRequest,
 } from '../server.mjs';
 
 /**
@@ -476,3 +477,21 @@ export async function fetchRenameCollection(oldColName: string, newColName: stri
     }
   }
 }
+
+export async function fetchSearch(currentCollection : string, query : string) : Promise<Array<Array<Field>> | void> {
+  const body = { collectionName: currentCollection, query: query } as searchRequest
+  const result = await fetchToType<serverResponse>('/api/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+

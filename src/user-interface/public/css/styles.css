@@ -422,3 +422,45 @@ a:hover {
 
 
 /* LOGIN END*/
+.search-container {
+  justify-self: right;
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border-radius: 25px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  padding: 5px;
+  width: 300px;
+  height: 50px;
+}
+
+/* Search Input */
+.search-container input {
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 10px;
+  border-radius: 25px;
+  height: 100%;
+}
+
+/* Search Button */
+.search-container button {
+  align-items: center;
+  width: 10px;
+  border: none;
+  padding: 10px 15px;
+  border-radius: 5%;
+  cursor: pointer;
+  transition: background 0.3s ease;
+}
+
+.search-container button:hover {
+  background: #0056b3;
+}
+
+/* Search Icon */
+.search-container button i {
+  color: #fff;
+
+}
