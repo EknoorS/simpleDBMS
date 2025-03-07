@@ -19,6 +19,7 @@ import {
   activateCollection,
   eventListenerAccessControl,
   getFieldNamesFromDocuments,
+  searchformFunction,
   updateAuthInformation
 } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
@@ -41,7 +42,7 @@ async function main() {
  */
 function setupEventListeners() {
   // Action buttons
-  const buttonActions: { [key: string]: () => Promise<void> | void } = {
+  const buttonClickActions: { [key: string]: () => Promise<void> | void } = {
     'floppy-disk-icon': async () => {
       await fetchCommit();
       signalChangeSaved();
@@ -74,21 +75,35 @@ function setupEventListeners() {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields);
       }
-    }
+    },
   };
 
+  const buttonSubmitActions : {[key : string] : (event: any) => Promise<void> | void} = {
+    'search-form' : (event) => searchformFunction(event)
+  }
+
   // Attach event listeners dynamically
-  Object.entries(buttonActions).forEach(([id, action]) => {
+  Object.entries(buttonClickActions).forEach(([id, action]) => {
     const button = document.getElementById(id);
     if (button) button.addEventListener('click', () => void action());
   });
+
+  Object.entries(buttonSubmitActions).forEach(([id, action]) => {
+    const button = document.getElementById(id);
+    if (button) button.addEventListener('submit', (event) => void action(event));
+  });
+
+
+
+
+
 }
 
 /**
  * Fetches and populates collections in the UI.
  */
 async function initializeCollections() {
-  
+
   const collections = await fetchCollectionNames();
   if (collections) {
     await populateCollections(collections);

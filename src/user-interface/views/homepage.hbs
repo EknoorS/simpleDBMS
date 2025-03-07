@@ -100,11 +100,15 @@
 
   <div class='middle-section'>
     
+
     <div class="search-container">
-      <input type="text" placeholder="Search...">
-      <button id="search-button" onclick="searchFunction()">
-        <i class="fas fa-search"></i>
-      </button>
+      <form id="search-form" action="/api/search" method="post">
+        <input type="text" placeholder="Search..." id="search-query" requierd>
+        <button type="submit" id="searchbarButton" >
+          <i class="fas fa-search"></i>
+        </button>
+      </form>
+
     </div>
 
     <div id='document-header' class='document-header'>

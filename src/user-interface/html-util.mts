@@ -4,7 +4,8 @@
 
 import type { loginResponse, tokenPayload } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField } from './fetchers.mjs';
+import { fetchChangeField, fetchAddField, fetchSearch } from './fetchers.mjs';
+import { populateDocuments } from './html-populators.mjs';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -413,3 +414,17 @@ export function updateAuthInformation() {
     }
   })();
 }
+
+export async function searchformFunction(event: any) {
+  event.preventDefault(); // Prevents page reload
+  const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
+  if (query){
+    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(),query)
+    if (documentsToPopulateWith) {
+      populateDocuments(documentsToPopulateWith); //populateDocuments()
+    }
+  }
+  
+}
+
+
