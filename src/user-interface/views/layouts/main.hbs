@@ -5,28 +5,33 @@
     <title>Documents Viewer</title>
     <link rel='icon' type='image/svg' href='images/database.svg' />
     <link rel='stylesheet' href='../../public/css/styles.css' />
-    <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css' />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
   </head>
   <body>
 
+
+
+
     <div class='navbar' id='navbar'>
 
-      <div id='title' class='title'>{{title}}</div>
+      <div id='title' class="title">{{title}}</div>
 
       {{#if user}}
-        <div id='logout-container' class='user-info'>
+        <div id='logout-container'class="user-info">
           <a href='/me'>welcome, {{user.username}}</a>
-          <a href='/logout'>
-            <button class='btn-primary'>Log out</button>
+          <a href="/logout">
+            <button class="btn-primary">Log out</button>
           </a>
+          
+
 
         </div>
       {{else}}
-        <div class='user-info'>
-          <a href='/login' class='user-info'>
-            <button class='btn-primary' id='login-button'>Log in</button>
-          </a>
-        </div>
+      <div class="user-info">
+      <a href="/login" class="user-info">
+      <button class="btn-primary" id="login-button">Log in</button>
+      </a>
+      </div>
 
       {{/if}}
 

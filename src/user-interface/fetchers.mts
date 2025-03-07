@@ -478,8 +478,8 @@ export async function fetchRenameCollection(oldColName: string, newColName: stri
   }
 }
 
-export async function fetchSearch(currentCollection: string, query: string): Promise<Array<Array<Field>> | void> {
-  const body = { collectionName: currentCollection, query: query } as searchRequest;
+export async function fetchSearch(currentCollection : string, query : string) : Promise<Array<Array<Field>> | void> {
+  const body = { collectionName: currentCollection, query: query } as searchRequest
   const result = await fetchToType<serverResponse>('/api/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -493,3 +493,5 @@ export async function fetchSearch(currentCollection: string, query: string): Pro
     }
   }
 }
+
+

@@ -418,10 +418,13 @@ export function updateAuthInformation() {
 export async function searchformFunction(event: any) {
   event.preventDefault(); // Prevents page reload
   const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
-  if (query) {
-    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(), query);
+  if (query){
+    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(),query)
     if (documentsToPopulateWith) {
       populateDocuments(documentsToPopulateWith); //populateDocuments()
     }
   }
+  
 }
+
+
