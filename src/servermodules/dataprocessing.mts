@@ -419,7 +419,7 @@ export async function groupOnNonTraversable(
         if (!groupMap.has(currentGroupVal)) {
           groupMap.set(currentGroupVal, currentOpVal);
         } else {
-          const prevValue = groupMap.get(currentGroupVal) as number;
+          const prevValue = groupMap.get(currentGroupVal);
           switch (operation) {
             case 'MIN':
               if (currentOpVal < prevValue) {
@@ -494,8 +494,8 @@ export function joinDocumentsOn(
     }
   }
   if (sourceDoc.has('id') && targetDoc.has('id')) {
-    const idVal1 = targetDoc.get('id') as Value;
-    const idVal2 = sourceDoc.get('id') as Value;
+    const idVal1 = targetDoc.get('id');
+    const idVal2 = sourceDoc.get('id');
     const concatID = idVal1.toString() + ' - ' + idVal2.toString();
     targetDoc.delete('id');
     sourceDoc.delete('id');
@@ -510,7 +510,7 @@ export function joinDocumentsOn(
         newSourceFieldName += '_2';
         newTargetFieldName += '_2';
       }
-      sourceDoc.set(newSourceFieldName, sourceDoc.get(targetField[0]) as Value);
+      sourceDoc.set(newSourceFieldName, sourceDoc.get(targetField[0]));
       sourceDoc.delete(targetField[0]);
       resultEntryFieldName = newTargetFieldName;
     } else {

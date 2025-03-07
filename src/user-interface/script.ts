@@ -13,14 +13,14 @@ import {
   handleFilterClick,
   handleJoinClick,
   handleGroupClick,
-  handleCollectionClick
+  handleCollectionClick,
 } from './html-populators.mjs';
 import {
   activateCollection,
   eventListenerAccessControl,
   getFieldNamesFromDocuments,
   searchformFunction,
-  updateAuthInformation
+  updateAuthInformation,
 } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
@@ -78,9 +78,9 @@ function setupEventListeners() {
     },
   };
 
-  const buttonSubmitActions : {[key : string] : (event: any) => Promise<void> | void} = {
-    'search-form' : (event) => searchformFunction(event)
-  }
+  const buttonSubmitActions: { [key: string]: (event: Event) => Promise<void> | void } = {
+    'search-form': (event) => searchformFunction(event),
+  };
 
   // Attach event listeners dynamically
   Object.entries(buttonClickActions).forEach(([id, action]) => {
@@ -92,18 +92,12 @@ function setupEventListeners() {
     const button = document.getElementById(id);
     if (button) button.addEventListener('submit', (event) => void action(event));
   });
-
-
-
-
-
 }
 
 /**
  * Fetches and populates collections in the UI.
  */
 async function initializeCollections() {
-
   const collections = await fetchCollectionNames();
   if (collections) {
     await populateCollections(collections);

@@ -42,7 +42,9 @@ import type { Field, Value } from '../simpledbms.mjs';
  */
 export async function populateCollections(collections: Array<string>): Promise<void> {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
-  if (!colHTMLEl){ return }
+  if (!colHTMLEl) {
+    return;
+  }
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   collectionSelector1.innerHTML = '';

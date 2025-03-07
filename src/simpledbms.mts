@@ -182,10 +182,10 @@ export class Database {
     }
     let keys = document.keys();
     for (const key of keys) {
-      this.validateFieldNameAndValue(key, document.get(key)!);
+      this.validateFieldNameAndValue(key, document.get(key));
     }
 
-    const idValue = document.get('id')!;
+    const idValue = document.get('id');
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -225,7 +225,7 @@ export class Database {
         }
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
         // Add field value and document pointer to Field BTree
-        const fieldKey: FieldBTreeKey = { value: document.get(key)!, id: idValue };
+        const fieldKey: FieldBTreeKey = { value: document.get(key), id: idValue };
         await fieldBTree.insert(fieldKey);
       }
     }
@@ -259,7 +259,7 @@ export class Database {
       if (!this.isFieldNonTraversable(key)) {
         const fieldBTreeAddress = (await indexBTree.get(key)) as VirtualAddress;
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-        const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: documentWithMetadata.document.get(key)! };
+        const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: documentWithMetadata.document.get(key) };
         await fieldBTree.remove(fieldBTreeKey);
         if (await fieldBTree.isEmpty()) {
           await fieldBTree.free();

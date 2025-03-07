@@ -2,6 +2,7 @@
 // @date 2024-12-15
 
 import express, { response } from 'express';
+
 import { engine } from 'express-handlebars';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
@@ -186,21 +187,21 @@ export async function startServer(
 
   const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
     const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
-  
+
     if (!token) {
       res.locals['user'] = null; // No user authenticated
       return next();
     }
-  
+
     try {
       const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
-      console.log("-----  DECODED VERSION:", decoded);
+      console.log('-----  DECODED VERSION:', decoded);
       res.locals['user'] = decoded; // Make user available in Handlebars
     } catch (err) {
-      console.log("-----  ERROR TRYING TO DECODE VERSION:", err);
+      console.log('-----  ERROR TRYING TO DECODE VERSION:', err);
       res.locals['user'] = null; // Invalid token
     }
-  
+
     next();
   };
 
@@ -211,16 +212,17 @@ export async function startServer(
   app.use(express.json());
   app.use(cookieParser());
   app.use(authenticateUser);
-  // Set Handlebars as the view engine
+
   app.engine(
     'hbs',
     engine({
       extname: '.hbs',
-      defaultLayout: 'main', // This is the base template
+      defaultLayout: 'main',
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
       partialsDir: path.join(__dirname, 'user-interface/views/partials'),
-    }),
+    }) as (filename: string, options: object, callback: (err: Error | null, html?: string) => void) => void,
   );
+
   app.set('view engine', 'hbs');
   app.set('views', path.join(__dirname, 'user-interface/views'));
 
@@ -393,11 +395,12 @@ export async function startServer(
       }
     }
 
-    if (fieldMap.has('id')) {
+    const idValue = fieldMap.has('id');
+    if (idValue) {
       // insert the document
       try {
         await db.createDocument(fieldMap, collectionName);
-        const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName);
+        const insertedDocument = await db.getDocument(idValue, collectionName);
         const result = documentToArrayFields(insertedDocument!);
         const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
         res.status(200).json(response);
@@ -941,7 +944,7 @@ function documentToArrayFields(document: Document): Array<Field> {
   const result: Field[] = [];
   // get all fieldnames and their corresponding value and push it in result
   for (const fieldname of fieldNames) {
-    const newField: Field = { name: fieldname, value: document.get(fieldname)! };
+    const newField: Field = { name: fieldname, value: !document.get(fieldname) };
     result.push(newField);
   }
   return result;

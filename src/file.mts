@@ -223,7 +223,7 @@ export class MockFile implements File {
       buffer = sector;
     } else buffer = Buffer.from(buffer as Buffer);
     if (!this.newSectors.has(sectorOrdinal)) this.newSectors.set(sectorOrdinal, []);
-    this.newSectors.get(sectorOrdinal)!.push(buffer);
+    this.newSectors.get(sectorOrdinal).push(buffer);
   }
 
   public write(
