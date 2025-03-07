@@ -19,7 +19,7 @@ body {
   font-size: 1.5rem;
 }
 */
- 
+
 /*NAVBAR DESIGNS */
 .navbar {
   display: flex;
@@ -404,7 +404,6 @@ input {
   border-radius: 5px;
   font-size: 16px;
   width: 100%;
-  
 }
 
 .btn-primary:hover {
@@ -418,8 +417,6 @@ a {
 a:hover {
   text-decoration: underline;
 }
-
-
 
 /* LOGIN END*/
 .search-container {
@@ -462,5 +459,4 @@ a:hover {
 /* Search Icon */
 .search-container button i {
   color: #fff;
-
 }

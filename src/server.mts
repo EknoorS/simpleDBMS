@@ -186,21 +186,21 @@ export async function startServer(
 
   const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
     const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
-  
+
     if (!token) {
       res.locals['user'] = null; // No user authenticated
       return next();
     }
-  
+
     try {
       const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
-      console.log("-----  DECODED VERSION:", decoded);
+      console.log('-----  DECODED VERSION:', decoded);
       res.locals['user'] = decoded; // Make user available in Handlebars
     } catch (err) {
-      console.log("-----  ERROR TRYING TO DECODE VERSION:", err);
+      console.log('-----  ERROR TRYING TO DECODE VERSION:', err);
       res.locals['user'] = null; // Invalid token
     }
-  
+
     next();
   };
 

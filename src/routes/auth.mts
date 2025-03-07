@@ -42,11 +42,11 @@ export function createAuthRoutes(db: Database) {
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
       res.redirect('/');
     } else if (status === -1 || status === -3) {
-      res.render('error', {'error-message': 'Invalid username' });
+      res.render('error', { 'error-message': 'Invalid username' });
     } else if (status === -2) {
-      res.render('error', {'error-message': 'Invalid password' });
+      res.render('error', { 'error-message': 'Invalid password' });
     } else {
-      res.render('error', {'error-message': 'Unknown Error' });
+      res.render('error', { 'error-message': 'Unknown Error' });
     }
   });
 
@@ -57,23 +57,22 @@ export function createAuthRoutes(db: Database) {
     if (status === 0) {
       res.redirect('/');
     } else if (status === -1) {
-      res.render('error', {'error-message': 'Username already exists' });
-      
-    } else res.render('error', {'error-message': 'Unknown Error' });
+      res.render('error', { 'error-message': 'Username already exists' });
+    } else res.render('error', { 'error-message': 'Unknown Error' });
   });
 
   // Get user info
   router.get('/me', (req, res) => {
     const token = (req.cookies as cookie).token;
     if (!token) {
-      res.render('error', {'error-message': 'Unauthorized' });
+      res.render('error', { 'error-message': 'Unauthorized' });
       return;
     }
     try {
       const decoded = jwt.verify(token, SECRET);
       res.json(decoded as tokenPayload);
     } catch {
-      res.render('error', {'error-message': 'Invalid Token' });
+      res.render('error', { 'error-message': 'Invalid Token' });
     }
   });
 
