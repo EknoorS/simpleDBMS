@@ -1151,7 +1151,22 @@ export class Database {
    * Clear transaction from log
    * @param transactionID ID of the operation to clear from log
    */
-  private clearFromLog(transactionID: number): void {}
+  private async clearFromLog(transactionID: number, virtualAddressAndLength?: VirtualAddressAndLength): Promise<void> {
+    const logBTree = new BTree<number, VirtualAddressAndLength>(new LogBTreeConfig(), this.file, ADDRESS_LOG);
+    let vaal;
+    if (virtualAddressAndLength === undefined) {
+      vaal = await logBTree.get(transactionID);
+      if (vaal === undefined) return;
+    } else vaal = virtualAddressAndLength;
+
+    const buffer = await this.file.read(vaal.virtualAddress, vaal.length);
+    const sector = buffer.toString(undefined, 0, vaal.length);
+    const log = JSON.parse(sector) as Log;
+    if (log.pop()!.function !== 'commit') throw new Error("Uncommited transaction can't be cleared");
+
+    await this.file.free(vaal.virtualAddress, vaal.length);
+    await logBTree.remove(transactionID);
+  }
   /**
    * Acquire collections for a certain transaction
    * @param transactionID ID of the transaction that tries to
