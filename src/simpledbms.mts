@@ -12,9 +12,10 @@ import {
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import { lockAcquire, lockRelease, pointerToBytes, type AsyncLock } from './utils.mjs';
 import { collectionContainsDocument } from './servermodules.test.mjs';
 import { log } from 'node:console';
+import { openAsBlob } from 'node:fs';
 
 /**
  * Type for values of Field objects
@@ -45,6 +46,8 @@ export type DoubleVirtualAddress = { virtualAddress1: VirtualAddress; virtualAdd
 
 export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
 
+export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; collections: string[] };
+
 /**
  * ============================
  * Function name abbreviations:
@@ -70,7 +73,7 @@ export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: 
  */
 type Operation = { function: string; arguments?: Arguments };
 type Arguments = Map<string, ArgumentValue>;
-type ArgumentValue = Value | Document;
+type ArgumentValue = Value | Document | string[];
 type Log = Operation[];
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
@@ -79,7 +82,7 @@ export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export const ADDRESS_COLLECTION_BTREE = 0;
-export const ADDRESS_LOG = 8;
+export const ADDRESS_LOG_BTREE = 8;
 
 export class Database {
   /** DATABASE FILE */
@@ -1113,22 +1116,19 @@ export class Database {
    * @param operation the operation performed
    */
   private async writeToLog(transactionID: number, operation: Operation): Promise<void> {
-    if (operation.arguments === undefined) throw new Error(`This operation is a ${operation.function}`);
-    //this.checkCollectionAccess(operation.arguments.get('collectionName') as string, transactionID);
-    const logBTree = new BTree<number, VirtualAddressAndLength>(new LogBTreeConfig(), this.file, ADDRESS_LOG);
-    let logAddress;
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let log: Log;
     const btreeValue = await logBTree.get(transactionID);
     if (btreeValue === undefined) {
-      if (operation.function !== 'start')
-        throw new Error(`Transaction has to be started before calling "${operation.function}"`);
-      log = [operation];
-    } else {
-      await logBTree.remove(transactionID);
+      throw new Error(`Transaction has to be started before calling "${operation.function}"`);
+    }
+    await logBTree.remove(transactionID);
 
-      logAddress = btreeValue.virtualAddress;
-      const buffer = await this.file.read(logAddress, btreeValue.length);
-      const sector = buffer.toString(undefined, 0, btreeValue.length);
+    const logAddress = btreeValue.pointer.virtualAddress;
+    if (btreeValue.pointer.length === 0) log = [operation];
+    else {
+      const buffer = await this.file.read(logAddress, btreeValue.pointer.length);
+      const sector = buffer.toString(undefined, 0, btreeValue.pointer.length);
       log = JSON.parse(sector) as Log;
       log.push(operation);
     }
@@ -1138,21 +1138,24 @@ export class Database {
     const newLength = toWrite.length;
     const newMaxLength = Math.ceil(newLength / BLOCK_SIZE) * BLOCK_SIZE;
     let newAddress;
-    if (btreeValue !== undefined) {
-      if (newMaxLength !== btreeValue.maxLength) {
-        newAddress = await this.file.alloc(newMaxLength);
-        await this.file.free(btreeValue.virtualAddress, btreeValue.maxLength);
-      } else newAddress = btreeValue.virtualAddress;
-    } else newAddress = await this.file.alloc(newMaxLength);
+    if (newMaxLength !== btreeValue.pointer.maxLength) {
+      newAddress = await this.file.alloc(newMaxLength);
+      await this.file.free(btreeValue.pointer.virtualAddress, btreeValue.pointer.maxLength);
+    } else newAddress = btreeValue.pointer.virtualAddress;
+
     await this.file.write(newAddress, toWrite);
-    await logBTree.insert(transactionID, { virtualAddress: newAddress, length: newLength, maxLength: newMaxLength });
+    await logBTree.insert(transactionID, {
+      pointer: { virtualAddress: newAddress, length: newLength, maxLength: newMaxLength },
+      collections: btreeValue.collections,
+    });
   }
   /**
    * Clear transaction from log
    * @param transactionID ID of the operation to clear from log
+   * @param virtualAddressAndLength optional argument, value from LogBTree associated with the key transactionID
    */
   private async clearFromLog(transactionID: number, virtualAddressAndLength?: VirtualAddressAndLength): Promise<void> {
-    const logBTree = new BTree<number, VirtualAddressAndLength>(new LogBTreeConfig(), this.file, ADDRESS_LOG);
+    const logBTree = new BTree<number, VirtualAddressAndLength>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let vaal;
     if (virtualAddressAndLength === undefined) {
       vaal = await logBTree.get(transactionID);
