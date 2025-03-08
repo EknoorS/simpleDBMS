@@ -12,10 +12,8 @@ import {
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import { lockAcquire, lockRelease, pointerToBytes, type AsyncLock } from './utils.mjs';
-import { collectionContainsDocument } from './servermodules.test.mjs';
-import { log } from 'node:console';
-import { openAsBlob } from 'node:fs';
+import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import { log } from 'console';
 
 /**
  * Type for values of Field objects
@@ -91,6 +89,7 @@ export class Database {
   /** MULTI-USER CONTEXT */
   private transactionID = 0;
   methodLock: AsyncLock = [];
+  private collectionAccess: Map<number, string[]>;
 
   /**
    * Creates an instance of the DataBase class
@@ -99,6 +98,7 @@ export class Database {
    */
   private constructor(file: BlockFile) {
     this.file = file;
+    void (async () => await this.loadCollectionAccess());
   }
   /* Open Database */
   /**
@@ -144,7 +144,7 @@ export class Database {
     const indexBTreeRoot = await this.file.alloc();
     const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
     await collectionsBTree.insert(collectionName, collectionAddresses);
-    this.addCollectionAccess(transactionID!, collectionName);
+    await this.addCollectionAccess(transactionID!, collectionName);
     lockRelease(this.methodLock);
   }
   /**
@@ -154,7 +154,7 @@ export class Database {
    */
   public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
       new StringDoubleVAConfig(),
@@ -190,7 +190,7 @@ export class Database {
     }
     await this.deleteIndexBTree(indexBTreeRoot);
     await collectionsBTree.remove(collectionName);
-    this.removeCollectionAccess(transactionID!, collectionName);
+    await this.removeCollectionAccess(transactionID!, collectionName);
     lockRelease(this.methodLock);
   }
   /**
@@ -206,7 +206,7 @@ export class Database {
   ): Promise<void> {
     this.validateCollectionName(newCollectionName);
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(oldCollectionName, transactionID);
+    await this.checkCollectionAccess(oldCollectionName, transactionID);
     if ((await this.getCollectionNamesPrivate()).has(newCollectionName)) {
       lockRelease(this.methodLock);
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
@@ -224,7 +224,7 @@ export class Database {
     }
     await collectionsBTree.insert(newCollectionName, collectionAddresses);
     await collectionsBTree.remove(oldCollectionName);
-    this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
+    await this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
     lockRelease(this.methodLock);
   }
   /* Document-level methods */
@@ -236,7 +236,7 @@ export class Database {
    */
   public async createDocument(document: Document, collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     if (!document.has('id')) {
       lockRelease(this.methodLock);
       throw new Error('Document must contain an "id" field.');
@@ -300,7 +300,7 @@ export class Database {
    */
   public async deleteDocument(documentId: Value, collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -345,7 +345,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id') {
       lockRelease(this.methodLock);
@@ -421,7 +421,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "id" cannot be deleted`);
@@ -502,7 +502,7 @@ export class Database {
     /* c8 ignore next unreachable */
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
@@ -576,7 +576,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     if (this.isFieldNonTraversable(oldFieldName)) {
       lockRelease(this.methodLock);
@@ -677,7 +677,7 @@ export class Database {
     transactionID?: number,
   ): Promise<Cursor> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     if (this.isFieldNonTraversable(fieldName)) {
       lockRelease(this.methodLock);
       throw new Error(`Cursor objects can only be made of traversable Fields`);
@@ -704,7 +704,7 @@ export class Database {
     this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock);
     await this.file.commit();
-    this.freeCollectionAccess(transactionID!);
+    await this.clearFromLog(transactionID!);
     lockRelease(this.methodLock);
     return;
   }
@@ -718,7 +718,7 @@ export class Database {
     await lockAcquire(this.methodLock);
     const collectionNames = await this.getCollectionNamesPrivate();
     for (const name of collectionNames) {
-      this.checkCollectionAccess(name, transactionID);
+      await this.checkCollectionAccess(name, transactionID);
     }
 
     const result = new Map<string, Set<Document>>();
@@ -753,7 +753,7 @@ export class Database {
    */
   public async getCollection(collectionName: string, transactionID?: number): Promise<Collection | undefined> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
@@ -784,7 +784,7 @@ export class Database {
     transactionID?: number,
   ): Promise<Document | undefined> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
@@ -828,7 +828,7 @@ export class Database {
     transactionID?: number,
   ): Promise<Field | undefined> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const doc = await this.getDocumentPrivate(documentId, collectionName);
     /* c8 ignore next unreachable */
@@ -1092,7 +1092,10 @@ export class Database {
    * @returns the transaction ID or undefined if another user is already active
    */
   public startTransaction(collectionNames: string[]): number | undefined {
-    if (!this.aqcuireCollectionAccess(this.transactionID, collectionNames)) return undefined;
+    void (async () => {
+      const access = await this.acquireCollectionAccess(this.transactionID, collectionNames);
+      if (!access) return undefined;
+    });
     this.transactionID++;
     return this.transactionID - 1;
   }
@@ -1116,6 +1119,7 @@ export class Database {
    * @param operation the operation performed
    */
   private async writeToLog(transactionID: number, operation: Operation): Promise<void> {
+    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let log: Log;
     const btreeValue = await logBTree.get(transactionID);
@@ -1154,63 +1158,104 @@ export class Database {
    * @param transactionID ID of the operation to clear from log
    * @param virtualAddressAndLength optional argument, value from LogBTree associated with the key transactionID
    */
-  private async clearFromLog(transactionID: number, virtualAddressAndLength?: VirtualAddressAndLength): Promise<void> {
-    const logBTree = new BTree<number, VirtualAddressAndLength>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
-    let vaal;
-    if (virtualAddressAndLength === undefined) {
-      vaal = await logBTree.get(transactionID);
-      if (vaal === undefined) return;
-    } else vaal = virtualAddressAndLength;
+  private async clearFromLog(transactionID: number): Promise<void> {
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    const btreeValue = await logBTree.get(transactionID);
+    if (btreeValue === undefined) return;
 
-    const buffer = await this.file.read(vaal.virtualAddress, vaal.length);
-    const sector = buffer.toString(undefined, 0, vaal.length);
+    const buffer = await this.file.read(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
+    const sector = buffer.toString(undefined, 0, btreeValue.pointer.length);
     const log = JSON.parse(sector) as Log;
     if (log.pop()!.function !== 'commit') throw new Error("Uncommited transaction can't be cleared");
 
-    await this.file.free(vaal.virtualAddress, vaal.length);
+    await this.file.free(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
     await logBTree.remove(transactionID);
+    this.collectionAccess.delete(transactionID);
   }
   /**
    * Acquire collections for a certain transaction
    * @param transactionID ID of the transaction that tries to
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
-  private aqcuireCollectionAccess(transactionID: number, collectionNames: string[]): boolean {
-    return false;
+  private async acquireCollectionAccess(transactionID: number, collectionNames: string[]): Promise<boolean> {
+    if (this.collectionAccess.get(transactionID) !== undefined) return false;
+    const lists = this.collectionAccess.values();
+    for (const list of lists) for (const coll of collectionNames) if (list.includes(coll)) return false;
+
+    this.collectionAccess.set(transactionID, collectionNames);
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    const address = await this.file.alloc();
+    await logBTree.insert(transactionID, {
+      pointer: { virtualAddress: address, length: 0, maxLength: BLOCK_SIZE },
+      collections: collectionNames,
+    });
+    return true;
   }
   /**
    * Add collection to transaction, only when new collection is created
    * @param transactionID ID of the transaction that creates a new collection
    * @param collectionName name of the new collection
    */
-  private addCollectionAccess(transactionID: number, collectionName: string) {}
+  private async addCollectionAccess(transactionID: number, collectionName: string) {
+    if (this.collectionAccess.get(transactionID) === undefined) throw new Error("This transaction doesn't exist");
+    const list = this.collectionAccess.get(transactionID)!;
+    list.push(collectionName);
+    this.collectionAccess.set(transactionID, list);
+
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    const btreeValue = await logBTree.get(transactionID);
+    if (btreeValue === undefined) throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    await logBTree.remove(transactionID);
+    await logBTree.insert(transactionID, { pointer: btreeValue.pointer, collections: list });
+  }
   /**
    * Edit collection of transaction, only when collection is renamed
    * @param transactionID ID of the transaction that creates a new collection
    * @param oldCollectionName old name of the collection
    * @param newCollectionName new name of the collection
    */
-  private editCollectionAccess(transactionID: number, oldCollectionName: string, newCollectionName: string) {}
+  private async editCollectionAccess(transactionID: number, oldCollectionName: string, newCollectionName: string) {
+    if (this.collectionAccess.get(transactionID) === undefined) throw new Error("This transaction doesn't exist");
+    let list = this.collectionAccess.get(transactionID)!;
+    list = list.filter((x) => x !== oldCollectionName);
+    list.push(newCollectionName);
+    this.collectionAccess.set(transactionID, list);
+
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    const btreeValue = await logBTree.get(transactionID);
+    if (btreeValue === undefined) throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    await logBTree.remove(transactionID);
+    await logBTree.insert(transactionID, { pointer: btreeValue.pointer, collections: list });
+  }
   /**
    * Remove collection from transaction, only when collection is deleted
    * @param transactionID ID of the transaction that creates a new collection
    * @param collectionName name of the new collection
    */
-  private removeCollectionAccess(transactionID: number, collectionName: string) {}
+  private async removeCollectionAccess(transactionID: number, collectionName: string) {
+    if (this.collectionAccess.get(transactionID) === undefined) throw new Error("This transaction doesn't exist");
+    let list = this.collectionAccess.get(transactionID)!;
+    list = list.filter((x) => x !== collectionName);
+    this.collectionAccess.set(transactionID, list);
+
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    const btreeValue = await logBTree.get(transactionID);
+    if (btreeValue === undefined) throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    await logBTree.remove(transactionID);
+    await logBTree.insert(transactionID, { pointer: btreeValue.pointer, collections: list });
+  }
   /**
    * Check the permissions (each transaction is associated with (a number of) collection(s))
    * @param transactionID ID of the transaction that creates a new collection
    * @param operation the operation performed
    */
-  private checkCollectionAccess(collectionName: string, transactionID?: number): number | undefined {
+  private checkCollectionAccess(collectionNames: string, transactionID?: number): void {
     this.checkTransaction(transactionID);
-    return undefined;
+    const names = this.collectionAccess.get(transactionID!);
+    for (const coll of collectionNames)
+      if (!names?.includes(coll)) throw new Error(`This transaction doesn't have access to "${coll}"`);
   }
-  /**
-   * Free collections of a given transaction
-   * @param transactionID ID of the transaction of which the collections can be freed
-   */
-  private freeCollectionAccess(transactionID: number): void {}
+  private async loadCollectionAccess(): Promise<void> {}
   /**
    * Use log to restore database file in consistent state
    */
