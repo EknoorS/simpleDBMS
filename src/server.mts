@@ -713,10 +713,17 @@ export async function startServer(
     const body = req.body as searchRequest;
     const collectionName: string = body.collectionName;
     const query: string = body.query;
-
+    console.log('____SEARCH________\n')
+    console.log("Collection is " + collectionName + ' and query is : ' + query)
     let result: Array<Array<Field>> = [];
     try {
       result = (await db.search(collectionName, query)).map(documentToArrayFields);
+
+      for (const row of result) {
+        for (const field of row) {
+          console.log(field);
+        }
+      }
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
     } catch (err) {
       const error = err as Error;
