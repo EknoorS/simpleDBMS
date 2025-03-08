@@ -271,3 +271,23 @@ export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAd
     return [{ virtualAddress1: va1, virtualAddress2: va2 }, 16];
   }
 }
+
+export class LogBTreeConfig implements BTreeConfig<number, VirtualAddress> {
+  compareKeys(key1: number, key2: number): number {
+    return key1 - key2;
+  }
+  keyToBytes(key: number): ByteString {
+    const valueBytes = Buffer.alloc(8);
+    valueBytes.writeDoubleLE(key);
+    return valueBytes as ByteString;
+  }
+  valueToBytes(value: VirtualAddress): ByteString {
+    return pointerToBytes(value);
+  }
+  bytesToKey(startBuffer: ByteString): [number, number] {
+    return [Number(startBuffer.readDoubleLE()), 8];
+  }
+  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
+    return [bytesToPointer(startBuffer), VIRTUAL_ADDRESS_LENGTH];
+  }
+}

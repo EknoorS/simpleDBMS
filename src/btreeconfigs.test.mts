@@ -1,8 +1,14 @@
 // @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2025-2-13
+// @date: 2025-3-8
 
 import { describe, it, expect } from 'vitest';
-import { DocumentBTreeConfig, FieldBTreeConfig, StringVAConfig, StringDoubleVAConfig } from './btreeconfigs.mjs';
+import {
+  DocumentBTreeConfig,
+  FieldBTreeConfig,
+  StringVAConfig,
+  StringDoubleVAConfig,
+  LogBTreeConfig,
+} from './btreeconfigs.mjs';
 import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddress, type VirtualAddressAndLength } from './simpledbms.mjs';
 
@@ -219,5 +225,33 @@ describe('StringDoubleVAConfig', () => {
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
     expect(length).toBe(16); // DoubleVirtualAddress is 16 bytes (8 + 8)
+  });
+});
+describe('LogBTreeConfig', () => {
+  const btreeConfig = new LogBTreeConfig();
+  it('should compare keys correctly', () => {
+    expect(btreeConfig.compareKeys(1, 2)).toBeLessThan(0);
+    expect(btreeConfig.compareKeys(2, 1)).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys(2, 2)).toBe(0);
+  });
+
+  it('should serialize and deserialize a key correctly', () => {
+    const key = 1;
+    const bytes = btreeConfig.keyToBytes(key);
+    const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
+
+    expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedKey).toBe(key);
+    expect(length).toBe(8);
+  });
+
+  it('should serialize and deserialize a value correctly', () => {
+    const value: VirtualAddress = 12345678;
+    const bytes = btreeConfig.valueToBytes(value) as Buffer;
+    const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
+
+    expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedValue).toBe(value);
+    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH);
   });
 });
