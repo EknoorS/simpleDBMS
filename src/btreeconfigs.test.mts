@@ -245,13 +245,14 @@ describe('LogBTreeConfig', () => {
     expect(length).toBe(8);
   });
 
-  it('should serialize and deserialize a value correctly', () => {
-    const value: VirtualAddress = 12345678;
+  it('should serialize and deserialize a value (NodePointer) correctly', () => {
+    const value: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
-    const [deserializedValue, length] = btreeConfig.bytesToValue(bytes);
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
-    expect(deserializedValue).toBe(value);
-    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH);
+    expect(deserializedValue).toStrictEqual(value);
+    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH * 3);
   });
 });

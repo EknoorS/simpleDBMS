@@ -272,7 +272,7 @@ export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAd
   }
 }
 
-export class LogBTreeConfig implements BTreeConfig<number, VirtualAddress> {
+export class LogBTreeConfig implements BTreeConfig<number, VirtualAddressAndLength> {
   compareKeys(key1: number, key2: number): number {
     return key1 - key2;
   }
@@ -281,13 +281,20 @@ export class LogBTreeConfig implements BTreeConfig<number, VirtualAddress> {
     valueBytes.writeDoubleLE(key);
     return valueBytes as ByteString;
   }
-  valueToBytes(value: VirtualAddress): ByteString {
-    return pointerToBytes(value);
+  valueToBytes(value: VirtualAddressAndLength): ByteString {
+    const bytes = Buffer.alloc(8 * 3);
+    bytes.writeDoubleLE(value.virtualAddress, 0);
+    bytes.writeDoubleLE(value.length, VIRTUAL_ADDRESS_LENGTH);
+    bytes.writeDoubleLE(value.maxLength, VIRTUAL_ADDRESS_LENGTH * 2);
+    return bytes as ByteString;
   }
   bytesToKey(startBuffer: ByteString): [number, number] {
     return [Number(startBuffer.readDoubleLE()), 8];
   }
-  bytesToValue(startBuffer: ByteString): [VirtualAddress, number] {
-    return [bytesToPointer(startBuffer), VIRTUAL_ADDRESS_LENGTH];
+  bytesToValue(startBuffer: ByteString): [VirtualAddressAndLength, number] {
+    const pointer = startBuffer.readDoubleLE(0);
+    const length = startBuffer.readDoubleLE(VIRTUAL_ADDRESS_LENGTH);
+    const maxLength = startBuffer.readDoubleLE(VIRTUAL_ADDRESS_LENGTH * 2);
+    return [{ virtualAddress: pointer, length: length, maxLength: maxLength }, VIRTUAL_ADDRESS_LENGTH * 3];
   }
 }
