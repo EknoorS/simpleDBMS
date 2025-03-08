@@ -11,6 +11,7 @@ import {
   type Value,
   type DoubleVirtualAddress,
   type VirtualAddressAndLength,
+  type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
@@ -272,7 +273,7 @@ export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAd
   }
 }
 
-export class LogBTreeConfig implements BTreeConfig<number, VirtualAddressAndLength> {
+export class LogBTreeConfig implements BTreeConfig<number, FatPointerAndCollectionList> {
   compareKeys(key1: number, key2: number): number {
     return key1 - key2;
   }
@@ -281,20 +282,46 @@ export class LogBTreeConfig implements BTreeConfig<number, VirtualAddressAndLeng
     valueBytes.writeDoubleLE(key);
     return valueBytes as ByteString;
   }
-  valueToBytes(value: VirtualAddressAndLength): ByteString {
-    const bytes = Buffer.alloc(8 * 3);
-    bytes.writeDoubleLE(value.virtualAddress, 0);
-    bytes.writeDoubleLE(value.length, VIRTUAL_ADDRESS_LENGTH);
-    bytes.writeDoubleLE(value.maxLength, VIRTUAL_ADDRESS_LENGTH * 2);
-    return bytes as ByteString;
+  valueToBytes(value: FatPointerAndCollectionList): ByteString {
+    const stringBuffer = Buffer.concat(value.collections.map((str) => Buffer.from(str + '\0')));
+
+    const totalLength = 4 + 24 + stringBuffer.length;
+    const buffer = Buffer.alloc(totalLength);
+
+    buffer.writeUInt32LE(totalLength, 0);
+
+    // Store fat pointer fields (8 bytes each, 24 bytes in total)
+    buffer.writeDoubleLE(value.pointer.virtualAddress, 4);
+    buffer.writeDoubleLE(value.pointer.length, 12);
+    buffer.writeDoubleLE(value.pointer.maxLength, 20);
+
+    // Store collections after the fat pointer
+    stringBuffer.copy(buffer, 28);
+
+    return buffer;
   }
   bytesToKey(startBuffer: ByteString): [number, number] {
     return [Number(startBuffer.readDoubleLE()), 8];
   }
-  bytesToValue(startBuffer: ByteString): [VirtualAddressAndLength, number] {
-    const pointer = startBuffer.readDoubleLE(0);
-    const length = startBuffer.readDoubleLE(VIRTUAL_ADDRESS_LENGTH);
-    const maxLength = startBuffer.readDoubleLE(VIRTUAL_ADDRESS_LENGTH * 2);
-    return [{ virtualAddress: pointer, length: length, maxLength: maxLength }, VIRTUAL_ADDRESS_LENGTH * 3];
+  bytesToValue(startBuffer: ByteString): [FatPointerAndCollectionList, number] {
+    const buffer = startBuffer as Buffer;
+
+    // Read total length of the buffer
+    const totalLength = buffer.readUInt32LE(0);
+
+    // Read fat pointer fields
+    const virtualAddress = Number(buffer.readDoubleLE(4));
+    const length = Number(buffer.readDoubleLE(12));
+    const maxLength = Number(buffer.readDoubleLE(20));
+    const pointer: VirtualAddressAndLength = { virtualAddress, length, maxLength };
+
+    // Read collections using null termination
+    const collectionsBuffer = buffer.slice(28, totalLength);
+    const collections = collectionsBuffer
+      .toString('utf-8')
+      .split('\0')
+      .filter((s) => s.length > 0);
+
+    return [{ pointer, collections }, totalLength];
   }
 }

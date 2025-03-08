@@ -246,7 +246,9 @@ describe('LogBTreeConfig', () => {
   });
 
   it('should serialize and deserialize a value (NodePointer) correctly', () => {
-    const value: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
+    const pointer: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
+    const collections: string[] = ['collection1', '2', 'Collection'];
+    const value = { pointer: pointer, collections: collections };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
