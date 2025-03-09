@@ -70,7 +70,7 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  */
 type Operation = { function: string; arguments?: Arguments };
 type Arguments = Map<string, ArgumentValue>;
-type ArgumentValue = Value | Document | string[];
+type ArgumentValue = Value | Document | Field;
 type Log = Operation[];
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
@@ -144,6 +144,11 @@ export class Database {
     const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
     await collectionsBTree.insert(collectionName, collectionAddresses);
     await this.addCollectionAccess(transactionID!, collectionName);
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    const operation = { function: 'CEC', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
@@ -190,6 +195,11 @@ export class Database {
     await this.deleteIndexBTree(indexBTreeRoot);
     await collectionsBTree.remove(collectionName);
     await this.removeCollectionAccess(transactionID!, collectionName);
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    const operation = { function: 'DC', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
@@ -224,6 +234,12 @@ export class Database {
     await collectionsBTree.insert(newCollectionName, collectionAddresses);
     await collectionsBTree.remove(oldCollectionName);
     await this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
+
+    const args: Arguments = new Map();
+    args.set('oldCollectionName', oldCollectionName);
+    args.set('newCollectionName', newCollectionName);
+    const operation = { function: 'RC', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /* Document-level methods */
@@ -289,6 +305,12 @@ export class Database {
         await fieldBTree.insert(fieldKey);
       }
     }
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    args.set('documentID', idValue);
+    const operation = { function: 'CD', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
@@ -328,6 +350,12 @@ export class Database {
         }
       }
     }
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    args.set('document', document);
+    const operation = { function: 'DD', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
@@ -404,6 +432,13 @@ export class Database {
       await fieldBTree.insert({ value: field.value, id: documentId });
       await indexBTree.insert(field.name, fieldBTreeRoot);
     }
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    args.set('documentID', documentId);
+    args.set('fieldName', field.name);
+    const operation = { function: 'AF', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
@@ -436,7 +471,10 @@ export class Database {
     const document: Document = await this.addressToDocument(documentAddressInFile);
 
     const valueFromDocument = document.get(fieldName);
+    let field: Field;
     if (valueFromDocument !== undefined) {
+      const value = document.get(fieldName);
+      field = { name: fieldName, value: value! };
       document.delete(fieldName);
       const serializedDocument = JSON.stringify([...document]);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
@@ -481,6 +519,13 @@ export class Database {
       await this.file.free(fieldBTreeRoot);
       await indexBTree.remove(fieldName);
     }
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    args.set('documentID', documentId);
+    args.set('field', field);
+    const operation = { function: 'DF', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /* Field-level methods */
@@ -496,7 +541,7 @@ export class Database {
     collectionName: string,
     documentId: Value,
     fieldName: string,
-    newValue: boolean | string | number,
+    newValue: Value,
     transactionID?: number,
     /* c8 ignore next unreachable */
   ): Promise<void> {
@@ -559,6 +604,15 @@ export class Database {
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: valueFromDocument, id: documentId });
     await fieldBTree.insert({ value: newValue, id: documentId });
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    args.set('documentID', documentId);
+    args.set('fieldName', fieldName);
+    args.set('oldValue', valueFromDocument);
+    args.set('newValue', newValue);
+    const operation = { function: 'CFV', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
@@ -652,6 +706,13 @@ export class Database {
         );
       }
     }
+
+    const args: Arguments = new Map();
+    args.set('collectionName', collectionName);
+    args.set('oldFieldName', oldFieldName);
+    args.set('newFieldName', newFieldName);
+    const operation = { function: 'RTF', arguments: args } as Operation;
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /* c8 ignore next */
@@ -702,8 +763,11 @@ export class Database {
   public async commit(transactionID?: number): Promise<void> {
     this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock);
+    const operation = { function: 'commit', arguments: undefined } as Operation;
+    await this.writeToLog(transactionID!, operation);
     await this.file.commit();
-    await this.clearFromLog(transactionID!);
+
+    await this.clearFromLog(transactionID!); // Should this function call wait to try to deliver the 'succesful commit' earlier?
     lockRelease(this.methodLock);
     return;
   }
@@ -1095,6 +1159,8 @@ export class Database {
       const access = await this.acquireCollectionAccess(this.transactionID, collectionNames);
       if (!access) return undefined;
     });
+    const operation = { function: 'commit', arguments: undefined } as Operation;
+    void (async () => await this.writeToLog(this.transactionID, operation));
     this.transactionID++;
     return this.transactionID - 1;
   }
