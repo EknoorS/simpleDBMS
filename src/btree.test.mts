@@ -2,7 +2,7 @@
 // @date 2024-12-11
 
 import { describe, expect, test } from 'vitest';
-import { BPlusTree, MockBTree, OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
+import { OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
 import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
