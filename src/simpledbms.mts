@@ -78,15 +78,16 @@ export const MAXIMUM_LENGTH_FIELD_NAME = 30;
 export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
-export const ADDRESS_COLLECTION_BTREE = 0;
-export const ADDRESS_LOG_BTREE = 8;
+const ADDRESS_COLLECTION_BTREE = 0;
+const ADDRESS_LOG_BTREE = 8;
+const ADDRESS_TRANSACTION_ID = 16;
 
 export class Database {
   /** DATABASE FILE */
   private file: BlockFile;
 
   /** MULTI-USER CONTEXT */
-  private transactionID = 0;
+  private transactionID: number | undefined;
   methodLock: AsyncLock = [];
   private collectionAccess: Map<number, Set<string>> | undefined;
 
@@ -98,6 +99,7 @@ export class Database {
   private constructor(file: BlockFile) {
     this.file = file;
     void (async () => await this.loadCollectionAccess());
+    void (async () => this.readTransactionID());
   }
   /* Open Database */
   /**
@@ -761,8 +763,8 @@ export class Database {
    * Commit the changes made
    */
   public async commit(transactionID?: number): Promise<void> {
-    this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock);
+    this.checkTransaction(transactionID);
     const operation = { function: 'commit', arguments: undefined } as Operation;
     await this.writeToLog(transactionID!, operation);
     await this.file.commit();
@@ -924,8 +926,8 @@ export class Database {
    * @returns a set of collection names
    */
   public async getCollectionNames(transactionID?: number): Promise<Set<string>> {
-    this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock);
+    this.checkTransaction(transactionID);
 
     const result = new Set<string>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
@@ -1154,15 +1156,10 @@ export class Database {
    * Start a transaction
    * @returns the transaction ID or undefined if another user is already active
    */
-  public startTransaction(collectionNames: Set<string>): number | undefined {
-    void (async () => {
-      const access = await this.acquireCollectionAccess(this.transactionID, collectionNames);
-      if (!access) return undefined;
-    });
-    const operation = { function: 'commit', arguments: undefined } as Operation;
-    void (async () => await this.writeToLog(this.transactionID, operation));
-    this.transactionID++;
-    return this.transactionID - 1;
+  public startTransaction(): number {
+    this.transactionID!++;
+    void (async () => this.writeTransactionID());
+    return this.transactionID! - 1;
   }
   /**
    * Throws an error if the given transaction ID is wrong OR if it is outdated OR if there is no transaction active
@@ -1174,23 +1171,42 @@ export class Database {
       throw new Error('Transaction ID cannot be undefined');
     }
     if (this.collectionAccess === undefined) void (async () => await this.loadCollectionAccess());
-    if (this.collectionAccess?.has(transactionID)) throw new Error(`Transaction with ID ${transactionID} is not valid`);
+    if (!this.collectionAccess?.has(transactionID)) {
+      lockRelease(this.methodLock);
+      throw new Error(`Transaction with ID ${transactionID} is not valid`);
+    }
+  }
+  private async readTransactionID() {
+    this.transactionID = Number((await this.file.read(ADDRESS_TRANSACTION_ID, 8)).readInt32LE());
+  }
+  private async writeTransactionID() {
+    const bytes = Buffer.alloc(8);
+    bytes.writeInt32LE(this.transactionID!);
+    await this.file.write(ADDRESS_TRANSACTION_ID, bytes);
   }
   /**
    * Write operation to log
    * @param transactionID ID of the transaction that performs the operation
    * @param operation the operation performed
    */
-  private async writeToLog(transactionID: number, operation: Operation): Promise<void> {
+  private async writeToLog(
+    transactionID: number,
+    operation: Operation,
+    btreeEntry?: FatPointerAndCollectionList,
+  ): Promise<void> {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    let btreeValue;
     let log: Log;
-    const btreeValue = await logBTree.get(transactionID);
-    if (btreeValue === undefined) {
-      throw new Error(`Transaction has to be started before calling "${operation.function}"`);
-    }
-    await logBTree.remove(transactionID);
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    if (btreeEntry === undefined) {
+      btreeValue = await logBTree.get(transactionID);
+      if (btreeValue === undefined) {
+        lockRelease(this.methodLock);
+        throw new Error(`Illegal transaction ID: ${transactionID}`);
+      }
+    } else btreeValue = btreeEntry;
 
+    await logBTree.remove(transactionID);
     const logAddress = btreeValue.pointer.virtualAddress;
     if (btreeValue.pointer.length === 0) log = [operation];
     else {
@@ -1230,7 +1246,10 @@ export class Database {
     const buffer = await this.file.read(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
     const sector = buffer.toString(undefined, 0, btreeValue.pointer.length);
     const log = JSON.parse(sector) as Log;
-    if (log.pop()!.function !== 'commit') throw new Error("Uncommited transaction can't be cleared");
+    if (log.pop()!.function !== 'commit') {
+      lockRelease(this.methodLock);
+      throw new Error("Uncommited transaction can't be cleared");
+    }
 
     await this.file.free(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
     await logBTree.remove(transactionID);
@@ -1241,20 +1260,33 @@ export class Database {
    * @param transactionID ID of the transaction that tries to
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
-  private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<boolean> {
+  public async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
+    await lockAcquire(this.methodLock);
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) !== undefined) return false;
+    if (this.collectionAccess!.get(transactionID) !== undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Transaction ${transactionID} already acquired access`);
+    }
     const sets = this.collectionAccess!.values();
-    for (const set of sets) for (const coll of collectionNames) if (set.has(coll)) return false;
+    for (const set of sets)
+      for (const coll of collectionNames)
+        if (set.has(coll)) {
+          lockRelease(this.methodLock);
+          throw new Error(`Collection "${coll}" is already in use by another transaction`);
+        }
 
     this.collectionAccess!.set(transactionID, collectionNames);
+    console.log(this.collectionAccess);
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const address = await this.file.alloc();
-    await logBTree.insert(transactionID, {
+    const toInsert = {
       pointer: { virtualAddress: address, length: 0, maxLength: BLOCK_SIZE },
       collections: Array.from(collectionNames),
-    });
-    return true;
+    };
+    await logBTree.insert(transactionID, toInsert);
+    const operation = { function: 'start', arguments: undefined } as Operation;
+    await this.writeToLog(transactionID, operation, toInsert);
+    lockRelease(this.methodLock);
   }
   /**
    * Add collection to transaction, only when new collection is created
@@ -1263,14 +1295,20 @@ export class Database {
    */
   private async addCollectionAccess(transactionID: number, collectionName: string) {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) === undefined) throw new Error("This transaction doesn't exist");
+    if (this.collectionAccess!.get(transactionID) === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("This transaction doesn't exist");
+    }
     const set = this.collectionAccess!.get(transactionID)!;
     set.add(collectionName);
     this.collectionAccess!.set(transactionID, set);
 
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const btreeValue = await logBTree.get(transactionID);
-    if (btreeValue === undefined) throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    if (btreeValue === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    }
     await logBTree.remove(transactionID);
     await logBTree.insert(transactionID, { pointer: btreeValue.pointer, collections: Array.from(set) });
   }
@@ -1282,7 +1320,10 @@ export class Database {
    */
   private async editCollectionAccess(transactionID: number, oldCollectionName: string, newCollectionName: string) {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) === undefined) throw new Error("This transaction doesn't exist");
+    if (this.collectionAccess!.get(transactionID) === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("This transaction doesn't exist");
+    }
     const set = this.collectionAccess!.get(transactionID)!;
     if (!set.has(oldCollectionName)) throw new Error(`Collection ${oldCollectionName} not acquired`);
     set.delete(oldCollectionName);
@@ -1291,7 +1332,10 @@ export class Database {
 
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const btreeValue = await logBTree.get(transactionID);
-    if (btreeValue === undefined) throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    if (btreeValue === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    }
     await logBTree.remove(transactionID);
     await logBTree.insert(transactionID, { pointer: btreeValue.pointer, collections: Array.from(set) });
   }
@@ -1302,14 +1346,20 @@ export class Database {
    */
   private async removeCollectionAccess(transactionID: number, collectionName: string) {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) === undefined) throw new Error("This transaction doesn't exist");
+    if (this.collectionAccess!.get(transactionID) === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("This transaction doesn't exist");
+    }
     const set = this.collectionAccess!.get(transactionID)!;
     set.delete(collectionName);
     this.collectionAccess!.set(transactionID, set);
 
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const btreeValue = await logBTree.get(transactionID);
-    if (btreeValue === undefined) throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    if (btreeValue === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error('FILE WAS IN AN INCONSISTENT STATE !!!');
+    }
     await logBTree.remove(transactionID);
     await logBTree.insert(transactionID, { pointer: btreeValue.pointer, collections: Array.from(set) });
   }
@@ -1318,11 +1368,14 @@ export class Database {
    * @param transactionID ID of the transaction that creates a new collection
    * @param operation the operation performed
    */
-  private checkCollectionAccess(collectionNames: string, transactionID?: number): void {
+  private checkCollectionAccess(collectionName: string, transactionID?: number): void {
     this.checkTransaction(transactionID);
     const names = this.collectionAccess!.get(transactionID!);
-    for (const coll of collectionNames)
-      if (!names?.has(coll)) throw new Error(`This transaction doesn't have access to "${coll}"`);
+
+    if (!names?.has(collectionName)) {
+      lockRelease(this.methodLock);
+      throw new Error(`This transaction doesn't have access to "${collectionName}"`);
+    }
   }
   private async loadCollectionAccess(): Promise<void> {
     const result = new Map<number, Set<string>>();
@@ -1333,6 +1386,7 @@ export class Database {
       result.set(btreeValue[0], new Set(btreeValue[1].collections));
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
+    console.log(result);
     this.collectionAccess = result;
   }
   /**
