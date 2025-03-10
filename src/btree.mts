@@ -1,8 +1,9 @@
 // @author Petar Vitorac
-// @date 2024-12-11
+// @date 2025-03-04
 
 import { BLOCK_SIZE, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
+import assert from 'node:assert';
 
 function readInt2LE(b: ByteString, startIndex: number): number {
   return (b[startIndex] << 8) + b[startIndex + 1];
@@ -2009,6 +2010,180 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     await this.leafInsert(pathToTarget, key, value);
   }
 
+  async bulkInsert(data: ByteString, fillProportion: number = 1): Promise<void> {
+    let positionBuffer = 0;
+    const leaves: [OFBTNode<Key, Value>, Key, number][] = []; // node, min key, size of min key in bytes
+    let sumMinKeysBytes = 0;
+    let positionBeginLeaf = 0;
+
+    let prevLeaf = this.makeNode(0);
+    let currLeaf = this.makeNode(await this.file.alloc());
+
+    // make all leaf nodes but the last 2
+    while (positionBuffer < data.length - 1.5 * this.MAX_DATA_BYTES) {
+      let lastBytesRead = 0;
+      const keys: Key[] = [];
+      const values: Value[] = [];
+
+      let minKeyBytes: number = -1;
+
+      while (positionBuffer - positionBeginLeaf <= fillProportion * this.MAX_DATA_BYTES) {
+        const keyRead = this.config.bytesToKey(data.subarray(positionBuffer));
+        positionBuffer += keyRead[1];
+        if (minKeyBytes === -1) minKeyBytes = keyRead[1] + 8;
+        const valueRead = this.config.bytesToValue(data.subarray(positionBuffer));
+        positionBuffer += valueRead[1];
+        lastBytesRead = keyRead[1] + valueRead[1];
+        keys.push(keyRead[0]);
+        values.push(valueRead[0]);
+      }
+
+      assert(minKeyBytes !== -1);
+      positionBuffer -= lastBytesRead;
+      keys.pop();
+      values.pop();
+
+      // write to leaf
+      const nextLeaf = this.makeNode(await this.file.alloc());
+      await currLeaf.leafWriteContents(values, keys, nextLeaf, prevLeaf);
+      leaves.push([currLeaf, keys[0], minKeyBytes]);
+      prevLeaf = currLeaf;
+      currLeaf = nextLeaf;
+      sumMinKeysBytes += minKeyBytes; // confirm? in internals not needed?
+
+      positionBeginLeaf = positionBuffer;
+    }
+
+    // make last 2 nodes
+    const keys: Key[] = [];
+    const values: Value[] = [];
+
+    let minKeyBytes: number = -1;
+
+    while (positionBuffer < data.length) {
+      const keyRead = this.config.bytesToKey(data.subarray(positionBuffer));
+      positionBuffer += keyRead[1];
+      if (minKeyBytes === -1) minKeyBytes = keyRead[1] + 8;
+      const valueRead = this.config.bytesToValue(data.subarray(positionBuffer));
+      positionBuffer += valueRead[1];
+      keys.push(keyRead[0]);
+      values.push(valueRead[0]);
+    }
+
+    // edge case: empty
+    if (keys.length === 0) return;
+    assert(minKeyBytes !== -1);
+    // edge case: if everything fits in 1 node
+    if (data.length <= this.MAX_DATA_BYTES) {
+      await currLeaf.leafWriteContents(values, keys, prevLeaf, prevLeaf);
+      await this.file.write(this.location, this.addressToBytes(currLeaf.getAddr()));
+      return;
+    }
+
+    // normal case
+    sumMinKeysBytes += minKeyBytes;
+    const lastLeaf = this.makeNode(await this.file.alloc());
+    const kvBytes = data.length - positionBeginLeaf;
+    let cumBytes = 0;
+    let halfWay = 0;
+    while (cumBytes < kvBytes / 2) cumBytes += this.newDataBytes(keys[halfWay], values[halfWay++]);
+    await currLeaf.leafWriteContents(values.slice(0, halfWay), keys.slice(0, halfWay), lastLeaf, prevLeaf);
+    await lastLeaf.leafWriteContents(
+      values.slice(halfWay, values.length),
+      keys.slice(halfWay, keys.length),
+      this.makeNode(0),
+      currLeaf,
+    );
+    leaves.push(
+      [currLeaf, keys[0], minKeyBytes],
+      [lastLeaf, keys[halfWay], this.config.keyToBytes(keys[halfWay]).length + 8],
+    );
+    sumMinKeysBytes += this.config.keyToBytes(keys[halfWay]).length + 8;
+
+    // -----------------------------------------------------
+    // make internal nodes
+
+    let nodes = leaves;
+    // make new layers
+    while (nodes.length > 1) {
+      let positionChildrenBytes = 0;
+      let positionChildren = 0;
+      let positionBeginParentBytes = 0;
+      const parents: [OFBTNode<Key, Value>, Key, number][] = [];
+      let newSumMinKeyBytes = 0;
+
+      // make all internal nodes but the last 2
+      while (positionChildrenBytes < sumMinKeysBytes - 1.5 * this.MAX_DATA_BYTES) {
+        const keys: Key[] = [];
+        const pointers: OFBTNode<Key, Value>[] = [];
+
+        let minKeyBytes: number = -1;
+
+        while (positionChildrenBytes - positionBeginParentBytes <= fillProportion * this.MAX_DATA_BYTES) {
+          keys.push(nodes[positionChildren][1]);
+          pointers.push(nodes[positionChildren][0]);
+          if (minKeyBytes === -1) minKeyBytes = nodes[positionChildren][2];
+          positionChildrenBytes += nodes[positionChildren][2];
+          positionChildren++;
+        }
+
+        positionChildren--;
+        positionChildrenBytes -= nodes[positionChildren][2];
+        keys.pop();
+        pointers.pop();
+
+        // write to internal node
+        const currNode = this.makeNode(await this.file.alloc());
+        await currNode.internalWriteContents(pointers, keys);
+        parents.push([currNode, keys[0], minKeyBytes]);
+        newSumMinKeyBytes += minKeyBytes;
+
+        positionBeginParentBytes = positionChildrenBytes;
+      }
+
+      // make last 2 nodes
+      const keys: Key[] = [];
+      const pointers: OFBTNode<Key, Value>[] = [];
+
+      let minKeyBytes: number = -1;
+
+      while (positionChildrenBytes < sumMinKeysBytes) {
+        keys.push(nodes[positionChildren][1]);
+        pointers.push(nodes[positionChildren][0]);
+        if (minKeyBytes === -1) minKeyBytes = nodes[positionChildren][2];
+        positionChildrenBytes += nodes[positionChildren][2];
+        positionChildren++;
+      }
+
+      // edge case: if everything fits in 1 node
+      if (sumMinKeysBytes <= this.MAX_DATA_BYTES) {
+        const currNode = this.makeNode(await this.file.alloc());
+        await currNode.internalWriteContents(pointers, keys);
+        await this.file.write(this.location, this.addressToBytes(currNode.getAddr()));
+        return;
+      }
+
+      // normal case
+      newSumMinKeyBytes += minKeyBytes;
+      const newNode1 = this.makeNode(await this.file.alloc());
+      const newNode2 = this.makeNode(await this.file.alloc());
+      const kvBytes = sumMinKeysBytes - positionBeginParentBytes;
+      let cumBytes = 0;
+      let halfWay = 0;
+      while (cumBytes < kvBytes / 2) cumBytes += this.newDataBytes(keys[halfWay++]) + 8;
+      await newNode1.internalWriteContents(pointers.slice(0, halfWay), keys.slice(0, halfWay - 1));
+      await newNode2.internalWriteContents(pointers.slice(halfWay, pointers.length), keys.slice(halfWay, keys.length));
+      parents.push(
+        [newNode1, keys[0], minKeyBytes],
+        [newNode2, keys[halfWay], this.config.keyToBytes(keys[halfWay]).length + 8],
+      );
+      newSumMinKeyBytes += this.config.keyToBytes(keys[halfWay]).length + 8;
+      // finish
+      nodes = parents;
+      sumMinKeysBytes = newSumMinKeyBytes;
+    }
+  }
+
   async remove(key: Key): Promise<void> {
     const pathToTarget = await this.findPathToLeaf(await this.getRootNode(), key);
     await this.leafRemove(pathToTarget, key);
@@ -2391,7 +2566,6 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
    * @param childToRemove The pointer that should be removed
    */
   private async rootRemoveEmpty(childToRemove: OFBTNode<Key, Value>) {
-    console.log('in root remove empty');
     const oldRoot = await this.getRootNode();
     const [p] = await oldRoot.internalGetContentsWithoutRemoved(childToRemove);
     this.root = p[0];
