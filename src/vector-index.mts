@@ -48,6 +48,8 @@ export type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualA
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
 export class Layer {
+  public static lengthInBytes = LinkedBucketList.lengthInBytes;
+
   private static nodeDataSize = 16;
   private static edgeSize = 8;
   private static embeddingPointerOffset = 0;
@@ -81,6 +83,10 @@ export class Layer {
 
   public clear(): Promise<void> {
     return this.bucketList.clear();
+  }
+
+  public toBytes(): ByteString {
+    return this.bucketList.toBytes();
   }
 
   /**
@@ -197,10 +203,46 @@ export class Layer {
 }
 
 export class HNSWIndex implements VectorIndex {
+  // Parameter choices, as suggested in paper https://arxiv.org/pdf/1603.09320
+
+  // Amount of neighbors in the layers (which aren't layer zero), should be between 5 and 48, with higher for higher dimensional data and better recall
+  private static M = 10;
+  // Amount of neighbors in zero layer
+  private static M0 = 2 * this.M;
+  // Determines chance of being inserted into certain layer: l = ⌊-ln(unif(0..1))∙mL⌋, thus P(l>=K) = exp(-K/mL)
+  private static mL = 1 / Math.log(this.M);
+  // Amount of Nearest Neighbors returned for graph construction, then M of these are used for the neighbors of the node
+  private static efConstruction = 100;
+
+  // Max about 10^12 elements
+  private static maxAmountLayers = 12;
+
+  private static amountElementsOffset = 0;
+  private static entryPointOffset = 8;
+  private static amountLayersOffset = 16;
+  private static layersOffset = 24;
+  private amountElements: number;
+  private address: number;
+  private file: BlockFile;
+  private entryPoint: Node;
+  private amountLayers: number;
   private layers: Layer[];
 
-  private constructor(_file: BlockFile, _address: VirtualAddress) {
-    throw new Error('Method not implemented.');
+  public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
+
+  private constructor(
+    file: BlockFile,
+    address: VirtualAddress,
+    amountElements: number,
+    layers: Layer[],
+    entryPoint: Node,
+  ) {
+    this.file = file;
+    this.address = address;
+    this.amountElements = amountElements;
+    this.layers = layers;
+    this.entryPoint = entryPoint;
+    this.amountLayers = layers.length;
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -358,9 +400,14 @@ export class HNSWIndex implements VectorIndex {
 
   ////
 
-  // eslint-disable-next-line @typescript-eslint/require-await
   async save(): Promise<void> {
-    throw new Error('Method not implemented.');
+    const zeroBlockBuffer = Buffer.alloc(HNSWIndex.layersOffset + this.layers.length * Layer.lengthInBytes);
+    zeroBlockBuffer.writeDoubleLE(this.amountElements, HNSWIndex.amountElementsOffset);
+    zeroBlockBuffer.writeDoubleLE(this.entryPoint, HNSWIndex.entryPointOffset);
+    for (let i = 0; i < this.layers.length; i++) {
+      this.layers[i].toBytes().copy(zeroBlockBuffer, HNSWIndex.layersOffset + i * Layer.lengthInBytes);
+    }
+    await this.file.write(this.address, zeroBlockBuffer);
   }
 
   /**
@@ -368,14 +415,18 @@ export class HNSWIndex implements VectorIndex {
    *
    * @param file File to store the index in
    * @param address Address to store the zero block of the index in
-   * @param approxAmount Approximate amount of embeddings that will be in the index (needed for HNSW layer amount)
+   * @param approxAmount Approximate amount of embeddings that will be in the index (needed for HNSW layer amount), please tend to overestimate, shouldn't be very accurate, only to about factor 10^3.
    */
-  public static create(
-    _file: BlockFile,
-    _address: VirtualAddress | undefined,
-    _approxAmount: number,
-  ): Promise<VectorIndex> {
-    throw new Error('Method not implemented.');
+  public static create(file: BlockFile, address: VirtualAddress, approxAmount: number): VectorIndex {
+    // we want approx 1 element in the top layer
+    const amountLayers = Math.round(this.mL * Math.log(approxAmount));
+    const layers = new Array<Layer>(amountLayers);
+    layers[0] = Layer.create(file, address + this.layersOffset, this.M0);
+    for (let i = 1; i < amountLayers; i++) {
+      layers[i] = Layer.create(file, address + this.layersOffset + i * Layer.lengthInBytes, this.M);
+    }
+    const index = new HNSWIndex(file, address, 0, layers, 0);
+    return index;
   }
 
   /**
@@ -384,7 +435,5 @@ export class HNSWIndex implements VectorIndex {
    * @param file File where the index is stored
    * @param address Address of the index zero block
    */
-  public static load(_file: BlockFile, _address: VirtualAddress): Promise<VectorIndex> {
-    throw new Error('Method not implemented.');
-  }
+  public static load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {}
 }
