@@ -217,32 +217,23 @@ export class HNSWIndex implements VectorIndex {
   // Max about 10^12 elements
   private static maxAmountLayers = 12;
 
-  private static amountElementsOffset = 0;
+  private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
-  private static amountLayersOffset = 16;
-  private static layersOffset = 24;
-  private amountElements: number;
+  private static layersOffset = 16;
+  private maxLayer: number;
   private address: number;
   private file: BlockFile;
   private entryPoint: Node;
-  private amountLayers: number;
   private layers: Layer[];
 
   public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
 
-  private constructor(
-    file: BlockFile,
-    address: VirtualAddress,
-    amountElements: number,
-    layers: Layer[],
-    entryPoint: Node,
-  ) {
+  private constructor(file: BlockFile, address: VirtualAddress, maxLayer: number, layers: Layer[], entryPoint: Node) {
     this.file = file;
     this.address = address;
-    this.amountElements = amountElements;
+    this.maxLayer = maxLayer;
     this.layers = layers;
     this.entryPoint = entryPoint;
-    this.amountLayers = layers.length;
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -401,8 +392,8 @@ export class HNSWIndex implements VectorIndex {
   ////
 
   async save(): Promise<void> {
-    const zeroBlockBuffer = Buffer.alloc(HNSWIndex.layersOffset + this.layers.length * Layer.lengthInBytes);
-    zeroBlockBuffer.writeDoubleLE(this.amountElements, HNSWIndex.amountElementsOffset);
+    const zeroBlockBuffer = Buffer.alloc(HNSWIndex.lengthInBytes);
+    zeroBlockBuffer.writeDoubleLE(this.maxLayer, HNSWIndex.maxLayerOffset);
     zeroBlockBuffer.writeDoubleLE(this.entryPoint, HNSWIndex.entryPointOffset);
     for (let i = 0; i < this.layers.length; i++) {
       this.layers[i].toBytes().copy(zeroBlockBuffer, HNSWIndex.layersOffset + i * Layer.lengthInBytes);
@@ -415,17 +406,14 @@ export class HNSWIndex implements VectorIndex {
    *
    * @param file File to store the index in
    * @param address Address to store the zero block of the index in
-   * @param approxAmount Approximate amount of embeddings that will be in the index (needed for HNSW layer amount), please tend to overestimate, shouldn't be very accurate, only to about factor 10^3.
    */
-  public static create(file: BlockFile, address: VirtualAddress, approxAmount: number): VectorIndex {
-    // we want approx 1 element in the top layer
-    const amountLayers = Math.round(this.mL * Math.log(approxAmount));
-    const layers = new Array<Layer>(amountLayers);
+  public static create(file: BlockFile, address: VirtualAddress): VectorIndex {
+    const layers = new Array<Layer>(this.maxAmountLayers);
     layers[0] = Layer.create(file, address + this.layersOffset, this.M0);
-    for (let i = 1; i < amountLayers; i++) {
+    for (let i = 1; i < this.maxAmountLayers; i++) {
       layers[i] = Layer.create(file, address + this.layersOffset + i * Layer.lengthInBytes, this.M);
     }
-    const index = new HNSWIndex(file, address, 0, layers, 0);
+    const index = new HNSWIndex(file, address, -1, layers, 0);
     return index;
   }
 
@@ -435,5 +423,17 @@ export class HNSWIndex implements VectorIndex {
    * @param file File where the index is stored
    * @param address Address of the index zero block
    */
-  public static load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {}
+  public static async load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {
+    const zeroBlock = await file.read(address, this.lengthInBytes);
+    const maxLayer = zeroBlock.readDoubleLE(this.maxLayerOffset);
+    const entryPoint = zeroBlock.readDoubleLE(this.entryPointOffset);
+
+    const layers = new Array<Layer>(this.maxAmountLayers);
+
+    for (let i = 0; i < this.maxAmountLayers; i++) {
+      layers[i] = await Layer.load(file, undefined, zeroBlock, this.layersOffset + i * Layer.lengthInBytes);
+    }
+
+    return new HNSWIndex(file, address, maxLayer, layers, entryPoint);
+  }
 }
