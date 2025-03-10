@@ -78,16 +78,15 @@ export const MAXIMUM_LENGTH_FIELD_NAME = 30;
 export const MAXIMUM_LENGTH_FIELD_VALUE = (BLOCK_SIZE - 13) / 8 - 4;
 export const VIRTUAL_ADDRESS_LENGTH = 8;
 
-const ADDRESS_COLLECTION_BTREE = 0;
-const ADDRESS_LOG_BTREE = 8;
-const ADDRESS_TRANSACTION_ID = 16;
+export const ADDRESS_COLLECTION_BTREE = 0;
+export const ADDRESS_LOG_BTREE = 8;
 
 export class Database {
   /** DATABASE FILE */
   private file: BlockFile;
 
   /** MULTI-USER CONTEXT */
-  private transactionID: number | undefined;
+  private transactionID = 0;
   methodLock: AsyncLock = [];
   private collectionAccess: Map<number, Set<string>> | undefined;
 
@@ -99,7 +98,6 @@ export class Database {
   private constructor(file: BlockFile) {
     this.file = file;
     void (async () => await this.loadCollectionAccess());
-    void (async () => this.readTransactionID());
   }
   /* Open Database */
   /**
@@ -1157,9 +1155,8 @@ export class Database {
    * @returns the transaction ID or undefined if another user is already active
    */
   public startTransaction(): number {
-    this.transactionID!++;
-    void (async () => this.writeTransactionID());
-    return this.transactionID! - 1;
+    this.transactionID++;
+    return this.transactionID - 1;
   }
   /**
    * Throws an error if the given transaction ID is wrong OR if it is outdated OR if there is no transaction active
@@ -1175,14 +1172,6 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid`);
     }
-  }
-  private async readTransactionID() {
-    this.transactionID = Number((await this.file.read(ADDRESS_TRANSACTION_ID, 8)).readInt32LE());
-  }
-  private async writeTransactionID() {
-    const bytes = Buffer.alloc(8);
-    bytes.writeInt32LE(this.transactionID!);
-    await this.file.write(ADDRESS_TRANSACTION_ID, bytes);
   }
   /**
    * Write operation to log
