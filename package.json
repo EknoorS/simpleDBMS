@@ -36,13 +36,11 @@
   },
   "dependencies": {
     "bcryptjs": "3.0.1",
-    "browser-sync": "3.0.3",
     "cookie-parser": "1.4.7",
     "express": "4.21.2",
     "express-handlebars": "8.0.1",
     "jsonwebtoken": "9.0.2",
     "node-fetch": "3.3.2",
-    "nodemon": "3.1.9",
     "ollama": "0.5.13"
   }
 }
