@@ -80,14 +80,16 @@ export const VIRTUAL_ADDRESS_LENGTH = 8;
 
 export const ADDRESS_COLLECTION_BTREE = 0;
 export const ADDRESS_LOG_BTREE = 8;
+export const ADDRESS_TRANSACTION_ID = 16;
 
 export class Database {
   /** DATABASE FILE */
   private file: BlockFile;
 
   /** MULTI-USER CONTEXT */
-  private transactionID = 0;
+  private transactionID: number | undefined;
   methodLock: AsyncLock = [];
+  private startTransactionLock: AsyncLock = [];
   private collectionAccess: Map<number, Set<string>> | undefined;
 
   /**
@@ -98,6 +100,7 @@ export class Database {
   private constructor(file: BlockFile) {
     this.file = file;
     void (async () => await this.loadCollectionAccess());
+    void (async () => await this.loadTransactionID());
   }
   /* Open Database */
   /**
@@ -132,7 +135,7 @@ export class Database {
   public async createEmptyCollection(collectionName: string, transactionID?: number): Promise<void> {
     this.validateCollectionName(collectionName);
     await lockAcquire(this.methodLock);
-    this.checkTransaction(transactionID);
+    await this.checkTransaction(transactionID);
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
       new StringDoubleVAConfig(),
@@ -158,7 +161,7 @@ export class Database {
    */
   public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
       new StringDoubleVAConfig(),
@@ -215,7 +218,7 @@ export class Database {
   ): Promise<void> {
     this.validateCollectionName(newCollectionName);
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(oldCollectionName, transactionID);
+    await this.checkCollectionAccess(oldCollectionName, transactionID);
     if ((await this.getCollectionNamesPrivate()).has(newCollectionName)) {
       lockRelease(this.methodLock);
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
@@ -251,7 +254,7 @@ export class Database {
    */
   public async createDocument(document: Document, collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     if (!document.has('id')) {
       lockRelease(this.methodLock);
       throw new Error('Document must contain an "id" field.');
@@ -321,7 +324,7 @@ export class Database {
    */
   public async deleteDocument(documentId: Value, collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
@@ -372,7 +375,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id') {
       lockRelease(this.methodLock);
@@ -455,7 +458,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "id" cannot be deleted`);
@@ -546,7 +549,7 @@ export class Database {
     /* c8 ignore next unreachable */
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
@@ -629,7 +632,7 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     if (this.isFieldNonTraversable(oldFieldName)) {
       lockRelease(this.methodLock);
@@ -737,7 +740,7 @@ export class Database {
     transactionID?: number,
   ): Promise<Cursor> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
     if (this.isFieldNonTraversable(fieldName)) {
       lockRelease(this.methodLock);
       throw new Error(`Cursor objects can only be made of traversable Fields`);
@@ -762,7 +765,7 @@ export class Database {
    */
   public async commit(transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    this.checkTransaction(transactionID);
+    await this.checkTransaction(transactionID);
     const operation = { function: 'commit', arguments: undefined } as Operation;
     await this.writeToLog(transactionID!, operation);
     await this.file.commit();
@@ -780,9 +783,7 @@ export class Database {
   public async getDatabase(transactionID?: number): Promise<Map<string, Set<Document>>> {
     await lockAcquire(this.methodLock);
     const collectionNames = await this.getCollectionNamesPrivate();
-    for (const name of collectionNames) {
-      this.checkCollectionAccess(name, transactionID);
-    }
+    for (const name of collectionNames) await this.checkCollectionAccess(name, transactionID);
 
     const result = new Map<string, Set<Document>>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
@@ -816,7 +817,7 @@ export class Database {
    */
   public async getCollection(collectionName: string, transactionID?: number): Promise<Collection | undefined> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
@@ -847,7 +848,7 @@ export class Database {
     transactionID?: number,
   ): Promise<Document | undefined> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
     if (documentBTree === undefined) {
@@ -891,7 +892,7 @@ export class Database {
     transactionID?: number,
   ): Promise<Field | undefined> {
     await lockAcquire(this.methodLock);
-    this.checkCollectionAccess(collectionName, transactionID);
+    await this.checkCollectionAccess(collectionName, transactionID);
 
     const doc = await this.getDocumentPrivate(documentId, collectionName);
     /* c8 ignore next unreachable */
@@ -925,7 +926,7 @@ export class Database {
    */
   public async getCollectionNames(transactionID?: number): Promise<Set<string>> {
     await lockAcquire(this.methodLock);
-    this.checkTransaction(transactionID);
+    await this.checkTransaction(transactionID);
 
     const result = new Set<string>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
@@ -965,7 +966,7 @@ export class Database {
    */
   /* c8 ignore start */
   public async visualizeBTrees(transactionID?: number): Promise<string> {
-    this.checkTransaction(transactionID);
+    await this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock); // ??? Q: Should this method be locked ???
 
     let result = ``;
@@ -1154,20 +1155,25 @@ export class Database {
    * Start a transaction
    * @returns the transaction ID or undefined if another user is already active
    */
-  public startTransaction(): number {
-    this.transactionID++;
-    return this.transactionID - 1;
+  public async startTransaction(collectionNames: Set<string>): Promise<number> {
+    await lockAcquire(this.startTransactionLock);
+    if (this.transactionID === undefined) await this.loadTransactionID();
+    await this.acquireCollectionAccess(this.transactionID!, collectionNames);
+    this.transactionID!++;
+    await this.storeTransactionID(this.transactionID!);
+    lockRelease(this.startTransactionLock);
+    return this.transactionID! - 1;
   }
   /**
    * Throws an error if the given transaction ID is wrong OR if it is outdated OR if there is no transaction active
    * @param transactionID the ID that will be checked
    */
-  checkTransaction(transactionID?: number): void {
+  async checkTransaction(transactionID?: number): Promise<void> {
     if (transactionID === undefined) {
       lockRelease(this.methodLock);
       throw new Error('Transaction ID cannot be undefined');
     }
-    if (this.collectionAccess === undefined) void (async () => await this.loadCollectionAccess());
+    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
     if (!this.collectionAccess?.has(transactionID)) {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid`);
@@ -1235,7 +1241,7 @@ export class Database {
     const buffer = await this.file.read(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
     const sector = buffer.toString(undefined, 0, btreeValue.pointer.length);
     const log = JSON.parse(sector) as Log;
-    if (log.pop()!.function !== 'commit') {
+    if (log.length > 0 && log.pop()!.function !== 'commit') {
       lockRelease(this.methodLock);
       throw new Error("Uncommited transaction can't be cleared");
     }
@@ -1249,18 +1255,17 @@ export class Database {
    * @param transactionID ID of the transaction that tries to
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
-  public async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
-    await lockAcquire(this.methodLock);
+  private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
     if (this.collectionAccess!.get(transactionID) !== undefined) {
-      lockRelease(this.methodLock);
+      lockRelease(this.startTransactionLock);
       throw new Error(`Transaction ${transactionID} already acquired access`);
     }
     const sets = this.collectionAccess!.values();
     for (const set of sets)
       for (const coll of collectionNames)
         if (set.has(coll)) {
-          lockRelease(this.methodLock);
+          lockRelease(this.startTransactionLock);
           throw new Error(`Collection "${coll}" is already in use by another transaction`);
         }
 
@@ -1275,7 +1280,6 @@ export class Database {
     await logBTree.insert(transactionID, toInsert);
     const operation = { function: 'start', arguments: undefined } as Operation;
     await this.writeToLog(transactionID, operation, toInsert);
-    lockRelease(this.methodLock);
   }
   /**
    * Add collection to transaction, only when new collection is created
@@ -1357,8 +1361,8 @@ export class Database {
    * @param transactionID ID of the transaction that creates a new collection
    * @param operation the operation performed
    */
-  private checkCollectionAccess(collectionName: string, transactionID?: number): void {
-    this.checkTransaction(transactionID);
+  private async checkCollectionAccess(collectionName: string, transactionID?: number): Promise<void> {
+    await this.checkTransaction(transactionID);
     const names = this.collectionAccess!.get(transactionID!);
 
     if (!names?.has(collectionName)) {
@@ -1372,11 +1376,25 @@ export class Database {
 
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
-      result.set(btreeValue[0], new Set(btreeValue[1].collections));
+      const logAddress = btreeValue[1].pointer.virtualAddress;
+      const buffer = await this.file.read(logAddress, btreeValue[1].pointer.length);
+      const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
+      const log = JSON.parse(sector) as Log;
+      if (!(log.length > 0 && log.pop()?.function === 'commit'))
+        result.set(btreeValue[0], new Set(btreeValue[1].collections));
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
     console.log(result);
     this.collectionAccess = result;
+  }
+  private async loadTransactionID(): Promise<void> {
+    const buf = await this.file.read(ADDRESS_TRANSACTION_ID, 8);
+    this.transactionID = buf.readInt32LE();
+  }
+  private async storeTransactionID(transactionID: number): Promise<void> {
+    const valueBytes = Buffer.alloc(8);
+    valueBytes.writeInt32LE(transactionID);
+    await this.file.write(ADDRESS_TRANSACTION_ID, valueBytes);
   }
   /**
    * Use log to restore database file in consistent state
@@ -1433,7 +1451,7 @@ export class Cursor {
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
   public async retrieveDocument(transactionID?: number): Promise<Document | undefined> {
-    this.database.checkTransaction(transactionID);
+    await this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
     // make function "getDataAtAddress"
     if (this.isDone) {
@@ -1462,7 +1480,7 @@ export class Cursor {
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(transactionID?: number): Promise<[boolean, number | undefined]> {
-    this.database.checkTransaction(transactionID);
+    await this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
     this.firstTimeRetrieving = false;
     let next = undefined;
@@ -1532,8 +1550,8 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns true if the Cursor is done traversing, false if not
    */
-  public isDoneTraversing(transactionID?: number): boolean {
-    this.database.checkTransaction(transactionID);
+  public async isDoneTraversing(transactionID?: number): Promise<boolean> {
+    await this.database.checkTransaction(transactionID);
     return this.isDone;
   }
 
