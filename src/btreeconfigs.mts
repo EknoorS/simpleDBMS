@@ -14,7 +14,7 @@ import {
   type DoubleVirtualAddress,
   FLAGS_BYTES,
   permissionSchemaKeys,
-  type PermissionSchema,
+  type CollectionPermissionSchema,
 } from './simpledbms.mjs';
 import { compressFlags, decompressFlags } from './accesscontrol.mjs';
 
@@ -300,12 +300,12 @@ export class StringMetadataDoubleVAConfig implements BTreeConfig<string, Metadat
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
   bytesToValue(startBuffer: ByteString): [MetadataAndDoubleVirtualAddress, number] {
-    const flags = decompressFlags<PermissionSchema>(
+    const flags = decompressFlags<CollectionPermissionSchema>(
       startBuffer.subarray(0, FLAGS_BYTES) as Buffer,
       permissionSchemaKeys,
     );
     const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
     const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
-    return [{ metadata: { permissionFlags: flags}, virtualAddress1: va1, virtualAddress2: va2 }, 16 + FLAGS_BYTES];
+    return [{ metadata: { permissionFlags: flags }, virtualAddress1: va1, virtualAddress2: va2 }, 16 + FLAGS_BYTES];
   }
 }

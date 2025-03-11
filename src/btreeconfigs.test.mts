@@ -15,7 +15,7 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type DoubleVirtualAddress,
   type MetadataAndDoubleVirtualAddress,
-  type PermissionSchema,
+  type CollectionPermissionSchema,
   type VirtualAddressAndLength,
 } from './simpledbms.mjs';
 
@@ -255,13 +255,13 @@ describe('StringMetadataDoubleVAConfig', () => {
   });
 
   it('should serialize and deserialize a value (MetadataAndDoubleVirtualAddress) correctly', () => {
-    const flag_3bit_1: PermissionSchema = { valid: true, write: true, read: false };
-    const flag_3bit_2: PermissionSchema = { valid: true, write: false, read: true };
-    const flag_3bit_invalid: PermissionSchema = { valid: false, write: false, read: false };
+    const flag_3bit_1: CollectionPermissionSchema = { valid: true, write: true, read: false };
+    const flag_3bit_2: CollectionPermissionSchema = { valid: true, write: false, read: true };
+    const flag_3bit_invalid: CollectionPermissionSchema = { valid: false, write: false, read: false };
 
     const value: MetadataAndDoubleVirtualAddress = {
       metadata: {
-        permissionFlags: new Array<PermissionSchema>(
+        permissionFlags: new Array<CollectionPermissionSchema>(
           flag_3bit_1,
           flag_3bit_2,
           flag_3bit_invalid,
@@ -281,7 +281,7 @@ describe('StringMetadataDoubleVAConfig', () => {
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue.metadata.permissionFlags).toEqual(
-      new Array<PermissionSchema>(
+      new Array<CollectionPermissionSchema>(
         flag_3bit_1,
         flag_3bit_2,
         flag_3bit_invalid,

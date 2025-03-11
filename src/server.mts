@@ -283,24 +283,28 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    */
   app.get('/api/new-collection/:collectionName', async (req, res) => {
     const { collectionName } = req.params;
-
-    // Create an empty collection asynchronously
-    try {
-      await db.createEmptyCollection(collectionName);
-      // Get the updated list of collection names asynchronously
-      const collectionNames = await db.getCollectionNames();
-      // Respond with the updated list of collection names and a success message
-      const response: newCollectionResponse = {
-        result: Array.from(collectionNames),
-        succesful: true,
-        message: 'Empty collection created!',
-      };
-      res.status(201).json(response);
-    } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+    const userAuths = getAuthsFromCookie(req);
+    if (userAuths === undefined) {
+      endSession();
+    } else {
+      // Create an empty collection asynchronously
+      try {
+        await db.createEmptyCollection(collectionName, userAuths);
+        // Get the updated list of collection names asynchronously
+        const collectionNames = await db.getCollectionNames();
+        // Respond with the updated list of collection names and a success message
+        const response: newCollectionResponse = {
+          result: Array.from(collectionNames),
+          succesful: true,
+          message: 'Empty collection created!',
+        };
+        res.status(201).json(response);
+      } catch (err) {
+        const error = err as Error;
+        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+        res.status(400).json(response);
+        server.close(finish);
+      }
     }
   });
 

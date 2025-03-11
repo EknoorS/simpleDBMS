@@ -3,12 +3,15 @@
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
+  checkCollectionPermission,
   Database,
+  MAX_FLAGS,
   MAXIMUM_LENGTH_COLLECTION_NAME,
   MAXIMUM_LENGTH_FIELD_NAME,
   MAXIMUM_LENGTH_FIELD_VALUE,
   type Document,
   type Field,
+  type CollectionPermissionSchema,
   type Value,
 } from './simpledbms.mjs';
 import { MockFile, RealFile } from './file.mjs';
@@ -113,6 +116,7 @@ describe('Database: minimal requirements', () => {
 
     await database.commit();
   });
+
   test('create document larger than 1 block', async () => {
     const setup = await setupDatabase();
     const database = setup.database;
@@ -967,6 +971,125 @@ describe('Database: edge cases', () => {
     for (let i = 0; i < 399; i++) await database.deleteField('collection1', 1, i.toString());
     // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
     for (let i = 0; i < 399; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
+  });
+});
+
+describe('Database: restrict user access', () => {
+  test('check permission function', () => {
+    const userFlags = new Array<boolean>(MAX_FLAGS).fill(false);
+    const collectionFlags = new Array<CollectionPermissionSchema>(MAX_FLAGS).fill({
+      valid: false,
+      write: false,
+      read: false,
+    });
+
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    userFlags[0] = true;
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    collectionFlags[0] = { valid: false, write: false, read: false };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    collectionFlags[0] = { valid: true, write: false, read: true };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    collectionFlags[0] = { valid: true, write: true, read: false };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(true);
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'read')).toBe(false);
+    collectionFlags[0] = { valid: false, write: true, read: false };
+    collectionFlags[MAX_FLAGS - 1] = { valid: true, write: true, read: false };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    userFlags[MAX_FLAGS - 1] = true;
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(true);
+  });
+  test('add and remove permissions from collection when adding field', async () => {
+    const userFlags = new Array<boolean>(MAX_FLAGS).fill(false);
+    userFlags[0] = true;
+    const userAuth = { admin: false, collectionFlags: userFlags };
+    const db = (await setupDatabase()).database;
+    await db.createEmptyCollection('collection1');
+    await db.createDocument(createDocument(createField('id', 1)), 'collection1');
+    await expect(db.addField('collection1', 1, createField('field1', 2), userAuth)).rejects.toThrowError();
+    expect((await db.getDocument(1, 'collection1'))!.size).toEqual(1);
+
+    await db.setCollectionPermission('collection1', 0, 'valid', true);
+    await db.setCollectionPermission('collection1', 0, 'write', true);
+    await expect(db.addField('collection1', 1, createField('field1', 2), userAuth)).resolves.not.toThrow();
+    expect((await db.getDocument(1, 'collection1'))!.size).toEqual(2);
+
+    await db.setCollectionPermission('collection1', 0, 'valid', false);
+    await expect(db.addField('collection1', 1, createField('field2', 2), userAuth)).rejects.toThrowError();
+    expect((await db.getDocument(1, 'collection1'))!.size).toEqual(2);
+
+    await db.setCollectionPermission('collection1', 0, 'valid', true);
+    await db.setCollectionPermission('collection1', 0, 'write', false);
+    await expect(db.addField('collection1', 1, createField('field2', 2), userAuth)).rejects.toThrowError();
+    expect((await db.getDocument(1, 'collection1'))!.size).toEqual(2);
+
+    await expect(db.setCollectionPermission('non-existant-collection', 0, 'valid', true)).rejects.toThrowError();
+    await expect(db.setCollectionPermission('collection1', MAX_FLAGS, 'valid', true)).rejects.toThrowError();
+    await expect(db.setCollectionPermission('collection1', -1, 'valid', true)).rejects.toThrowError();
+  });
+  test('Check permissions for all simpleDBMS functions', async () => {
+    const userFlagsFalse = new Array<boolean>(MAX_FLAGS).fill(false);
+    const userFlagsTrue = new Array<boolean>(MAX_FLAGS).fill(true);
+    const uncertifiedUser = { admin: false, collectionFlags: userFlagsFalse };
+    const certifiedUser = { admin: true, collectionFlags: userFlagsTrue };
+    const db = (await setupDatabase()).database;
+
+    await expect(db.createEmptyCollection('coll', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.createEmptyCollection('coll', certifiedUser)).resolves.not.toThrowError();
+
+    await db.setCollectionPermission('coll', 0, 'valid', true);
+    await db.setCollectionPermission('coll', 0, 'read', true);
+    await db.setCollectionPermission('coll', 0, 'write', true);
+
+    await expect(db.renameCollection('coll', 'Coll', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.renameCollection('coll', 'Coll', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(
+      db.createDocument(createDocument(createField('id', 1)), 'Coll', uncertifiedUser),
+    ).rejects.toThrowError();
+    await expect(
+      db.createDocument(createDocument(createField('id', 1)), 'Coll', certifiedUser),
+    ).resolves.not.toThrowError();
+
+    await expect(db.addField('Coll', 1, createField('field', 2), uncertifiedUser)).rejects.toThrowError();
+    await expect(db.addField('Coll', 1, createField('field', 2), certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.changeFieldValue('Coll', 1, 'field', 3, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.changeFieldValue('Coll', 1, 'field', 3, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.renameTraversableFields('Coll', 'field', 'Field', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.renameTraversableFields('Coll', 'field', 'Field', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(
+      db.createCursor('Coll', 'Field', undefined, undefined, undefined, undefined, uncertifiedUser),
+    ).rejects.toThrowError();
+    await expect(
+      db.createCursor('Coll', 'Field', undefined, undefined, undefined, undefined, certifiedUser),
+    ).resolves.not.toThrowError();
+
+    await expect(db.getCollection('Coll', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.getCollection('Coll', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.getDocument(1, 'Coll', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.getDocument(1, 'Coll', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.getField('Coll', 1, 'Field', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.getField('Coll', 1, 'Field', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.deleteField('Coll', 1, 'Field', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.deleteField('Coll', 1, 'Field', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.deleteDocument(1, 'Coll', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.deleteDocument(1, 'Coll', certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.deleteCollection('Coll', uncertifiedUser)).rejects.toThrowError();
+    await expect(db.deleteCollection('Coll', certifiedUser)).resolves.not.toThrowError();
+
+    /**
+     *  
+  getDatabase: 'read',
+  getCollectionNames: 'read',
+     */
   });
 });
 

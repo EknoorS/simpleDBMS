@@ -12,11 +12,11 @@ import {
   decompressUserFlags,
   USERCOLLECTIONNAME,
   validLogin,
-  type authFlags,
+  type userAuth,
 } from '../servermodules/login.mjs';
 
 type cookie = { token: string };
-export type tokenPayload = { username: string; authFlags: string };
+export type tokenPayload = { username: string; userAuth: string };
 
 type response = {
   succesful: boolean;
@@ -37,9 +37,8 @@ export function createAuthRoutes(db: Database) {
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password);
     if (status === 0) {
-      const userAuthFlags: string = ((await db.getField(USERCOLLECTIONNAME, username, 'flags')) as Field)
-        .value as string;
-      const unsignedToken = { username: username, authFlags: userAuthFlags } as tokenPayload;
+      const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, 'auths')) as Field).value as string;
+      const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
       const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1m' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
       res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
@@ -87,15 +86,12 @@ export function createAuthRoutes(db: Database) {
   return router;
 }
 
-export function getAuthsFromCookie(req: Request): authFlags | undefined {
+export function getAuthsFromCookie(req: Request): userAuth | undefined {
   const token = (req.cookies as cookie).token;
   if (!token) {
     return undefined;
   }
-  try {
-    const decoded = jwt.verify(token, SECRET) as tokenPayload;
-    return decompressUserFlags(decoded.authFlags);
-  } catch {
-    return undefined;
-  }
+
+  const decoded = jwt.verify(token, SECRET) as tokenPayload;
+  return decompressUserFlags(decoded.userAuth);
 }

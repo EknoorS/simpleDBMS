@@ -4,14 +4,14 @@
 import bcrypt from 'bcryptjs';
 import { Database, MAX_FLAGS, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
 
+export type userAuth = { admin: boolean; collectionFlags: authFlags };
 export type authFlags = Array<boolean>;
-export type user = { username: string; passwordHash: string; auths: authFlags };
-export type tokenPayload = { username: string; auths: authFlags };
+export type user = { username: string; passwordHash: string; auths: userAuth };
+export type tokenPayload = { username: string; auths: string };
 export const USERCOLLECTIONNAME = 'Users';
 const HASHEDPWNAME = 'password-hash';
-const DEFAULTAUTHCONFIG: authFlags = new Array<boolean>(MAX_FLAGS).fill(false);
-const ADMINAUTHCONFIG: authFlags = new Array<boolean>(MAX_FLAGS).fill(false);
-ADMINAUTHCONFIG[0] = true;
+const DEFAULTAUTHCONFIG: userAuth = { admin: false, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(false) };
+const ADMINAUTHCONFIG: userAuth = { admin: true, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(true) };
 
 // Helper functions
 const createField = (name: string, value: Value): Field => ({ name, value }) as Field;
@@ -28,7 +28,7 @@ const createDocument = (...fields: Field[]): Document => {
  */
 export async function createUser(db: Database, username: string, password: string): Promise<number> {
   const passwordHash = await bcrypt.hash(password, 10);
-  let auths: authFlags = DEFAULTAUTHCONFIG;
+  let auths: userAuth = DEFAULTAUTHCONFIG;
   if ((await db.getCollection(USERCOLLECTIONNAME)) === undefined) {
     await db.createEmptyCollection(USERCOLLECTIONNAME);
   }
@@ -42,7 +42,7 @@ export async function createUser(db: Database, username: string, password: strin
   const userDoc = createDocument(
     createField('id', username),
     createField(HASHEDPWNAME, passwordHash),
-    createField('flags', compressUserFlags(auths))
+    createField('auths', compressUserFlags(auths)),
   );
   await db.createDocument(userDoc, USERCOLLECTIONNAME);
   return 0;
@@ -73,11 +73,16 @@ export async function validLogin(db: Database, username: string, password: strin
   }
 }
 
-function compressUserFlags(auths: authFlags): string {
-  return auths.map(Number).join("");
+export function compressUserFlags(auths: userAuth): string {
+  return (auths.admin ? '1' : '0') + auths.collectionFlags.map(Number).join('');
 }
 
-export function decompressUserFlags(auths: string): authFlags {
-  return auths.split("").map((char) => char === "1");
+export function decompressUserFlags(auths: string): userAuth {
+  return {
+    admin: auths.substring(0, 1) === '1' ? true : false,
+    collectionFlags: auths
+      .substring(1)
+      .split('')
+      .map((char) => char === '1'),
+  };
 }
-
