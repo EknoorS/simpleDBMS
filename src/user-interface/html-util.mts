@@ -425,7 +425,7 @@ export function updateAuthInformation() {
   })();
 }
 
-export async function searchformFunction(event: any) {
+export async function searchformFunction(event: SubmitEvent) {
   event.preventDefault(); // Prevents page reload
   const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
   if (query) {

@@ -219,7 +219,7 @@ export async function startServer(
       defaultLayout: 'main', // This is the base template
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
       partialsDir: path.join(__dirname, 'user-interface/views/partials'),
-    }),
+    }) as unknown as (path: string, options: object, callback: (e: Error | null, rendered?: string) => void) => void, // It is actually ok, just type mistake in the library
   );
   app.set('view engine', 'hbs');
   app.set('views', path.join(__dirname, 'user-interface/views'));

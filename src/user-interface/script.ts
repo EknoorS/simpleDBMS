@@ -79,9 +79,9 @@ function setupEventListeners() {
     },
   };
 
-  const buttonSubmitActions: { [key: string]: (event: any) => Promise<void> | void } = {
-    'search-form': (event) => searchformFunction(event),
-  };
+  const buttonSubmitActions : {[key : string] : (event: any) => Promise<void> | void} = {
+    'search-form' : (event) => searchformFunction(event)
+  }
 
   // Attach event listeners dynamically
   Object.entries(buttonClickActions).forEach(([id, action]) => {
