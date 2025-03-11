@@ -1155,10 +1155,13 @@ export class Database {
    * Start a transaction
    * @returns the transaction ID or undefined if another user is already active
    */
-  public async startTransaction(collectionNames: Set<string>): Promise<number> {
+  public async startTransaction(collectionNames: Set<string>): Promise<number | undefined> {
     await lockAcquire(this.startTransactionLock);
     if (this.transactionID === undefined) await this.loadTransactionID();
-    await this.acquireCollectionAccess(this.transactionID!, collectionNames);
+    if (!(await this.acquireCollectionAccess(this.transactionID!, collectionNames))) {
+      lockRelease(this.startTransactionLock);
+      return undefined;
+    }
     this.transactionID!++;
     await this.storeTransactionID(this.transactionID!);
     lockRelease(this.startTransactionLock);
@@ -1255,19 +1258,12 @@ export class Database {
    * @param transactionID ID of the transaction that tries to
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
-  private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
+  private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<boolean> {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) !== undefined) {
-      lockRelease(this.startTransactionLock);
-      throw new Error(`Transaction ${transactionID} already acquired access`);
-    }
+    if (this.collectionAccess!.get(transactionID) !== undefined) return false;
+
     const sets = this.collectionAccess!.values();
-    for (const set of sets)
-      for (const coll of collectionNames)
-        if (set.has(coll)) {
-          lockRelease(this.startTransactionLock);
-          throw new Error(`Collection "${coll}" is already in use by another transaction`);
-        }
+    for (const set of sets) for (const coll of collectionNames) if (set.has(coll)) return false;
 
     this.collectionAccess!.set(transactionID, collectionNames);
     console.log(this.collectionAccess);
@@ -1280,6 +1276,7 @@ export class Database {
     await logBTree.insert(transactionID, toInsert);
     const operation = { function: 'start', arguments: undefined } as Operation;
     await this.writeToLog(transactionID, operation, toInsert);
+    return true;
   }
   /**
    * Add collection to transaction, only when new collection is created
