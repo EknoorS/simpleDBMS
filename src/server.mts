@@ -186,21 +186,21 @@ export async function startServer(
 
   const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
     const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
-  
+
     if (!token) {
       res.locals['user'] = null; // No user authenticated
       return next();
     }
-  
+
     try {
       const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
-      console.log("-----  DECODED VERSION:", decoded);
+      console.log('-----  DECODED VERSION:', decoded);
       res.locals['user'] = decoded; // Make user available in Handlebars
     } catch (err) {
-      console.log("-----  ERROR TRYING TO DECODE VERSION:", err);
+      console.log('-----  ERROR TRYING TO DECODE VERSION:', err);
       res.locals['user'] = null; // Invalid token
     }
-  
+
     next();
   };
 
@@ -219,7 +219,7 @@ export async function startServer(
       defaultLayout: 'main', // This is the base template
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
       partialsDir: path.join(__dirname, 'user-interface/views/partials'),
-    }),
+    }) as unknown as (path: string, options: object, callback: (e: Error | null, rendered?: string) => void) => void, // It is actually ok, just type mistake in the library
   );
   app.set('view engine', 'hbs');
   app.set('views', path.join(__dirname, 'user-interface/views'));
@@ -713,8 +713,8 @@ export async function startServer(
     const body = req.body as searchRequest;
     const collectionName: string = body.collectionName;
     const query: string = body.query;
-    console.log('____SEARCH________\n')
-    console.log("Collection is " + collectionName + ' and query is : ' + query)
+    console.log('____SEARCH________\n');
+    console.log('Collection is ' + collectionName + ' and query is : ' + query);
     let result: Array<Array<Field>> = [];
     try {
       result = (await db.search(collectionName, query)).map(documentToArrayFields);
