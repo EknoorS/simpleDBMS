@@ -6,38 +6,6 @@ import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { bytesToEmbedding, EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 
-/**
- * Interface for vector search index
- */
-export interface VectorIndex {
-  /**
-   * Inserts the pointer to the embedding to the search index
-   *
-   * @param embedding Pointer to the embedding to insert
-   * @param document Pointer to the document data
-   */
-  insert(embedding: VirtualAddress, document: VirtualAddress): Promise<void>;
-
-  /**
-   * Returns (approximately) the k nearest neighbors to the embedding using cosine distance
-   *
-   * @param embedding The embedding to search on
-   * @param k The amount of nearest neighbors to return
-   * @param n The amount of intermediate vectors to find (algorithm parameter) (>=k)
-   * @returns Array of k virtualaddresses of the (approximate) nearest documents, and the cosine distance to these document embeddings
-   */
-  getNearestNeighbors(
-    embedding: Embedding,
-    k: number,
-    n: number,
-  ): Promise<[documents: VirtualAddress[], distance: number[]]>;
-
-  /**
-   * Saves the index (the add function also modifies the file)
-   */
-  save(): Promise<void>;
-}
-
 // node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
 
@@ -299,7 +267,7 @@ export class Layer {
   }
 }
 
-export class HNSWIndex implements VectorIndex {
+export class HNSWIndex {
   // Parameter choices, as suggested in paper https://arxiv.org/pdf/1603.09320
 
   // Amount of neighbors in the layers (which aren't layer zero), should be between 5 and 48, with higher for higher dimensional data and better recall
@@ -333,6 +301,12 @@ export class HNSWIndex implements VectorIndex {
     this.entryPoint = entryPoint;
   }
 
+  /**
+   * Inserts the pointer to the embedding to the search index
+   *
+   * @param embedding Pointer to the embedding to insert
+   * @param document Pointer to the document data
+   */
   async insert(embeddingPointer: VirtualAddress, documentPointer: VirtualAddress): Promise<void> {
     if (this.maxLayer === -1) {
       // no entryPoint yet, make this node the entrypoint and set layer to 0
@@ -423,6 +397,9 @@ export class HNSWIndex implements VectorIndex {
 
   ////
 
+  /**
+   * Saves the index (the insert function also modifies the file)
+   */
   async save(): Promise<void> {
     const zeroBlockBuffer = Buffer.alloc(HNSWIndex.lengthInBytes);
     zeroBlockBuffer.writeDoubleLE(this.maxLayer, HNSWIndex.maxLayerOffset);
@@ -439,7 +416,7 @@ export class HNSWIndex implements VectorIndex {
    * @param file File to store the index in
    * @param address Address to store the zero block of the index in
    */
-  public static create(file: BlockFile, address: VirtualAddress): VectorIndex {
+  public static create(file: BlockFile, address: VirtualAddress): HNSWIndex {
     const layers = new Array<Layer>(this.maxAmountLayers);
     layers[0] = Layer.create(file, address + this.layersOffset, this.M0);
     for (let i = 1; i < this.maxAmountLayers; i++) {
@@ -455,7 +432,7 @@ export class HNSWIndex implements VectorIndex {
    * @param file File where the index is stored
    * @param address Address of the index zero block
    */
-  public static async load(file: BlockFile, address: VirtualAddress): Promise<VectorIndex> {
+  public static async load(file: BlockFile, address: VirtualAddress): Promise<HNSWIndex> {
     const zeroBlock = await file.read(address, this.lengthInBytes);
     const maxLayer = zeroBlock.readDoubleLE(this.maxLayerOffset);
     const entryPoint = zeroBlock.readDoubleLE(this.entryPointOffset);

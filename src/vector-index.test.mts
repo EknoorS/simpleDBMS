@@ -2,7 +2,7 @@
 // @date 2025-03-04
 
 import { describe, expect, test } from 'vitest';
-import { Layer, type NodeData, type Node } from './vector-index.mjs';
+import { Layer, type NodeData, type Node, HNSWIndex } from './vector-index.mjs';
 import { MockFile } from './file.mjs';
 import { PageTableFile, type VirtualAddress } from './freeblockfile.mjs';
 import { EMBEDDING_DIM, embeddingToBytes, type Embedding } from './ollama-api.mjs';
@@ -89,5 +89,34 @@ describe('Layer', () => {
     expect(await loadedLayer.getNeighbors(nodes[0])).toEqual(firstNeighbors);
 
     await loadedLayer.clear();
+  });
+});
+
+describe('HNSWIndex', () => {
+  test('creating and saving an index', async () => {
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile);
+    const index = HNSWIndex.create(blockFile, 0);
+    await index.save();
+  });
+  test('inserting nodes in the index', async () => {
+    const amountEmbeddings = 100;
+
+    const mockFile = new MockFile();
+    await mockFile.open();
+    const blockFile = await PageTableFile.open(mockFile);
+    const index = HNSWIndex.create(blockFile, 0);
+    const embeddings = new Array<Embedding>();
+    const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
+    const embeddingLength = EMBEDDING_DIM * 4;
+    for (let i = 0; i < amountEmbeddings; i++) {
+      const embedding = Buffer.alloc(EMBEDDING_DIM * 4) as Embedding;
+      embedding.writeFloatLE(1 / Math.sqrt(2), (i % EMBEDDING_DIM) * 4);
+      embedding.writeFloatLE(1 / Math.sqrt(2), ((i + 1) % EMBEDDING_DIM) * 4);
+      embeddings.push(embedding);
+      await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+      await index.insert(embeddingAddress + i * embeddingLength, 0);
+    }
   });
 });
