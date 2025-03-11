@@ -2421,7 +2421,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
     await newNode.leafWriteContents(p.slice(halfWay, p.length), k.slice(halfWay, k.length), n, node);
 
     // update prev of next node
-    if (n) {
+    if (n.getAddr() !== 0) {
       const [pNext, kNext, nNext] = await n.leafGetContents();
       await n.leafWriteContents(pNext, kNext, nNext, newNode);
     }
@@ -2708,7 +2708,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
         : [otherNode, nodeToRemoveFrom, pOther.concat(pRem), kOther.concat(kRem), nRem, prevOther]; // merging rem into other
 
     // update prev of next node
-    if (n) {
+    if (n.getAddr() !== 0) {
       const [pNext, kNext, nNext] = await n.leafGetContents();
       await n.leafWriteContents(pNext, kNext, nNext, target);
     }
