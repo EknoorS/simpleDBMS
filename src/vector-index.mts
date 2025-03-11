@@ -93,9 +93,48 @@ export class Layer {
    * @param node The node to get the neighbors for
    * @returns The neighbors of the node (max maxEdges in size)
    */
-  public async getNeighbors(node: Node): Promise<Node[]> {
+  public async getNeighbors(node: Node): Promise<Set<Node>> {
     const info = await this.getNodeInfo(node);
     return info[1];
+  }
+
+  public async selectKClosest(
+    queryVector: Embedding,
+    candidates: Set<Node>,
+    k: number,
+  ): Promise<{ node: Node; sim: number }[]> {
+    const neighborArray = Array.from(candidates);
+
+    const scoredNeighbors = await Promise.all(
+      neighborArray.map(async (node) => {
+        const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
+        const sim = Layer.calculateCosineSimilarity(queryVector, embedding);
+        return { node, sim };
+      }),
+    );
+
+    scoredNeighbors.sort((a, b) => b.sim - a.sim);
+
+    const topK = scoredNeighbors.slice(0, k);
+    return topK;
+  }
+
+  /**
+   * Selects the amount closest Nodes to embedding from the candidates list
+   * TODO: change this to algorithm 4 with heuristic later
+   *
+   * @param embedding The embedding to select the neighbors for
+   * @param candidates Set of candidate neighbor nodes
+   * @param amount The amount of neighbors to select
+   * @returns A Set of selected neighbors
+   */
+  public async selectNeighbors(embedding: Embedding, candidates: Set<Node>, amount: number): Promise<Set<Node>> {
+    const closests = await this.selectKClosest(embedding, candidates, amount);
+    const res = new Set<Node>();
+    for (const elem of closests) {
+      res.add(elem.node);
+    }
+    return res;
   }
 
   /**
@@ -104,20 +143,13 @@ export class Layer {
    * @param node Node to select neighbors for
    * @param amount Amount of neighbors to select
    */
-  public async selectNeighbors(node: Node, amount: number): Promise<Node[]> {
+  private async selectNeighborsNode(node: Node, amount: number): Promise<Set<Node>> {
     const [nodeData, neighbors] = await this.getNodeInfo(node);
-    if (neighbors.length <= amount) {
+    if (neighbors.size <= amount) {
       return neighbors;
     }
     const nodeEmbedding = await this.getEmbedding(nodeData.embeddingPointer);
-    const neighborsDistance = new Array<number>(neighbors.length);
-    for (let i = 0; i < neighbors.length; i++) {
-      const neighborEmbedding = await this.getEmbedding(await this.getEmbeddingPointer(neighbors[i]));
-      neighborsDistance[i] = Layer.calculateCosineSimilarity(nodeEmbedding, neighborEmbedding);
-    }
-    const closestIndices = Layer.kLargestIndices(neighborsDistance, amount);
-    const res = Array.from({ length: amount }, (_, i) => neighbors[closestIndices[i]]);
-    return res;
+    return this.selectNeighbors(nodeEmbedding, neighbors, amount);
   }
 
   /**
@@ -127,25 +159,29 @@ export class Layer {
    * @param nodeData The data to save in the node
    * @param neighbors The neighbors of the node, must be max maxEdges in size
    */
-  public async addNode(nodeData: NodeData, neighbors: Node[]): Promise<Node> {
-    if (neighbors.length > this.maxEdges) {
+  public async addNode(nodeData: NodeData, neighbors: Set<Node>): Promise<Node> {
+    if (neighbors.size > this.maxEdges) {
       throw new Error(`Neighbors can be max ${this.maxEdges} in length`);
     }
     const nodeAsBytes = Buffer.alloc(this.nodeSize);
     nodeAsBytes.writeDoubleLE(nodeData.embeddingPointer, Layer.embeddingPointerOffset);
     nodeAsBytes.writeDoubleLE(nodeData.dataPointer, Layer.dataPointerOffset);
-    for (let i = 0; i < neighbors.length; i++) {
-      nodeAsBytes.writeDoubleLE(neighbors[i], Layer.nodeDataSize + i * Layer.edgeSize);
+    let i = 0;
+    for (const neighbor of neighbors) {
+      nodeAsBytes.writeDoubleLE(neighbor, Layer.nodeDataSize + i * Layer.edgeSize);
+      i++;
     }
     const [node, _] = await this.bucketList.insert(nodeAsBytes);
 
     for (const neighbor of neighbors) {
-      const neighborsToKeep = await this.selectNeighbors(neighbor, this.maxEdges - 1);
-      const newEdges = Buffer.alloc(neighborsToKeep.length * 8 + 8);
-      for (let j = 0; j < neighborsToKeep.length; j++) {
-        newEdges.writeDoubleLE(neighborsToKeep[j], j * 8);
+      const neighborsToKeep = await this.selectNeighborsNode(neighbor, this.maxEdges - 1);
+      const newEdges = Buffer.alloc(neighborsToKeep.size * 8 + 8);
+      let j = 0;
+      for (const neighbor of neighborsToKeep) {
+        newEdges.writeDoubleLE(neighbor, j * 8);
+        j++;
       }
-      newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
+      newEdges.writeDoubleLE(node, neighborsToKeep.size * 8);
       await this.file.write(neighbor + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
@@ -163,33 +199,94 @@ export class Layer {
     return bytesToEmbedding(embeddingBytes);
   }
 
-  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
+  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Set<Node>]> {
     const nodeBytes = await this.file.read(node, this.nodeSize);
     const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
     const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
     const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
-    const neighbors = new Array<Node>();
+    const neighbors = new Set<Node>();
     for (let i = 0; i < this.maxEdges; i++) {
       const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
       if (neighbor !== 0) {
-        neighbors.push(neighbor);
+        neighbors.add(neighbor);
       }
     }
     return [nodeData, neighbors];
   }
 
-  private async getEmbeddingPointer(node: Node): Promise<VirtualAddress> {
-    const embeddingPointerBytes = await this.file.read(node + Layer.embeddingPointerOffset, 8);
-    const embeddingPointer = embeddingPointerBytes.readDoubleLE(0);
-    return embeddingPointer;
-  }
-
-  private static kLargestIndices(arr: number[], k: number): number[] {
-    return arr
-      .map((value, index) => ({ value, index })) // Pair values with indices
-      .sort((a, b) => b.value - a.value) // Sort by value descending
-      .slice(0, k) // Take the top k elements
-      .map(({ index }) => index); // Extract indices
+  /**
+   * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
+   * @param enterPoint node to start searching in the layer
+   * @param k amount of nodes to return
+   * @param layer the layer to search in
+   * @returns approx. of k nearest nodes to queryVector in layer
+   */
+  public async searchLayer(queryVector: Embedding, enterPoint: Set<Node>, k: number): Promise<Set<Node>> {
+    // Maybe better to make some of these arrays
+    const visitedElements: Set<Node> = new Set(enterPoint);
+    const candidates: Set<Node> = new Set(enterPoint);
+    const currentNearest: Set<Node> = new Set(enterPoint);
+    let nearestElementC; //Nearest element in candidates
+    let furthestElementN; //Furthest element in currentNearest
+    let cosine = 0;
+    let cosineStoreC = -2;
+    let cosineStoreN = 2;
+    while (candidates.size !== 0) {
+      //Nearest element in candidates
+      for (const c of candidates) {
+        cosine = Layer.calculateCosineSimilarity(
+          queryVector,
+          await this.getEmbedding((await this.getNodeInfo(c))[0].embeddingPointer),
+        );
+        if (cosine > cosineStoreC) {
+          cosineStoreC = cosine;
+          nearestElementC = c;
+        }
+      }
+      //Furthest element in currentNearest
+      for (const n of currentNearest) {
+        cosine = Layer.calculateCosineSimilarity(
+          queryVector,
+          await this.getEmbedding((await this.getNodeInfo(n))[0].embeddingPointer),
+        );
+        if (cosine < cosineStoreN) {
+          cosineStoreN = cosine;
+        }
+      }
+      if (cosineStoreC > cosineStoreN) {
+        break;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+      for (const e of await this.getNeighbors(nearestElementC!)) {
+        if (!visitedElements.has(e)) {
+          visitedElements.add(e);
+          //Furthest element in currentNearest
+          for (const n of currentNearest) {
+            cosine = Layer.calculateCosineSimilarity(
+              queryVector,
+              await this.getEmbedding((await this.getNodeInfo(n))[0].embeddingPointer),
+            );
+            if (cosine < cosineStoreN) {
+              cosineStoreN = cosine;
+              furthestElementN = n;
+            }
+          }
+          cosine = Layer.calculateCosineSimilarity(
+            queryVector,
+            await this.getEmbedding((await this.getNodeInfo(e))[0].embeddingPointer),
+          );
+          if (cosine < cosineStoreN || currentNearest.size < k) {
+            candidates.add(e);
+            currentNearest.add(e);
+            if (currentNearest.size > k) {
+              // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+              currentNearest.delete(furthestElementN!);
+            }
+          }
+        }
+      }
+    }
+    return currentNearest;
   }
 
   /**
@@ -197,7 +294,7 @@ export class Layer {
    * @param embedding2 Second embedding
    * @returns Cosine similarity
    */
-  private static calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+  public static calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
     return embedding1.reduce((sum, val, i) => sum + val * embedding2[i], 0);
   }
 }
@@ -236,9 +333,45 @@ export class HNSWIndex implements VectorIndex {
     this.entryPoint = entryPoint;
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await
-  async insert(_embedding: VirtualAddress, _document: VirtualAddress): Promise<void> {
-    throw new Error('Method not implemented.');
+  async insert(embeddingPointer: VirtualAddress, documentPointer: VirtualAddress): Promise<void> {
+    if (this.maxLayer === -1) {
+      // no entryPoint yet, make this node the entrypoint and set layer to 0
+      const nodeData = { embeddingPointer: embeddingPointer, dataPointer: documentPointer } as NodeData;
+      this.entryPoint = await this.layers[0].addNode(nodeData, new Set<Node>());
+      this.maxLayer = 0;
+      return;
+    }
+    let entryPoints = new Set([this.entryPoint]);
+    const embedding = await this.layers[0].getEmbedding(embeddingPointer);
+    const level = Math.floor(-Math.log(Math.random()) * HNSWIndex.mL);
+    for (let lc = this.maxLayer; lc > level; lc--) {
+      entryPoints = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
+    }
+
+    const neighborsPerLayer = new Array<Set<Node>>(level);
+    // Search has to be top down
+    for (let lc = Math.min(level, this.maxLayer); lc >= 0; lc--) {
+      entryPoints = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
+      let neighbors;
+      if (lc === 0) {
+        neighbors = await this.layers[lc].selectNeighbors(embedding, entryPoints, HNSWIndex.M0);
+      } else {
+        neighbors = await this.layers[lc].selectNeighbors(embedding, entryPoints, HNSWIndex.M);
+      }
+      neighborsPerLayer[lc] = neighbors;
+    }
+    // Insertion is bottom up
+    let dataPointer = documentPointer;
+    for (let lc = 0; lc <= Math.min(level, this.maxLayer); lc++) {
+      const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+      dataPointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
+    }
+    if (level > this.maxLayer && this.maxLayer < HNSWIndex.maxAmountLayers) {
+      // Set as new entry point
+      this.maxLayer++;
+      const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+      this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Set<Node>());
+    }
   }
 
   ////
@@ -254,41 +387,27 @@ export class HNSWIndex implements VectorIndex {
     k: number,
     n: number,
   ): Promise<[documents: VirtualAddress[], distance: number[]]> {
-    let currentNearest: Set<Node> = new Set();
-    let entryPoint: Node = 0; //TO DO: GET ENTRY POINT
-    let L: number = this.layers.length - 1;
+    let currentNearest = new Set<Node>();
+    let entryPoints = new Set([this.entryPoint]);
+    let L = this.maxLayer;
     let cosine = 0;
     let cosineStoreN = -2;
     for (; L > 0; L--) {
-      currentNearest = await this.searchLayer(queryVector, entryPoint, 1, this.layers[L]);
+      currentNearest = await this.layers[L].searchLayer(queryVector, entryPoints, 1);
       for (const n of currentNearest) {
-        cosine = this.calculateCosineSimilarity(
+        cosine = Layer.calculateCosineSimilarity(
           queryVector,
           await this.layers[L].getEmbedding((await this.layers[L].getNodeInfo(n))[0].embeddingPointer),
         );
         if (cosine > cosineStoreN) {
           cosineStoreN = cosine;
-          entryPoint = n;
+          entryPoints = new Set([n]);
         }
       }
     }
-    currentNearest = await this.searchLayer(queryVector, entryPoint, n, this.layers[0]);
+    currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, n);
 
-    const neighborArray = Array.from(currentNearest);
-
-    const scoredNeighbors = await Promise.all(
-      neighborArray.map(async (node) => {
-        const embedding = await this.layers[L].getEmbedding(
-          (await this.layers[0].getNodeInfo(node))[0].embeddingPointer,
-        );
-        const sim = this.calculateCosineSimilarity(queryVector, embedding);
-        return { node, sim };
-      }),
-    );
-
-    scoredNeighbors.sort((a, b) => b.sim - a.sim);
-
-    const topK = scoredNeighbors.slice(0, k);
+    const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);
 
     const documents: VirtualAddress[] = await Promise.all(
       topK.map(async ({ node }) => {
@@ -300,93 +419,6 @@ export class HNSWIndex implements VectorIndex {
     const distances: number[] = topK.map(({ sim }) => 1 - sim);
 
     return [documents, distances];
-  }
-
-  /**
-   * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
-   * @param enterPoint node to start searching in the layer
-   * @param k amount of nodes to return
-   * @param layer the layer to search in
-   * @returns approx. of k nearest nodes to queryVector in layer
-   */
-  async searchLayer(queryVector: Embedding, enterPoint: Node, k: number, layer: Layer): Promise<Set<Node>> {
-    const visitedElements: Set<Node> = new Set([enterPoint]);
-    const candidates: Set<Node> = new Set([enterPoint]);
-    const currentNearest: Set<Node> = new Set([enterPoint]);
-    let nearestElementC; //Nearest element in candidates
-    let furthestElementN; //Furthest element in currentNearest
-    let cosine = 0;
-    let cosineStoreC = -2;
-    let cosineStoreN = 2;
-    while (candidates.size !== 0) {
-      //Nearest element in candidates
-      for (const c of candidates) {
-        cosine = this.calculateCosineSimilarity(
-          queryVector,
-          await layer.getEmbedding((await layer.getNodeInfo(c))[0].embeddingPointer),
-        );
-        if (cosine > cosineStoreC) {
-          cosineStoreC = cosine;
-          nearestElementC = c;
-        }
-      }
-      //Furthest element in currentNearest
-      for (const n of currentNearest) {
-        cosine = this.calculateCosineSimilarity(
-          queryVector,
-          await layer.getEmbedding((await layer.getNodeInfo(n))[0].embeddingPointer),
-        );
-        if (cosine < cosineStoreN) {
-          cosineStoreN = cosine;
-        }
-      }
-      if (cosineStoreC > cosineStoreN) {
-        break;
-      }
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-      for (const e of await layer.getNeighbors(nearestElementC!)) {
-        if (!visitedElements.has(e)) {
-          visitedElements.add(e);
-          //Furthest element in currentNearest
-          for (const n of currentNearest) {
-            cosine = this.calculateCosineSimilarity(
-              queryVector,
-              await layer.getEmbedding((await layer.getNodeInfo(n))[0].embeddingPointer),
-            );
-            if (cosine < cosineStoreN) {
-              cosineStoreN = cosine;
-              furthestElementN = n;
-            }
-          }
-          cosine = this.calculateCosineSimilarity(
-            queryVector,
-            await layer.getEmbedding((await layer.getNodeInfo(e))[0].embeddingPointer),
-          );
-          if (cosine < cosineStoreN || currentNearest.size < k) {
-            candidates.add(e);
-            currentNearest.add(e);
-            if (currentNearest.size > k) {
-              // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-              currentNearest.delete(furthestElementN!);
-            }
-          }
-        }
-      }
-    }
-    return currentNearest;
-  }
-
-  /**
-   * @param embedding1 First embedding
-   * @param embedding2 Second embedding
-   * @returns Cosine similarity
-   */
-  public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
-    let cosine = 0;
-    for (let i = 0; i < EMBEDDING_DIM; i++) {
-      cosine += embedding1[i] * embedding2[i];
-    }
-    return cosine;
   }
 
   ////

@@ -33,9 +33,9 @@ async function fillLayer(
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
     nodesData.push({ embeddingPointer: embeddingAddress + i * embeddingLength, dataPointer: 0 });
     if (alwaysFirstThree) {
-      nodes.push(await layer.addNode(nodesData[i], nodes.slice(0, 3)));
+      nodes.push(await layer.addNode(nodesData[i], new Set(nodes.slice(0, 3))));
     } else {
-      nodes.push(await layer.addNode(nodesData[i], nodes.slice(Math.max(i - 3, 0), i)));
+      nodes.push(await layer.addNode(nodesData[i], new Set(nodes.slice(Math.max(i - 3, 0), i))));
     }
   }
   return nodes;
@@ -53,25 +53,28 @@ describe('Layer', () => {
     const neighborsLast = await layer.getNeighbors(nodes[amountEmbeddings - 1]);
 
     // neighbors of last node equal the first 3 (nothing added since this one otherwise it could change)
-    expect(nodes.slice(0, 3)).toEqual(neighborsLast);
+    expect(new Set(nodes.slice(0, 3))).toEqual(neighborsLast);
 
     const neighborsSecond = await layer.getNeighbors(nodes[1]);
     // this should include the first and third since these are close to neighborsSecond (all others at 90°), and then the last one since it was added last
     // the other neighbors are removed as the next one is added
-    expect([nodes[0], nodes[2], nodes[amountEmbeddings - 1]]).toEqual(expect.arrayContaining(neighborsSecond));
+    expect(new Set([nodes[0], nodes[2], nodes[amountEmbeddings - 1]])).toEqual(neighborsSecond);
   });
   test('selecting closest neighbors', async () => {
     const [layer, blockFile] = await makeLayer();
     const amountEmbeddings = 6;
     const nodes = await fillLayer(layer, blockFile, amountEmbeddings, false);
-
-    const closestLast = await layer.selectNeighbors(nodes[amountEmbeddings - 1], 1);
+    const lastEmbedding = await layer.getEmbedding(
+      (await layer.getNodeInfo(nodes[amountEmbeddings - 1]))[0].embeddingPointer,
+    );
+    const closestLast = await layer.selectNeighbors(lastEmbedding, new Set(nodes.slice(0, amountEmbeddings - 1)), 1);
     // second to last neighbor should be the closest
-    expect([nodes[amountEmbeddings - 2]]).toEqual(closestLast);
+    expect(new Set([nodes[amountEmbeddings - 2]])).toEqual(closestLast);
 
-    const neighborsSecond = await layer.selectNeighbors(nodes[1], 2);
-    // first and third neighbors should be the closest
-    expect([nodes[0], nodes[2]]).toEqual(expect.arrayContaining(neighborsSecond));
+    const secondEmbedding = await layer.getEmbedding((await layer.getNodeInfo(nodes[1]))[0].embeddingPointer);
+    const neighborsSecond = await layer.selectNeighbors(secondEmbedding, new Set(nodes), 3);
+    // first three should be the closest
+    expect(new Set([nodes[0], nodes[1], nodes[2]])).toEqual(neighborsSecond);
   });
   test('save, load and clear test', async () => {
     const [layer, blockFile] = await makeLayer(0);
