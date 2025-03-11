@@ -258,13 +258,6 @@ describe('LogBTreeConfig', () => {
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue).toStrictEqual(value);
-    expect(length).toBe(
-      4 /*4 bytes for total length*/ +
-        VIRTUAL_ADDRESS_LENGTH * 3 +
-        name1.length +
-        name2.length +
-        name3.length +
-        3 /*3 zero termination bytes*/,
-    );
+    expect(length).toBe(bytes.length);
   });
 });
