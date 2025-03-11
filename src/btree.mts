@@ -5,15 +5,6 @@ import { BLOCK_SIZE, type BlockFile, type VirtualAddress } from './freeblockfile
 import type { ByteString } from './bytestring.mjs';
 import assert from 'node:assert';
 
-function readInt2LE(b: ByteString, startIndex: number): number {
-  return (b[startIndex] << 8) + b[startIndex + 1];
-}
-
-function writeInt2LE(b: Buffer, startIndex: number, data: number): void {
-  b[startIndex] = data >> 8;
-  b[startIndex + 1] = 0xff & data;
-}
-
 function addressToBytes(node: Node): ByteString {
   const b = Buffer.alloc(8);
   b.writeDoubleLE(node);
@@ -1758,11 +1749,11 @@ class OFBTNode<Key, Value> {
   }
 
   async getNumberOfKeys() {
-    return readInt2LE(await this.read(), 1);
+    return (await this.read()).readUInt16LE(1);
   }
 
   async getDataBytes() {
-    return readInt2LE(await this.read(), 3);
+    return (await this.read()).readUInt16LE(3);
   }
 
   /* GETTING CONTENTS
@@ -1844,7 +1835,7 @@ class OFBTNode<Key, Value> {
 
     const metadata = Buffer.alloc(5);
     metadata[0] = 0;
-    writeInt2LE(metadata, 1, k.length);
+    metadata.writeUint16LE(k.length, 1);
     toWrite[0] = metadata as ByteString;
 
     for (let i = 0; i < p.length; i++) {
@@ -1856,7 +1847,7 @@ class OFBTNode<Key, Value> {
     toWrite[2 * p.length + 2] = addressToBytes(prev.getAddr());
 
     const size = Buffer.concat(toWrite as Buffer[]).length - 5;
-    writeInt2LE(metadata, 3, size);
+    metadata.writeUInt16LE(size, 3);
     if ((minBytes !== undefined && size < minBytes) || (maxBytes !== undefined && maxBytes < size)) return false;
     await this.write(Buffer.concat(toWrite as Buffer[]) as ByteString);
     return true;
@@ -1880,7 +1871,7 @@ class OFBTNode<Key, Value> {
     const toWrite = new Array<ByteString>(2 * k.length + 2);
     const metadata = Buffer.alloc(5);
     metadata[0] = 1;
-    writeInt2LE(metadata, 1, k.length);
+    metadata.writeUInt16LE(k.length, 1);
 
     toWrite[0] = metadata as ByteString;
 
@@ -1891,7 +1882,7 @@ class OFBTNode<Key, Value> {
     toWrite[2 * k.length + 1] = addressToBytes(p[p.length - 1].getAddr());
 
     const size = Buffer.concat(toWrite as Buffer[]).length - 5;
-    writeInt2LE(metadata, 3, size);
+    metadata.writeUInt16LE(size, 3);
 
     if ((minBytes && size < minBytes) || (maxBytes && maxBytes < size)) return false;
     await this.write(Buffer.concat(toWrite as Buffer[]) as ByteString);
