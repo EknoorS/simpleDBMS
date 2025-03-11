@@ -1266,7 +1266,6 @@ export class Database {
     for (const set of sets) for (const coll of collectionNames) if (set.has(coll)) return false;
 
     this.collectionAccess!.set(transactionID, collectionNames);
-    console.log(this.collectionAccess);
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const address = await this.file.alloc();
     const toInsert = {
@@ -1381,7 +1380,6 @@ export class Database {
         result.set(btreeValue[0], new Set(btreeValue[1].collections));
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
-    console.log(result);
     this.collectionAccess = result;
   }
   private async loadTransactionID(): Promise<void> {
