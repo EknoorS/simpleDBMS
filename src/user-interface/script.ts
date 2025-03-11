@@ -15,8 +15,8 @@ import {
   handleGroupClick,
   handleCollectionClick,
 } from './html-populators.mjs';
-import { getFieldNamesFromDocuments } from './html-util.mjs';
-import { getActiveCollectionName, signalChangeSaved } from './html-util.mjs';
+import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
+import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
  * Main function to be run by html
@@ -118,7 +118,8 @@ async function main() {
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
-      const colName = getActiveCollectionName();
+      const colName = getSelectedCollectionName();
+      activateCollection(colName);
       const documents = await fetchDocumentsFromCollection(colName);
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
