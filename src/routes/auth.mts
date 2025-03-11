@@ -32,7 +32,7 @@ export function createAuthRoutes(db: Database) {
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password);
     if (status === 0) {
-      signuserin_and_redirect(db,username,res)
+      await signuserin_and_redirect(db, username, res);
     } else if (status === -1 || status === -3) {
       res.render('error', { 'error-message': 'Invalid username' });
     } else if (status === -2) {
@@ -47,7 +47,7 @@ export function createAuthRoutes(db: Database) {
     const { username, password } = req.body as loginRequest;
     const status = await createUser(db, username, password);
     if (status === 0) {
-      signuserin_and_redirect(db,username,res)
+      await signuserin_and_redirect(db, username, res);
     } else if (status === -1) {
       res.render('error', { 'error-message': 'Username already exists' });
     } else res.render('error', { 'error-message': 'Unknown Error' });
@@ -70,7 +70,7 @@ export function createAuthRoutes(db: Database) {
 
   // Get user info
   router.get('/me', (_req, res) => {
-    res.render("profile.hbs")
+    res.render('profile.hbs', { title: 'Management centre' });
   });
 
   // Logout, clearing session token
@@ -82,8 +82,7 @@ export function createAuthRoutes(db: Database) {
   return router;
 }
 
-
-async function signuserin_and_redirect(db: Database, username: string, res: Response<any, Record<string, any>>){
+async function signuserin_and_redirect(db: Database, username: string, res: Response) {
   const auths: auths = {
     admin: ((await db.getField(USERCOLLECTIONNAME, username, 'admin')) as Field).value as boolean,
     read: ((await db.getField(USERCOLLECTIONNAME, username, 'read')) as Field).value as boolean,

@@ -4,7 +4,6 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
 import fetch from 'node-fetch';
 import {
-  startServer,
   type addFieldRequest,
   type addFieldResponse,
   type collectionResponse,
@@ -32,7 +31,8 @@ import {
   type traverseNextResponse,
   type traverseRequest,
   type traverseStartResponse,
-} from './server.mjs';
+} from './servermodules/server-request-responses.mjs';
+import { startServer } from './server.mjs';
 import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';

@@ -2,7 +2,7 @@
 // @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel
 // @date 2024-02-23
 
-import type { loginResponse, tokenPayload } from '../server.mjs';
+import type { loginResponse, tokenPayload } from '../servermodules/server-request-responses.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField, fetchSearch } from './fetchers.mjs';
 import { populateDocuments } from './html-populators.mjs';
@@ -342,23 +342,16 @@ type action = 'login' | 'logout' | 'register';
  * @param action the button that has been clicked: i.e.: login | logout | register
  */
 export function eventListenerAccessControl(action: action) {
-
-
-
-
-
-
   void (async () => {
     const loginContainer = document.getElementById('login-container');
     const logoutContainer = document.getElementById('logout-container');
-    if (action == "logout"){
-        if (loginContainer) {
-          loginContainer.style.visibility = 'visible';
-        }
-        if (logoutContainer) {
-          logoutContainer.style.visibility = 'hidden';
-        }
-
+    if (action === 'logout') {
+      if (loginContainer) {
+        loginContainer.style.visibility = 'visible';
+      }
+      if (logoutContainer) {
+        logoutContainer.style.visibility = 'hidden';
+      }
     } else {
       const username = (document.getElementById('username') as HTMLInputElement).value;
       const password = (document.getElementById('password') as HTMLInputElement).value;
@@ -371,11 +364,10 @@ export function eventListenerAccessControl(action: action) {
         },
         body: JSON.stringify({ username: username, password: password }),
       });
-  
-      const result = (await response.json()) as loginResponse;
-  
-      if (response.ok) {
 
+      const result = (await response.json()) as loginResponse;
+
+      if (response.ok) {
         if (action === 'login') {
           if (result.succesful) {
             if (loginContainer) {
@@ -394,15 +386,11 @@ export function eventListenerAccessControl(action: action) {
           } else {
             alert(result.message);
           }
-        } 
-
-        
+        }
       } else {
         alert(result.message);
       }
     }
-
-
   })();
 }
 

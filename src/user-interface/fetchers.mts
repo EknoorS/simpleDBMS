@@ -32,7 +32,7 @@ import type {
   renameCollectionRequest,
   renameCollectionResponse,
   searchRequest,
-} from '../server.mjs';
+} from '../servermodules/server-request-responses.mjs';
 
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
