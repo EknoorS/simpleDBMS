@@ -32,21 +32,13 @@ export function createAuthRoutes(db: Database) {
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password);
     if (status === 0) {
-      const auths: auths = {
-        admin: ((await db.getField(USERCOLLECTIONNAME, username, 'admin')) as Field).value as boolean,
-        read: ((await db.getField(USERCOLLECTIONNAME, username, 'read')) as Field).value as boolean,
-        write: ((await db.getField(USERCOLLECTIONNAME, username, 'write')) as Field).value as boolean,
-      };
-      const unsignedToken = { username: username, auths: auths } as tokenPayload;
-      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '100s' });
-      res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
-      res.redirect('/');
+      signuserin_and_redirect(db,username,res)
     } else if (status === -1 || status === -3) {
-      res.render('error', {'error-message': 'Invalid username' });
+      res.render('error', { 'error-message': 'Invalid username' });
     } else if (status === -2) {
-      res.render('error', {'error-message': 'Invalid password' });
+      res.render('error', { 'error-message': 'Invalid password' });
     } else {
-      res.render('error', {'error-message': 'Unknown Error' });
+      res.render('error', { 'error-message': 'Unknown Error' });
     }
   });
 
@@ -55,26 +47,30 @@ export function createAuthRoutes(db: Database) {
     const { username, password } = req.body as loginRequest;
     const status = await createUser(db, username, password);
     if (status === 0) {
-      res.redirect('/');
+      signuserin_and_redirect(db,username,res)
     } else if (status === -1) {
-      res.render('error', {'error-message': 'Username already exists' });
-      
-    } else res.render('error', {'error-message': 'Unknown Error' });
+      res.render('error', { 'error-message': 'Username already exists' });
+    } else res.render('error', { 'error-message': 'Unknown Error' });
   });
 
-  // Get user info
-  router.get('/me', (req, res) => {
+  // Get post info
+  router.post('/me', (req, res) => {
     const token = (req.cookies as cookie).token;
     if (!token) {
-      res.render('error', {'error-message': 'Unauthorized' });
+      res.render('error', { 'error-message': 'Unauthorized' });
       return;
     }
     try {
       const decoded = jwt.verify(token, SECRET);
       res.json(decoded as tokenPayload);
     } catch {
-      res.render('error', {'error-message': 'Invalid Token' });
+      res.render('error', { 'error-message': 'Invalid Token' });
     }
+  });
+
+  // Get user info
+  router.get('/me', (_req, res) => {
+    res.render("profile.hbs")
   });
 
   // Logout, clearing session token
@@ -84,4 +80,17 @@ export function createAuthRoutes(db: Database) {
   });
 
   return router;
+}
+
+
+async function signuserin_and_redirect(db: Database, username: string, res: Response<any, Record<string, any>>){
+  const auths: auths = {
+    admin: ((await db.getField(USERCOLLECTIONNAME, username, 'admin')) as Field).value as boolean,
+    read: ((await db.getField(USERCOLLECTIONNAME, username, 'read')) as Field).value as boolean,
+    write: ((await db.getField(USERCOLLECTIONNAME, username, 'write')) as Field).value as boolean,
+  };
+  const unsignedToken = { username: username, auths: auths } as tokenPayload;
+  const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '100s' });
+  res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
+  res.redirect('/');
 }

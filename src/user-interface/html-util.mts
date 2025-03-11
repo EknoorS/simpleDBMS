@@ -342,69 +342,79 @@ type action = 'login' | 'logout' | 'register';
  * @param action the button that has been clicked: i.e.: login | logout | register
  */
 export function eventListenerAccessControl(action: action) {
+
+
+
+
+
+
   void (async () => {
-    const username = (document.getElementById('username') as HTMLInputElement).value;
-    const password = (document.getElementById('password') as HTMLInputElement).value;
-    console.log(`detected action: ${action}`);
-    console.log(`logging in : ${username}`);
-    const response = await fetch(`/api/${action}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ username: username, password: password }),
-    });
-
-    const result = (await response.json()) as loginResponse;
-
-    if (response.ok) {
-      const loginContainer = document.getElementById('login-container');
-      const logoutContainer = document.getElementById('logout-container');
-      const privilegeContainer = document.getElementById('privilege-container');
-      if (action === 'login') {
-        if (result.succesful) {
-          if (loginContainer) {
-            loginContainer.style.visibility = 'hidden';
-          }
-          if (logoutContainer) {
-            document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
-            logoutContainer.style.visibility = 'visible';
-          }
-        } else {
-          alert(result.message);
-        }
-      } else if (action === 'register') {
-        if (result.succesful) {
-          alert(`User ${username} created succesfully!`);
-        } else {
-          alert(result.message);
-        }
-      } else {
+    const loginContainer = document.getElementById('login-container');
+    const logoutContainer = document.getElementById('logout-container');
+    if (action == "logout"){
         if (loginContainer) {
           loginContainer.style.visibility = 'visible';
         }
         if (logoutContainer) {
           logoutContainer.style.visibility = 'hidden';
         }
-        if (privilegeContainer) {
-          privilegeContainer.style.visibility = 'hidden';
-        }
-      }
+
     } else {
-      alert(result.message);
+      const username = (document.getElementById('username') as HTMLInputElement).value;
+      const password = (document.getElementById('password') as HTMLInputElement).value;
+      console.log(`detected action: ${action}`);
+      console.log(`logging in : ${username}`);
+      const response = await fetch(`/${action}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username: username, password: password }),
+      });
+  
+      const result = (await response.json()) as loginResponse;
+  
+      if (response.ok) {
+
+        if (action === 'login') {
+          if (result.succesful) {
+            if (loginContainer) {
+              loginContainer.style.visibility = 'hidden';
+            }
+            if (logoutContainer) {
+              document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+              logoutContainer.style.visibility = 'visible';
+            }
+          } else {
+            alert(result.message);
+          }
+        } else if (action === 'register') {
+          if (result.succesful) {
+            alert(`User ${username} created succesfully!`);
+          } else {
+            alert(result.message);
+          }
+        } 
+
+        
+      } else {
+        alert(result.message);
+      }
     }
+
+
   })();
 }
 
 export function updateAuthInformation() {
   void (async () => {
-    const response = await fetch(`/api/me`, {
-      method: 'GET',
+    const response = await fetch(`/me`, {
+      method: 'post',
       headers: {
         'Content-Type': 'application/json',
       },
     });
-    if (response.status !== 401) {
+    if (response.ok) {
       const infoMe = (await response.json()) as tokenPayload;
       const privileges = { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
       updatePrivileges(privileges);
@@ -418,13 +428,10 @@ export function updateAuthInformation() {
 export async function searchformFunction(event: any) {
   event.preventDefault(); // Prevents page reload
   const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
-  if (query){
-    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(),query)
+  if (query) {
+    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(), query);
     if (documentsToPopulateWith) {
       populateDocuments(documentsToPopulateWith); //populateDocuments()
     }
   }
-  
 }
-
-
