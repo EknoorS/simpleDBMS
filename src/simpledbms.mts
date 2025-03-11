@@ -817,6 +817,11 @@ export class Database {
    */
   public async getCollection(collectionName: string, transactionID?: number): Promise<Collection | undefined> {
     await lockAcquire(this.methodLock);
+    const names = await this.getCollectionNamesPrivate();
+    if (!names.has(collectionName)) {
+      lockRelease(this.methodLock);
+      return undefined;
+    }
     await this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(collectionName);
@@ -1307,15 +1312,18 @@ export class Database {
    * @param oldCollectionName old name of the collection
    * @param newCollectionName new name of the collection
    */
-  private async editCollectionAccess(transactionID: number, oldCollectionName: string, newCollectionName: string) {
+  private async editCollectionAccess(
+    transactionID: number,
+    oldCollectionName: string,
+    newCollectionName: string,
+  ): Promise<void> {
     if (this.collectionAccess === undefined) await this.loadCollectionAccess();
     if (this.collectionAccess!.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
     }
     const set = this.collectionAccess!.get(transactionID)!;
-    if (!set.has(oldCollectionName)) throw new Error(`Collection ${oldCollectionName} not acquired`);
-    set.delete(oldCollectionName);
+    if (!set.delete(oldCollectionName)) throw new Error(`Collection ${oldCollectionName} not acquired`);
     set.add(newCollectionName);
     this.collectionAccess!.set(transactionID, set);
 

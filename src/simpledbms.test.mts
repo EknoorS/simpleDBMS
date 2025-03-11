@@ -51,7 +51,7 @@ describe('Database: minimal requirements', () => {
     expect(c!.documents).toHaveLength(1);
     c!.documents.forEach((doc) => expect(doc).toEqual(document));
     expect(c!.name).toEqual('name');
-    await expect(database.getCollection('nonExistingCollection', transactionID)).rejects.toThrow();
+    expect(await database.getCollection('nonExistingCollection', transactionID)).toBe(undefined);
 
     const doc = await database.getDocument(1, 'name', transactionID);
     expect(doc).toBeDefined();
@@ -108,11 +108,11 @@ describe('Database: minimal requirements', () => {
     expect(collection).not.toContain(document2); // TODO: deeply check, because it will not contain the pointer anyway
 
     await database.renameCollection('name', 'newName', transactionID);
-    await expect(database.getCollection('name', transactionID)).rejects.toThrow();
+    expect(await database.getCollection('name', transactionID)).toBe(undefined);
     expect(await database.getCollection('newName', transactionID)).toBeDefined();
 
     await database.deleteCollection('newName', transactionID);
-    await expect(database.getCollection('newName', transactionID)).rejects.toThrow();
+    expect(await database.getCollection('newName', transactionID)).toBe(undefined);
     expect(await database.getDatabase(transactionID)).toHaveLength(0);
 
     await database.commit(transactionID);
@@ -701,7 +701,7 @@ describe('Database: edge cases', () => {
   });
   test('retrieving a collection after deletion should return undefined', async () => {
     await database.deleteCollection('collection1', transactionID);
-    await expect(database.getCollection('collection1', transactionID)).rejects.toThrow();
+    expect(await database.getCollection('collection1', transactionID)).toBe(undefined);
   });
   test('creating duplicate collections should fail', async () => {
     await expect(database.createEmptyCollection('collection1', transactionID)).rejects.toThrow();

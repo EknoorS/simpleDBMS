@@ -1092,8 +1092,9 @@ describe.sequential('API Recovarble errors', () => {
   });
 
   it('project undefined collection gives error', async () => {
+    const collectionName = '';
     const requestBody: projectRequest = {
-      collectionName: '',
+      collectionName: collectionName,
       fieldNames: ['bar', 'foo'],
     };
 
@@ -1104,7 +1105,7 @@ describe.sequential('API Recovarble errors', () => {
     });
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toEqual('Collection does not exist in the database');
+    expect(serverResponse.message).toEqual(`Collection does not exist in the database`);
   });
 
   it('should give error for inserting into a non existing collection', async () => {

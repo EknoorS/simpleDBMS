@@ -245,9 +245,12 @@ describe('LogBTreeConfig', () => {
     expect(length).toBe(8);
   });
 
-  it('should serialize and deserialize a value (NodePointer) correctly', () => {
+  it('should serialize and deserialize a value correctly', () => {
     const pointer: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
-    const collections: string[] = ['collection1', '2', 'Collection'];
+    const name1 = 'collection1';
+    const name2 = '2';
+    const name3 = 'Collection';
+    const collections: string[] = [name1, name2, name3];
     const value = { pointer: pointer, collections: collections };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
@@ -255,6 +258,13 @@ describe('LogBTreeConfig', () => {
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
     expect(deserializedValue).toStrictEqual(value);
-    expect(length).toBe(VIRTUAL_ADDRESS_LENGTH * 3);
+    expect(length).toBe(
+      4 /*4 bytes for total length*/ +
+        VIRTUAL_ADDRESS_LENGTH * 3 +
+        name1.length +
+        name2.length +
+        name3.length +
+        3 /*3 zero termination bytes*/,
+    );
   });
 });

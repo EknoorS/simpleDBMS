@@ -188,9 +188,9 @@ export async function startServer(
    * Handles API call to start a transaction
    *
    */
-  app.get('/api/start-transaction', (_req, res) => {
+  app.get('/api/start-transaction', async (_req, res) => {
     try {
-      const transactionID: number | undefined = db.startTransaction(); // returns an ID
+      const transactionID: number | undefined = await db.startTransaction(new Set()); // returns an ID
       res.json({
         result: transactionID,
         succesful: true,
@@ -522,7 +522,6 @@ export async function startServer(
 
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
-
     try {
       await db.renameCollection(oldName, newName, parsedID);
       const storedCollection = await db.getCollection(newName, parsedID);
@@ -660,7 +659,7 @@ export async function startServer(
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor(parsedID);
 
-      if (!globalCursor.isDoneTraversing(parsedID)) {
+      if (!(await globalCursor.isDoneTraversing(parsedID))) {
         const temp = await globalCursor.retrieveDocument(parsedID);
 
         if (temp) {
