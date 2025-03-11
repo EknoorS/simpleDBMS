@@ -13,7 +13,7 @@ import {
   handleFilterClick,
   handleJoinClick,
   handleGroupClick,
-  handleCollectionClick,
+  handleCollectionClick
 } from './html-populators.mjs';
 import {
   activateCollection,
