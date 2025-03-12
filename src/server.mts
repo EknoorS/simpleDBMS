@@ -116,7 +116,9 @@ export type renameCollectionRequest = {
 export type createCollectionRequest = {
   fields: Array<Field>;
 };
-
+export type startTransactionRequest = {
+  collectionNames: Array<string>;
+};
 type response = {
   succesful: boolean;
   message: string;
@@ -183,14 +185,16 @@ export async function startServer(
   });
 
   /** start transaction
-   * GET REQUEST DONE
+   * POST REQUEST DONE
    *
    * Handles API call to start a transaction
    *
    */
-  app.get('/api/start-transaction', async (_req, res) => {
+  app.post('/api/start-transaction', async (req, res) => {
+    const body = req.body as startTransactionRequest;
+    const collectionNames: Array<string> = body.collectionNames;
     try {
-      const transactionID: number | undefined = await db.startTransaction(new Set()); // returns an ID
+      const transactionID: number | undefined = await db.startTransaction(new Set(collectionNames)); // returns an ID
       res.json({
         result: transactionID,
         succesful: true,
@@ -324,6 +328,10 @@ export async function startServer(
     const fields = body.fields;
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
+    if (isNaN(parsedID)) {
+      res.status(400).json({ error: 'Invalid transaction ID' });
+      return;
+    }
 
     // Create a Set to store Field objects
     const fieldMap = new Map<string, Value>();

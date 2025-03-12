@@ -33,6 +33,7 @@ import type {
   renameCollectionResponse,
   createCollectionRequest,
   startTransactionResponse,
+  startTransactionRequest,
 } from '../server.mjs';
 
 /**
@@ -148,7 +149,7 @@ export async function fetchAddDocument(
   transactionID?: number,
 ): Promise<Array<Field> | void> {
   const body = { fields: document, transactionID: transactionID } as createCollectionRequest;
-  const result = await fetchToType<insertResponse>(`api/insert/${collectionName}`, {
+  const result = await fetchToType<insertResponse>(`api/insert/${transactionID}/${collectionName}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -528,10 +529,12 @@ export async function fetchRenameCollection(
  * Start a transaction
  * @returns the transaction ID, or void if the request didn't go through
  */
-export async function fetchStartTransaction(): Promise<number | void> {
+export async function fetchStartTransaction(collectionNames: Set<string>): Promise<number | void> {
+  const body = { collectionNames: Array.from(collectionNames) } as startTransactionRequest;
   const result = await fetchToType<startTransactionResponse>('/api/start-transaction', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
   if (result) {
     if (!result.succesful) {

@@ -25,6 +25,7 @@ let timeoutId: NodeJS.Timeout | null = null;
  * Main function to be run by html
  *  */
 async function main() {
+  storeTransactionID(undefined);
   const navbar = document.getElementById('navbar') as HTMLDivElement;
   const commitButton = document.createElement('button');
   commitButton.classList.add('medium-button');
@@ -45,7 +46,10 @@ async function main() {
     const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
-        if (retrieveTransactionID() === undefined) await startTransaction();
+        if (retrieveTransactionID() === undefined) {
+          showTransactionPopup();
+          await waitForTransactionID();
+        }
         const documents = await fetchDocumentsFromCollection(activeColName, retrieveTransactionID());
         if (documents) {
           updateView(documents, retrieveTransactionID());
@@ -54,7 +58,10 @@ async function main() {
     }
   });
 
-  if (retrieveTransactionID() === undefined) await startTransaction();
+  if (retrieveTransactionID() === undefined) {
+    showTransactionPopup();
+    await waitForTransactionID();
+  }
   const collections = await fetchCollectionNames(retrieveTransactionID());
   if (collections) {
     await populateCollections(collections, retrieveTransactionID());
@@ -65,7 +72,10 @@ async function main() {
     void (async () => {
       resetTimer();
       openPopup();
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       populateAddCollection(retrieveTransactionID());
     })();
   });
@@ -74,7 +84,10 @@ async function main() {
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
       resetTimer();
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       await handleIterateClick(retrieveTransactionID());
     })();
   });
@@ -83,7 +96,10 @@ async function main() {
   sortButton.addEventListener('mousedown', () => {
     void (async () => {
       resetTimer();
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       await handleSortClick(retrieveTransactionID());
     })();
   });
@@ -92,7 +108,10 @@ async function main() {
   filterButton.addEventListener('mousedown', () => {
     void (async () => {
       resetTimer();
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       await handleFilterClick(retrieveTransactionID());
     })();
   });
@@ -101,7 +120,10 @@ async function main() {
   joinButton.addEventListener('mousedown', () => {
     void (async () => {
       resetTimer();
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       await handleJoinClick(retrieveTransactionID());
     })();
   });
@@ -110,7 +132,10 @@ async function main() {
   groupButton.addEventListener('mousedown', () => {
     void (async () => {
       resetTimer();
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       await handleGroupClick(retrieveTransactionID());
     })();
   });
@@ -121,7 +146,10 @@ async function main() {
       resetTimer();
       const colName = getSelectedCollectionName();
       activateCollection(colName);
-      if (retrieveTransactionID() === undefined) await startTransaction();
+      if (retrieveTransactionID() === undefined) {
+        showTransactionPopup();
+        await waitForTransactionID();
+      }
       const documents = await fetchDocumentsFromCollection(colName, retrieveTransactionID());
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
@@ -135,8 +163,8 @@ main().catch(console.error);
 /**
  * Start a transaction and save the ID
  */
-async function startTransaction(): Promise<void> {
-  storeTransactionID(await fetchStartTransaction());
+async function startTransaction(collectionNames: Set<string>): Promise<void> {
+  storeTransactionID(await fetchStartTransaction(collectionNames));
 }
 
 /**
@@ -168,4 +196,67 @@ function resetTimer() {
       storeTransactionID(undefined);
     })();
   }, TIMEOUT_DURATION);
+}
+
+function showTransactionPopup() {
+  if (sessionStorage.getItem('transactionID') !== 'undefined') return;
+
+  // Create the overlay
+  const overlay = document.createElement('div');
+  overlay.id = 'transaction-overlay';
+  overlay.style.position = 'fixed';
+  overlay.style.top = '0';
+  overlay.style.left = '0';
+  overlay.style.width = '100%';
+  overlay.style.height = '100%';
+  overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+  overlay.style.display = 'flex';
+  overlay.style.alignItems = 'center';
+  overlay.style.justifyContent = 'center';
+
+  // Create the popup
+  const popup = document.createElement('div');
+  popup.style.background = 'white';
+  popup.style.padding = '20px';
+  popup.style.borderRadius = '10px';
+  popup.style.boxShadow = '0px 0px 10px rgba(0, 0, 0, 0.2)';
+  popup.style.textAlign = 'center';
+  popup.innerHTML = `
+      <h2>Start a Transaction</h2>
+      <p>Enter collection names (comma-separated):</p>
+      <input type="text" id="collection-input" placeholder="Collection1, Collection2" style="width: 100%; padding: 5px; margin-bottom: 10px;" />
+      <button id="start-transaction-btn">Start</button>
+  `;
+
+  overlay.appendChild(popup);
+  document.body.appendChild(overlay);
+
+  // Handle button click
+  const doc = document.getElementById('start-transaction-btn') as HTMLButtonElement;
+  doc.addEventListener('click', () => {
+    void (async () => {
+      const input = document.getElementById('collection-input') as HTMLInputElement;
+      const value = input.value;
+      const collectionNames = new Set(
+        value
+          .split(',')
+          .map((name) => name.trim())
+          .filter((name) => name !== ''),
+      );
+
+      await startTransaction(collectionNames);
+      document.body.removeChild(overlay);
+    })();
+  });
+}
+
+async function waitForTransactionID(): Promise<void> {
+  return new Promise((resolve) => {
+    const interval = setInterval(() => {
+      if (retrieveTransactionID() !== undefined) {
+        clearInterval(interval);
+        resolve();
+      }
+    }, 100); // Check every 100ms
+  });
 }

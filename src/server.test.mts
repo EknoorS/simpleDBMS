@@ -29,6 +29,7 @@ import {
   type renameCollectionResponse,
   type serverResponse,
   type sortRequest,
+  type startTransactionRequest,
   type startTransactionResponse,
   type traverseNextResponse,
   type traverseRequest,
@@ -47,7 +48,14 @@ describe.sequential('API Endpoints', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
@@ -68,7 +76,6 @@ describe.sequential('API Endpoints', () => {
     const collectionName = 'Cities';
 
     const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
-
     expect(response.status).toBe(201);
     const updatedCollectionNames: newCollectionResponse = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -1054,7 +1061,14 @@ describe.sequential('API Recovarble errors', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
@@ -1127,7 +1141,14 @@ describe.sequential('API Endpoints Errors', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterEach(async () => {
@@ -1148,6 +1169,7 @@ describe.sequential('API Endpoints Errors', () => {
     let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(400);
+    const resUnwrap: newCollectionResponse = (await response.json()) as newCollectionResponse;
   });
 
   it('should throw error adding document into a collection that doenst exist', async () => {
@@ -1377,7 +1399,14 @@ describe.sequential('commit', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
