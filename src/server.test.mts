@@ -121,7 +121,7 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('should fetch all collection names', async () => {
-    const response = await fetch(`${baseUrl}/api/collection-names/${transactionID}`);
+    const response = await fetch(`${baseUrl}/api/collection-names`);
     expect(response.status).toBe(200);
     const collectionNames = (await response.json()) as collectionsNamesResponse;
     expect(collectionNames.result).toEqual(['Cities']);
@@ -131,7 +131,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection/${transactionID}/foo`);
     expect(response.status).toBe(400);
     const message = (await response.json()) as newCollectionResponse;
-    expect(message.message).toBe('Collectionname provided does not exist');
+    expect(message.message).toBe('Collection "foo" does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
@@ -1169,7 +1169,6 @@ describe.sequential('API Endpoints Errors', () => {
     let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(400);
-    const resUnwrap: newCollectionResponse = (await response.json()) as newCollectionResponse;
   });
 
   it('should throw error adding document into a collection that doenst exist', async () => {

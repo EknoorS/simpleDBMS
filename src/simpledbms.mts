@@ -932,9 +932,8 @@ export class Database {
    *
    * @returns a set of collection names
    */
-  public async getCollectionNames(transactionID?: number): Promise<Set<string>> {
+  public async getCollectionNames(): Promise<Set<string>> {
     await lockAcquire(this.methodLock);
-    await this.checkTransaction(transactionID);
 
     const result = new Set<string>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddress>(
@@ -1259,6 +1258,7 @@ export class Database {
     await logBTree.remove(transactionID);
     this.collectionAccess!.delete(transactionID);
   }
+  public async visualizeLog(): Promise<void> {}
   /**
    * Acquire collections for a certain transaction
    * @param transactionID ID of the transaction that tries to
@@ -1272,17 +1272,18 @@ export class Database {
     }
     const existingCollections = await this.getCollectionNamesPrivate();
     const sets = this.collectionAccess!.values();
-    for (const set of sets)
-      for (const coll of collectionNames) {
+    for (const coll of collectionNames) {
+      if (!existingCollections.has(coll)) {
+        lockRelease(this.startTransactionLock);
+        throw new Error(`Collection "${coll}" does not exist`);
+      }
+      for (const set of sets) {
         if (set.has(coll)) {
           lockRelease(this.startTransactionLock);
-          throw new Error(`Collection ${coll} is already in use by another transaction`);
-        }
-        if (!existingCollections.has(coll)) {
-          lockRelease(this.startTransactionLock);
-          throw new Error(`Collection ${coll} does not exist`);
+          throw new Error(`Collection "${coll}" is already in use by another transaction`);
         }
       }
+    }
 
     if (collectionNames.size === 0) this.collectionAccess!.set(transactionID, new Set<string>());
     else this.collectionAccess!.set(transactionID, collectionNames);
@@ -1380,6 +1381,12 @@ export class Database {
     }
     this.collectionAccess = result;
   }
+  public async getCollectionAccess(transactionID: number): Promise<Set<string>> {
+    await lockAcquire(this.methodLock);
+    await this.checkTransaction(transactionID);
+    lockRelease(this.methodLock);
+    return this.collectionAccess!.get(transactionID)!;
+  }
   private async loadTransactionID(): Promise<void> {
     const buf = await this.file.read(ADDRESS_TRANSACTION_ID, 8);
     this.transactionID = buf.readInt32LE();
@@ -1392,7 +1399,9 @@ export class Database {
   /**
    * Use log to restore database file in consistent state
    */
-  private async restore(): Promise<void> {}
+  private async restore(): Promise<void> {
+    console.log(await this.visualizeLog());
+  }
 }
 
 /**

@@ -213,12 +213,34 @@ export async function startServer(
    * Handles API call to retrieve all the collection names
    *
    */
-  app.get('/api/collection-names/:transactionID', async (req, res) => {
+  app.get('/api/collection-names', async (_req, res) => {
+    try {
+      const collectionNamesSet = await db.getCollectionNames(); // returns a set
+      const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
+      res.json({
+        result: collectionNamesArray,
+        succesful: true,
+        message: 'collection-names retrieved and sent to front succesfuly',
+      } as collectionsNamesResponse); // Send as JSON array
+    } catch (err) {
+      const error = err as Error;
+      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
+      server.close(finish);
+    }
+  });
+
+  /** get collection-name
+   * GET REQUEST DONE
+   *
+   * Handles API call to retrieve all the collection access
+   *
+   */
+  app.get('/api/collection-access/:transactionID', async (req, res) => {
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
     try {
-      const collectionNamesSet = await db.getCollectionNames(parsedID); // returns a set
+      const collectionNamesSet = await db.getCollectionAccess(parsedID); // returns a set
       const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
       res.json({
         result: collectionNamesArray,
@@ -244,11 +266,20 @@ export async function startServer(
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    if (!(await db.getCollectionNames(parsedID)).has(collectionName)) {
+    if (!(await db.getCollectionNames()).has(collectionName)) {
       const response: errorResponse = {
         result: undefined,
         succesful: false,
-        message: 'Collectionname provided does not exist',
+        message: `Collection "${collectionName}" does not exist`,
+      };
+      res.status(400).json(response);
+      return;
+    }
+    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: `No access to collection "${collectionName}"`,
       };
       res.status(400).json(response);
       return;
@@ -299,7 +330,7 @@ export async function startServer(
     try {
       await db.createEmptyCollection(collectionName, parsedID);
       // Get the updated list of collection names asynchronously
-      const collectionNames = await db.getCollectionNames(parsedID);
+      const collectionNames = await db.getCollectionAccess(parsedID);
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
@@ -315,7 +346,7 @@ export async function startServer(
     }
   });
 
-  /** collectie toevoegen
+  /** document toevoegen
    *
    * GET REQUEST
    *

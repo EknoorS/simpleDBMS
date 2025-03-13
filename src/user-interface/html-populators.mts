@@ -5,7 +5,6 @@
 import {
   fetchDocumentsFromCollection,
   fetchDeleteCollection,
-  fetchCollectionNamesAfterAddingCollection,
   fetchDeleteField,
   fetchDeleteDocument,
   fetchAddDocument,
@@ -16,6 +15,7 @@ import {
   fetchJoin,
   fetchGroup,
   fetchRenameCollection,
+  fetchCollectionAccessAfterAddingCollection,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -524,7 +524,7 @@ export function populateAddCollection(transactionID?: number): void {
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
       const colName = nameInput.value;
-      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName, transactionID);
+      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID);
       if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
@@ -963,9 +963,9 @@ export function populateAddDocument(transactionID?: number): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
+export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[], transactionID?: number): void {
   populateFields(fields);
-  updateView(documents);
+  updateView(documents, transactionID);
 }
 
 /**
