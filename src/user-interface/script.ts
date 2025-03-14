@@ -176,6 +176,7 @@ main().catch(console.error);
  */
 async function startTransaction(collectionNames: Set<string>): Promise<void> {
   storeTransactionID(await fetchStartTransaction(collectionNames));
+  await populateCollections(Array.from(collectionNames), retrieveTransactionID());
 }
 
 /**
