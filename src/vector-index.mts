@@ -186,7 +186,6 @@ export class Layer {
    * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
    * @param enterPoint node to start searching in the layer
    * @param k amount of nodes to return
-   * @param layer the layer to search in
    * @returns approx. of k nearest nodes to queryVector in layer
    */
   public async searchLayer(queryVector: Embedding, enterPoint: Set<Node>, k: number): Promise<Set<Node>> {
@@ -194,12 +193,14 @@ export class Layer {
     const visitedElements: Set<Node> = new Set(enterPoint);
     const candidates: Set<Node> = new Set(enterPoint);
     const currentNearest: Set<Node> = new Set(enterPoint);
-    let nearestElementC; //Nearest element in candidates
-    let furthestElementN; //Furthest element in currentNearest
-    let cosine = 0;
-    let cosineStoreC = -2;
-    let cosineStoreN = 2;
+    let nearestElementC: Node | undefined = undefined; //Nearest element in candidates
+    let furthestElementN: Node | undefined = undefined; //Furthest element in currentNearest
+    let cosine: number;
+
     while (candidates.size !== 0) {
+      let cosineStoreC = -2; // Highest among candidates
+      let cosineStoreN = 2; // Lowest among currentNearest
+
       //Nearest element in candidates
       for (const c of candidates) {
         cosine = Layer.calculateCosineSimilarity(
@@ -221,21 +222,22 @@ export class Layer {
           cosineStoreN = cosine;
         }
       }
-      if (cosineStoreC > cosineStoreN) {
+      if (cosineStoreC < cosineStoreN) {
         break;
       }
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+      candidates.delete(nearestElementC!);
       for (const e of await this.getNeighbors(nearestElementC!)) {
         if (!visitedElements.has(e)) {
           visitedElements.add(e);
           //Furthest element in currentNearest
+          let localCosineStoreN = 2;
           for (const n of currentNearest) {
             cosine = Layer.calculateCosineSimilarity(
               queryVector,
               await this.getEmbedding((await this.getNodeInfo(n))[0].embeddingPointer),
             );
-            if (cosine < cosineStoreN) {
-              cosineStoreN = cosine;
+            if (cosine < localCosineStoreN) {
+              localCosineStoreN = cosine;
               furthestElementN = n;
             }
           }
@@ -243,10 +245,10 @@ export class Layer {
             queryVector,
             await this.getEmbedding((await this.getNodeInfo(e))[0].embeddingPointer),
           );
-          if (cosine < cosineStoreN || currentNearest.size < k) {
+          if (cosine < localCosineStoreN || currentNearest.size < k) {
             candidates.add(e);
             currentNearest.add(e);
-            if (currentNearest.size > k) {
+            if (currentNearest.size > k && furthestElementN !== undefined) {
               // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
               currentNearest.delete(furthestElementN!);
             }
