@@ -3,7 +3,14 @@
 // @date 2024-2-24
 
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField } from './fetchers.mjs';
+import {
+  fetchChangeField,
+  fetchAddField,
+  fetchCommit,
+  fetchStartTransaction,
+  fetchCollectionNames,
+} from './fetchers.mjs';
+import { populateCollections } from './html-populators.mjs';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -317,4 +324,105 @@ export function signalChange() {
 export function signalChangeSaved() {
   const titleSpan = document.getElementById('title') as HTMLSpanElement;
   titleSpan.textContent = 'Documents Viewer';
+}
+
+const TIMEOUT_DURATION = 60000 * 60 * 24; // 60 seconds * 60 minutes * 24 hours
+
+/**
+ * Start a transaction and save the ID
+ */
+export async function startTransaction(collectionNames: Set<string>): Promise<void> {
+  storeTransactionID(await fetchStartTransaction(collectionNames));
+  await populateCollections(Array.from(collectionNames), retrieveTransactionID());
+}
+
+/**
+ * Store the transaction ID in session storage
+ * @param transactionID
+ */
+export function storeTransactionID(transactionID?: number | void): void {
+  if (typeof transactionID === 'number') {
+    sessionStorage.setItem('transactionID', transactionID.toString());
+    resetTimer();
+  } else sessionStorage.setItem('transactionID', 'undefined');
+}
+
+/**
+ * Retrieve the transaction ID from session storage
+ * @returns the transaction ID or 'undefined' if no transaction has started
+ */
+export function retrieveTransactionID(): number | undefined {
+  const storage = sessionStorage.getItem('transactionID');
+  if (storage === null || storage === 'undefined') return undefined;
+  else return parseInt(storage);
+}
+
+let timeoutId: NodeJS.Timeout | null = null;
+export function resetTimer() {
+  if (timeoutId) clearTimeout(timeoutId);
+  timeoutId = setTimeout(() => {
+    void (async () => {
+      await fetchCommit(retrieveTransactionID()); // Q: Now a transaction is commited when the user is idle for 60 seconds, do we instead need to cancel the commit ???
+      storeTransactionID(undefined);
+    })();
+  }, TIMEOUT_DURATION);
+}
+
+export async function showTransactionPopup() {
+  if (sessionStorage.getItem('transactionID') !== 'undefined') return;
+
+  const overlay = document.getElementById('overlay-1') as HTMLDivElement;
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+
+  popupBody.innerHTML = `
+    <h2>Start a Transaction</h2>
+    <p>Select collections:</p>
+    <div id="collections-container" class="collections-container"></div>
+    <button id="start-transaction-btn" class="start-transaction-btn">Start</button>
+  `;
+
+  overlay.classList.add('overlay');
+  overlay.removeAttribute('view');
+
+  // Fetch collection names
+  const collections: string[] = (await fetchCollectionNames()) as string[]; // Fetch the list of collection names
+  const collectionsContainer = document.getElementById('collections-container') as HTMLDivElement;
+
+  if (collections.length === 0) {
+    collectionsContainer.innerHTML = '<p id="no-collections-message">No collections available.</p>';
+  } else {
+    for (const collection of collections) {
+      const collectionButton = document.createElement('button');
+      collectionButton.classList.add('collection-button');
+      collectionButton.textContent = collection;
+      collectionButton.addEventListener('mousedown', () => {
+        collectionButton.classList.toggle('selected');
+      });
+      collectionsContainer.appendChild(collectionButton);
+    }
+  }
+
+  // Handle "Start" button click
+  const startButton = document.getElementById('start-transaction-btn') as HTMLButtonElement;
+  startButton.addEventListener('click', () => {
+    void (async () => {
+      const selectedCollections = new Set<string>();
+      document.querySelectorAll('.collection-button.selected').forEach((btn) => {
+        if (btn.textContent !== '') selectedCollections.add(btn.textContent!);
+      });
+      await startTransaction(selectedCollections);
+      overlay.setAttribute('view', 'hidden');
+    })();
+  });
+}
+
+export async function waitForTransactionID(): Promise<void> {
+  return new Promise((resolve) => {
+    const interval = setInterval(() => {
+      if (retrieveTransactionID() !== undefined) {
+        clearInterval(interval);
+        resolve();
+      }
+    }, 100); // Check every 100ms
+  });
 }
