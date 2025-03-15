@@ -404,7 +404,7 @@ export async function showTransactionPopup() {
 
   // Handle "Start" button click
   const startButton = document.getElementById('start-transaction-btn') as HTMLButtonElement;
-  startButton.addEventListener('click', () => {
+  startButton.addEventListener('mousedown', () => {
     void (async () => {
       const selectedCollections = new Set<string>();
       document.querySelectorAll('.collection-button.selected').forEach((btn) => {
