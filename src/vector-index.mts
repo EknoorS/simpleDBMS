@@ -355,23 +355,25 @@ export class HNSWIndex {
   /**
    * @param queryVector vector to find the approx. nearest neighbor vectors of
    * @param k amount of vectors to return
-   * @param n amount of intermediate vectors to find (algorithm parameter) (>=k)
+   * @param ef amount of intermediate vectors to find (algorithm parameter) (>=k)
    * @returns approx. of k nearest nodes to queryVector in HNSWIndex and their corresponding cosine distances to queryVector
    */
   async getNearestNeighbors(
     queryVector: Embedding,
     k: number,
-    n: number,
+    ef: number,
   ): Promise<[documents: VirtualAddress[], distance: number[]]> {
+    if (ef < k) {
+      throw new Error('The intermediate count must be at least as high as k.');
+    }
     let currentNearest = new Set<Node>();
     let entryPoints = new Set([this.entryPoint]);
-    let L = this.maxLayer;
-    let cosine = 0;
     let cosineStoreN = -2;
-    for (; L > 0; L--) {
+
+    for (let L = this.maxLayer; L > 0; L--) {
       currentNearest = await this.layers[L].searchLayer(queryVector, entryPoints, 1);
       for (const n of currentNearest) {
-        cosine = Layer.calculateCosineSimilarity(
+        const cosine = Layer.calculateCosineSimilarity(
           queryVector,
           await this.layers[L].getEmbedding((await this.layers[L].getNodeInfo(n))[0].embeddingPointer),
         );
@@ -381,8 +383,7 @@ export class HNSWIndex {
         }
       }
     }
-    currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, n);
-
+    currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
     const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);
 
     const documents: VirtualAddress[] = await Promise.all(
@@ -392,7 +393,7 @@ export class HNSWIndex {
       }),
     );
 
-    const distances: number[] = topK.map(({ sim }) => 1 - sim);
+    const distances: number[] = topK.map(({ sim }) => sim);
 
     return [documents, distances];
   }
