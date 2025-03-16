@@ -1964,7 +1964,7 @@ class OFBTNode<Key, Value> {
 
 export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
   private MAX_DATA_BYTES = BLOCK_SIZE - 5;
-  private root?: OFBTNode<Key, Value>;
+  private root?: Node;
 
   makeNode(node: Node) {
     return new OFBTNode<Key, Value>(node, this.file, this.config);
@@ -2266,14 +2266,15 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   }
 
   private async getRootNode(): Promise<OFBTNode<Key, Value>> {
-    if (this.root) return this.root;
+    if (this.root) return this.makeNode(this.root);
     let result = this.bytesToAddress(await this.file.read(this.location, 8))[0];
     if (result === 0) {
       // no root node
       result = await this.file.alloc();
       await this.file.write(this.location, this.addressToBytes(result));
     }
-    return (this.root = this.makeNode(result));
+    this.root = result;
+    return this.makeNode(this.root);
   }
 
   private addressToBytes(node: Node): ByteString {
@@ -2367,7 +2368,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       const newRoot = this.makeNode(newRootAddr);
       await newRoot.internalWriteContents([await this.getRootNode(), childNode], [key]);
       await this.file.write(this.location, this.addressToBytes(newRootAddr));
-      this.root = newRoot;
+      this.root = newRootAddr;
       return;
     }
 
@@ -2559,9 +2560,9 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
   private async rootRemoveEmpty(childToRemove: OFBTNode<Key, Value>) {
     const oldRoot = await this.getRootNode();
     const [p] = await oldRoot.internalGetContentsWithoutRemoved(childToRemove);
-    this.root = p[0];
+    this.root = p[0].getAddr();
     await this.file.free(oldRoot.getAddr());
-    await this.file.write(this.location, this.addressToBytes(this.root.getAddr()));
+    await this.file.write(this.location, this.addressToBytes(this.root));
   }
 
   /**
