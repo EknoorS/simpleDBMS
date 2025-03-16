@@ -118,7 +118,7 @@ h3 {
   z-index: 1000;
 }
 
-.overlay[view="hidden"] {
+.overlay[view='hidden'] {
   display: none;
 }
 
@@ -133,7 +133,7 @@ h3 {
   max-width: 100%;
   overflow-y: auto;
   overflow-x: auto;
-  white-space: nowrap;  
+  white-space: nowrap;
 }
 
 /* Collection button */
@@ -167,7 +167,9 @@ h3 {
   font-size: 1rem;
   border-radius: 5px;
   cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.1s ease;
+  transition:
+    background-color 0.2s ease,
+    transform 0.1s ease;
 }
 
 .start-transaction-btn:hover {
