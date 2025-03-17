@@ -865,6 +865,9 @@ export class Database {
   // Vector Database
   // -----------------------------------------------------------------------------------------------------------------------
 
+  private isCollectionSearchable(name: string): boolean {
+    return !name.startsWith('_');
+  }
   /**
    * Adds embedding of document to the Vector Database, if document is too large adds multiple embeddings,
    * if embedding already exists it returns an error
@@ -878,6 +881,7 @@ export class Database {
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<DocumentWithMetadata> {
+    if (!this.isCollectionSearchable(collectionName)) return document;
     if (document.embeddingAddress) throw new Error(`Document ${collectionName}/${documentId} already embedded`);
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
@@ -909,6 +913,7 @@ export class Database {
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<DocumentWithMetadata> {
+    if (!this.isCollectionSearchable(collectionName)) return document;
     if (document.embeddingAddress === undefined)
       throw new Error(`Document ${collectionName}/${documentId} not embedded`);
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
@@ -944,6 +949,7 @@ export class Database {
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<void> {
+    if (!this.isCollectionSearchable(collectionName)) return;
     if (document.embeddingAddress === undefined)
       throw new Error(`Document ${collectionName}/${documentId} not embedded`);
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
