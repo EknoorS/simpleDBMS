@@ -1258,7 +1258,7 @@ export class Database {
   }
   public async visualizeLog(): Promise<void> {}
   /**
-   * Acquire collections for a certain transaction
+   * Acquire collections for a certain transaction, startTransactionLock must be acquired before calling this function
    * @param transactionID ID of the transaction that tries to
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
