@@ -394,7 +394,7 @@ describe.sequential('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const blockFile = await PageTableFile.open(dbFile);
-    const database = Database.openFromBlockfile(blockFile);
+    const database = await Database.openFromBlockfile(blockFile);
 
     const transactionID = await database.startTransaction(new Set());
     await database.createEmptyCollection('name', transactionID);
@@ -403,7 +403,7 @@ describe.sequential('Database: use cases', () => {
 
     // check that changes have been saved
     const blockFile2 = await PageTableFile.open(dbFile);
-    const database2 = Database.openFromBlockfile(blockFile2);
+    const database2 = await Database.openFromBlockfile(blockFile2);
     const transactionID2 = await database2.startTransaction(new Set(['name']));
     expect(await database2.getCollectionNames()).toContain('name');
     expect(await database2.getDocument(0, 'name', transactionID2)).toBeDefined();
@@ -412,7 +412,7 @@ describe.sequential('Database: use cases', () => {
     // check that uncommitted changes are not saved
 
     const blockFile3 = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    const database3 = Database.openFromBlockfile(blockFile3);
+    const database3 = await Database.openFromBlockfile(blockFile3);
     const transactionID3 = await database3.startTransaction(new Set(['name']));
     expect(await database3.getDocument(1, 'name', transactionID3)).toBeUndefined();
   });
@@ -420,7 +420,7 @@ describe.sequential('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     let blockFile = await PageTableFile.open(dbFile);
-    let database = Database.openFromBlockfile(blockFile);
+    let database = await Database.openFromBlockfile(blockFile);
     const transactionID = await database.startTransaction(new Set());
     await database.createEmptyCollection('name', transactionID);
     await database.createDocument(createDocument(createField('id', 1)), 'name', transactionID);
@@ -431,7 +431,7 @@ describe.sequential('Database: use cases', () => {
     await database.changeFieldValue('name', 1, 'field', 'newValue', transactionID2);
     dbFile.crash();
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    database = Database.openFromBlockfile(blockFile);
+    database = await Database.openFromBlockfile(blockFile);
     await expect(database.commit(transactionID2)).rejects.toThrow();
     const transactionID3 = await database.startTransaction(new Set(['name']));
     expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');

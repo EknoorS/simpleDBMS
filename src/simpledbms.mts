@@ -99,8 +99,6 @@ export class Database {
    */
   private constructor(file: BlockFile) {
     this.file = file;
-    void (async () => await this.loadCollectionAccess());
-    void (async () => await this.loadTransactionID());
   }
   /* Open Database */
   /**
@@ -109,9 +107,11 @@ export class Database {
    * @param file A File instance in which the database is stored
    * @returns The Database object
    */
-  public static openFromBlockfile(blockFile: BlockFile): Database {
+  public static async openFromBlockfile(blockFile: BlockFile): Promise<Database> {
     const result = new Database(blockFile);
-    void (async () => await result.restore());
+    await result.loadCollectionAccess();
+    await result.loadTransactionID();
+    await result.restore();
     return result;
   }
   /**
@@ -122,9 +122,7 @@ export class Database {
    */
   public static async open(file: File): Promise<Database> {
     const blockFile = await PageTableFile.open(file);
-    const result = new Database(blockFile);
-    void (async () => await result.restore());
-    return result;
+    return Database.openFromBlockfile(blockFile);
   }
   /* Collection-level methods */
   /**
