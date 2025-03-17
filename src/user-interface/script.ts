@@ -18,7 +18,6 @@ import {
 import {
   activateCollection,
   getFieldNamesFromDocuments,
-  resetTimer,
   retrieveTransactionID,
   showTransactionPopup,
   storeTransactionID,
@@ -36,7 +35,6 @@ async function main() {
   commitButton.classList.add('medium-button');
   commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
   commitButton.addEventListener('mousedown', () => {
-    resetTimer();
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -51,7 +49,6 @@ async function main() {
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
-    resetTimer();
     const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
@@ -74,13 +71,12 @@ async function main() {
   }
   const collections = await fetchCollectionAccess(retrieveTransactionID()!);
   if (collections) {
-    await populateCollections(collections, retrieveTransactionID());
+    populateCollections(collections, retrieveTransactionID());
   }
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
   colAddButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       openPopup();
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -93,7 +89,6 @@ async function main() {
   const iterateButton = document.getElementById('iterate-start-button') as HTMLInputElement;
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
         await waitForTransactionID();
@@ -105,7 +100,6 @@ async function main() {
   const sortButton = document.getElementById('sort-button') as HTMLInputElement;
   sortButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
         await waitForTransactionID();
@@ -117,7 +111,6 @@ async function main() {
   const filterButton = document.getElementById('filter-button') as HTMLInputElement;
   filterButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
         await waitForTransactionID();
@@ -129,7 +122,6 @@ async function main() {
   const joinButton = document.getElementById('join-button') as HTMLInputElement;
   joinButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
         await waitForTransactionID();
@@ -141,7 +133,6 @@ async function main() {
   const groupButton = document.getElementById('group-button') as HTMLInputElement;
   groupButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
         await waitForTransactionID();
@@ -153,7 +144,6 @@ async function main() {
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
-      resetTimer();
       const colName = getSelectedCollectionName();
       activateCollection(colName);
       if (retrieveTransactionID() === undefined) {

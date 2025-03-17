@@ -3,13 +3,7 @@
 // @date 2024-2-24
 
 import type { Field, Value } from '../simpledbms.mjs';
-import {
-  fetchChangeField,
-  fetchAddField,
-  fetchCommit,
-  fetchStartTransaction,
-  fetchCollectionNames,
-} from './fetchers.mjs';
+import { fetchChangeField, fetchAddField, fetchStartTransaction, fetchCollectionNames } from './fetchers.mjs';
 import { populateCollections } from './html-populators.mjs';
 
 /**
@@ -326,14 +320,12 @@ export function signalChangeSaved() {
   titleSpan.textContent = 'Documents Viewer';
 }
 
-const TIMEOUT_DURATION = 60000 * 60 * 24; // 60 seconds * 60 minutes * 24 hours
-
 /**
  * Start a transaction and save the ID
  */
 export async function startTransaction(collectionNames: Set<string>): Promise<void> {
   storeTransactionID(await fetchStartTransaction(collectionNames));
-  await populateCollections(Array.from(collectionNames), retrieveTransactionID());
+  populateCollections(Array.from(collectionNames), retrieveTransactionID());
 }
 
 /**
@@ -343,7 +335,6 @@ export async function startTransaction(collectionNames: Set<string>): Promise<vo
 export function storeTransactionID(transactionID?: number | void): void {
   if (typeof transactionID === 'number') {
     sessionStorage.setItem('transactionID', transactionID.toString());
-    resetTimer();
   } else sessionStorage.setItem('transactionID', 'undefined');
 }
 
@@ -355,17 +346,6 @@ export function retrieveTransactionID(): number | undefined {
   const storage = sessionStorage.getItem('transactionID');
   if (storage === null || storage === 'undefined') return undefined;
   else return parseInt(storage);
-}
-
-let timeoutId: NodeJS.Timeout | null = null;
-export function resetTimer() {
-  if (timeoutId) clearTimeout(timeoutId);
-  timeoutId = setTimeout(() => {
-    void (async () => {
-      await fetchCommit(retrieveTransactionID()); // Q: Now a transaction is commited when the user is idle for 60 seconds, do we instead need to cancel the commit ???
-      storeTransactionID(undefined);
-    })();
-  }, TIMEOUT_DURATION);
 }
 
 export async function showTransactionPopup() {
