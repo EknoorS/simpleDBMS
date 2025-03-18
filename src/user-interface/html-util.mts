@@ -3,7 +3,8 @@
 // @date 2024-12-2
 
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField } from './fetchers.mjs';
+import { fetchChangeField, fetchAddField, fetchSearch} from './fetchers.mjs';
+import { populateDocuments } from './html-populators.mjs';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -311,4 +312,15 @@ export function signalChange() {
 export function signalChangeSaved() {
   const titleSpan = document.getElementById('title') as HTMLSpanElement;
   titleSpan.textContent = 'Documents Viewer';
+}
+
+export async function searchformFunction(event: SubmitEvent) {
+  event.preventDefault(); // Prevents page reload
+  const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
+  if (query) {
+    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(), query);
+    if (documentsToPopulateWith) {
+      populateDocuments(documentsToPopulateWith); //populateDocuments()
+    }
+  }
 }

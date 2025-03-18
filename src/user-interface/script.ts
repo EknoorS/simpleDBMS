@@ -15,7 +15,7 @@ import {
   handleGroupClick,
   handleCollectionClick,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments } from './html-util.mjs';
+import { activateCollection, getFieldNamesFromDocuments, searchformFunction } from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
@@ -91,6 +91,14 @@ async function main() {
     void (async () => {
       await handleGroupClick();
     })();
+  });
+
+  const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
+    'search-form': (event) => searchformFunction(event),
+  };
+  Object.entries(buttonSubmitActions).forEach(([id, action]) => {
+    const button = document.getElementById(id);
+    if (button) button.addEventListener('submit', (event) => void action(event));
   });
 
   /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
