@@ -397,13 +397,19 @@ input {
 
 .btn {
   background-color: transparent;
-  color: black;
-  border: solid black;
+  color: white;
+  border: solid white;
   padding: 10px 15px;
   cursor: pointer;
   border-radius: 5px;
   font-size: 16px;
   width: 100%;
+}
+
+
+.btn-black {
+  color: black;
+  border: solid black;
 }
 
 .btn:hover {
