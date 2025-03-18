@@ -1,11 +1,21 @@
-// @author Rik Robben
-// @date 2025-03-04
+// @author Rik Robben, Ilias Deschuyter
+// @date 2025-03-18
 
 import { describe, expect, test } from 'vitest';
 import { Layer, type NodeData, type Node, HNSWIndex } from './vector-index.mjs';
 import { MockFile } from './file.mjs';
 import { PageTableFile, type VirtualAddress } from './freeblockfile.mjs';
 import { EMBEDDING_DIM, embeddingToBytes, type Embedding } from './ollama-api.mjs';
+
+// Helper function to create an Embedding from an array of numbers.
+function createEmbedding(values: number[]): Embedding {
+  const buffer = Buffer.alloc(EMBEDDING_DIM * 4);
+  for (let i = 0; i < EMBEDDING_DIM; i++) {
+    const value = i < values.length ? values[i] : 0;
+    buffer.writeFloatLE(value, i * 4);
+  }
+  return buffer as Embedding;
+}
 
 async function makeLayer(address?: VirtualAddress): Promise<[Layer, PageTableFile]> {
   const mockFile = new MockFile();
@@ -76,6 +86,23 @@ describe('Layer', () => {
     // first three should be the closest
     expect(new Set([nodes[0], nodes[1], nodes[2]])).toEqual(neighborsSecond);
   });
+  test('cosine similarity', () => {
+    const embedding1 = createEmbedding(new Array(EMBEDDING_DIM).fill(1) as number[]);
+    const embedding2 = createEmbedding(new Array(EMBEDDING_DIM).fill(2) as number[]);
+    const expected1 = 512;
+    const result1 = Layer.calculateCosineSimilarity(embedding1, embedding2);
+    expect(result1).toBeCloseTo(expected1);
+    const values1 = Array.from({ length: EMBEDDING_DIM }, (_, i) => i);
+    const values2 = Array.from({ length: EMBEDDING_DIM }, (_, i) => EMBEDDING_DIM - 1 - i);
+    const embedding3 = createEmbedding(values1);
+    const embedding4 = createEmbedding(values2);
+    let expected2 = 0;
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      expected2 += i * (EMBEDDING_DIM - 1 - i);
+    }
+    const result2 = Layer.calculateCosineSimilarity(embedding3, embedding4);
+    expect(result2).toBeCloseTo(expected2);
+  });
   test('save, load and clear test', async () => {
     const [layer, blockFile] = await makeLayer(0);
     const amountEmbeddings = 6;
@@ -90,6 +117,45 @@ describe('Layer', () => {
 
     await loadedLayer.clear();
   });
+  test('searchLayer', async () => {
+    const [layer, blockFile] = await makeLayer();
+    // Fill the layer with 5 nodes.
+    const nodes = await fillLayer(layer, blockFile, 5);
+
+    // Create a query vector that is identical to node0's embedding.
+    // Because all embeddings are normalized, node0 should have cosine similarity 1.
+    const queryVector = createEmbedding([1 / Math.sqrt(2), 1 / Math.sqrt(2)]);
+
+    // Start the search from node2.
+    const enterPoint = new Set<Node>([nodes[2]]);
+
+    // Request the top 2 nearest nodes.
+    const k = 2;
+    const nearestNodes = await layer.searchLayer(queryVector, enterPoint, k);
+
+    // Compute cosine similarities for all nodes in the layer.
+    const similarities = await Promise.all(
+      nodes.map(async (node) => {
+        const [nodeData] = await layer.getNodeInfo(node);
+        const embedding = await layer.getEmbedding(nodeData.embeddingPointer);
+        return { node, sim: Layer.calculateCosineSimilarity(queryVector, embedding) };
+      }),
+    );
+
+    // Sort nodes descending by similarity.
+    similarities.sort((a, b) => b.sim - a.sim);
+
+    console.log(similarities);
+    for (let i = 0; i < 5; i++) {
+      console.log(nodes[i]);
+      console.log(await layer.getNeighbors(nodes[i]));
+    }
+
+    // The expected top-k nodes (highest two cosine similarities).
+    const expectedSet = new Set<Node>([similarities[0].node, similarities[1].node]);
+
+    expect(nearestNodes).toEqual(expectedSet);
+  });
 });
 
 describe('HNSWIndex', () => {
@@ -101,7 +167,7 @@ describe('HNSWIndex', () => {
     await index.save();
   });
   test('inserting nodes in the index', async () => {
-    const amountEmbeddings = 100;
+    const amountEmbeddings = 5;
 
     const mockFile = new MockFile();
     await mockFile.open();

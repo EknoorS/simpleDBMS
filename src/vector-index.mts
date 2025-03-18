@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter
-// @date: 2025-3-4
+// @date: 2025-3-18
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
@@ -245,7 +245,7 @@ export class Layer {
             queryVector,
             await this.getEmbedding((await this.getNodeInfo(e))[0].embeddingPointer),
           );
-          if (cosine < localCosineStoreN || currentNearest.size < k) {
+          if (cosine > localCosineStoreN || currentNearest.size < k) {
             candidates.add(e);
             currentNearest.add(e);
             if (currentNearest.size > k && furthestElementN !== undefined) {
@@ -260,12 +260,17 @@ export class Layer {
   }
 
   /**
-   * @param embedding1 First embedding
-   * @param embedding2 Second embedding
+   * @param embedding1 First embedding as a Buffer
+   * @param embedding2 Second embedding as a Buffer
    * @returns Cosine similarity
    */
   public static calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
-    return embedding1.reduce((sum, val, i) => sum + val * embedding2[i], 0);
+    let dotProduct = 0;
+
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      dotProduct += embedding1.readFloatLE(i * 4) * embedding2.readFloatLE(i * 4);
+    }
+    return dotProduct;
   }
 }
 
