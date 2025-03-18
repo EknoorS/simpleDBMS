@@ -28,7 +28,6 @@ import {
   sortTraversable,
 } from './servermodules/dataprocessing.mjs';
 import { createAuthRoutes, getAuthsFromCookie } from './routes/auth.mjs';
-import { endSession } from './user-interface/html-util.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -168,12 +167,33 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
 
+  const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
+
   /**
    * SETUP WEBPAGE BENEATH
    */
   const server = app.listen(port, () => {
     console.log(`Server running on http://localhost:${port}`);
   });
+
+  function handleAPIError(res: Response, error: Error) {
+    if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+      };
+      res.status(200).json(response);
+    } else {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message,
+      };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  }
 
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
@@ -189,7 +209,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   }
   const db: Database = await Database.open(databaseFile);
 
-  app.use('/api', createAuthRoutes(db));
+  app.use('', createAuthRoutes(db));
 
   /**
    *  GET REQUEST DONE
@@ -217,9 +237,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -244,7 +262,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       return;
     }
     try {
-      const collection: Collection | undefined = (await db.getCollection(collectionName)) as Collection; // Assume this returns a Set
+      const userAuths = getAuthsFromCookie(req);
+      const collection: Collection | undefined = (await db.getCollection(collectionName, userAuths)) as Collection; // Assume this returns a Set
       if (collection === undefined) {
         const response: errorResponse = {
           result: undefined,
@@ -267,10 +286,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       };
       res.json(response); // Send the transformed array of objects
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -283,32 +299,26 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    */
   app.get('/api/new-collection/:collectionName', async (req, res) => {
     const { collectionName } = req.params;
-    const userAuths = getAuthsFromCookie(req);
-    if (userAuths === undefined) {
-      endSession();
-    } else {
-      // Create an empty collection asynchronously
-      try {
-        await db.createEmptyCollection(collectionName, userAuths);
-        // Get the updated list of collection names asynchronously
-        const collectionNames = await db.getCollectionNames();
-        // Respond with the updated list of collection names and a success message
-        const response: newCollectionResponse = {
-          result: Array.from(collectionNames),
-          succesful: true,
-          message: 'Empty collection created!',
-        };
-        res.status(201).json(response);
-      } catch (err) {
-        const error = err as Error;
-        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-        res.status(400).json(response);
-        server.close(finish);
-      }
+
+    // Create an empty collection asynchronously
+    try {
+      const userAuths = getAuthsFromCookie(req);
+      await db.createEmptyCollection(collectionName, userAuths);
+      // Get the updated list of collection names asynchronously
+      const collectionNames = await db.getCollectionNames();
+      // Respond with the updated list of collection names and a success message
+      const response: newCollectionResponse = {
+        result: Array.from(collectionNames),
+        succesful: true,
+        message: 'Empty collection created!',
+      };
+      res.status(201).json(response);
+    } catch (err) {
+      handleAPIError(res, err as Error);
     }
   });
 
-  /** collectie toevoegen
+  /**
    *
    * GET REQUEST
    *
@@ -317,74 +327,81 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
    * @param collectionName the name of the collection user wants to insert in
    */
   app.post('/api/insert/:collectionName', async (req: Request, res: Response) => {
-    const requestBody = req.body as Array<Field>;
-    const collectionName = req.params['collectionName'];
+    try {
+      const userAuths = getAuthsFromCookie(req);
+      const requestBody = req.body as Array<Field>;
+      const collectionName = req.params['collectionName'];
 
-    // Create a Set to store Field objects
-    const fieldMap = new Map<string, Value>();
+      // Create a Set to store Field objects
+      const fieldMap = new Map<string, Value>();
 
-    // Validate and populate the Set with fields
-    for (const item of requestBody) {
-      if (item.name !== undefined && item.value !== undefined) {
-        if (fieldMap.has(item.name)) {
+      // Validate and populate the Set with fields
+      for (const item of requestBody) {
+        if (item.name !== undefined && item.value !== undefined) {
+          if (fieldMap.has(item.name)) {
+            const response: errorResponse = {
+              result: undefined,
+              succesful: false,
+              message: `Field ${item.name} was provided more than once in the document!`,
+            };
+            res.status(400).json(response);
+            return;
+          }
+          fieldMap.set(item.name, item.value);
+        } else {
           const response: errorResponse = {
             result: undefined,
             succesful: false,
-            message: `Field ${item.name} was provided more than once in the document!`,
+            message: `Invalid field format: {${item.name},${item.value}}`,
           };
           res.status(400).json(response);
+          return; // Exit the app.post function
+        }
+      }
+
+      if (fieldMap.has('id')) {
+        // insert the document
+        try {
+          await db.createDocument(fieldMap, collectionName, userAuths);
+          const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName, userAuths);
+          const result = documentToArrayFields(insertedDocument!);
+          const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
+          res.status(200).json(response);
+        } catch (err) {
+          handleAPIError(res, err as Error);
           return;
         }
-        fieldMap.set(item.name, item.value);
+        return;
       } else {
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: `Invalid field format: {${item.name},${item.value}}`,
+          message: 'Provide an id for the document',
         };
         res.status(400).json(response);
-        return; // Exit the app.post function
-      }
-    }
-
-    if (fieldMap.has('id')) {
-      // insert the document
-      try {
-        await db.createDocument(fieldMap, collectionName);
-        const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName);
-        const result = documentToArrayFields(insertedDocument!);
-        const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
-        res.status(200).json(response);
-      } catch (err) {
-        const error = err as Error;
-        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-        res.status(400).json(response);
-        server.close(finish);
         return;
       }
-      return;
-    } else {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: 'Provide an id for the document',
-      };
-      res.status(400).json(response);
-      return;
+    } catch (err) {
+      handleAPIError(res, err as Error);
     }
   });
 
   // field verwijderen
   app.delete('/api/delete-field', async (req: Request, res: Response) => {
-    const body = req.body as deleteFieldRequest;
-    const documentId = body.documentId;
-    const collectionName = body.collectionName as unknown as string;
-    const fieldName = body.fieldName as unknown as string;
+    try {
+      const userAuths = getAuthsFromCookie(req);
+      const body = req.body as deleteFieldRequest;
+      const documentId = body.documentId;
+      const collectionName = body.collectionName as unknown as string;
+      const fieldName = body.fieldName as unknown as string;
 
-    await db.deleteField(collectionName, documentId, fieldName);
-    // Respond to the client
-    const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
-    res.json(response);
+      await db.deleteField(collectionName, documentId, fieldName, userAuths);
+      // Respond to the client
+      const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
+      res.json(response);
+    } catch (err) {
+      handleAPIError(res, err as Error);
+    }
   });
 
   // field toevoegen
@@ -394,24 +411,16 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const collectionName = body.collectionName;
     const fieldName = body.fieldName;
     const fieldValue = body.fieldValue;
+    const newField: Field = { name: fieldName, value: fieldValue }; // make field
 
-    const userAuths = getAuthsFromCookie(req);
-    if (userAuths === undefined) {
-      endSession();
-    } else {
-      const newField: Field = { name: fieldName, value: fieldValue }; // make field
-
-      try {
-        await db.addField(collectionName, documentId, newField, userAuths);
-        // Respond to the client
-        const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
-        res.status(200).json(response);
-      } catch (err) {
-        const error = err as Error;
-        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-        res.status(400).json(response);
-        server.close(finish);
-      }
+    try {
+      const userAuths = getAuthsFromCookie(req);
+      await db.addField(collectionName, documentId, newField, userAuths);
+      // Respond to the client
+      const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
+      res.status(200).json(response);
+    } catch (err) {
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -419,7 +428,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
   app.delete('/api/delete-collection/:collectionname', async (req, res) => {
     const collectionName = req.params['collectionname'];
     try {
-      await db.deleteCollection(collectionName);
+      const userAuths = getAuthsFromCookie(req);
+      await db.deleteCollection(collectionName, userAuths);
       const response: deleteCollectionResponse = {
         result: undefined,
         succesful: true,
@@ -427,10 +437,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
       return;
     }
   });
@@ -441,7 +448,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const documentId = body.documentId;
     const collectionName = body.collectionName;
     try {
-      await db.deleteDocument(documentId, collectionName);
+      const userAuths = getAuthsFromCookie(req);
+      await db.deleteDocument(documentId, collectionName, userAuths);
       // Respond to the client
       const response: deleteDocuementResponse = {
         result: undefined,
@@ -450,10 +458,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
       return;
     }
   });
@@ -477,7 +482,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const newValue = body.newValue;
     // dit zal aangepast moeten worden bij de nieuwe versie van de api
     try {
-      await db.changeFieldValue(collectionName, documentId, fieldName, newValue);
+      const userAuths = getAuthsFromCookie(req);
+      await db.changeFieldValue(collectionName, documentId, fieldName, newValue, userAuths);
       const storedValue = await db.getField(collectionName, documentId, fieldName);
       if (storedValue !== undefined) {
         const response: mutateFieldResponse = {
@@ -495,10 +501,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         res.status(400).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
     return;
   });
@@ -509,8 +512,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const newName = body.newName;
 
     try {
-      await db.renameCollection(oldName, newName);
-      const storedCollection = await db.getCollection(newName);
+      const userAuths = getAuthsFromCookie(req);
+      await db.renameCollection(oldName, newName, userAuths);
+      const storedCollection = await db.getCollection(newName, userAuths);
 
       if (storedCollection) {
         const storedName = storedCollection.name;
@@ -530,10 +534,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         res.status(500).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -543,9 +544,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       const response: commitResponse = { result: undefined, succesful: true, message: `Commit made!` };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(500).json(response);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -555,7 +554,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const collectionName = body.collectionName;
 
     try {
-      const document = await db.getDocument(documentId, collectionName);
+      const userAuths = getAuthsFromCookie(req);
+      const document = await db.getDocument(documentId, collectionName, userAuths);
       if (document) {
         const response: getDocumentResponse = {
           result: documentToArrayFields(document),
@@ -574,12 +574,9 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         res.status(400).json(response);
       }
     } catch (err) {
-      // treed op als docID of collectionName invalid is.
+      // treedt op als docID of collectionName invalid is.
 
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -595,7 +592,16 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
       : undefined;
     try {
-      globalCursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
+      const userAuths = getAuthsFromCookie(req);
+      globalCursor = await db.createCursor(
+        collectionName,
+        fieldName,
+        btreeKey,
+        undefined,
+        sortOrder,
+        undefined,
+        userAuths,
+      );
       const document = await globalCursor.retrieveDocument();
       if (document) {
         const response: traverseStartResponse = {
@@ -616,10 +622,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         res.status(500).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -685,10 +688,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       }
       res.json({ result: result, succesful: true, message: 'sorted succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -712,10 +712,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       }
       res.json({ result: result, succesful: true, message: 'filtered succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -763,10 +760,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       }
       return;
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -776,7 +770,8 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
     const fieldNames = body.fieldNames;
 
     try {
-      const collection = await db.getCollection(collectionName);
+      const userAuths = getAuthsFromCookie(req);
+      const collection = await db.getCollection(collectionName, userAuths);
       // i cannot make getCollection go wrong so this code cannot be tested
       if (!collection) {
         const response: errorResponse = {
@@ -792,10 +787,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
       res.json({ result: result, succesful: true, message: 'collection not found' } as serverResponse);
     } catch (err) {
       // cannot be tested  - will be exected when problem in b-tree
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -828,10 +820,7 @@ export async function startServer(databaseFile: File, wait = true): Promise<[() 
         res.status(400).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 

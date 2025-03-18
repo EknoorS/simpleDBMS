@@ -6,7 +6,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 //import { createUser } from '../servermodules/login.mjs';
-import { Database, type Field } from '../simpledbms.mjs';
+import { Database, RECOVERABLE_ERROR_KEYWORD, type Field } from '../simpledbms.mjs';
 import {
   createUser,
   decompressUserFlags,
@@ -14,6 +14,7 @@ import {
   validLogin,
   type userAuth,
 } from '../servermodules/login.mjs';
+import { endSession } from '../user-interface/html-util.mjs';
 
 type cookie = { token: string };
 export type tokenPayload = { username: string; userAuth: string };
@@ -33,13 +34,13 @@ export function createAuthRoutes(db: Database) {
   const router = Router();
 
   // Log in user, creating session token on success
-  router.post('/login', async (req: Request, res: Response) => {
+  router.post('/api/login', async (req: Request, res: Response) => {
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password);
     if (status === 0) {
       const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, 'auths')) as Field).value as string;
       const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
-      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1m' });
+      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
       res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
     } else if (status === -1 || status === -3) {
@@ -52,7 +53,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Sign up user
-  router.post('/register', async (req, res) => {
+  router.post('/api/register', async (req, res) => {
     const { username, password } = req.body as loginRequest;
     const status = await createUser(db, username, password);
     if (status === 0) {
@@ -63,7 +64,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Get user info
-  router.get('/me', (req, res) => {
+  router.get('/api/me', (req, res) => {
     const token = (req.cookies as cookie).token;
     if (!token) {
       res.status(401).json({ message: 'Unauthorized' });
@@ -78,7 +79,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Logout, clearing session token
-  router.post('/logout', (_req, res) => {
+  router.post('/api/logout', (_req, res) => {
     res.clearCookie('token');
     res.json({ message: 'Logged out' });
   });
@@ -89,7 +90,8 @@ export function createAuthRoutes(db: Database) {
 export function getAuthsFromCookie(req: Request): userAuth | undefined {
   const token = (req.cookies as cookie).token;
   if (!token) {
-    return undefined;
+    endSession();
+    throw new Error('Session token invalid' + RECOVERABLE_ERROR_KEYWORD);
   }
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;

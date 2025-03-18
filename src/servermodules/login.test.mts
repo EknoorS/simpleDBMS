@@ -43,18 +43,18 @@ describe('create users', async () => {
     expect(comp).toEqual('1010101');
   });
   it('change user admin and collection flags', async () => {
-    await createUser(db, 'testuser', 'test123', DEFAULTAUTHCONFIG);
+    await createUser(db, 'testuser2', 'test123', DEFAULTAUTHCONFIG);
     let userAuth = decompressUserFlags(
-      (await db.getField(USERCOLLECTIONNAME, 'testuser', AUTHFIELDNAME))?.value as string,
+      (await db.getField(USERCOLLECTIONNAME, 'testuser2', AUTHFIELDNAME))?.value as string,
     );
     expect(userAuth.admin).toBeFalsy();
     expect(userAuth.collectionFlags[0]).toBeFalsy();
-    await setUserAdmin(db, 'testuser', true);
-    userAuth = decompressUserFlags((await db.getField(USERCOLLECTIONNAME, 'testuser', AUTHFIELDNAME))?.value as string);
+    await setUserAdmin(db, 'testuser2', true);
+    userAuth = decompressUserFlags((await db.getField(USERCOLLECTIONNAME, 'testuser2', AUTHFIELDNAME))?.value as string);
     expect(userAuth.admin).toBeTruthy();
     expect(userAuth.collectionFlags[0]).toBeFalsy();
-    await setUserCollectionFlag(db, 'testuser', 0, true);
-    userAuth = decompressUserFlags((await db.getField(USERCOLLECTIONNAME, 'testuser', AUTHFIELDNAME))?.value as string);
+    await setUserCollectionFlag(db, 'testuser2', 0, true);
+    userAuth = decompressUserFlags((await db.getField(USERCOLLECTIONNAME, 'testuser2', AUTHFIELDNAME))?.value as string);
     expect(userAuth.admin).toBeTruthy();
     expect(userAuth.collectionFlags[0]).toBeTruthy();
   });

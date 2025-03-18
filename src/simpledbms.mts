@@ -90,6 +90,8 @@ const FUNCTION_PERMISSIONS: Record<string, keyof CollectionPermissionSchema | 'a
   getCollectionNames: 'read',
 };
 
+export const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
+
 export class Database {
   private file: BlockFile;
   /**
@@ -1076,13 +1078,15 @@ export function checkPermission<T extends Record<string, boolean>>(
     return;
   }
   if (permission === 'admin') {
-    if (!userAuth.admin) throw new Error('User does not have admin permissions.');
+    if (!userAuth.admin) throw new Error('User does not have admin permissions.' + RECOVERABLE_ERROR_KEYWORD);
   } else {
     if (collectionFlags === undefined) {
       throw new Error('Collection flags are needed to check collection-level permissions.');
     }
     if (!checkCollectionPermission(collectionFlags, userAuth.collectionFlags, permission)) {
-      throw new Error('User does not have ' + permission.toString() + ' permissions in this collection.');
+      throw new Error(
+        'User does not have ' + permission.toString() + ' permissions in this collection.' + RECOVERABLE_ERROR_KEYWORD,
+      );
     }
   }
   return;
