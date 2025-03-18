@@ -698,7 +698,7 @@ export async function startServer(
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor(parsedID);
 
-      if (!(await globalCursor.isDoneTraversing(parsedID))) {
+      if (!globalCursor.isDoneTraversing(parsedID)) {
         const temp = await globalCursor.retrieveDocument(parsedID);
 
         if (temp) {
