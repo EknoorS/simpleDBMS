@@ -799,7 +799,6 @@ export class Database {
     if (transactionID !== TRANSACTION_ID_RESTORE) await this.writeToLog(transactionID!, operation);
     await this.file.commit();
 
-    await this.clearFromLog(transactionID!); // Should this function call wait to try to deliver the 'succesful commit' earlier?
     lockRelease(this.methodLock);
     return;
   }
@@ -1268,28 +1267,21 @@ export class Database {
    * @param transactionID ID of the operation to clear from log
    * @param pointerAndCollections optional argument, value from LogBTree associated with the key transactionID
    */
-  private async clearFromLog(
-    transactionID: number,
-    pointerAndCollections?: FatPointerAndCollectionList,
-  ): Promise<void> {
-    let btreeValue: FatPointerAndCollectionList | undefined = pointerAndCollections;
+  private async clearFromLog(): Promise<void> {
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
-    if (btreeValue === undefined) {
-      btreeValue = await logBTree.get(transactionID);
-      if (btreeValue === undefined) return;
-    }
+    let btreeValue = await logBTree.next();
+    while (btreeValue !== undefined) {
+      const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
+      const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
+      const log = JSON.parse(sector) as Log;
+      if (log.length > 0 && log.pop()!.function !== 'commit') break;
 
-    const buffer = await this.file.read(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
-    const sector = buffer.toString(undefined, 0, btreeValue.pointer.length);
-    const log = JSON.parse(sector) as Log;
-    if (log.length > 0 && log.pop()!.function !== 'commit') {
-      lockRelease(this.methodLock);
-      throw new Error("Uncommited transaction can't be cleared");
-    }
+      await this.file.free(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
+      await logBTree.remove(btreeValue[0]);
+      this.collectionAccess.delete(btreeValue[0]);
 
-    await this.file.free(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
-    await logBTree.remove(transactionID);
-    this.collectionAccess.delete(transactionID);
+      btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
+    }
   }
   /**
    * Load log of transaction with given transactionID from file
@@ -1337,6 +1329,7 @@ export class Database {
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
   private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
+    await this.clearFromLog();
     if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
       throw new Error(`Transaction ${transactionID} is already active`);
@@ -1374,6 +1367,7 @@ export class Database {
    * @param collectionName name of the new collection
    */
   private async addCollectionAccess(transactionID: number, collectionName: string) {
+    await this.clearFromLog();
     if (this.collectionAccess.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
@@ -1402,6 +1396,7 @@ export class Database {
     oldCollectionName: string,
     newCollectionName: string,
   ): Promise<void> {
+    await this.clearFromLog();
     if (this.collectionAccess.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
@@ -1470,15 +1465,12 @@ export class Database {
    */
   private async restore(): Promise<void> {
     await lockAcquire(this.startTransactionLock);
+    await this.clearFromLog();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
       const operations: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
       let operation: Operation | undefined = operations.pop();
-      if (operation?.function === 'commit') {
-        await this.clearFromLog(btreeValue[0], btreeValue[1]);
-        break;
-      }
       while (operation !== undefined) {
         if (operation.function === 'start') break;
         const functionName = functionNameAbbreviations.get(operation.function)!;
