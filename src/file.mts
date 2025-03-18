@@ -307,6 +307,7 @@ export class MockFile implements File {
     }
     this.newSectors.clear();
     this.opened = false;
+    this.crashOnSync = false;
     throw new Error('Crashed');
   }
 
