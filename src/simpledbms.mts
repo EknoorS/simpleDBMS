@@ -43,7 +43,7 @@ export type Document = Map<string, Value>;
  */
 export type DocumentWithMetadata = {
   document: Document;
-  embeddingAddress?: [ea: VirtualAddress, ba: VirtualAddress];
+  embeddingAddress?: [embeddingAddress: VirtualAddress, bucketAddress: VirtualAddress];
 };
 /**
  * Type for concatenated VA

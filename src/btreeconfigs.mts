@@ -9,7 +9,7 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type FieldBTreeKey,
   type Value,
-  type DoubleVirtualAddressLBL as DoubleVirtualAddressLBL,
+  type DoubleVirtualAddressLBL,
   type VirtualAddressAndLength,
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
