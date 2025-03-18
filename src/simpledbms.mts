@@ -1192,8 +1192,9 @@ export class Database {
     await this.loadTransactionID();
 
     await this.acquireCollectionAccess(this.transactionID, collectionNames);
-
-    this.transactionID++;
+    if (this.transactionID >= 2 ** 31 - 1)
+      this.transactionID = 0; // Asume that by the time transactionID 2^31 - 1 is issued, transaction with ID 0 is free again
+    else this.transactionID++;
     await this.storeTransactionID(this.transactionID);
     lockRelease(this.startTransactionLock);
     return this.transactionID - 1;
