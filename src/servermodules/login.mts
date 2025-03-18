@@ -9,6 +9,7 @@ export type authFlags = Array<boolean>;
 export type user = { username: string; passwordHash: string; auths: userAuth };
 export type tokenPayload = { username: string; auths: string };
 export const USERCOLLECTIONNAME = 'Users';
+export const AUTHFIELDNAME = 'auths';
 const HASHEDPWNAME = 'password-hash';
 const DEFAULTAUTHCONFIG: userAuth = { admin: false, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(false) };
 const ADMINAUTHCONFIG: userAuth = { admin: true, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(true) };
@@ -26,9 +27,15 @@ const createDocument = (...fields: Field[]): Document => {
  * By default a user only has read priviliges, however if there are not yet any users, the user becomes an Admin by default
  * @returns status code: 0: success, -1: username already exists
  */
-export async function createUser(db: Database, username: string, password: string): Promise<number> {
+export async function createUser(
+  db: Database,
+  username: string,
+  password: string,
+  authConfig?: userAuth,
+): Promise<number> {
   const passwordHash = await bcrypt.hash(password, 10);
   let auths: userAuth = DEFAULTAUTHCONFIG;
+
   if ((await db.getCollection(USERCOLLECTIONNAME)) === undefined) {
     await db.createEmptyCollection(USERCOLLECTIONNAME);
   }
@@ -36,13 +43,15 @@ export async function createUser(db: Database, username: string, password: strin
   if ((await db.getDocument(username, USERCOLLECTIONNAME)) !== undefined) {
     return -1; // Username already exists
   }
-  if (userColl.documents.size === 0) {
+  if (authConfig !== undefined) {
+    auths = authConfig;
+  } else if (userColl.documents.size === 0) {
     auths = ADMINAUTHCONFIG; // Make first user an admin
   }
   const userDoc = createDocument(
     createField('id', username),
     createField(HASHEDPWNAME, passwordHash),
-    createField('auths', compressUserFlags(auths)),
+    createField(AUTHFIELDNAME, compressUserFlags(auths)),
   );
   await db.createDocument(userDoc, USERCOLLECTIONNAME);
   return 0;
@@ -85,4 +94,23 @@ export function decompressUserFlags(auths: string): userAuth {
       .split('')
       .map((char) => char === '1'),
   };
+}
+
+export async function setUserAdmin(db: Database, username: string, bool: boolean) {
+  const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME))?.value as string;
+  const oldvalDecod = decompressUserFlags(oldval);
+  oldvalDecod.admin = bool;
+  const newval = compressUserFlags(oldvalDecod);
+  await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval);
+}
+
+export async function setUserCollectionFlag(db: Database, username: string, flag: number, bool: boolean) {
+  if (!(flag >= 0 && flag < MAX_FLAGS)) {
+    throw new Error('Invalid flag.');
+  }
+  const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME))?.value as string;
+  const oldvalDecod = decompressUserFlags(oldval);
+  oldvalDecod.collectionFlags[flag] = bool;
+  const newval = compressUserFlags(oldvalDecod);
+  await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval);
 }

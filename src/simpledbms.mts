@@ -929,6 +929,7 @@ export class Database {
 
   /**
    * Collection level permission functions
+   * make sure to set the valid bit to true prior to using this function
    */
 
   async setCollectionPermission(

@@ -2,9 +2,18 @@
 // @date 2024-02-23
 
 import { it, expect, describe } from 'vitest';
-import { Database } from '../simpledbms.mjs';
+import { Database, MAX_FLAGS } from '../simpledbms.mjs';
 import { MockFile } from '../file.mjs';
-import { compressUserFlags, createUser, decompressUserFlags, USERCOLLECTIONNAME } from './login.mjs';
+import {
+  AUTHFIELDNAME,
+  compressUserFlags,
+  createUser,
+  decompressUserFlags,
+  setUserAdmin,
+  setUserCollectionFlag,
+  USERCOLLECTIONNAME,
+  type userAuth,
+} from './login.mjs';
 
 const setupDatabase = async () => {
   const dbFile = new MockFile();
@@ -12,6 +21,8 @@ const setupDatabase = async () => {
   const database = await Database.open(dbFile);
   return { dbFile, database };
 };
+
+const DEFAULTAUTHCONFIG: userAuth = { admin: false, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(false) };
 
 describe('create users', async () => {
   const setup = await setupDatabase();
@@ -30,5 +41,21 @@ describe('create users', async () => {
       collectionFlags: new Array<boolean>(false, true, false, true, false, true),
     });
     expect(comp).toEqual('1010101');
+  });
+  it('change user admin and collection flags', async () => {
+    await createUser(db, 'testuser', 'test123', DEFAULTAUTHCONFIG);
+    let userAuth = decompressUserFlags(
+      (await db.getField(USERCOLLECTIONNAME, 'testuser', AUTHFIELDNAME))?.value as string,
+    );
+    expect(userAuth.admin).toBeFalsy();
+    expect(userAuth.collectionFlags[0]).toBeFalsy();
+    await setUserAdmin(db, 'testuser', true);
+    userAuth = decompressUserFlags((await db.getField(USERCOLLECTIONNAME, 'testuser', AUTHFIELDNAME))?.value as string);
+    expect(userAuth.admin).toBeTruthy();
+    expect(userAuth.collectionFlags[0]).toBeFalsy();
+    await setUserCollectionFlag(db, 'testuser', 0, true);
+    userAuth = decompressUserFlags((await db.getField(USERCOLLECTIONNAME, 'testuser', AUTHFIELDNAME))?.value as string);
+    expect(userAuth.admin).toBeTruthy();
+    expect(userAuth.collectionFlags[0]).toBeTruthy();
   });
 });
