@@ -41,6 +41,39 @@ async function fillLayer(
   return nodes;
 }
 
+/**
+ * Generates a random normalized embedding buffer.
+ * @returns {Embedding} A buffer of length 4 * EMBEDDING_DIM representing a normalized vector.
+ */
+function generateNormalizedEmbedding(): Embedding {
+  const embedding = Buffer.alloc(4 * EMBEDDING_DIM) as Embedding;
+  const values = new Float32Array(EMBEDDING_DIM);
+  for (let i = 0; i < EMBEDDING_DIM; i++) {
+    values[i] = Math.random();
+  }
+  const norm = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+  for (let i = 0; i < EMBEDDING_DIM; i++) {
+    embedding.writeFloatLE(values[i] / norm, i * 4);
+  }
+  return embedding;
+}
+
+/**
+ * Calculates the L2 norm of an embedding buffer.
+ * @param embedding The embedding buffer of length 4 * EMBEDDING_DIM.
+ * @returns {number} The L2 norm of the embedding.
+ */
+function getEmbeddingNorm(embedding: Embedding): number {
+  let norm = 0;
+
+  for (let i = 0; i < EMBEDDING_DIM; i++) {
+    const value = embedding.readFloatLE(i * 4);
+    norm += value * value;
+  }
+
+  return Math.sqrt(norm);
+}
+
 describe('Layer', () => {
   test('creating a layer', async () => {
     await makeLayer();
@@ -101,22 +134,71 @@ describe('HNSWIndex', () => {
     await index.save();
   });
   test('inserting nodes in the index', async () => {
-    const amountEmbeddings = 100;
+    for (let j = 0; j < 1; j++) {
+      const amountEmbeddings = 20;
 
-    const mockFile = new MockFile();
-    await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile);
-    const index = HNSWIndex.create(blockFile, 0);
-    const embeddings = new Array<Embedding>();
-    const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
-    const embeddingLength = EMBEDDING_DIM * 4;
-    for (let i = 0; i < amountEmbeddings; i++) {
-      const embedding = Buffer.alloc(EMBEDDING_DIM * 4) as Embedding;
-      embedding.writeFloatLE(1 / Math.sqrt(2), (i % EMBEDDING_DIM) * 4);
-      embedding.writeFloatLE(1 / Math.sqrt(2), ((i + 1) % EMBEDDING_DIM) * 4);
-      embeddings.push(embedding);
-      await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-      await index.insert(embeddingAddress + i * embeddingLength, 0);
+      const mockFile = new MockFile();
+      await mockFile.open();
+      const blockFile = await PageTableFile.open(mockFile);
+      const index = HNSWIndex.create(blockFile, 0);
+      const embeddings = new Array<Embedding>();
+      const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
+      const embeddingLength = EMBEDDING_DIM * 4;
+      for (let i = 0; i < amountEmbeddings; i++) {
+        const embedding = generateNormalizedEmbedding();
+        embeddings.push(embedding);
+        await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+        await index.insert(embeddingAddress + i * embeddingLength, 0);
+      }
+      console.log('maxlayer', index.maxLayer);
     }
   });
+  // test('getting the nearest neighbor', async () => {
+  //   const amountEmbeddings = 20;
+
+  //   const mockFile = new MockFile();
+  //   await mockFile.open();
+  //   const blockFile = await PageTableFile.open(mockFile);
+  //   const index = HNSWIndex.create(blockFile, 0);
+  //   const embeddings = new Array<Embedding>();
+  //   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
+  //   const embeddingLength = EMBEDDING_DIM * 4;
+  //   const embeddingLowestLayerNodes = Array<Node>();
+  //   for (let i = 0; i < amountEmbeddings; i++) {
+  //     const embedding = generateNormalizedEmbedding();
+  //     embeddings.push(embedding);
+  //     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+  //     embeddingLowestLayerNodes.push(await index.insert(embeddingAddress + i * embeddingLength, 0));
+  //   }
+
+  //   for (let i = 0; i < amountEmbeddings; i++) {
+  //     // console.log(await index.layers[0].getNeighbors(embeddingLowestLayerNodes[i]));
+  //   }
+
+  //   const queryEmbedding = generateNormalizedEmbedding();
+  //   const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+  //   expect(result[0].length).toBe(5);
+  //   expect(result[1].length).toBe(5);
+  //   // console.log(result[1]);
+  // });
+  // test('saving and loading an index', async () => {
+  //   const amountEmbeddings = 10;
+
+  //   const mockFile = new MockFile();
+  //   await mockFile.open();
+  //   const blockFile = await PageTableFile.open(mockFile);
+  //   const index = HNSWIndex.create(blockFile, 0);
+  //   const embeddings = new Array<Embedding>();
+  //   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
+  //   const embeddingLength = EMBEDDING_DIM * 4;
+  //   for (let i = 0; i < amountEmbeddings; i++) {
+  //     const embedding = generateNormalizedEmbedding();
+  //     embeddings.push(embedding);
+  //     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+  //     await index.insert(embeddingAddress + i * embeddingLength, 0);
+  //   }
+
+  //   index.save();
+  //   const loadedIndex = await HNSWIndex.load(blockFile, 0);
+  // });
 });

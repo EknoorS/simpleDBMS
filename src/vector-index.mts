@@ -292,11 +292,11 @@ export class HNSWIndex {
   private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
   private static layersOffset = 16;
-  private maxLayer: number;
+  public maxLayer: number;
   private address: number;
   private file: BlockFile;
   private entryPoint: Node;
-  private layers: Layer[];
+  public layers: Layer[];
 
   public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
 
@@ -325,14 +325,22 @@ export class HNSWIndex {
     let entryPoints = new Set([this.entryPoint]);
     const embedding = await this.layers[0].getEmbedding(embeddingPointer);
     const level = Math.floor(-Math.log(Math.random()) * HNSWIndex.mL);
+    console.log('level', level);
     for (let lc = this.maxLayer; lc > level; lc--) {
       entryPoints = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
+      console.log('tttt', entryPoints);
     }
 
-    const neighborsPerLayer = new Array<Set<Node>>(level);
+    const neighborsPerLayer = new Array<Set<Node>>();
     // Search has to be top down
     for (let lc = Math.min(level, this.maxLayer); lc >= 0; lc--) {
       entryPoints = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
+      const testLen = entryPoints.size;
+      entryPoints = new Set([...entryPoints].filter((element) => element >= 1));
+      if (testLen > entryPoints.size) {
+        console.log('problem is search');
+      }
+      console.log('entrypoints:', entryPoints);
       let neighbors;
       if (lc === 0) {
         neighbors = await this.layers[lc].selectNeighbors(embedding, entryPoints, HNSWIndex.M0);
@@ -341,18 +349,26 @@ export class HNSWIndex {
       }
       neighborsPerLayer[lc] = neighbors;
     }
+    console.log(neighborsPerLayer, neighborsPerLayer.length);
     // Insertion is bottom up
     let dataPointer = documentPointer;
+    let bottomLayerData = 0;
     for (let lc = 0; lc <= Math.min(level, this.maxLayer); lc++) {
       const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
       dataPointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
+      if (bottomLayerData === 0) {
+        bottomLayerData = dataPointer;
+      }
     }
     if (level > this.maxLayer && this.maxLayer < HNSWIndex.maxAmountLayers) {
       // Set as new entry point
       this.maxLayer++;
       const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+      console.log('dataPointer', dataPointer);
       this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Set<Node>());
     }
+    console.log('neighbors:', await this.layers[0].getNeighbors(bottomLayerData));
+    console.log('');
   }
 
   ////
@@ -371,25 +387,11 @@ export class HNSWIndex {
     let currentNearest = new Set<Node>();
     let entryPoints = new Set([this.entryPoint]);
     let L = this.maxLayer;
-    let cosine = 0;
-    let cosineStoreN = -2;
     for (; L > 0; L--) {
-      currentNearest = await this.layers[L].searchLayer(queryVector, entryPoints, 1);
-      for (const n of currentNearest) {
-        cosine = Layer.calculateCosineSimilarity(
-          queryVector,
-          await this.layers[L].getEmbedding((await this.layers[L].getNodeInfo(n))[0].embeddingPointer),
-        );
-        if (cosine > cosineStoreN) {
-          cosineStoreN = cosine;
-          entryPoints = new Set([n]);
-        }
-      }
+      entryPoints = new Set(await this.layers[L].searchLayer(queryVector, entryPoints, 1));
     }
     currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, n);
-
     const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);
-    console.log(topK);
     const documents: VirtualAddress[] = await Promise.all(
       topK.map(async ({ node }) => {
         const info = await this.layers[0].getNodeInfo(node);
@@ -398,7 +400,6 @@ export class HNSWIndex {
     );
 
     const distances: number[] = topK.map(({ sim }) => 1 - sim);
-    console.log(distances);
     return [documents, distances];
   }
 
