@@ -203,14 +203,7 @@ export async function startServer(
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (
-        !(
-          error.message.includes('Collection') &&
-          (error.message.includes('does not exist') ||
-            error.message.includes('is already in use by another transaction'))
-        )
-      )
-        server.close(finish);
+      if (!error.message.includes('(recoverable)')) server.close(finish);
     }
   });
 
