@@ -232,7 +232,7 @@ describe.sequential('Database: use cases', () => {
       transactionID,
     ); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
-    expect(await cursor1.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor1.isDoneTraversing(transactionID)).toBe(false);
     let retrieveDocument = await cursor1.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
@@ -243,7 +243,7 @@ describe.sequential('Database: use cases', () => {
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
     for (let i = 5; i <= 10; i++) await cursor1.advanceCursor(transactionID);
     expect(await cursor1.retrieveDocument(transactionID)).toBeUndefined();
-    expect(await cursor1.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor1.isDoneTraversing(transactionID)).toBe(true);
 
     const cursor2 = await database.createCursor(
       'name',
@@ -268,13 +268,13 @@ describe.sequential('Database: use cases', () => {
       transactionID,
     ); //with starting value + with no traversing order (should have same behavior as cursor1)
     expect(cursor3).toBeDefined();
-    expect(await cursor3.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor3.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor3.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
     for (let i = 1; i <= 10; i++) await cursor3.advanceCursor(transactionID);
-    expect(await cursor3.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor3.isDoneTraversing(transactionID)).toBe(true);
     expect(await cursor3.retrieveDocument(transactionID)).toBeUndefined();
 
     const cursor4 = await database.createCursor(
@@ -287,13 +287,13 @@ describe.sequential('Database: use cases', () => {
       transactionID,
     ); //with no starting value + with traversing order (from low to high values)
     expect(cursor4).toBeDefined();
-    expect(await cursor4.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor4.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor4.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
     for (let i = 1; i <= 10; i++) await cursor4.advanceCursor(transactionID);
-    expect(await cursor4.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor4.isDoneTraversing(transactionID)).toBe(true);
     expect(await cursor4.retrieveDocument(transactionID)).toBeUndefined();
 
     const cursor5 = await database.createCursor(
@@ -319,13 +319,13 @@ describe.sequential('Database: use cases', () => {
       transactionID,
     ); //with no starting value + with no traversing order (should have same behavior as cursor4)
     expect(cursor6).toBeDefined();
-    expect(await cursor6.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor6.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor6.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
     for (let i = 1; i <= 10; i++) await cursor6.advanceCursor(transactionID);
-    expect(await cursor6.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor6.isDoneTraversing(transactionID)).toBe(true);
     expect(await cursor6.retrieveDocument(transactionID)).toBeUndefined();
 
     const cursor7 = await database.createCursor(
@@ -338,18 +338,18 @@ describe.sequential('Database: use cases', () => {
       transactionID,
     ); //with end value + with no traversing order (from low to high values)
     expect(cursor7).toBeDefined();
-    expect(await cursor7.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor7.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor7.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
     for (let i = 1; i <= 5; i++) await cursor7.advanceCursor(transactionID);
-    expect(await cursor7.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor7.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor7.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('6');
     await cursor7.advanceCursor(transactionID);
-    expect(await cursor7.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor7.isDoneTraversing(transactionID)).toBe(true);
     expect(await cursor7.retrieveDocument(transactionID)).toBeUndefined();
 
     const cursor8 = await database.createCursor(
@@ -362,18 +362,18 @@ describe.sequential('Database: use cases', () => {
       transactionID,
     ); //with end value + with traversing order (from low to high values)
     expect(cursor8).toBeDefined();
-    expect(await cursor8.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor8.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor8.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
     await cursor8.advanceCursor(transactionID);
-    expect(await cursor8.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor8.isDoneTraversing(transactionID)).toBe(false);
     retrieveDocument = await cursor8.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('3');
     await cursor8.advanceCursor(transactionID);
-    expect(await cursor8.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor8.isDoneTraversing(transactionID)).toBe(true);
     expect(await cursor8.retrieveDocument(transactionID)).toBeUndefined();
   });
   test('delete document from collection', async () => {
@@ -430,9 +430,10 @@ describe.sequential('Database: use cases', () => {
     const transactionID2 = await database.startTransaction(new Set(['name']));
     await database.changeFieldValue('name', 1, 'field', 'newValue', transactionID2);
     dbFile.crash();
+    await expect(database.commit(transactionID2)).rejects.toThrow();
+    await dbFile.open();
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = await Database.openFromBlockfile(blockFile);
-    await expect(database.commit(transactionID2)).rejects.toThrow();
     const transactionID3 = await database.startTransaction(new Set(['name']));
     expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');
     expect((await database.getField('name', 1, 'field', transactionID3))?.value).toBe('oldValue');
@@ -593,6 +594,34 @@ describe.sequential('Database: use cases', () => {
     await database.createDocument(document, 'name', transactionID);
     expect((await database.getField('name', 1, 'population', transactionID))!.value).toEqual('thousand');
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
+  });
+  test('visualize log', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.open(dbFile);
+    let transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
+    let document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('stat', '100');
+    await database.createDocument(document, 'name', transactionID);
+
+    transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('cities', transactionID);
+    document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('population', 'thousand');
+    await database.createDocument(document, 'cities', transactionID);
+
+    transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('books', transactionID);
+    document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('harry potter', 'potter+voldemort');
+    await database.createDocument(document, 'books', transactionID);
+
+    //await database.visualizeLog();
   });
 });
 describe('Database: edge cases', () => {
@@ -988,10 +1017,10 @@ describe('Database: edge cases', () => {
       transactionID,
     ); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
-    expect(await cursor1.isDoneTraversing(transactionID)).toBe(false);
+    expect(cursor1.isDoneTraversing(transactionID)).toBe(false);
     const retrieveDocument = await cursor1.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeUndefined();
-    expect(await cursor1.isDoneTraversing(transactionID)).toBe(true);
+    expect(cursor1.isDoneTraversing(transactionID)).toBe(true);
   });
   test('add field with empty name', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
