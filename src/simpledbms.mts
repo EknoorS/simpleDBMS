@@ -1270,10 +1270,12 @@ export class Database {
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
-      const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
-      const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
-      const log = JSON.parse(sector) as Log;
-      if (onlyCommited && log.length > 0 && log.pop()!.function !== 'commit') break;
+      if (onlyCommited) {
+        const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
+        const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
+        const log = JSON.parse(sector) as Log;
+        if (log.length > 0 && log.pop()!.function !== 'commit') break;
+      }
       await this.file.free(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
       await logBTree.remove(btreeValue[0]);
       this.collectionAccess.delete(btreeValue[0]);
