@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter
-// @date: 2025-3-4
+// @date: 2025-3-18
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
@@ -245,7 +245,7 @@ export class Layer {
             queryVector,
             await this.getEmbedding((await this.getNodeInfo(e))[0].embeddingPointer),
           );
-          if (cosine < localCosineStoreN || currentNearest.size < k) {
+          if (cosine > localCosineStoreN || currentNearest.size < k) {
             candidates.add(e);
             currentNearest.add(e);
             if (currentNearest.size > k && furthestElementN !== undefined) {
@@ -376,21 +376,24 @@ export class HNSWIndex {
   /**
    * @param queryVector vector to find the approx. nearest neighbor vectors of
    * @param k amount of vectors to return
-   * @param n amount of intermediate vectors to find (algorithm parameter) (>=k)
+   * @param ef amount of intermediate vectors to find (algorithm parameter) (>=k)
    * @returns approx. of k nearest nodes to queryVector in HNSWIndex and their corresponding cosine distances to queryVector
    */
   async getNearestNeighbors(
     queryVector: Embedding,
     k: number,
-    n: number,
+    ef: number,
   ): Promise<[documents: VirtualAddress[], distance: number[]]> {
+    if (ef < k) {
+      throw new Error('The intermediate count must be at least as high as k.');
+    }
     let currentNearest = new Set<Node>();
     let entryPoints = new Set([this.entryPoint]);
     let L = this.maxLayer;
     for (; L > 0; L--) {
       entryPoints = new Set(await this.layers[L].searchLayer(queryVector, entryPoints, 1));
     }
-    currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, n);
+    currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
     const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);
     const documents: VirtualAddress[] = await Promise.all(
       topK.map(async ({ node }) => {
