@@ -406,7 +406,7 @@ export function populateDocumentsWithAllFields(
           const span = document.createElement('span');
           span.classList.add('field-value');
           span.id = 'field-value-' + fieldName;
-          updateValueSpan(div.children[div.children.length - 1], field.value);
+          updateValueSpan(span, field.value);
           div.appendChild(span);
           documentHasField = true;
         }
@@ -429,7 +429,7 @@ export function populateDocumentsWithAllFields(
  * @param newVal the new Value
  */
 function updateValueSpan(valSpan: Element, newVal: Value): void {
-  while (valSpan.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
+  while (valSpan?.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
   if (typeof newVal === 'string' && newVal[0] === '!') {
     const img = document.createElement('img');
     img.classList.add('field-image');
