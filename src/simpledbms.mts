@@ -866,7 +866,7 @@ export class Database {
   // -----------------------------------------------------------------------------------------------------------------------
 
   private isCollectionSearchable(name: string): boolean {
-    return !name.startsWith('_');
+    return name.startsWith('!');
   }
   /**
    * Adds embedding of document to the Vector Database, if document is too large adds multiple embeddings,

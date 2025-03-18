@@ -1034,11 +1034,25 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('search cities', async () => {
+    let response = await fetch(`${baseUrl}/api/new-collection/!Cities`);
+    expect(response.status).toBe(201);
+    response = await fetch(`${baseUrl}/api/insert/!Cities`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc1),
+    });
+    expect(response.status).toBe(200);
+    response = await fetch(`${baseUrl}/api/insert/!Cities`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cityDoc2),
+    });
+    expect(response.status).toBe(200);
     const requestBody: searchRequest = {
-      collectionName: 'Cities',
+      collectionName: '!Cities',
       query: 'mayor',
     };
-    const response = await fetch(`${baseUrl}/api/search`, {
+    response = await fetch(`${baseUrl}/api/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),

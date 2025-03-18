@@ -626,7 +626,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 355; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     const field = { name: 'tooMuch', value: 'tooMuch' };
     await database.addField('collection1', 1, field);
@@ -669,7 +669,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
-    for (let i = 0; i < 355; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 358; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await database.renameTraversableFields('collection1', '1', 'differentNameSameLen');
   });
@@ -913,7 +913,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determined by brute force testing
-    for (let i = 0; i < 695; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 699; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1');
     await expect(database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27))).rejects.toThrow();
   });
@@ -929,7 +929,21 @@ describe('Database: edge cases', () => {
   });
 });
 describe.skip('Vector Database', () => {
-  //TO DO
+  test('Finds the right document', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    await database.createEmptyCollection('!collection1');
+    for (let j = 0; j < 20; j++) {
+      const document = new Map<string, Value>();
+      document.set('id', j.toString());
+      await database.createDocument(document, '!collection1');
+    }
+    const document = new Map<string, Value>();
+    document.set('id', 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ');
+    await database.createDocument(document, '!collection1');
+
+    expect((await database.search('!collection1', 'ZZZ'))[0]).toEqual([document]);
+  });
 });
 
 // This to skip lines:
