@@ -309,7 +309,7 @@ export class HNSWIndex {
   }
 
   /**
-   * Inserts the pointer to the embedding to the search index
+   * Inserts the pointer to the embedding in the search index
    *
    * @param embedding Pointer to the embedding to insert
    * @param document Pointer to the document data
@@ -390,7 +390,7 @@ export class HNSWIndex {
     }
     currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
     const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);
-
+    console.log(topK);
     const documents: VirtualAddress[] = await Promise.all(
       topK.map(async ({ node }) => {
         const info = await this.layers[0].getNodeInfo(node);
@@ -398,8 +398,8 @@ export class HNSWIndex {
       }),
     );
 
-    const distances: number[] = topK.map(({ sim }) => sim);
-
+    const distances: number[] = topK.map(({ sim }) => 1 - sim);
+    console.log(distances);
     return [documents, distances];
   }
 
