@@ -4,7 +4,7 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField, fetchStartTransaction, fetchCollectionNames } from './fetchers.mjs';
-import { populateCollections, populatePopupHeader } from './html-populators.mjs';
+import { closePopup, openPopup, populateCollections, populatePopupHeader } from './html-populators.mjs';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -352,18 +352,14 @@ export async function showTransactionPopup() {
   if (sessionStorage.getItem('transactionID') !== 'undefined') return;
 
   populatePopupHeader('');
-  const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-
   popupBody.innerHTML = `
     <h2>Start a Transaction</h2>
     <p>Select collections:</p>
     <div id="collections-container" class="collections-container"></div>
     <button id="start-transaction-btn" class="start-transaction-btn">Start</button>
   `;
-
-  overlay.classList.add('overlay');
-  overlay.removeAttribute('view');
+  openPopup();
 
   // Fetch collection names
   const collections: string[] = (await fetchCollectionNames()) as string[]; // Fetch the list of collection names
@@ -392,7 +388,7 @@ export async function showTransactionPopup() {
         if (btn.textContent !== '') selectedCollections.add(btn.textContent!);
       });
       await startTransaction(selectedCollections);
-      overlay.setAttribute('view', 'hidden');
+      closePopup();
     })();
   });
 }
