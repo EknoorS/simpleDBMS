@@ -73,11 +73,6 @@ export function createAuthRoutes(db: Database) {
     res.render('profile.hbs', { title: 'Profile' });
   });
 
-  // Get user management
-  router.get('/user-management', (_req, res) => {
-    res.render('user-management.hbs', { title: 'User Management center' });
-  });
-
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
     res.clearCookie('token');

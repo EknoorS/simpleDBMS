@@ -109,10 +109,10 @@ export async function startServer(
 
     try {
       const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
-      console.log('-----  DECODED VERSION:', decoded);
+
       res.locals['user'] = decoded; // Make user available in Handlebars
     } catch (err) {
-      console.log('-----  ERROR TRYING TO DECODE VERSION:', err);
+      console.log(err);
       res.locals['user'] = null; // Invalid token
     }
 
@@ -816,9 +816,28 @@ export async function startServer(
     }
   });
 
-  app.get('/flags', (_req, res) => {
-    //const usersCollection : Collection = await db.getCollection("Users") as Collection
-    res.render('flags.hbs', { title: 'Flags', users: undefined });
+  type userinfo = {
+    username: Value;
+    flags: Array<string>;
+  };
+
+  app.get('/user-management', async (_req, res) => {
+    console.log('USER MANAGEMENT');
+    // get usernames
+    const usersCollection: Collection = (await db.getCollection('Users')) as Collection;
+    const usersDocuments = usersCollection.documents;
+
+    const users: { [id: string]: userinfo } = {};
+
+    for (const document of usersDocuments) {
+      const username = document.get('id') as Value;
+      const userinfo: userinfo = { username: username, flags: new Array<string>() };
+      userinfo.flags = ['test', 'test2'];
+      users[username as string] = userinfo;
+    }
+    console.log(users);
+
+    res.render('user-management.hbs', { title: 'user management', users: users });
   });
 
   // Cleanup logic
