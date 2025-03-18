@@ -1,8 +1,8 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT]
+// @date 2024-3-13
 
-import { fetchCollectionNames, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
+import { fetchCollectionAccess, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
 import {
   populateCollections,
   populateAddCollection,
@@ -14,22 +14,47 @@ import {
   handleJoinClick,
   handleGroupClick,
   handleCollectionClick,
+  populateHeaderWithFields,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments, searchformFunction } from './html-util.mjs';
+import {
+  activateCollection,
+  getFieldNamesFromDocuments,
+  retrieveTransactionID,
+  searchformFunction,
+  showTransactionPopup,
+  storeTransactionID,
+  waitForTransactionID,
+} from './html-util.mjs';
 import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
  * Main function to be run by html
  *  */
 async function main() {
+  storeTransactionID(undefined);
   const navbar = document.getElementById('navbar') as HTMLDivElement;
   const commitButton = document.createElement('button');
   commitButton.classList.add('medium-button');
   commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
-      await fetchCommit();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await fetchCommit(retrieveTransactionID());
+      storeTransactionID(undefined);
       signalChangeSaved();
+
+      updateView([[]], undefined);
+      populateHeaderWithFields([]);
+      const documentList = document.getElementById('document-list') as HTMLDivElement;
+      documentList.innerHTML = '';
+      const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
+      addDocumentDiv.innerHTML = '';
+      //populateDocumentsWithAllFields(, [[]], []);
+      await showTransactionPopup();
+      await waitForTransactionID();
     })();
   });
   navbar.appendChild(commitButton);
@@ -39,99 +64,116 @@ async function main() {
     const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
-        const documents = await fetchDocumentsFromCollection(activeColName);
+        if (retrieveTransactionID() === undefined) {
+          await showTransactionPopup();
+          await waitForTransactionID();
+        }
+        const ID = retrieveTransactionID();
+        const documents = await fetchDocumentsFromCollection(activeColName, ID);
         if (documents) {
-          updateView(documents);
+          updateView(documents, ID);
         }
       })();
     }
   });
 
-  const collections = await fetchCollectionNames();
+  if (retrieveTransactionID() === undefined) {
+    await showTransactionPopup();
+    await waitForTransactionID();
+  }
+  const collections = await fetchCollectionAccess(retrieveTransactionID()!);
   if (collections) {
-    await populateCollections(collections);
+    populateCollections(collections, retrieveTransactionID());
   }
 
   const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
   colAddButton.addEventListener('mousedown', () => {
-    openPopup();
-    populateAddCollection();
+    void (async () => {
+      openPopup();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      populateAddCollection(retrieveTransactionID());
+    })();
   });
 
   const iterateButton = document.getElementById('iterate-start-button') as HTMLInputElement;
   iterateButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleIterateClick();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await handleIterateClick(retrieveTransactionID());
     })();
   });
 
   const sortButton = document.getElementById('sort-button') as HTMLInputElement;
   sortButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleSortClick();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await handleSortClick(retrieveTransactionID());
     })();
   });
 
   const filterButton = document.getElementById('filter-button') as HTMLInputElement;
   filterButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleFilterClick();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await handleFilterClick(retrieveTransactionID());
     })();
   });
 
   const joinButton = document.getElementById('join-button') as HTMLInputElement;
   joinButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleJoinClick();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await handleJoinClick(retrieveTransactionID());
     })();
   });
 
   const groupButton = document.getElementById('group-button') as HTMLInputElement;
   groupButton.addEventListener('mousedown', () => {
     void (async () => {
-      await handleGroupClick();
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await handleGroupClick(retrieveTransactionID());
     })();
   });
 
   const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
-    'search-form': (event) => searchformFunction(event),
+    'search-form': (event) => searchformFunction(event, retrieveTransactionID()),
   };
   Object.entries(buttonSubmitActions).forEach(([id, action]) => {
     const button = document.getElementById(id);
     if (button) button.addEventListener('submit', (event) => void action(event));
   });
 
-  /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
-  collectionSelector1.addEventListener('change', () => {
-    void (async () => {
-      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
-    })();
-  });
-
-  const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
-  collectionSelector2.addEventListener('change', () => {
-    void (async () => {
-      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
-    })();
-  });
-
-  const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
-  collectionSelector3.addEventListener('change', () => {
-    void (async () => {
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
-    })();
-  });*/
-
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
       const colName = getSelectedCollectionName();
       activateCollection(colName);
-      const documents = await fetchDocumentsFromCollection(colName);
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      const documents = await fetchDocumentsFromCollection(colName, retrieveTransactionID());
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
-        handleCollectionClick(documents, fields);
+        handleCollectionClick(documents, fields, retrieveTransactionID());
       }
     })();
   });
