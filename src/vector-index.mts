@@ -325,50 +325,42 @@ export class HNSWIndex {
     let entryPoints = new Set([this.entryPoint]);
     const embedding = await this.layers[0].getEmbedding(embeddingPointer);
     const level = Math.floor(-Math.log(Math.random()) * HNSWIndex.mL);
-    console.log('level', level);
     for (let lc = this.maxLayer; lc > level; lc--) {
-      entryPoints = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
-      console.log('tttt', entryPoints);
+      const nearestNeighbor = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
+      entryPoints = new Set<Node>();
+      for (const neighbor of nearestNeighbor) {
+        entryPoints.add((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
+      }
     }
 
     const neighborsPerLayer = new Array<Set<Node>>();
     // Search has to be top down
     for (let lc = Math.min(level, this.maxLayer); lc >= 0; lc--) {
-      entryPoints = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
-      const testLen = entryPoints.size;
-      entryPoints = new Set([...entryPoints].filter((element) => element >= 1));
-      if (testLen > entryPoints.size) {
-        console.log('problem is search');
+      const nearestNeighbors = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
+      entryPoints = new Set<Node>();
+      for (const neighbor of nearestNeighbors) {
+        entryPoints.add((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
       }
-      console.log('entrypoints:', entryPoints);
       let neighbors;
       if (lc === 0) {
-        neighbors = await this.layers[lc].selectNeighbors(embedding, entryPoints, HNSWIndex.M0);
+        neighbors = await this.layers[lc].selectNeighbors(embedding, nearestNeighbors, HNSWIndex.M0);
       } else {
-        neighbors = await this.layers[lc].selectNeighbors(embedding, entryPoints, HNSWIndex.M);
+        neighbors = await this.layers[lc].selectNeighbors(embedding, nearestNeighbors, HNSWIndex.M);
       }
       neighborsPerLayer[lc] = neighbors;
     }
-    console.log(neighborsPerLayer, neighborsPerLayer.length);
     // Insertion is bottom up
     let dataPointer = documentPointer;
-    let bottomLayerData = 0;
     for (let lc = 0; lc <= Math.min(level, this.maxLayer); lc++) {
       const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
       dataPointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
-      if (bottomLayerData === 0) {
-        bottomLayerData = dataPointer;
-      }
     }
     if (level > this.maxLayer && this.maxLayer < HNSWIndex.maxAmountLayers) {
       // Set as new entry point
       this.maxLayer++;
       const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
-      console.log('dataPointer', dataPointer);
       this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Set<Node>());
     }
-    console.log('neighbors:', await this.layers[0].getNeighbors(bottomLayerData));
-    console.log('');
   }
 
   ////
@@ -391,7 +383,11 @@ export class HNSWIndex {
     let entryPoints = new Set([this.entryPoint]);
     let L = this.maxLayer;
     for (; L > 0; L--) {
-      entryPoints = new Set(await this.layers[L].searchLayer(queryVector, entryPoints, 1));
+      const nearestNeighbor = new Set(await this.layers[L].searchLayer(queryVector, entryPoints, 1));
+      entryPoints = new Set<Node>();
+      for (const neighbor of nearestNeighbor) {
+        entryPoints.add((await this.layers[L].getNodeInfo(neighbor))[0].dataPointer as Node);
+      }
     }
     currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
     const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);

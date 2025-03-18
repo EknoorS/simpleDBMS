@@ -68,22 +68,6 @@ function generateNormalizedEmbedding(): Embedding {
   return embedding;
 }
 
-/**
- * Calculates the L2 norm of an embedding buffer.
- * @param embedding The embedding buffer of length 4 * EMBEDDING_DIM.
- * @returns {number} The L2 norm of the embedding.
- */
-function getEmbeddingNorm(embedding: Embedding): number {
-  let norm = 0;
-
-  for (let i = 0; i < EMBEDDING_DIM; i++) {
-    const value = embedding.readFloatLE(i * 4);
-    norm += value * value;
-  }
-
-  return Math.sqrt(norm);
-}
-
 describe('Layer', () => {
   test('creating a layer', async () => {
     await makeLayer();
@@ -102,6 +86,17 @@ describe('Layer', () => {
     // this should include the first and third since these are close to neighborsSecond (all others at 90°), and then the last one since it was added last
     // the other neighbors are removed as the next one is added
     expect(new Set([nodes[0], nodes[2], nodes[amountEmbeddings - 1]])).toEqual(neighborsSecond);
+  });
+  test('should throw when adding too many neighbors', async () => {
+    const [layer, blockFile] = await makeLayer();
+    const amountEmbeddings = 6;
+    const embedding = Buffer.alloc(EMBEDDING_DIM * 4) as Embedding;
+    embedding.writeFloatLE(1, 0);
+    const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4);
+    await blockFile.write(embeddingAddress, embeddingToBytes(embedding));
+    const nodes = await fillLayer(layer, blockFile, amountEmbeddings);
+    const nodeData = { embeddingPointer: embeddingAddress, dataPointer: 0 } as NodeData;
+    expect(async () => await layer.addNode(nodeData, new Set(nodes))).rejects.toThrow();
   });
   test('selecting closest neighbors', async () => {
     const [layer, blockFile] = await makeLayer();
@@ -178,12 +173,6 @@ describe('Layer', () => {
     // Sort nodes descending by similarity.
     similarities.sort((a, b) => b.sim - a.sim);
 
-    console.log(similarities);
-    for (let i = 0; i < 5; i++) {
-      console.log(nodes[i]);
-      console.log(await layer.getNeighbors(nodes[i]));
-    }
-
     // The expected top-k nodes (highest two cosine similarities).
     const expectedSet = new Set<Node>([similarities[0].node, similarities[1].node]);
 
@@ -191,80 +180,65 @@ describe('Layer', () => {
   });
 });
 
+async function createIndex(): Promise<[HNSWIndex, PageTableFile]> {
+  const mockFile = new MockFile();
+  await mockFile.open();
+  const blockFile = await PageTableFile.open(mockFile);
+  return [HNSWIndex.create(blockFile, 0), blockFile];
+}
+
+async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amount: number) {
+  const embeddings = new Array<Embedding>();
+  const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amount);
+  const embeddingLength = EMBEDDING_DIM * 4;
+  for (let i = 0; i < amount; i++) {
+    const embedding = generateNormalizedEmbedding();
+    embeddings.push(embedding);
+    await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
+    await index.insert(embeddingAddress + i * embeddingLength, 0);
+  }
+}
+
 describe('HNSWIndex', () => {
   test('creating and saving an index', async () => {
-    const mockFile = new MockFile();
-    await mockFile.open();
-    const blockFile = await PageTableFile.open(mockFile);
-    const index = HNSWIndex.create(blockFile, 0);
+    const [index, _] = await createIndex();
     await index.save();
   });
   test('inserting nodes in the index', async () => {
-    for (let j = 0; j < 1; j++) {
-      const amountEmbeddings = 20;
-
-      const mockFile = new MockFile();
-      await mockFile.open();
-      const blockFile = await PageTableFile.open(mockFile);
-      const index = HNSWIndex.create(blockFile, 0);
-      const embeddings = new Array<Embedding>();
-      const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
-      const embeddingLength = EMBEDDING_DIM * 4;
-      for (let i = 0; i < amountEmbeddings; i++) {
-        const embedding = generateNormalizedEmbedding();
-        embeddings.push(embedding);
-        await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-        await index.insert(embeddingAddress + i * embeddingLength, 0);
-      }
-      console.log('maxlayer', index.maxLayer);
-    }
+    const amountEmbeddings = 30;
+    const [index, blockFile] = await createIndex();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
   });
-  // test('getting the nearest neighbor', async () => {
-  //   const amountEmbeddings = 20;
+  test('getting the nearest neighbor', async () => {
+    const amountEmbeddings = 20;
+    const [index, blockFile] = await createIndex();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
 
-  //   const mockFile = new MockFile();
-  //   await mockFile.open();
-  //   const blockFile = await PageTableFile.open(mockFile);
-  //   const index = HNSWIndex.create(blockFile, 0);
-  //   const embeddings = new Array<Embedding>();
-  //   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
-  //   const embeddingLength = EMBEDDING_DIM * 4;
-  //   const embeddingLowestLayerNodes = Array<Node>();
-  //   for (let i = 0; i < amountEmbeddings; i++) {
-  //     const embedding = generateNormalizedEmbedding();
-  //     embeddings.push(embedding);
-  //     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-  //     embeddingLowestLayerNodes.push(await index.insert(embeddingAddress + i * embeddingLength, 0));
-  //   }
+    const queryEmbedding = generateNormalizedEmbedding();
+    const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+    expect(result[0].length).toBe(5);
+    expect(result[1].length).toBe(5);
+  });
+  test('should throw on intermediate buffer smaller then k', async () => {
+    const amountEmbeddings = 20;
+    const [index, blockFile] = await createIndex();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
 
-  //   for (let i = 0; i < amountEmbeddings; i++) {
-  //     // console.log(await index.layers[0].getNeighbors(embeddingLowestLayerNodes[i]));
-  //   }
+    const queryEmbedding = generateNormalizedEmbedding();
+    expect(async () => await index.getNearestNeighbors(queryEmbedding, 5, 3)).rejects.toThrow();
+  });
+  test('saving and loading an index', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile] = await createIndex();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
 
-  //   const queryEmbedding = generateNormalizedEmbedding();
-  //   const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
-  //   expect(result[0].length).toBe(5);
-  //   expect(result[1].length).toBe(5);
-  //   // console.log(result[1]);
-  // });
-  // test('saving and loading an index', async () => {
-  //   const amountEmbeddings = 10;
+    const testQuery = generateNormalizedEmbedding();
+    const resultBefore = await index.getNearestNeighbors(testQuery, 5, 10);
 
-  //   const mockFile = new MockFile();
-  //   await mockFile.open();
-  //   const blockFile = await PageTableFile.open(mockFile);
-  //   const index = HNSWIndex.create(blockFile, 0);
-  //   const embeddings = new Array<Embedding>();
-  //   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
-  //   const embeddingLength = EMBEDDING_DIM * 4;
-  //   for (let i = 0; i < amountEmbeddings; i++) {
-  //     const embedding = generateNormalizedEmbedding();
-  //     embeddings.push(embedding);
-  //     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-  //     await index.insert(embeddingAddress + i * embeddingLength, 0);
-  //   }
+    index.save();
+    const loadedIndex = await HNSWIndex.load(blockFile, 0);
+    const resultAfter = await loadedIndex.getNearestNeighbors(testQuery, 5, 10);
 
-  //   index.save();
-  //   const loadedIndex = await HNSWIndex.load(blockFile, 0);
-  // });
+    expect(resultAfter).toEqual(resultBefore);
+  });
 });
