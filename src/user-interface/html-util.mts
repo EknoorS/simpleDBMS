@@ -4,7 +4,7 @@
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField, fetchStartTransaction, fetchCollectionNames } from './fetchers.mjs';
-import { populateCollections } from './html-populators.mjs';
+import { populateCollections, populatePopupHeader } from './html-populators.mjs';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -351,6 +351,7 @@ export function retrieveTransactionID(): number | undefined {
 export async function showTransactionPopup() {
   if (sessionStorage.getItem('transactionID') !== 'undefined') return;
 
+  populatePopupHeader('');
   const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
 

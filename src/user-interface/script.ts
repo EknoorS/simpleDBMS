@@ -14,6 +14,7 @@ import {
   handleJoinClick,
   handleGroupClick,
   handleCollectionClick,
+  populateHeaderWithFields,
 } from './html-populators.mjs';
 import {
   activateCollection,
@@ -43,6 +44,16 @@ async function main() {
       await fetchCommit(retrieveTransactionID());
       storeTransactionID(undefined);
       signalChangeSaved();
+
+      updateView([[]]);
+      populateHeaderWithFields([]);
+      const documentList = document.getElementById('document-list') as HTMLDivElement;
+      documentList.innerHTML = '';
+      const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
+      addDocumentDiv.innerHTML = '';
+      //populateDocumentsWithAllFields(, [[]], []);
+      await showTransactionPopup();
+      await waitForTransactionID();
     })();
   });
   navbar.appendChild(commitButton);
