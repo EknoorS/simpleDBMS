@@ -1398,7 +1398,19 @@ export class Database {
    * Use log to restore database file in consistent state
    */
   private async restore(): Promise<void> {
+    await lockAcquire(this.startTransactionLock);
     console.log(await this.visualizeLog());
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+
+    let btreeValue = await logBTree.next();
+    while (btreeValue !== undefined) {
+      const pointer = btreeValue[1].pointer;
+      await this.file.free(pointer.virtualAddress, pointer.length);
+      await logBTree.remove(btreeValue[0]);
+      btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
+    }
+    await logBTree.free();
+    lockRelease(this.startTransactionLock);
   }
 }
 
