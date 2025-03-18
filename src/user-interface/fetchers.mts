@@ -221,7 +221,7 @@ export async function fetchDeleteDocument(
     collectionName: collectionName,
     transactionID: transactionID,
   } as deleteDocumentRequest;
-  const result = await fetchToType<deleteDocuementResponse>('api/delete-documents', {
+  const result = await fetchToType<deleteDocuementResponse>(`api/delete-documents/${transactionID}`, {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -254,7 +254,7 @@ export async function fetchAddField(
     fieldValue: fieldValue,
     transactionID: transactionID,
   } as addFieldRequest;
-  const result = await fetchToType<addFieldResponse>('/api/add-field', {
+  const result = await fetchToType<addFieldResponse>(`/api/add-field/${transactionID}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -287,7 +287,7 @@ export async function fetchChangeField(
     newValue: fieldValue,
     transactionID: transactionID,
   } as mutateFieldRequest;
-  const result = await fetchToType<mutateFieldResponse>('/api/mutate-field', {
+  const result = await fetchToType<mutateFieldResponse>(`/api/mutate-field/${transactionID}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -316,7 +316,7 @@ export async function fetchDeleteField(
     fieldName: fieldName,
     transactionID: transactionID,
   } as deleteFieldRequest;
-  const result = await fetchToType<deleteFieldResponse>('api/delete-field', {
+  const result = await fetchToType<deleteFieldResponse>(`api/delete-field/${transactionID}`, {
     method: 'delete',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -551,7 +551,7 @@ export async function fetchRenameCollection(
   transactionID?: number,
 ): Promise<string | void> {
   const body = { oldName: oldColName, newName: newColName, transactionID: transactionID } as renameCollectionRequest;
-  const result = await fetchToType<renameCollectionResponse>('/api/rename/collection', {
+  const result = await fetchToType<renameCollectionResponse>(`/api/rename/collection/${transactionID}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
