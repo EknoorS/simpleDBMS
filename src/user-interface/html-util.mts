@@ -3,7 +3,7 @@
 // @date 2024-12-2
 
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField, fetchSearch} from './fetchers.mjs';
+import { fetchChangeField, fetchAddField, fetchSearch } from './fetchers.mjs';
 import { populateDocuments } from './html-populators.mjs';
 
 /**

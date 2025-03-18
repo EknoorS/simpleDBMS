@@ -332,7 +332,7 @@ input {
   cursor: pointer;
   transition: background 0.3s ease;
   justify-content: center;
-  display: flex
+  display: flex;
 }
 
 .search-container button:hover {
@@ -343,4 +343,3 @@ input {
 .search-container button i {
   color: #fff;
 }
-

@@ -492,5 +492,3 @@ export async function fetchSearch(currentCollection: string, query: string): Pro
     }
   }
 }
-
-
