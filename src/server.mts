@@ -131,12 +131,13 @@ export async function startServer(
     'hbs',
     engine({
       extname: '.hbs',
-      defaultLayout: 'main', // This is the base template
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
+      defaultLayout: 'main', // This is the base template
       partialsDir: path.join(__dirname, 'user-interface/views/partials'),
     }) as unknown as (path: string, options: object, callback: (e: Error | null, rendered?: string) => void) => void, // It is actually ok, just type mistake in the library
   );
   app.set('view engine', 'hbs');
+  app.set('views', 'src/user-interface/views/'); // Ensure views are found
   app.set('views', path.join(__dirname, 'user-interface/views'));
 
   if (!databaseFile.isOpen()) {
@@ -813,6 +814,11 @@ export async function startServer(
       res.status(400).json(response);
       server.close(finish);
     }
+  });
+
+  app.get('/flags', (_req, res) => {
+    //const usersCollection : Collection = await db.getCollection("Users") as Collection
+    res.render('flags.hbs', { title: 'Flags', users: undefined });
   });
 
   // Cleanup logic

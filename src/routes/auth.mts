@@ -70,7 +70,12 @@ export function createAuthRoutes(db: Database) {
 
   // Get user info
   router.get('/me', (_req, res) => {
-    res.render('profile.hbs', { title: 'Management centre' });
+    res.render('profile.hbs', { title: 'Profile' });
+  });
+
+  // Get user management
+  router.get('/user-management', (_req, res) => {
+    res.render('user-management.hbs', { title: 'User Management center' });
   });
 
   // Logout, clearing session token
