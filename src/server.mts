@@ -1,5 +1,5 @@
 // @author Eknoor Singh, Ward Van Nuffelen
-// @date 2024-2-28
+// @date 2024-3-13
 
 import express, { response } from 'express';
 import type { Request, Response } from 'express';
@@ -116,7 +116,9 @@ export type renameCollectionRequest = {
 export type createCollectionRequest = {
   fields: Array<Field>;
 };
-
+export type startTransactionRequest = {
+  collectionNames: Array<string>;
+};
 type response = {
   succesful: boolean;
   message: string;
@@ -183,19 +185,50 @@ export async function startServer(
   });
 
   /** start transaction
-   * GET REQUEST DONE
+   * POST REQUEST DONE
    *
    * Handles API call to start a transaction
    *
    */
-  app.get('/api/start-transaction', (_req, res) => {
+  app.post('/api/start-transaction', async (req, res) => {
+    const body = req.body as startTransactionRequest;
+    const collectionNames: Array<string> = body.collectionNames;
     try {
-      const transactionID: number | undefined = db.startTransaction(); // returns an ID
+      const transactionID: number | undefined = await db.startTransaction(new Set(collectionNames)); // returns an ID
       res.json({
         result: transactionID,
         succesful: true,
         message: 'transaction started and ID sent to front succesfuly',
       } as startTransactionResponse);
+    } catch (err) {
+      const error = err as Error;
+      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
+      if (
+        !(
+          error.message.includes('Collection') &&
+          (error.message.includes('does not exist') ||
+            error.message.includes('is already in use by another transaction'))
+        )
+      )
+        server.close(finish);
+    }
+  });
+
+  /** get collection-name
+   * GET REQUEST DONE
+   *
+   * Handles API call to retrieve all the collection names
+   *
+   */
+  app.get('/api/collection-names', async (_req, res) => {
+    try {
+      const collectionNamesSet = await db.getCollectionNames(); // returns a set
+      const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
+      res.json({
+        result: collectionNamesArray,
+        succesful: true,
+        message: 'collection-names retrieved and sent to front succesfuly',
+      } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
@@ -206,15 +239,15 @@ export async function startServer(
   /** get collection-name
    * GET REQUEST DONE
    *
-   * Handles API call to retrieve all the collection names
+   * Handles API call to retrieve all the collection access
    *
    */
-  app.get('/api/collection-names/:transactionID', async (req, res) => {
+  app.get('/api/collection-access/:transactionID', async (req, res) => {
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
     try {
-      const collectionNamesSet = await db.getCollectionNames(parsedID); // returns a set
+      const collectionNamesSet = await db.getCollectionAccess(parsedID); // returns a set
       const collectionNamesArray = Array.from(collectionNamesSet); // Convert Set to Array
       res.json({
         result: collectionNamesArray,
@@ -240,11 +273,20 @@ export async function startServer(
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    if (!(await db.getCollectionNames(parsedID)).has(collectionName)) {
+    if (!(await db.getCollectionNames()).has(collectionName)) {
       const response: errorResponse = {
         result: undefined,
         succesful: false,
-        message: 'Collectionname provided does not exist',
+        message: `Collection "${collectionName}" does not exist`,
+      };
+      res.status(400).json(response);
+      return;
+    }
+    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: `No access to collection "${collectionName}"`,
       };
       res.status(400).json(response);
       return;
@@ -295,7 +337,7 @@ export async function startServer(
     try {
       await db.createEmptyCollection(collectionName, parsedID);
       // Get the updated list of collection names asynchronously
-      const collectionNames = await db.getCollectionNames(parsedID);
+      const collectionNames = await db.getCollectionAccess(parsedID);
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
@@ -311,7 +353,7 @@ export async function startServer(
     }
   });
 
-  /** collectie toevoegen
+  /** document toevoegen
    *
    * GET REQUEST
    *
@@ -324,6 +366,10 @@ export async function startServer(
     const fields = body.fields;
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
+    if (isNaN(parsedID)) {
+      res.status(400).json({ error: 'Invalid transaction ID' });
+      return;
+    }
 
     // Create a Set to store Field objects
     const fieldMap = new Map<string, Value>();
@@ -522,7 +568,6 @@ export async function startServer(
 
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
-
     try {
       await db.renameCollection(oldName, newName, parsedID);
       const storedCollection = await db.getCollection(newName, parsedID);
@@ -660,7 +705,7 @@ export async function startServer(
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor(parsedID);
 
-      if (!globalCursor.isDoneTraversing(parsedID)) {
+      if (!(await globalCursor.isDoneTraversing(parsedID))) {
         const temp = await globalCursor.retrieveDocument(parsedID);
 
         if (temp) {

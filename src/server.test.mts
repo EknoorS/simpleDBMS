@@ -1,5 +1,5 @@
 // @author Eknoor Singh, Ward Van Nuffelen
-// @date 2025-2-28
+// @date 2025-3-13
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
 import fetch from 'node-fetch';
@@ -29,6 +29,7 @@ import {
   type renameCollectionResponse,
   type serverResponse,
   type sortRequest,
+  type startTransactionRequest,
   type startTransactionResponse,
   type traverseNextResponse,
   type traverseRequest,
@@ -47,7 +48,14 @@ describe.sequential('API Endpoints', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
@@ -68,7 +76,6 @@ describe.sequential('API Endpoints', () => {
     const collectionName = 'Cities';
 
     const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
-
     expect(response.status).toBe(201);
     const updatedCollectionNames: newCollectionResponse = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -114,7 +121,7 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('should fetch all collection names', async () => {
-    const response = await fetch(`${baseUrl}/api/collection-names/${transactionID}`);
+    const response = await fetch(`${baseUrl}/api/collection-names`);
     expect(response.status).toBe(200);
     const collectionNames = (await response.json()) as collectionsNamesResponse;
     expect(collectionNames.result).toEqual(['Cities']);
@@ -124,7 +131,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection/${transactionID}/foo`);
     expect(response.status).toBe(400);
     const message = (await response.json()) as newCollectionResponse;
-    expect(message.message).toBe('Collectionname provided does not exist');
+    expect(message.message).toBe('Collection "foo" does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
@@ -1054,7 +1061,14 @@ describe.sequential('API Recovarble errors', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
@@ -1092,8 +1106,9 @@ describe.sequential('API Recovarble errors', () => {
   });
 
   it('project undefined collection gives error', async () => {
+    const collectionName = '';
     const requestBody: projectRequest = {
-      collectionName: '',
+      collectionName: collectionName,
       fieldNames: ['bar', 'foo'],
     };
 
@@ -1104,7 +1119,7 @@ describe.sequential('API Recovarble errors', () => {
     });
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toEqual('Collection does not exist in the database');
+    expect(serverResponse.message).toEqual(`Collection does not exist in the database`);
   });
 
   it('should give error for inserting into a non existing collection', async () => {
@@ -1126,7 +1141,14 @@ describe.sequential('API Endpoints Errors', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterEach(async () => {
@@ -1376,7 +1398,14 @@ describe.sequential('commit', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-    const transaction = await fetch(`${baseUrl}/api/start-transaction`);
+    const requestBody: startTransactionRequest = {
+      collectionNames: new Array<string>(),
+    };
+    const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {

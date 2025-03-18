@@ -31,7 +31,7 @@ async function createDatabaseForGetting(
 async function createDatabaseCollectionsForMutating(amountOfCollections: number, file: RealFile) {
   await file.truncate(0);
   const blockFile = await PageTableFile.open(file);
-  const db = Database.openFromBlockfile(blockFile);
+  const db = await Database.openFromBlockfile(blockFile);
 
   for (let i = 0; i < amountOfCollections; i++) {
     await db.createEmptyCollection(i.toString());
@@ -42,7 +42,7 @@ async function createDatabaseCollectionsForMutating(amountOfCollections: number,
 async function createDatabaseDocumentsForMutating(amountOfDocuments: number, file: RealFile) {
   await file.truncate(0);
   const blockFile = await PageTableFile.open(file);
-  const db: Database = Database.openFromBlockfile(blockFile);
+  const db: Database = await Database.openFromBlockfile(blockFile);
 
   await db.createEmptyCollection('name');
   for (let i = 0; i < amountOfDocuments; i++) {
@@ -57,7 +57,7 @@ async function createDatabaseDocumentsForMutating(amountOfDocuments: number, fil
 async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: RealFile) {
   await file.truncate(0);
   const blockFile = await PageTableFile.open(file);
-  const db: Database = Database.openFromBlockfile(blockFile);
+  const db: Database = await Database.openFromBlockfile(blockFile);
 
   await db.createEmptyCollection('name');
   for (let i = 0; i <= amountOfDocuments; i++) {
@@ -71,7 +71,7 @@ async function createDatabaseFieldsForMutating(amountOfDocuments: number, file: 
 async function createDatabaseForTraversing(amountOfDocuments: number, file: RealFile) {
   await file.truncate(0);
   const blockFile = await PageTableFile.open(file);
-  const db: Database = Database.openFromBlockfile(blockFile);
+  const db: Database = await Database.openFromBlockfile(blockFile);
 
   await db.createEmptyCollection('name');
   for (let i = 0; i < amountOfDocuments; i++) {

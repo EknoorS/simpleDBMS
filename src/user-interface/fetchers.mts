@@ -1,6 +1,6 @@
 /* c8 ignore start browser */
 // @author Arnaud Vauterin, Rik Robben, Ward Van Nuffelen
-// @date 2024-2-24
+// @date 2024-3-13
 
 import type { Field, Value } from '../simpledbms.mjs';
 import { AlertUser } from './html-populators.mjs';
@@ -33,6 +33,7 @@ import type {
   renameCollectionResponse,
   createCollectionRequest,
   startTransactionResponse,
+  startTransactionRequest,
 } from '../server.mjs';
 
 /**
@@ -61,8 +62,25 @@ async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<
  *
  * @returns the names of the collections
  */
-export async function fetchCollectionNames(transactionID?: number): Promise<string[] | void> {
-  const result = await fetchToType<collectionsNamesResponse>(`/api/collection-names/${transactionID}`);
+export async function fetchCollectionNames(): Promise<string[] | void> {
+  const result = await fetchToType<collectionsNamesResponse>(`/api/collection-names`);
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function fetches the names of the collections of which the transaction has access to
+ * of the database from the daemon.
+ *
+ * @returns the names of the collections
+ */
+export async function fetchCollectionAccess(transactionID: number): Promise<string[] | void> {
+  const result = await fetchToType<collectionsNamesResponse>(`/api/collection-access/${transactionID}`);
   if (result) {
     if (!result.succesful) {
       AlertUser('Message', result.message);
@@ -117,6 +135,29 @@ export async function fetchCollectionNamesAfterAddingCollection(
 }
 
 /**
+ * This function fetches the names of the collections of which the transaction has access to
+ * of the database from the daemion, after asking to
+ * add a new collection to the daemon.
+ *
+ * @param colName the name of the new collection
+ * @returns the names of the collections
+ */
+export async function fetchCollectionAccessAfterAddingCollection(
+  colName: string,
+  transactionID?: number,
+): Promise<Array<string> | void> {
+  const result = await fetchToType<newCollectionResponse>(`/api/new-collection/${transactionID}/${colName}`);
+
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+/**
  * This fucntion asks the daemon to delete a collection.
  *
  * @param collectionName the name of the collection which
@@ -147,8 +188,8 @@ export async function fetchAddDocument(
   collectionName: string,
   transactionID?: number,
 ): Promise<Array<Field> | void> {
-  const body = { fields: document, transactionID: transactionID } as createCollectionRequest;
-  const result = await fetchToType<insertResponse>(`api/insert/${collectionName}`, {
+  const body = { fields: document } as createCollectionRequest;
+  const result = await fetchToType<insertResponse>(`api/insert/${transactionID}/${collectionName}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -528,10 +569,12 @@ export async function fetchRenameCollection(
  * Start a transaction
  * @returns the transaction ID, or void if the request didn't go through
  */
-export async function fetchStartTransaction(): Promise<number | void> {
+export async function fetchStartTransaction(collectionNames: Set<string>): Promise<number | void> {
+  const body = { collectionNames: Array.from(collectionNames) } as startTransactionRequest;
   const result = await fetchToType<startTransactionResponse>('/api/start-transaction', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
   if (result) {
     if (!result.succesful) {

@@ -1,11 +1,10 @@
 /* c8 ignore start browser */
 // @author Arnaud Vauterin, Ward Van Nuffelen
-// @date 2024-2-24
+// @date 2024-3-13
 
 import {
   fetchDocumentsFromCollection,
   fetchDeleteCollection,
-  fetchCollectionNamesAfterAddingCollection,
   fetchDeleteField,
   fetchDeleteDocument,
   fetchAddDocument,
@@ -16,6 +15,7 @@ import {
   fetchJoin,
   fetchGroup,
   fetchRenameCollection,
+  fetchCollectionAccessAfterAddingCollection,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -40,7 +40,7 @@ import type { Field, Value } from '../simpledbms.mjs';
  *
  * @param collections an array of the names of all the collections
  */
-export async function populateCollections(collections: Array<string>, transactionID?: number): Promise<void> {
+export function populateCollections(collections: Array<string>, transactionID?: number): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
@@ -52,32 +52,6 @@ export async function populateCollections(collections: Array<string>, transactio
   collections.forEach((colName) => {
     populateCollection(colName, transactionID);
   });
-  if (collections.length !== 0) {
-    await handleCollectionSelectorChange(
-      'join-collection-selector-1',
-      'field-selector-join-1',
-      undefined,
-      transactionID,
-    );
-    await handleCollectionSelectorChange(
-      'join-collection-selector-2',
-      'field-selector-join-2',
-      undefined,
-      transactionID,
-    );
-    await handleCollectionSelectorChange(
-      'group-collection-selector',
-      'field-selector-group-1',
-      undefined,
-      transactionID,
-    );
-    await handleCollectionSelectorChange(
-      'group-collection-selector',
-      'field-selector-group-2',
-      undefined,
-      transactionID,
-    );
-  }
 }
 
 export function populateCollection(colName: string, transactionID?: number) {
@@ -524,11 +498,11 @@ export function populateAddCollection(transactionID?: number): void {
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
       const colName = nameInput.value;
-      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName, transactionID);
+      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID);
       if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
-        await populateCollections(collectionNames, transactionID);
+        populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
         activateCollection(oldActiveColName);
         signalChange();
@@ -963,9 +937,9 @@ export function populateAddDocument(transactionID?: number): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
+export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[], transactionID?: number): void {
   populateFields(fields);
-  updateView(documents);
+  updateView(documents, transactionID);
 }
 
 /**
