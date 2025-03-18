@@ -338,7 +338,7 @@ export async function searchformFunction(event: SubmitEvent, transactionID: numb
   if (query) {
     const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(), query, transactionID);
     if (documentsToPopulateWith) {
-      populateDocuments(documentsToPopulateWith, transactionID); //populateDocuments()
+      populateDocuments(documentsToPopulateWith, transactionID);
     }
   }
 }
