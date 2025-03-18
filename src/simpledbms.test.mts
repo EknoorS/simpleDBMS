@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2024-12-1
+// @date 2025-3-13
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
@@ -26,7 +26,8 @@ const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
-  return { dbFile, database };
+  const transactionID = await database.startTransaction(new Set());
+  return { dbFile, database, transactionID };
 };
 
 describe('Database: minimal requirements', () => {
@@ -40,27 +41,28 @@ describe('Database: minimal requirements', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
-    await database.createDocument(document, 'name');
-    const d = await database.getDatabase();
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
+    await database.createDocument(document, 'name', transactionID);
+    const d = await database.getDatabase(transactionID);
     expect(d).toHaveLength(1);
-    const c = await database.getCollection('name');
+    const c = await database.getCollection('name', transactionID);
     expect(c).toBeDefined();
     expect(c!.documents).toHaveLength(1);
     c!.documents.forEach((doc) => expect(doc).toEqual(document));
     expect(c!.name).toEqual('name');
-    await expect(database.getCollection('nonExistingCollection')).resolves.toBeUndefined();
+    expect(await database.getCollection('nonExistingCollection', transactionID)).toBe(undefined);
 
-    const doc = await database.getDocument(1, 'name');
+    const doc = await database.getDocument(1, 'name', transactionID);
     expect(doc).toBeDefined();
     expect(Database.getFieldOfDocument(doc!, field1.name)).toEqual(field1);
     expect(Database.getFieldOfDocument(doc!, field2.name)).toEqual(field2);
-    await expect(database.getDocument(2, 'name')).resolves.toBeUndefined();
+    await expect(database.getDocument(2, 'name', transactionID)).resolves.toBeUndefined();
 
-    const f = await database.getField('name', 1, 'size');
+    const f = await database.getField('name', 1, 'size', transactionID);
     expect(f).toBeDefined();
     expect(f).toEqual(field2);
-    await expect(database.getField('name', 1, 'nonExistingField')).resolves.toBeUndefined();
+    await expect(database.getField('name', 1, 'nonExistingField', transactionID)).resolves.toBeUndefined();
 
     const document2 = new Map<string, Value>() as Document;
     document2.set('id', 2);
@@ -74,83 +76,102 @@ describe('Database: minimal requirements', () => {
     document4.set('id', 1);
     document4.set('size', 3980);
 
-    await database.createDocument(document2, 'name');
-    await database.createDocument(document3, 'name');
-    await expect(database.createDocument(document4, 'name')).rejects.toThrowError(); // Field with id "1" already exists
+    await database.createDocument(document2, 'name', transactionID);
+    await database.createDocument(document3, 'name', transactionID);
+    await expect(database.createDocument(document4, 'name', transactionID)).rejects.toThrowError(); // Field with id "1" already exists
 
-    await database.changeFieldValue('name', 1, 'size', 5);
-    const f1 = await database.getField('name', 1, 'size');
+    await database.changeFieldValue('name', 1, 'size', 5, transactionID);
+    const f1 = await database.getField('name', 1, 'size', transactionID);
     expect(f1).toBeDefined();
     expect(f1!.value).toEqual(5);
 
-    await database.renameTraversableFields('name', 'size', 'length');
-    const f2 = await database.getField('name', 2, 'length');
-    const f3 = await database.getField('name', '3', 'length');
+    await database.renameTraversableFields('name', 'size', 'length', transactionID);
+    const f2 = await database.getField('name', 2, 'length', transactionID);
+    const f3 = await database.getField('name', '3', 'length', transactionID);
     expect(f2!.value).toEqual(3980);
     expect(f3!.value).toEqual(3980);
 
-    expect(await database.createCursor('name', 'length', { value: 0, id: false }, undefined, true)).toBeDefined();
+    expect(
+      await database.createCursor('name', 'length', { value: 0, id: false }, undefined, true, undefined, transactionID),
+    ).toBeDefined();
 
-    await database.deleteField('name', 2, 'length');
-    await expect(database.getField('name', 2, 'size')).resolves.toBeUndefined();
-    await expect(database.deleteField('name', 2, 'id')).rejects.toThrowError();
+    await database.deleteField('name', 2, 'length', transactionID);
+    await expect(database.getField('name', 2, 'size', transactionID)).resolves.toBeUndefined();
+    await expect(database.deleteField('name', 2, 'id', transactionID)).rejects.toThrowError();
 
-    await database.addField('name', 2, field2);
-    const f4 = await database.getField('name', 2, 'size');
+    await database.addField('name', 2, field2, transactionID);
+    const f4 = await database.getField('name', 2, 'size', transactionID);
     expect(f4!.value).toEqual(3980);
 
-    await database.deleteDocument(2, 'name');
-    const collection = await database.getCollection('name');
+    await database.deleteDocument(2, 'name', transactionID);
+    const collection = await database.getCollection('name', transactionID);
     expect(collection).not.toContain(document2); // TODO: deeply check, because it will not contain the pointer anyway
 
-    await database.renameCollection('name', 'newName');
-    await expect(database.getCollection('name')).resolves.toBeUndefined();
-    expect(await database.getCollection('newName')).toBeDefined();
+    await database.renameCollection('name', 'newName', transactionID);
+    expect(await database.getCollection('name', transactionID)).toBe(undefined);
+    expect(await database.getCollection('newName', transactionID)).toBeDefined();
 
-    await database.deleteCollection('newName');
-    await expect(database.getCollection('newName')).resolves.toBeUndefined();
-    expect(await database.getDatabase()).toHaveLength(0);
+    await database.deleteCollection('newName', transactionID);
+    expect(await database.getCollection('newName', transactionID)).toBe(undefined);
+    expect(await database.getDatabase(transactionID)).toHaveLength(0);
 
-    await database.commit();
+    await database.commit(transactionID);
   });
   test('create document larger than 1 block', async () => {
     const setup = await setupDatabase();
     const database = setup.database;
-    await database.createEmptyCollection('collection1');
+    const transactionID = setup.transactionID;
+    await database.createEmptyCollection('collection1', transactionID);
     const doc = new Map<string, Value>();
     doc.set('id', 1);
     for (let j = 1; j <= 2000; j++) {
       doc.set(j.toString(), j);
     }
-    await database.createDocument(doc, 'collection1');
+    await database.createDocument(doc, 'collection1', transactionID);
 
-    const receivedDoc = await database.getDocument(1, 'collection1');
+    const receivedDoc = await database.getDocument(1, 'collection1', transactionID);
     expect(receivedDoc!.size).toEqual(2001);
     expect(receivedDoc).toStrictEqual(doc);
-    const receivedField = await database.getField('collection1', 1, '2000');
+    const receivedField = await database.getField('collection1', 1, '2000', transactionID);
     expect(receivedField?.value).toEqual(2000);
   });
 });
 describe.sequential('Database: use cases', () => {
+  test('start transaction', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.open(dbFile);
+
+    const transactionID1 = await database.startTransaction(new Set());
+    await database.commit(transactionID1);
+
+    const transactionID2 = await database.startTransaction(new Set());
+    await database.createEmptyCollection('1', transactionID2);
+    await expect(database.createEmptyCollection('2', transactionID1)).rejects.toThrow();
+    await database.commit(transactionID2);
+  });
   test('create a database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
+    await database.startTransaction(new Set());
     expect(await database.getCollectionNames()).toHaveLength(0);
   });
   test('open an existing database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('testCollection');
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('testCollection', transactionID);
     expect(await database.getCollectionNames()).toHaveLength(1);
-    await database.commit();
+    await database.commit(transactionID);
     await dbFile.sync();
     await dbFile.close();
     // simulating closing and later reopening the file
     await dbFile.open();
 
     const newDatabase = await Database.open(dbFile);
+    await newDatabase.startTransaction(new Set(['testCollection']));
     expect(await newDatabase.getCollectionNames()).toHaveLength(1);
     expect(await newDatabase.getCollectionNames()).toContain('testCollection');
   });
@@ -158,119 +179,178 @@ describe.sequential('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(0);
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('add document to collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(1);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', true);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(1);
-    await database.deleteDocument(true, 'name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(0);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
+    await database.deleteDocument(true, 'name', transactionID);
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('create Cursor object of given traversable field in given collection', async () => {
     const file = new MockFile();
     await file.open();
     const database = await Database.open(file);
-    await database.createEmptyCollection('name');
-
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
     for (let i = 1; i < 10; i++) {
       const document = new Map<string, Value>() as Document;
       document.set('id', i.toString());
       document.set('population', i);
-      await database.createDocument(document, 'name');
+      await database.createDocument(document, 'name', transactionID);
     }
-    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
+    const cursor1 = await database.createCursor(
+      'name',
+      'population',
+      { value: 3, id: false },
+      undefined,
+      true,
+      undefined,
+      transactionID,
+    ); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
-    expect(cursor1.isDoneTraversing()).toBe(false);
-    let retrieveDocument = await cursor1.retrieveDocument();
+    expect(await cursor1.isDoneTraversing(transactionID)).toBe(false);
+    let retrieveDocument = await cursor1.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('3'); // false < '3' => starting at '3'
-    await cursor1.advanceCursor();
-    retrieveDocument = await cursor1.retrieveDocument();
+    await cursor1.advanceCursor(transactionID);
+    retrieveDocument = await cursor1.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
-    for (let i = 5; i <= 10; i++) await cursor1.advanceCursor();
-    expect(await cursor1.retrieveDocument()).toBeUndefined();
-    expect(cursor1.isDoneTraversing()).toBe(true);
+    for (let i = 5; i <= 10; i++) await cursor1.advanceCursor(transactionID);
+    expect(await cursor1.retrieveDocument(transactionID)).toBeUndefined();
+    expect(await cursor1.isDoneTraversing(transactionID)).toBe(true);
 
-    const cursor2 = await database.createCursor('name', 'population', { value: 10, id: false }, undefined, false); //with starting value + with traversing order (from high to low values)
-    retrieveDocument = await cursor2.retrieveDocument();
+    const cursor2 = await database.createCursor(
+      'name',
+      'population',
+      { value: 10, id: false },
+      undefined,
+      false,
+      undefined,
+      transactionID,
+    ); //with starting value + with traversing order (from high to low values)
+    retrieveDocument = await cursor2.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
-    const cursor3 = await database.createCursor('name', 'population', { value: 0, id: false }, undefined, true); //with starting value + with no traversing order (should have same behavior as cursor1)
+    const cursor3 = await database.createCursor(
+      'name',
+      'population',
+      { value: 0, id: false },
+      undefined,
+      true,
+      undefined,
+      transactionID,
+    ); //with starting value + with no traversing order (should have same behavior as cursor1)
     expect(cursor3).toBeDefined();
-    expect(cursor3.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor3.retrieveDocument();
+    expect(await cursor3.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor3.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
-    for (let i = 1; i <= 10; i++) await cursor3.advanceCursor();
-    expect(cursor3.isDoneTraversing()).toBe(true);
-    expect(await cursor3.retrieveDocument()).toBeUndefined();
+    for (let i = 1; i <= 10; i++) await cursor3.advanceCursor(transactionID);
+    expect(await cursor3.isDoneTraversing(transactionID)).toBe(true);
+    expect(await cursor3.retrieveDocument(transactionID)).toBeUndefined();
 
-    const cursor4 = await database.createCursor('name', 'population', undefined, undefined, true); //with no starting value + with traversing order (from low to high values)
+    const cursor4 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      undefined,
+      true,
+      undefined,
+      transactionID,
+    ); //with no starting value + with traversing order (from low to high values)
     expect(cursor4).toBeDefined();
-    expect(cursor4.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor4.retrieveDocument();
+    expect(await cursor4.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor4.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
-    for (let i = 1; i <= 10; i++) await cursor4.advanceCursor();
-    expect(cursor4.isDoneTraversing()).toBe(true);
-    expect(await cursor4.retrieveDocument()).toBeUndefined();
+    for (let i = 1; i <= 10; i++) await cursor4.advanceCursor(transactionID);
+    expect(await cursor4.isDoneTraversing(transactionID)).toBe(true);
+    expect(await cursor4.retrieveDocument(transactionID)).toBeUndefined();
 
-    const cursor5 = await database.createCursor('name', 'population', undefined, undefined, false); //with no starting value + with traversing order (from high to low values)
-    retrieveDocument = await cursor5.retrieveDocument();
+    const cursor5 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      undefined,
+      false,
+      undefined,
+      transactionID,
+    ); //with no starting value + with traversing order (from high to low values)
+    retrieveDocument = await cursor5.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'population').value).toEqual(9);
 
-    const cursor6 = await database.createCursor('name', 'population', undefined, undefined, true); //with no starting value + with no traversing order (should have same behavior as cursor4)
+    const cursor6 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      undefined,
+      true,
+      undefined,
+      transactionID,
+    ); //with no starting value + with no traversing order (should have same behavior as cursor4)
     expect(cursor6).toBeDefined();
-    expect(cursor6.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor6.retrieveDocument();
+    expect(await cursor6.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor6.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
-    for (let i = 1; i <= 10; i++) await cursor6.advanceCursor();
-    expect(cursor6.isDoneTraversing()).toBe(true);
-    expect(await cursor6.retrieveDocument()).toBeUndefined();
+    for (let i = 1; i <= 10; i++) await cursor6.advanceCursor(transactionID);
+    expect(await cursor6.isDoneTraversing(transactionID)).toBe(true);
+    expect(await cursor6.retrieveDocument(transactionID)).toBeUndefined();
 
-    const cursor7 = await database.createCursor('name', 'population', undefined, { value: 7, id: false }, undefined); //with end value + with no traversing order (from low to high values)
+    const cursor7 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      { value: 7, id: false },
+      undefined,
+      undefined,
+      transactionID,
+    ); //with end value + with no traversing order (from low to high values)
     expect(cursor7).toBeDefined();
-    expect(cursor7.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor7.retrieveDocument();
+    expect(await cursor7.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor7.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('1');
-    for (let i = 1; i <= 5; i++) await cursor7.advanceCursor();
-    expect(cursor7.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor7.retrieveDocument();
+    for (let i = 1; i <= 5; i++) await cursor7.advanceCursor(transactionID);
+    expect(await cursor7.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor7.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('6');
-    await cursor7.advanceCursor();
-    expect(cursor7.isDoneTraversing()).toBe(true);
-    expect(await cursor7.retrieveDocument()).toBeUndefined();
+    await cursor7.advanceCursor(transactionID);
+    expect(await cursor7.isDoneTraversing(transactionID)).toBe(true);
+    expect(await cursor7.retrieveDocument(transactionID)).toBeUndefined();
 
     const cursor8 = await database.createCursor(
       'name',
@@ -278,90 +358,105 @@ describe.sequential('Database: use cases', () => {
       { value: 5, id: false },
       { value: 2, id: 'aaaaaaaaaaaaaaaaa' },
       false,
+      undefined,
+      transactionID,
     ); //with end value + with traversing order (from low to high values)
     expect(cursor8).toBeDefined();
-    expect(cursor8.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor8.retrieveDocument();
+    expect(await cursor8.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor8.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeDefined();
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('4');
-    await cursor8.advanceCursor();
-    expect(cursor8.isDoneTraversing()).toBe(false);
-    retrieveDocument = await cursor8.retrieveDocument();
+    await cursor8.advanceCursor(transactionID);
+    expect(await cursor8.isDoneTraversing(transactionID)).toBe(false);
+    retrieveDocument = await cursor8.retrieveDocument(transactionID);
     assert(retrieveDocument);
     expect(Database.getFieldOfDocument(retrieveDocument, 'id').value).toEqual('3');
-    await cursor8.advanceCursor();
-    expect(cursor8.isDoneTraversing()).toBe(true);
-    expect(await cursor8.retrieveDocument()).toBeUndefined();
+    await cursor8.advanceCursor(transactionID);
+    expect(await cursor8.isDoneTraversing(transactionID)).toBe(true);
+    expect(await cursor8.retrieveDocument(transactionID)).toBeUndefined();
   });
   test('delete document from collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(1);
-    await database.deleteDocument(1, 'name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(0);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
+    await database.deleteDocument(1, 'name', transactionID);
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('commit', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const blockFile = await PageTableFile.open(dbFile);
-    const database = Database.openFromBlockfile(blockFile);
-    await database.createEmptyCollection('name');
-    await database.createDocument(createDocument(createField('id', 0)), 'name');
-    await database.commit();
+    const database = await Database.openFromBlockfile(blockFile);
+
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
+    await database.createDocument(createDocument(createField('id', 0)), 'name', transactionID);
+    await database.commit(transactionID);
 
     // check that changes have been saved
     const blockFile2 = await PageTableFile.open(dbFile);
-    const database2 = Database.openFromBlockfile(blockFile2);
+    const database2 = await Database.openFromBlockfile(blockFile2);
+    const transactionID2 = await database2.startTransaction(new Set(['name']));
     expect(await database2.getCollectionNames()).toContain('name');
-    expect(await database2.getDocument(0, 'name')).toBeDefined();
-    await database2.createDocument(createDocument(createField('id', 1)), 'name');
+    expect(await database2.getDocument(0, 'name', transactionID2)).toBeDefined();
+    await database2.createDocument(createDocument(createField('id', 1)), 'name', transactionID2);
 
     // check that uncommitted changes are not saved
 
     const blockFile3 = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    const database3 = Database.openFromBlockfile(blockFile3);
-    expect(await database3.getDocument(1, 'name')).toBeUndefined();
+    const database3 = await Database.openFromBlockfile(blockFile3);
+    const transactionID3 = await database3.startTransaction(new Set(['name']));
+    expect(await database3.getDocument(1, 'name', transactionID3)).toBeUndefined();
   });
   test('test crash consistency', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     let blockFile = await PageTableFile.open(dbFile);
-    let database = Database.openFromBlockfile(blockFile);
-    await database.createEmptyCollection('name');
-    await database.createDocument(createDocument(createField('id', 1)), 'name');
-    await database.addField('name', 1, { name: 'field', value: 'oldValue' });
-    await database.commit();
+    let database = await Database.openFromBlockfile(blockFile);
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
+    await database.createDocument(createDocument(createField('id', 1)), 'name', transactionID);
+    await database.addField('name', 1, { name: 'field', value: 'oldValue' }, transactionID);
+    await database.commit(transactionID);
 
-    await database.changeFieldValue('name', 1, 'field', 'newValue');
+    const transactionID2 = await database.startTransaction(new Set(['name']));
+    await database.changeFieldValue('name', 1, 'field', 'newValue', transactionID2);
     dbFile.crash();
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    database = Database.openFromBlockfile(blockFile);
-    expect((await database.getField('name', 1, 'field'))?.value).not.toBe('newValue');
-    expect((await database.getField('name', 1, 'field'))?.value).toBe('oldValue');
+    database = await Database.openFromBlockfile(blockFile);
+    await expect(database.commit(transactionID2)).rejects.toThrow();
+    const transactionID3 = await database.startTransaction(new Set(['name']));
+    expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');
+    expect((await database.getField('name', 1, 'field', transactionID3))?.value).toBe('oldValue');
   });
   test('delete collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
-    await database.deleteCollection('name');
+    await database.deleteCollection('name', transactionID);
     expect(await database.getCollectionNames()).not.toContain('name');
   });
   test('rename collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
-    await database.renameCollection('name', 'newName');
+    await database.renameCollection('name', 'newName', transactionID);
     expect(await database.getCollectionNames()).not.toContain('name');
     expect(await database.getCollectionNames()).toContain('newName');
   });
@@ -369,126 +464,146 @@ describe.sequential('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
     const fieldCity = { name: 'city', value: 'Tessenderlo' };
-    await database.addField('name', 1, fieldCity);
-    expect((await database.getDocument(1, 'name'))!.size).toEqual(3);
+    await database.addField('name', 1, fieldCity, transactionID);
+    expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(3);
   });
   test('delete field of given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
     const fieldCity = { name: 'city', value: 'Tessenderlo' };
-    await database.addField('name', 1, fieldCity);
-    expect((await database.getDocument(1, 'name'))!.size).toEqual(3);
-    await database.deleteField('name', 1, 'city');
-    expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
+    await database.addField('name', 1, fieldCity, transactionID);
+    expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(3);
+    await database.deleteField('name', 1, 'city', transactionID);
+    expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
   });
   test('change field value of given document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getField('name', 1, 'population'))!.value).toEqual('thousand');
-    await database.changeFieldValue('name', 1, 'population', 3980);
-    expect((await database.getField('name', 1, 'population'))!.value).not.toEqual('thousand');
-    expect((await database.getField('name', 1, 'population'))!.value).toEqual(3980);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getField('name', 1, 'population', transactionID))!.value).toEqual('thousand');
+    await database.changeFieldValue('name', 1, 'population', 3980, transactionID);
+    expect((await database.getField('name', 1, 'population', transactionID))!.value).not.toEqual('thousand');
+    expect((await database.getField('name', 1, 'population', transactionID))!.value).toEqual(3980);
   });
   test('rename fields in a given collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect(await database.getField('name', 1, 'population')).toBeDefined();
-    await database.renameTraversableFields('name', 'population', 'inwonersaantal');
-    expect(await database.getField('name', 1, 'inwonersaantal')).toBeDefined();
-    await expect(database.getField('name', 1, 'population')).resolves.toBeUndefined();
+    await database.createDocument(document, 'name', transactionID);
+    expect(await database.getField('name', 1, 'population', transactionID)).toBeDefined();
+    await database.renameTraversableFields('name', 'population', 'inwonersaantal', transactionID);
+    expect(await database.getField('name', 1, 'inwonersaantal', transactionID)).toBeDefined();
+    await expect(database.getField('name', 1, 'population', transactionID)).resolves.toBeUndefined();
   });
   test('get database', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getDatabase()).size).toEqual(1);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getDatabase(transactionID)).size).toEqual(1);
   });
   test('get names of all collections', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
+    await database.createDocument(document, 'name', transactionID);
     expect((await database.getCollectionNames()).size).toEqual(1);
   });
   test('get certain collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getCollection('name'))!.name).toEqual('name');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(1);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getCollection('name', transactionID))!.name).toEqual('name');
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('get certain document', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
-    await database.createDocument(document, 'name');
-    expect((await database.getDocument(1, 'name'))!.size).toEqual(2);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
   });
   test('get certain field', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
     document.set('population', 'thousand');
 
-    await database.createDocument(document, 'name');
-    expect((await database.getField('name', 1, 'population'))!.value).toEqual('thousand');
-    expect((await database.getCollection('name'))!.documents.size).toEqual(1);
+    await database.createDocument(document, 'name', transactionID);
+    expect((await database.getField('name', 1, 'population', transactionID))!.value).toEqual('thousand');
+    expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
 });
 describe('Database: edge cases', () => {
   let database: Database;
+  let transactionID: number | undefined;
 
   beforeEach(async () => {
     const setup = await setupDatabase();
     database = setup.database;
-    await database.createEmptyCollection('collection1');
+    transactionID = setup.transactionID;
+    await database.createEmptyCollection('collection1', transactionID);
   });
 
   test('creating two documents with same id should fail', async () => {
@@ -496,8 +611,8 @@ describe('Database: edge cases', () => {
     const fieldId2 = createField('id', 1);
     const document1 = createDocument(fieldId1);
     const document2 = createDocument(fieldId2);
-    await database.createDocument(document1, 'collection1');
-    await expect(database.createDocument(document2, 'collection1')).rejects.toThrow();
+    await database.createDocument(document1, 'collection1', transactionID);
+    await expect(database.createDocument(document2, 'collection1', transactionID)).rejects.toThrow();
   });
   test('should handle large data without crashing', async () => {
     // TODO: this test is difficult with MockFile because it's not that large
@@ -505,121 +620,134 @@ describe('Database: edge cases', () => {
   });
   test('retrieving non-existing document should return undefined', async () => {
     const nonExistingId = 'nonexistent';
-    await expect(database.getDocument(nonExistingId, 'collection1')).resolves.toBeUndefined();
+    await expect(database.getDocument(nonExistingId, 'collection1', transactionID)).resolves.toBeUndefined();
   });
   test('adding an existing field to a document should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
 
-    await expect(database.addField('collection1', 1, createField('name', 'test2'))).rejects.toThrow();
+    await expect(database.addField('collection1', 1, createField('name', 'test2'), transactionID)).rejects.toThrow();
   });
   test('deleting non-existing document should fail', async () => {
     const nonExistingId = 'nonexistent';
-    await expect(database.deleteDocument(nonExistingId, 'collection1')).rejects.toThrow();
+    await expect(database.deleteDocument(nonExistingId, 'collection1', transactionID)).rejects.toThrow();
   });
   test('renaming non-existing collection should fail', async () => {
-    await expect(database.renameCollection('nonexistent', 'newName')).rejects.toThrow();
+    await expect(database.renameCollection('nonexistent', 'newName', transactionID)).rejects.toThrow();
   });
   test('trying to add a field to a deleted document should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
-    await database.deleteDocument(1, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
+    await database.deleteDocument(1, 'collection1', transactionID);
 
-    await expect(database.addField('collection1', 1, createField('field', 'value'))).rejects.toThrow();
+    await expect(database.addField('collection1', 1, createField('field', 'value'), transactionID)).rejects.toThrow();
   });
   test('creating a collection with an empty name should fail', async () => {
-    await expect(database.createEmptyCollection('')).rejects.toThrow();
+    await expect(database.createEmptyCollection('', transactionID)).rejects.toThrow();
   });
   test('creating a collection with a name exceeding maximum length should fail', async () => {
     const longName = 'a'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1);
-    await expect(database.createEmptyCollection(longName)).rejects.toThrow();
+    await expect(database.createEmptyCollection(longName, transactionID)).rejects.toThrow();
   });
   test('adding a field with an empty name to a document should fail', async () => {
     const invalidField = createField('', 'value');
     const document = createDocument(invalidField);
 
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+    await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
   test('adding a field with a name exceeding maximum length should fail', async () => {
     const longFieldName = 'a'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1);
     const invalidField = createField(longFieldName, 'value');
     const document = createDocument(invalidField);
 
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+    await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
   test('creating a document with no fields should fail', async () => {
     const emptyDocument = createDocument();
-    await expect(database.createDocument(emptyDocument, 'collection1')).rejects.toThrow();
+    await expect(database.createDocument(emptyDocument, 'collection1', transactionID)).rejects.toThrow();
   });
   test('creating a document without "id" field should fail', async () => {
     const document = createDocument(createField('test', 'name'));
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+    await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
   test('retrieving a field from a document with a non-existing field name should return undefined', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
 
-    await expect(database.getField('collection1', 1, 'nonexistentField')).resolves.toBeUndefined();
+    await expect(database.getField('collection1', 1, 'nonexistentField', transactionID)).resolves.toBeUndefined();
   });
   test('renaming a field to an already existing field name should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
 
-    await expect(database.renameTraversableFields('collection1', 'id', 'name')).rejects.toThrow();
+    await expect(database.renameTraversableFields('collection1', 'id', 'name', transactionID)).rejects.toThrow();
   });
   test('deleting a field from a document should not affect other fields', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
 
-    await expect(database.deleteField('collection1', 1, 'name')).resolves.not.toThrow();
-    const updatedDocument = await database.getDocument(1, 'collection1');
+    await expect(database.deleteField('collection1', 1, 'name', transactionID)).resolves.not.toThrow();
+    const updatedDocument = await database.getDocument(1, 'collection1', transactionID);
     expect(updatedDocument).not.toContainEqual(createField('name', 'test'));
     expect(updatedDocument?.has('id')).toBe(true);
     expect(updatedDocument?.get('id')).toBe(1);
   });
   test('adding a collection after deletion should create a new collection', async () => {
-    await database.deleteCollection('collection1');
+    await database.deleteCollection('collection1', transactionID);
 
-    await expect(database.createEmptyCollection('collection1')).resolves.not.toThrow();
+    await expect(database.createEmptyCollection('collection1', transactionID)).resolves.not.toThrow();
     const collectionNames = await database.getCollectionNames();
     expect(collectionNames).toContain('collection1');
   });
   test('retrieving a collection after deletion should return undefined', async () => {
-    await database.deleteCollection('collection1');
-
-    await expect(database.getCollection('collection1')).resolves.toBeUndefined();
+    await database.deleteCollection('collection1', transactionID);
+    expect(await database.getCollection('collection1', transactionID)).toBe(undefined);
   });
   test('creating duplicate collections should fail', async () => {
-    await expect(database.createEmptyCollection('collection1')).rejects.toThrow();
+    await expect(database.createEmptyCollection('collection1', transactionID)).rejects.toThrow();
   });
   test('cursor traversal beyond limits should return undefined', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
-    const cursor = await database.createCursor('collection1', 'id', { value: 1, id: 1 }, undefined, true);
-    await cursor.advanceCursor();
-    await expect(cursor.retrieveDocument()).resolves.toBeUndefined();
+    await database.createDocument(document, 'collection1', transactionID);
+    const cursor = await database.createCursor(
+      'collection1',
+      'id',
+      { value: 1, id: 1 },
+      undefined,
+      true,
+      undefined,
+      transactionID,
+    );
+    await cursor.advanceCursor(transactionID);
+    await expect(cursor.retrieveDocument(transactionID)).resolves.toBeUndefined();
   });
   test('committing concurrently should not throw errors', async () => {
-    await expect(Promise.all([database.commit(), database.commit()])).resolves.not.toThrow();
+    await database.commit(transactionID);
+    await database.commit(await database.startTransaction(new Set()));
+    await database.commit(await database.startTransaction(new Set()));
+    await database.commit(await database.startTransaction(new Set()));
+    await database.commit(await database.startTransaction(new Set()));
+    await database.commit(await database.startTransaction(new Set()));
   });
   test('circular field renaming should fail', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
-    await expect(database.renameTraversableFields('collection1', 'name', 'id')).rejects.toThrow();
+    await database.createDocument(document, 'collection1', transactionID);
+    await expect(database.renameTraversableFields('collection1', 'name', 'id', transactionID)).rejects.toThrow();
   });
   test('adding a field with a duplicate name differing only by case should not fail', async () => {
     const document = createDocument(createField('id', 1), createField('Name', 'test'));
-    await database.createDocument(document, 'collection1');
-    await expect(database.addField('collection1', 1, createField('name', 'test2'))).resolves.not.toThrow();
+    await database.createDocument(document, 'collection1', transactionID);
+    await expect(
+      database.addField('collection1', 1, createField('name', 'test2'), transactionID),
+    ).resolves.not.toThrow();
   });
   test('create document with length bigger than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
-    // the amount here is determinded by brute force testing
     for (let i = 0; i < 359; i++) document.set(i.toString(), i);
 
-    await database.createDocument(document, 'collection1');
-    const doc = await database.getDocument(1, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
+    const doc = await database.getDocument(1, 'collection1', transactionID);
     for (let i = 0; i < 359; i++) expect(doc?.get(i.toString())).toEqual(i);
   });
   test('add field to document makes document bigger than 1 block', async () => {
@@ -627,34 +755,34 @@ describe('Database: edge cases', () => {
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
     const field = { name: 'tooMuch', value: 'tooMuch' };
-    await database.addField('collection1', 1, field);
+    await database.addField('collection1', 1, field, transactionID);
   });
   test('rename collection with wrong new name', async () => {
-    await expect(database.renameCollection('collection1', '')).rejects.toThrow();
+    await expect(database.renameCollection('collection1', '', transactionID)).rejects.toThrow();
   });
   test('add traversable fields to already existing traversable field in the collection', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
     const doc2 = createDocument({ name: 'id', value: 2 });
-    await database.createDocument(doc1, 'collection1');
-    await database.createDocument(doc2, 'collection1');
-    await database.addField('collection1', 1, { name: 'traversableField', value: '5' });
-    await database.addField('collection1', 2, { name: 'traversableField', value: '6' });
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.createDocument(doc2, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: 'traversableField', value: '5' }, transactionID);
+    await database.addField('collection1', 2, { name: 'traversableField', value: '6' }, transactionID);
   });
   test('deleting a non existing field', async () => {
     const document = createDocument(createField('id', 1), createField('name', 'test'));
-    await database.createDocument(document, 'collection1');
-    await expect(database.deleteField('collection1', 1, 'nonExistingField')).rejects.toThrow();
+    await database.createDocument(document, 'collection1', transactionID);
+    await expect(database.deleteField('collection1', 1, 'nonExistingField', transactionID)).rejects.toThrow();
   });
   test('change value of field of document with too large value', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 158; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1');
+    await database.createDocument(document, 'collection1', transactionID);
     await expect(
-      database.changeFieldValue('collection1', 1, '0', 'x'.repeat(MAXIMUM_LENGTH_FIELD_VALUE + 1)),
+      database.changeFieldValue('collection1', 1, '0', 'x'.repeat(MAXIMUM_LENGTH_FIELD_VALUE + 1), transactionID),
     ).rejects.toThrow();
   });
   test('change non existing field', async () => {
@@ -662,20 +790,22 @@ describe('Database: edge cases', () => {
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1');
-    await expect(database.changeFieldValue('collection1', 1, 'nonExistingField', 'error')).rejects.toThrow();
+    await database.createDocument(document, 'collection1', transactionID);
+    await expect(
+      database.changeFieldValue('collection1', 1, 'nonExistingField', 'error', transactionID),
+    ).rejects.toThrow();
   });
   test('change name of field of document makes document longer than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determinded by brute force testing
     for (let i = 0; i < 358; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1');
-    await database.renameTraversableFields('collection1', '1', 'differentNameSameLen');
+    await database.createDocument(document, 'collection1', transactionID);
+    await database.renameTraversableFields('collection1', '1', 'differentNameSameLen', transactionID);
   });
   test('get document of non existing collection', async () => {
     await expect(
-      database.getDocument('nonExistingCollection', 'nonExistingIdButDoesntMatterForThisTest'),
+      database.getDocument('nonExistingCollection', 'nonExistingIdButDoesntMatterForThisTest', transactionID),
     ).rejects.toThrow();
   });
   test('get non existing field of document', () => {
@@ -690,172 +820,254 @@ describe('Database: edge cases', () => {
     document.set('id', 1);
     document.set('', 1);
 
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+    await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
   test('create document with too long field names', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     document.set('x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1), 1);
-    await expect(database.createDocument(document, 'collection1')).rejects.toThrow();
+    await expect(database.createDocument(document, 'collection1', transactionID)).rejects.toThrow();
   });
   test('create cursor of non traversable field', async () => {
-    await expect(database.createCursor('collection1', '_nonTraversableField')).rejects.toThrow();
+    await expect(
+      database.createCursor(
+        'collection1',
+        '_nonTraversableField',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+      ),
+    ).rejects.toThrow();
   });
   test('create cursor of non existing collection', async () => {
-    await expect(database.createCursor('nonExistingCollection', 'nonExistingField')).rejects.toThrow();
+    await expect(
+      database.createCursor(
+        'nonExistingCollection',
+        'nonExistingField',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+      ),
+    ).rejects.toThrow();
   });
   test('create cursor of non existing field', async () => {
-    await expect(database.createCursor('collection1', 'nonExistingField')).rejects.toThrow();
+    await expect(
+      database.createCursor(
+        'collection1',
+        'nonExistingField',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+      ),
+    ).rejects.toThrow();
   });
   test('create document with collection name empty or too long or non existing', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
-    document.set(
-      'thisNameIsJustWayTooLongToAllowAsFieldNameSoItShouldThrowAnErrorWhenADcoumentIsCreatedWithThisNameAsFieldName',
-      1,
-    );
+    document.set('x'.repeat(MAXIMUM_LENGTH_FIELD_NAME), 1);
     await expect(database.createDocument(document, '')).rejects.toThrow();
-    await expect(database.createDocument(document, 'x'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1))).rejects.toThrow();
+    await expect(
+      database.createDocument(document, 'x'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1), transactionID),
+    ).rejects.toThrow();
     await expect(database.createDocument(document, 'nonExistingName')).rejects.toThrow();
   });
   test('delete collection with non existing collection name', async () => {
-    await expect(database.deleteCollection('nonExistingName')).rejects.toThrow();
+    await expect(database.deleteCollection('nonExistingName', transactionID)).rejects.toThrow();
   });
   test('add field with wrong name (id or too long or empty)', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.addField('collection1', 1, { name: 'id', value: '5' })).rejects.toThrow();
-    await expect(database.addField('collection1', 1, { name: '', value: '5' })).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(database.addField('collection1', 1, { name: 'id', value: '5' }, transactionID)).rejects.toThrow();
+    await expect(database.addField('collection1', 1, { name: '', value: '5' }, transactionID)).rejects.toThrow();
     await expect(
-      database.addField('collection1', 1, {
-        name: 'x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1),
-        value: '5',
-      }),
+      database.addField(
+        'collection1',
+        1,
+        {
+          name: 'x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1),
+          value: '5',
+        },
+        transactionID,
+      ),
     ).rejects.toThrow();
   });
   test('add non traversable field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await database.addField('collection1', 1, { name: '_nonTraversableField', value: '5' });
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: '_nonTraversableField', value: '5' }, transactionID);
   });
   test('delete field from non existing document', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.deleteField('collection1', 'nonExistingId', '_nonTraversableField')).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(
+      database.deleteField('collection1', 'nonExistingId', '_nonTraversableField', transactionID),
+    ).rejects.toThrow();
   });
   test('delete non traversable field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await database.addField('collection1', 1, { name: '_nonTraversableField', value: 1 });
-    await database.deleteField('collection1', 1, '_nonTraversableField');
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: '_nonTraversableField', value: 1 }, transactionID);
+    await database.deleteField('collection1', 1, '_nonTraversableField', transactionID);
   });
   test('delete non existing field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.deleteField('collection1', 1, 'nonExistingField')).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(database.deleteField('collection1', 1, 'nonExistingField', transactionID)).rejects.toThrow();
   });
   test('change id field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.changeFieldValue('collection1', 1, 'id', 2)).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(database.changeFieldValue('collection1', 1, 'id', 2, transactionID)).rejects.toThrow();
   });
   test('change field from non existing document', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.changeFieldValue('collection1', 2, 'field', 2)).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(database.changeFieldValue('collection1', 2, 'field', 2, transactionID)).rejects.toThrow();
   });
   test('change non traversable field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await database.addField('collection1', 1, { name: '_nonTraversableField', value: 1 });
-    await database.changeFieldValue('collection1', 1, '_nonTraversableField', 2);
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: '_nonTraversableField', value: 1 }, transactionID);
+    await database.changeFieldValue('collection1', 1, '_nonTraversableField', 2, transactionID);
   });
   test('rename non traversable field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await database.addField('collection1', 1, { name: '_nonTraversableField', value: 1 });
-    await expect(database.renameTraversableFields('collection1', '_nonTraversableField', 'newName')).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: '_nonTraversableField', value: 1 }, transactionID);
+    await expect(
+      database.renameTraversableFields('collection1', '_nonTraversableField', 'newName', transactionID),
+    ).rejects.toThrow();
   });
   test('rename field with illegal new name', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await database.addField('collection1', 1, { name: 'field', value: 1 });
-    await expect(database.renameTraversableFields('collection1', 'field', '')).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: 'field', value: 1 }, transactionID);
+    await expect(database.renameTraversableFields('collection1', 'field', '', transactionID)).rejects.toThrow();
     await expect(
-      database.renameTraversableFields('collection1', 'field', 'x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1)),
+      database.renameTraversableFields(
+        'collection1',
+        'field',
+        'x'.repeat(MAXIMUM_LENGTH_FIELD_NAME + 1),
+        transactionID,
+      ),
     ).rejects.toThrow();
   });
   test('rename non existing field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await database.addField('collection1', 1, { name: 'field', value: 1 });
-    await expect(database.renameTraversableFields('collection1', 'nonExistingField', 'validName')).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await database.addField('collection1', 1, { name: 'field', value: 1 }, transactionID);
+    await expect(
+      database.renameTraversableFields('collection1', 'nonExistingField', 'validName', transactionID),
+    ).rejects.toThrow();
   });
   test('trying to retreive document from cursor that is done traversing', async () => {
     const file = new MockFile();
     await file.open();
     const database = await Database.open(file);
-    await database.createEmptyCollection('name');
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
 
     const document = new Map<string, Value>();
     document.set('id', '1');
     document.set('population', 1);
-    await database.createDocument(document, 'name');
+    await database.createDocument(document, 'name', transactionID);
 
-    const cursor1 = await database.createCursor('name', 'population', { value: 3, id: false }, undefined, true); //with starting value + with traversing order (from low to high values)
+    const cursor1 = await database.createCursor(
+      'name',
+      'population',
+      { value: 3, id: false },
+      undefined,
+      true,
+      undefined,
+      transactionID,
+    ); //with starting value + with traversing order (from low to high values)
     expect(cursor1).toBeDefined();
-    expect(cursor1.isDoneTraversing()).toBe(false);
-    const retrieveDocument = await cursor1.retrieveDocument();
+    expect(await cursor1.isDoneTraversing(transactionID)).toBe(false);
+    const retrieveDocument = await cursor1.retrieveDocument(transactionID);
     expect(retrieveDocument).toBeUndefined();
-    expect(cursor1.isDoneTraversing()).toBe(true);
+    expect(await cursor1.isDoneTraversing(transactionID)).toBe(true);
   });
   test('add field with empty name', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.addField('collection1', 1, { name: '', value: 1 })).rejects.toThrow();
-    await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' })).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(database.addField('collection1', 1, { name: '', value: 1 }, transactionID)).rejects.toThrow();
+    await expect(database.addField('collection1', 1, { name: 'notEmpty', value: '' }, transactionID)).rejects.toThrow();
   });
   test('rename non existent field', async () => {
     const doc1 = createDocument({ name: 'id', value: 1 });
-    await database.createDocument(doc1, 'collection1');
-    await expect(database.renameTraversableFields('collection1', '_oldnameDoesntExist', 'ja')).rejects.toThrow();
+    await database.createDocument(doc1, 'collection1', transactionID);
+    await expect(
+      database.renameTraversableFields('collection1', '_oldnameDoesntExist', 'ja', transactionID),
+    ).rejects.toThrow();
   });
   test('different end values of cursor object', async () => {
     const file = new MockFile();
     await file.open();
     const database = await Database.open(file);
-    await database.createEmptyCollection('name');
 
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>();
     document.set('id', '1');
     document.set('population', 1);
-    await database.createDocument(document, 'name');
+    await database.createDocument(document, 'name', transactionID);
 
-    const cursor1 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
-    const cursor2 = await database.createCursor('name', 'population', undefined, { value: 3, id: false }, true);
-    const cursor3 = await database.createCursor('name', 'population', undefined, { value: 3, id: '0' }, true);
+    const cursor1 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      { value: 3, id: false },
+      true,
+      undefined,
+      transactionID,
+    );
+    const cursor2 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      { value: 3, id: false },
+      true,
+      undefined,
+      transactionID,
+    );
+    const cursor3 = await database.createCursor(
+      'name',
+      'population',
+      undefined,
+      { value: 3, id: '0' },
+      true,
+      undefined,
+      transactionID,
+    );
     expect(cursor1).toBeDefined();
     expect(cursor2).toBeDefined();
     expect(cursor3).toBeDefined();
-    await cursor1.advanceCursor();
-    await cursor2.advanceCursor();
-    await cursor3.advanceCursor();
+    await cursor1.advanceCursor(transactionID);
+    await cursor2.advanceCursor(transactionID);
+    await cursor3.advanceCursor(transactionID);
   });
   test('different end values of cursor object', async () => {
     const file = new MockFile();
     await file.open();
     const database = await Database.open(file);
+    const transactionID = await database.startTransaction(new Set());
 
     for (let i = 0; i < 20; i++) {
-      await database.createEmptyCollection(i.toString());
+      await database.createEmptyCollection(i.toString(), transactionID);
 
       for (let j = 0; j < 20; j++) {
         const document = new Map<string, Value>();
         document.set('id', j.toString());
-        await database.createDocument(document, i.toString());
+        await database.createDocument(document, i.toString(), transactionID);
       }
     }
-    await database.visualizeBTrees();
+    await database.visualizeBTrees(transactionID);
   });
   test('create delete repeat', async () => {
     const filePath = path.join(__dirname, 'bench-file-1.test');
@@ -864,68 +1076,72 @@ describe('Database: edge cases', () => {
     await file.truncate(0);
 
     const database = await Database.open(file);
+    const transactionID = await database.startTransaction(new Set());
 
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
 
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
 
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
 
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
-    await database.createEmptyCollection('collection1');
-    await database.deleteCollection('collection1');
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
+    await database.createEmptyCollection('collection1', transactionID);
+    await database.deleteCollection('collection1', transactionID);
   });
   test('modify document (originally 2 blocks) makes document longer than 2 blocks', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determined by brute force testing
     for (let i = 0; i < 700; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1');
-    await expect(database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27))).rejects.toThrow();
+    await database.createDocument(document, 'collection1', transactionID);
+    await expect(
+      database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27), transactionID),
+    ).rejects.toThrow();
   });
   test('modify document (originally 2 blocks) makes document smaller than 1 block and later bigger than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determined by brute force testing
     for (let i = 0; i < 400; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1');
-    for (let i = 0; i < 399; i++) await database.deleteField('collection1', 1, i.toString());
+    await database.createDocument(document, 'collection1', transactionID);
+    for (let i = 0; i < 399; i++) await database.deleteField('collection1', 1, i.toString(), transactionID);
     // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
-    for (let i = 0; i < 399; i++) await database.addField('collection1', 1, { name: i.toString(), value: i });
+    for (let i = 0; i < 399; i++)
+      await database.addField('collection1', 1, { name: i.toString(), value: i }, transactionID);
   });
 });
 
