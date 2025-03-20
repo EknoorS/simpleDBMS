@@ -160,18 +160,20 @@ export class Database {
     const indexBTreeRoot = await this.file.alloc();
     const collectionAddresses = { virtualAddress1: documentBTreeRoot, virtualAddress2: indexBTreeRoot };
     await collectionsBTree.insert(collectionName, collectionAddresses);
-    await this.addCollectionAccess(transactionID!, collectionName);
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
+    await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
-  public async createCollection(collection: Collection): Promise<void> {
+  public async createCollection(collection: Collection, transactionID?: number): Promise<void> {
     const name = collection.name;
     const documents = collection.documents;
-    await this.createEmptyCollection(name);
-    for (const doc of documents) await this.createDocument(doc, name);
+    await this.createEmptyCollection(name, transactionID);
+    for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
   /**
    * Delete a collection
@@ -179,6 +181,7 @@ export class Database {
    * @param collectionName collection with this name has to exist
    */
   public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
+    if (transactionID === TRANSACTION_ID_RESTORE) console.log('=== === === reached DC');
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
@@ -221,6 +224,9 @@ export class Database {
     await this.deleteIndexBTree(indexBTreeRoot);
     await collectionsBTree.remove(collectionName);
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) console.log('=== === === reached DC end');
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const args: Arguments = [{ type: 1, value: { name: collectionName, documents: docs } }];
     const operation: Operation = { function: 'DC', arguments: args };
     await this.writeToLog(transactionID!, operation);
@@ -257,8 +263,10 @@ export class Database {
     }
     await collectionsBTree.insert(newCollectionName, collectionAddresses);
     await collectionsBTree.remove(oldCollectionName);
-    await this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
+    await this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
     const args: Arguments = [
       { type: 0, value: newCollectionName },
       { type: 0, value: oldCollectionName },
@@ -332,6 +340,8 @@ export class Database {
       }
     }
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const args: Arguments = [
       { type: 0, value: documentID },
       { type: 0, value: collectionName },
@@ -378,6 +388,8 @@ export class Database {
       }
     }
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const docToAdd: [string, Value][] = Array.from(document);
     const args: Arguments = [
       { type: 2, value: docToAdd },
@@ -462,6 +474,8 @@ export class Database {
       await indexBTree.insert(field.name, fieldBTreeRoot);
     }
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const args: Arguments = [
       { type: 0, value: collectionName },
       { type: 0, value: documentID },
@@ -550,6 +564,8 @@ export class Database {
       await indexBTree.remove(fieldName);
     }
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const args: Arguments = [
       { type: 0, value: collectionName },
       { type: 0, value: documentID },
@@ -636,6 +652,8 @@ export class Database {
     await fieldBTree.remove({ value: valueFromDocument, id: documentID });
     await fieldBTree.insert({ value: newValue, id: documentID });
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const args: Arguments = [
       { type: 0, value: collectionName },
       { type: 0, value: documentID },
@@ -738,6 +756,8 @@ export class Database {
       }
     }
 
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     const args: Arguments = [
       { type: 0, value: collectionName },
       { type: 0, value: newFieldName },
@@ -795,10 +815,11 @@ export class Database {
   public async commit(transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
-    const operation = { function: 'commit', arguments: [] as Arguments } as Operation;
-    if (transactionID !== TRANSACTION_ID_RESTORE) await this.writeToLog(transactionID!, operation);
+    if (transactionID !== TRANSACTION_ID_RESTORE) {
+      const operation = { function: 'commit', arguments: [] as Arguments } as Operation;
+      await this.writeToLog(transactionID!, operation);
+    }
     await this.file.commit();
-
     lockRelease(this.methodLock);
     return;
   }
@@ -1421,6 +1442,7 @@ export class Database {
    * @param operation the operation performed
    */
   private checkCollectionAccess(collectionName: string, transactionID?: number): void {
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
     this.checkTransaction(transactionID);
     const names = this.collectionAccess.get(transactionID!);
 
@@ -1464,16 +1486,18 @@ export class Database {
    * Use log to restore database file in consistent state
    */
   private async restore(): Promise<void> {
-    await lockAcquire(this.startTransactionLock);
+    //await lockAcquire(this.startTransactionLock);
     await this.clearLog();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
+      console.log('===', btreeValue);
       const operations: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
       let operation: Operation | undefined = operations.pop();
       while (operation !== undefined) {
         if (operation.function === 'start') break;
         const functionName = functionNameAbbreviations.get(operation.function)!;
+        console.log('=== ===', functionName);
         const functionArgs: ArgumentValue[] = [];
         const logArgs = operation.arguments;
         for (const arg of logArgs) {
@@ -1496,9 +1520,12 @@ export class Database {
       }
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
+    console.log('=== END restore');
     await this.clearLog(false);
+    console.log('=== END restore p2');
     await this.commit(TRANSACTION_ID_RESTORE);
-    lockRelease(this.startTransactionLock);
+    console.log('=== END restore p3');
+    //lockRelease(this.startTransactionLock);
   }
 }
 

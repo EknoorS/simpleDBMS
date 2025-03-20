@@ -416,28 +416,7 @@ describe.sequential('Database: use cases', () => {
     const transactionID3 = await database3.startTransaction(new Set(['name']));
     expect(await database3.getDocument(1, 'name', transactionID3)).toBeUndefined();
   });
-  test('test crash consistency', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    let blockFile = await PageTableFile.open(dbFile);
-    let database = await Database.openFromBlockfile(blockFile);
-    const transactionID = await database.startTransaction(new Set());
-    await database.createEmptyCollection('name', transactionID);
-    await database.createDocument(createDocument(createField('id', 1)), 'name', transactionID);
-    await database.addField('name', 1, { name: 'field', value: 'oldValue' }, transactionID);
-    await database.commit(transactionID);
 
-    const transactionID2 = await database.startTransaction(new Set(['name']));
-    await database.changeFieldValue('name', 1, 'field', 'newValue', transactionID2);
-    dbFile.crash();
-    await expect(database.commit(transactionID2)).rejects.toThrow();
-    await dbFile.open();
-    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
-    database = await Database.openFromBlockfile(blockFile);
-    const transactionID3 = await database.startTransaction(new Set(['name']));
-    expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');
-    expect((await database.getField('name', 1, 'field', transactionID3))?.value).toBe('oldValue');
-  });
   test('delete collection', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -1171,6 +1150,52 @@ describe('Database: edge cases', () => {
     // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
     for (let i = 0; i < 399; i++)
       await database.addField('collection1', 1, { name: i.toString(), value: i }, transactionID);
+  });
+});
+
+describe('Database: crash consistency', () => {
+  test('discard uncommited changes', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
+    await database.createDocument(createDocument(createField('id', 1)), 'name', transactionID);
+    await database.addField('name', 1, { name: 'field', value: 'oldValue' }, transactionID);
+    await database.commit(transactionID);
+
+    const transactionID2 = await database.startTransaction(new Set(['name']));
+    await database.changeFieldValue('name', 1, 'field', 'newValue', transactionID2);
+    dbFile.crash();
+    await expect(database.commit(transactionID2)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+    const transactionID3 = await database.startTransaction(new Set(['name']));
+    expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');
+    expect((await database.getField('name', 1, 'field', transactionID3))?.value).toBe('oldValue');
+  });
+  test('restore: createEmptyCollection', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discareded', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+    console.log('DONE');
+    const restored = await database.startTransaction(new Set(['name']));
+    console.log('DONE p2');
+    // TO DO: check initial state + check changes aren't there anymore
   });
 });
 
