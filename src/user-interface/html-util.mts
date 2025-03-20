@@ -3,8 +3,20 @@
 // @date 2024-2-24
 
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField, fetchStartTransaction, fetchCollectionNames } from './fetchers.mjs';
-import { closePopup, openPopup, populateCollections, populatePopupHeader } from './html-populators.mjs';
+import {
+  fetchChangeField,
+  fetchAddField,
+  fetchStartTransaction,
+  fetchCollectionNames,
+  fetchSearch,
+} from './fetchers.mjs';
+import {
+  closePopup,
+  openPopup,
+  populateCollections,
+  populatePopupHeader,
+  populateDocuments,
+} from './html-populators.mjs';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -96,7 +108,7 @@ export function getSelectedCollectionName(): string {
  */
 export async function getNewFieldValuesFromExistingFieldsAndFetch(
   doc: Array<Field>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -134,7 +146,7 @@ export async function getNewFieldValuesFromExistingFieldsAndFetch(
  */
 export async function getNewFieldValuesFromNewFieldsAndFetch(
   documentId: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -320,6 +332,17 @@ export function signalChangeSaved() {
   titleSpan.textContent = 'Documents Viewer';
 }
 
+export async function searchformFunction(event: SubmitEvent, transactionID: number | undefined) {
+  event.preventDefault(); // Prevents page reload
+  const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
+  if (query) {
+    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(), query, transactionID);
+    if (documentsToPopulateWith) {
+      populateDocuments(documentsToPopulateWith, transactionID);
+    }
+  }
+}
+
 /**
  * Start a transaction and save the ID
  */
@@ -332,7 +355,7 @@ export async function startTransaction(collectionNames: Set<string>): Promise<vo
  * Store the transaction ID in session storage
  * @param transactionID
  */
-export function storeTransactionID(transactionID?: number | void): void {
+export function storeTransactionID(transactionID: number | undefined | void): void {
   if (typeof transactionID === 'number') {
     sessionStorage.setItem('transactionID', transactionID.toString());
   } else sessionStorage.setItem('transactionID', 'undefined');

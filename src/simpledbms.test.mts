@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2025-3-13
+// @date 2025-3-18
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
@@ -879,11 +879,11 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     document.set('x'.repeat(MAXIMUM_LENGTH_FIELD_NAME), 1);
-    await expect(database.createDocument(document, '')).rejects.toThrow();
+    await expect(database.createDocument(document, '', transactionID)).rejects.toThrow();
     await expect(
       database.createDocument(document, 'x'.repeat(MAXIMUM_LENGTH_COLLECTION_NAME + 1), transactionID),
     ).rejects.toThrow();
-    await expect(database.createDocument(document, 'nonExistingName')).rejects.toThrow();
+    await expect(database.createDocument(document, 'nonExistingName', transactionID)).rejects.toThrow();
   });
   test('delete collection with non existing collection name', async () => {
     await expect(database.deleteCollection('nonExistingName', transactionID)).rejects.toThrow();
@@ -1134,7 +1134,7 @@ describe('Database: edge cases', () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
     // the amount here is determined by brute force testing
-    for (let i = 0; i < 700; i++) document.set(i.toString(), i);
+    for (let i = 0; i < 699; i++) document.set(i.toString(), i);
     await database.createDocument(document, 'collection1', transactionID);
     await expect(
       database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27), transactionID),
@@ -1150,6 +1150,24 @@ describe('Database: edge cases', () => {
     // the amount here is determined by brute force testing, as you can see: adding fields one by one is less memory efficient than creating a big document from the beginning
     for (let i = 0; i < 399; i++)
       await database.addField('collection1', 1, { name: i.toString(), value: i }, transactionID);
+  });
+});
+describe('Vector Database', () => {
+  test('Finds the right document', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!collection1', transactionID);
+    for (let j = 0; j < 20; j++) {
+      const document = new Map<string, Value>();
+      document.set('id', j.toString());
+      await database.createDocument(document, '!collection1', transactionID);
+    }
+    const document = new Map<string, Value>();
+    document.set('id', 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ');
+    await database.createDocument(document, '!collection1', transactionID);
+
+    expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
   });
 });
 

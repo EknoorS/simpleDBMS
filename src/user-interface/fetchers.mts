@@ -31,6 +31,7 @@ import type {
   deleteDocumentRequest,
   renameCollectionRequest,
   renameCollectionResponse,
+  searchRequest,
   createCollectionRequest,
   startTransactionResponse,
   startTransactionRequest,
@@ -99,7 +100,7 @@ export async function fetchCollectionAccess(transactionID: number): Promise<stri
  */
 export async function fetchDocumentsFromCollection(
   colName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Array<Field>> | void> {
   const result = await fetchToType<collectionResponse>(`/api/collection/${transactionID}/${colName}`);
   if (result) {
@@ -121,7 +122,7 @@ export async function fetchDocumentsFromCollection(
  */
 export async function fetchCollectionNamesAfterAddingCollection(
   colName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<string> | void> {
   const result = await fetchToType<newCollectionResponse>(`/api/new-collection/${transactionID}/${colName}`);
 
@@ -144,7 +145,7 @@ export async function fetchCollectionNamesAfterAddingCollection(
  */
 export async function fetchCollectionAccessAfterAddingCollection(
   colName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<string> | void> {
   const result = await fetchToType<newCollectionResponse>(`/api/new-collection/${transactionID}/${colName}`);
 
@@ -163,7 +164,7 @@ export async function fetchCollectionAccessAfterAddingCollection(
  * @param collectionName the name of the collection which
  * we want to delete
  */
-export async function fetchDeleteCollection(collectionName: string, transactionID?: number): Promise<void> {
+export async function fetchDeleteCollection(collectionName: string, transactionID: number | undefined): Promise<void> {
   const result = await fetchToType<deleteCollectionResponse>(
     `api/delete-collection/${transactionID}/${collectionName}`,
     {
@@ -186,7 +187,7 @@ export async function fetchDeleteCollection(collectionName: string, transactionI
 export async function fetchAddDocument(
   document: Field[],
   collectionName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Field> | void> {
   const body = { fields: document } as createCollectionRequest;
   const result = await fetchToType<insertResponse>(`api/insert/${transactionID}/${collectionName}`, {
@@ -214,7 +215,7 @@ export async function fetchAddDocument(
 export async function fetchDeleteDocument(
   documentId: Value,
   collectionName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<void> {
   const body = {
     documentId: documentId,
@@ -245,7 +246,7 @@ export async function fetchAddField(
   collectionName: string,
   fieldName: string,
   fieldValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<void> {
   const body = {
     documentId: documentId,
@@ -278,7 +279,7 @@ export async function fetchChangeField(
   collectionName: string,
   fieldName: string,
   fieldValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<void> {
   const body = {
     documentId: documentId,
@@ -308,7 +309,7 @@ export async function fetchDeleteField(
   documentId: Value,
   collectionName: string,
   fieldName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<void> {
   const body = {
     collectionName: collectionName,
@@ -332,7 +333,7 @@ export async function fetchDeleteField(
  * If a crash occurs before a commit, all uncommited
  * changes are lost.
  */
-export async function fetchCommit(transactionID?: number): Promise<void> {
+export async function fetchCommit(transactionID: number | undefined): Promise<void> {
   const result = await fetchToType<commitResponse>(`api/commit/${transactionID}`);
   if (result) {
     if (!result.succesful) {
@@ -358,7 +359,7 @@ export async function fetchStartIterator(
   startValue: Value,
   fieldName: string,
   sortOrder: boolean,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Field> | void> {
   const body: traverseRequest = {
     collectionName: colName,
@@ -387,7 +388,7 @@ export async function fetchStartIterator(
  * @returns the next document, or a string which says that there are
  * no new documents, or void if the response did not go through.
  */
-export async function fetchNextIterator(transactionID?: number): Promise<Array<Field> | void> {
+export async function fetchNextIterator(transactionID: number | undefined): Promise<Array<Field> | void> {
   const result = await fetchToType<traverseNextResponse>(`api/traverse/next/${transactionID}`);
   if (result) {
     if (!result.succesful) {
@@ -413,7 +414,7 @@ export async function fetchSort(
   colName: string,
   fieldName: string,
   sortOrder: boolean,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Array<Field>> | void> {
   const body: sortRequest = {
     collectionName: colName,
@@ -449,7 +450,7 @@ export async function fetchFilter(
   fieldName: string,
   startValue: Value,
   endValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Array<Field>> | void> {
   const body: filterRequest = {
     collectionName: colName,
@@ -486,7 +487,7 @@ export async function fetchJoin(
   colName2: string,
   fieldName1: string,
   fieldName2: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Array<Field>> | void> {
   const body: joinRequest = {
     collectionName1: colName1,
@@ -523,7 +524,7 @@ export async function fetchGroup(
   groupFieldName: string,
   operatorFieldName: string,
   operator: Operator,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Array<Field>> | void> {
   const body: groupRequest = {
     colName1: colName1,
@@ -548,9 +549,9 @@ export async function fetchGroup(
 export async function fetchRenameCollection(
   oldColName: string,
   newColName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<string | void> {
-  const body = { oldName: oldColName, newName: newColName, transactionID: transactionID } as renameCollectionRequest;
+  const body = { oldName: oldColName, newName: newColName } as renameCollectionRequest;
   const result = await fetchToType<renameCollectionResponse>(`/api/rename/collection/${transactionID}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -572,6 +573,26 @@ export async function fetchRenameCollection(
 export async function fetchStartTransaction(collectionNames: Set<string>): Promise<number | void> {
   const body = { collectionNames: Array.from(collectionNames) } as startTransactionRequest;
   const result = await fetchToType<startTransactionResponse>('/api/start-transaction', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+export async function fetchSearch(
+  currentCollection: string,
+  query: string,
+  transactionID: number | undefined,
+): Promise<Array<Array<Field>> | void> {
+  const body = { collectionName: currentCollection, query: query } as searchRequest;
+  const result = await fetchToType<serverResponse>(`/api/search/${transactionID}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
