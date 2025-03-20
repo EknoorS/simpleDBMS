@@ -36,7 +36,7 @@ export async function sortNonTraversable(
   collectionName: string,
   fieldName: string,
   sortOrder: boolean,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
@@ -66,7 +66,7 @@ export async function sortTraversable(
   collectionName: string,
   fieldName: string,
   sortOrder: boolean,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
   // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
@@ -105,7 +105,7 @@ export async function filterNonTraversable(
   fieldName: string,
   startValue: Value,
   endValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
@@ -144,7 +144,7 @@ export async function filterTraversable(
   fieldName: string,
   startValue: Value,
   endValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
@@ -185,7 +185,7 @@ export async function joinOnNonTraversables(
   collectionName1: string,
   collectionName2: string,
   fieldNames: Map<string, string>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Collection> {
   const joinedCollection: Collection = {
     name: collectionName1 + ' join ' + collectionName2,
@@ -232,7 +232,7 @@ export async function joinOnTraversables(
   travFieldName1: string,
   travFieldName2: string,
   otherFieldNameMap: Map<string, string>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Collection> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
   const cursor1 = await db.createCursor(
@@ -339,7 +339,7 @@ export async function groupOnTraversable(
   groupFieldName: string,
   operateFieldName: string,
   operation: Operation,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
   const cursor = await db.createCursor(
@@ -438,7 +438,7 @@ export async function groupOnNonTraversable(
   groupFieldName: string,
   operateFieldName: string,
   operation: Operation,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const groupMap: Map<Value, number> = new Map<Value, number>();
   const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
@@ -577,7 +577,7 @@ function documentContainsFieldName(doc: Document, fieldName: string): boolean {
 export async function getCollectionFieldNames(
   db: Database,
   collectionName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Set<string>> {
   const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const fieldNames = new Set<string>();
@@ -597,7 +597,7 @@ export async function getJoinFieldNames(
   targetCollectionName: string,
   sourceCollectionName: string,
   fieldNames: Map<string, string>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Set<string>> {
   const targetFieldNames = await getCollectionFieldNames(db, targetCollectionName, transactionID);
   const sourceFieldNames = await getCollectionFieldNames(db, sourceCollectionName, transactionID);

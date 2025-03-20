@@ -20,6 +20,7 @@ import {
   activateCollection,
   getFieldNamesFromDocuments,
   retrieveTransactionID,
+  searchformFunction,
   showTransactionPopup,
   storeTransactionID,
   waitForTransactionID,
@@ -45,7 +46,7 @@ async function main() {
       storeTransactionID(undefined);
       signalChangeSaved();
 
-      updateView([[]]);
+      updateView([[]], undefined);
       populateHeaderWithFields([]);
       const documentList = document.getElementById('document-list') as HTMLDivElement;
       documentList.innerHTML = '';
@@ -150,6 +151,14 @@ async function main() {
       }
       await handleGroupClick(retrieveTransactionID());
     })();
+  });
+
+  const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
+    'search-form': (event) => searchformFunction(event, retrieveTransactionID()),
+  };
+  Object.entries(buttonSubmitActions).forEach(([id, action]) => {
+    const button = document.getElementById(id);
+    if (button) button.addEventListener('submit', (event) => void action(event));
   });
 
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;

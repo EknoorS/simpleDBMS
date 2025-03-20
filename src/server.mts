@@ -52,6 +52,12 @@ export type traverseRequest = {
   fieldName: string;
   sortOrder: boolean; // or string, depending on the application
 };
+
+export type searchRequest = {
+  collectionName: string;
+  query: string;
+};
+
 export type sortRequest = {
   collectionName: string;
   fieldName: string;
@@ -743,6 +749,25 @@ export async function startServer(
       const response: errorResponse = { result: undefined, succesful: false, message: 'Cursor not initialised' };
       res.status(400).json(response);
       return;
+    }
+  });
+
+  app.post('/api/search/:transactionID', async (req, res) => {
+    const body = req.body as searchRequest;
+    const collectionName: string = body.collectionName;
+    const query: string = body.query;
+
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    let result: Array<Array<Field>> = [];
+    try {
+      result = (await db.search(collectionName, query, parsedID)).map(documentToArrayFields);
+      res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
     }
   });
 

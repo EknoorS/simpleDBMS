@@ -40,7 +40,7 @@ import type { Field, Value } from '../simpledbms.mjs';
  *
  * @param collections an array of the names of all the collections
  */
-export function populateCollections(collections: Array<string>, transactionID?: number): void {
+export function populateCollections(collections: Array<string>, transactionID: number | undefined): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
@@ -54,7 +54,7 @@ export function populateCollections(collections: Array<string>, transactionID?: 
   });
 }
 
-export function populateCollection(colName: string, transactionID?: number) {
+export function populateCollection(colName: string, transactionID: number | undefined) {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
@@ -116,7 +116,7 @@ export function populateCollection(colName: string, transactionID?: number) {
  *
  * @param colName the name of the collection
  */
-export async function deleteCollection(colName: string, transactionID?: number) {
+export async function deleteCollection(colName: string, transactionID: number | undefined) {
   await fetchDeleteCollection(colName, transactionID);
   if (colName === getActiveCollectionName()) {
     const fieldsBox = document.getElementById('fields') as HTMLDivElement;
@@ -239,7 +239,7 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
  * This function updates the fields section according to the change in
  * fields of one document.
  */
-export async function updateFields(transactionID?: number): Promise<void> {
+export async function updateFields(transactionID: number | undefined): Promise<void> {
   //get the new set of documents
   const collectionName = getActiveCollectionName();
   const documents = await fetchDocumentsFromCollection(collectionName, transactionID);
@@ -320,7 +320,7 @@ export function populateHeaderWithFields(fields: Array<string>) {
  *
  * @param documents this is the array of documents
  *  */
-export function populateDocuments(documents: Array<Array<Field>>, transactionID?: number): void {
+export function populateDocuments(documents: Array<Array<Field>>, transactionID: number | undefined): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   documentList.innerHTML = '';
@@ -349,7 +349,7 @@ export function populateDocument(
   documentList: HTMLDivElement,
   doc: Array<Field>,
   iterating: boolean = false,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): void {
   const div = document.createElement('div');
   div.className = 'document';
@@ -451,7 +451,7 @@ function updateValueSpan(valSpan: Element, newVal: Value): void {
  * @param docDiv the container the document lives in
  * @param newDoc the new document containing the new values
  */
-function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, transactionID?: number): void {
+function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, transactionID: number | undefined): void {
   Array.from(docDiv.getElementsByClassName('field-value')).forEach((span) => {
     let key = span.getAttribute('id');
     if (key && key !== 'field-value-id') {
@@ -475,7 +475,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, tran
  * title, a close button, a text field to input the name of the new
  * collection and a save changes button.
  */
-export function populateAddCollection(transactionID?: number): void {
+export function populateAddCollection(transactionID: number | undefined): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -582,7 +582,7 @@ export function populateEditDocument(
   doc: Array<Field>,
   docDiv: HTMLDivElement,
   iterating: boolean = false,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -666,7 +666,7 @@ export function populateEditDocument(
       updateDocumentFields(docDiv, newDoc, transactionID);
       signalChange();
       if (!iterating) {
-        await updateFields();
+        await updateFields(transactionID);
       }
       closePopup();
     })();
@@ -674,7 +674,7 @@ export function populateEditDocument(
   popupBody.appendChild(applyChangesButton);
 }
 
-export function populateEditCollection(colName: string, li: HTMLElement, transactionID?: number) {
+export function populateEditCollection(colName: string, li: HTMLElement, transactionID: number | undefined) {
   populatePopupHeader('Rename Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -807,7 +807,7 @@ export function populateDocumentButtons(
   buttonsDiv: HTMLDivElement,
   documentList: HTMLDivElement,
   iterating: boolean = false,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): void {
   buttonsDiv.innerHTML = '';
   const editDoc = document.createElement('button');
@@ -843,7 +843,7 @@ export function populateDocumentButtons(
  * a document. The popup after consists of a title, a close button
  * a field text input to give the value for id and a save changes button.
  */
-export function populateAddDocument(transactionID?: number): void {
+export function populateAddDocument(transactionID: number | undefined): void {
   populatePopupHeader('Add Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -937,7 +937,11 @@ export function populateAddDocument(transactionID?: number): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[], transactionID?: number): void {
+export function handleCollectionClick(
+  documents: Array<Array<Field>>,
+  fields: string[],
+  transactionID: number | undefined,
+): void {
   populateFields(fields);
   updateView(documents, transactionID);
 }
@@ -947,7 +951,7 @@ export function handleCollectionClick(documents: Array<Array<Field>>, fields: st
  * request. It fetches the starting document and sets the document table
  * up so that the user can press next (for the rest of the iteration).
  */
-export async function handleIterateClick(transactionID?: number) {
+export async function handleIterateClick(transactionID: number | undefined) {
   //make request to server
   const colName = getActiveCollectionName();
   const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLInputElement;
@@ -1005,7 +1009,7 @@ export async function handleIterateClick(transactionID?: number) {
  * This function populates the document table with the right sorted
  * list based on user inputs from the sidebar sort menu.
  */
-export async function handleSortClick(transactionID?: number) {
+export async function handleSortClick(transactionID: number | undefined) {
   const colName = getActiveCollectionName();
   const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLInputElement;
   const fieldName = fieldsSelectorSort.value;
@@ -1031,7 +1035,7 @@ export async function handleSortClick(transactionID?: number) {
  * This function populates the document table with the right filtered
  * list based on user inputs from the sidebar filter menu.
  */
-export async function handleFilterClick(transactionID?: number) {
+export async function handleFilterClick(transactionID: number | undefined) {
   const colName = getActiveCollectionName();
   const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLInputElement;
   const fieldName = fieldsSelectorFilter.value;
@@ -1062,7 +1066,7 @@ export async function handleCollectionSelectorChange(
   idColSel: string,
   idFieldSel: string,
   fields: Array<string> | undefined = undefined,
-  transactionID?: number,
+  transactionID: number | undefined,
 ) {
   if (fields) {
     const fieldSelector = document.getElementById(idFieldSel) as HTMLSelectElement;
@@ -1097,7 +1101,7 @@ export async function handleCollectionSelectorChange(
  * This function populates the document table with the right joined
  * documents based on user inputs from the sidebar join menu.
  */
-export async function handleJoinClick(transactionID?: number) {
+export async function handleJoinClick(transactionID: number | undefined) {
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
   const colName1 = collectionSelector1.value;
@@ -1116,7 +1120,7 @@ export async function handleJoinClick(transactionID?: number) {
   }
 }
 
-export async function handleGroupClick(transactionID?: number) {
+export async function handleGroupClick(transactionID: number | undefined) {
   const collectionSelector = document.getElementById('group-collection-selector') as HTMLSelectElement;
   const colName = collectionSelector.value;
   const fieldSelector1 = document.getElementById('field-selector-group-1') as HTMLInputElement;
@@ -1146,7 +1150,7 @@ export async function handleGroupClick(transactionID?: number) {
  *
  * @param currentCollectionDocs the documents of the current collection
  *  */
-export function updateView(currentCollectionDocs: Array<Array<Field>>, transactionID?: number): void {
+export function updateView(currentCollectionDocs: Array<Array<Field>>, transactionID: number | undefined): void {
   populateHeader();
   populateDocuments(currentCollectionDocs, transactionID);
 }

@@ -27,6 +27,7 @@ import {
   type projectRequest,
   type renameCollectionRequest,
   type renameCollectionResponse,
+  type searchRequest,
   type serverResponse,
   type sortRequest,
   type startTransactionRequest,
@@ -1049,6 +1050,37 @@ describe.sequential('API Endpoints', () => {
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
     expect(serverResponse.result![0][1].value).toBe(9);
+  });
+
+  it('search cities', async () => {
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/!Cities`);
+    expect(response.status).toBe(201);
+    response = await fetch(`${baseUrl}/api/insert/${transactionID}/!Cities`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: cityDoc1 }),
+    });
+    expect(response.status).toBe(200);
+    response = await fetch(`${baseUrl}/api/insert/${transactionID}/!Cities`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: cityDoc2 }),
+    });
+    expect(response.status).toBe(200);
+    const requestBody: searchRequest = {
+      collectionName: '!Cities',
+      query: 'mayor',
+    };
+    response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.status).toBe(200);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesful);
+    expect(serverResponse.result?.length).toBe(2); // Finds both cities
   });
 });
 
