@@ -6,7 +6,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 //import { createUser } from '../servermodules/login.mjs';
-import { Database, RECOVERABLE_ERROR_KEYWORD, type Field } from '../simpledbms.mjs';
+import { Database, type Field } from '../simpledbms.mjs';
 import {
   createUser,
   decompressUserFlags,
@@ -14,7 +14,6 @@ import {
   validLogin,
   type userAuth,
 } from '../servermodules/login.mjs';
-import { endSession } from '../user-interface/html-util.mjs';
 
 type cookie = { token: string };
 export type tokenPayload = { username: string; userAuth: string };
@@ -90,8 +89,7 @@ export function createAuthRoutes(db: Database) {
 export function getAuthsFromCookie(req: Request): userAuth | undefined {
   const token = (req.cookies as cookie).token;
   if (!token) {
-    endSession();
-    throw new Error('Session token invalid' + RECOVERABLE_ERROR_KEYWORD);
+    throw new Error('Session token invalid');
   }
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;

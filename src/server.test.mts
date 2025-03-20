@@ -47,6 +47,17 @@ describe.sequential('API Endpoints', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
+
+    const res1 = await fetch(`${baseUrl}/api/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'admin' }),
+    });
+    await fetch(`${baseUrl}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'admin' }),
+    });
   });
   afterAll(async () => {
     close();

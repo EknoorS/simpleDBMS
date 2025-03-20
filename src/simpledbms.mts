@@ -141,7 +141,9 @@ export class Database {
     );
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
-    const collectionMetadata: CollectionMetadata = { permissionFlags: new Array<CollectionPermissionSchema>() };
+    const collectionMetadata: CollectionMetadata = {
+      permissionFlags: new Array<CollectionPermissionSchema>({ valid: true, write: true, read: true }),
+    };
     const collectionAddresses = {
       metadata: collectionMetadata,
       virtualAddress1: documentBTreeRoot,
