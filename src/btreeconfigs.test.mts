@@ -6,18 +6,18 @@ import {
   DocumentBTreeConfig,
   FieldBTreeConfig,
   StringVAConfig,
-  StringDoubleVAConfig,
-  StringMetadataDoubleVAConfig,
+  StringDoubleVALBLConfig,
+  LogBTreeConfig,
 } from './btreeconfigs.mjs';
-import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 import {
   FLAGS_BYTES,
   VIRTUAL_ADDRESS_LENGTH,
-  type DoubleVirtualAddress,
-  type MetadataAndDoubleVirtualAddress,
   type CollectionPermissionSchema,
   type VirtualAddressAndLength,
+  type DoubleVirtualAddressLBL,
 } from './simpledbms.mjs';
+import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 
 describe('FieldBTreeConfig', () => {
   const btreeConfig = new FieldBTreeConfig();
@@ -199,8 +199,8 @@ describe('DocumentBTreeConfig', () => {
   });
 });
 
-describe('StringDoubleVAConfig', () => {
-  const btreeConfig = new StringDoubleVAConfig();
+describe('StringTripleVAConfig', () => {
+  const btreeConfig = new StringDoubleVALBLConfig();
 
   it('should compare keys in reverse lexicographical order', () => {
     expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
@@ -220,46 +220,10 @@ describe('StringDoubleVAConfig', () => {
 
   it('should serialize and deserialize a value (DoubleVirtualAddress) correctly', () => {
     // Mock DoubleVirtualAddress as an object with two numbers
-    const value: DoubleVirtualAddress = {
-      virtualAddress1: 12345678,
-      virtualAddress2: 87654321,
-    };
-    const bytes = btreeConfig.valueToBytes(value) as Buffer;
-    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
-    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
-
-    expect(Buffer.isBuffer(bytes)).toBe(true);
-    expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
-    expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
-    expect(length).toBe(16); // DoubleVirtualAddress is 16 bytes (8 + 8)
-  });
-});
-
-describe('StringMetadataDoubleVAConfig', () => {
-  const btreeConfig = new StringMetadataDoubleVAConfig();
-
-  it('should compare keys in reverse lexicographical order', () => {
-    expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
-    expect(btreeConfig.compareKeys('a', 'b')).toBeLessThan(0);
-    expect(btreeConfig.compareKeys('a', 'a')).toBe(0);
-  });
-
-  it('should serialize and deserialize a key correctly', () => {
-    const key = 'exampleKey';
-    const bytes = btreeConfig.keyToBytes(key);
-    const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
-
-    expect(Buffer.isBuffer(bytes)).toBe(true);
-    expect(deserializedKey).toBe(key);
-    expect(length).toBe(key.length + 1); // +1 for the null byte
-  });
-
-  it('should serialize and deserialize a value (MetadataAndDoubleVirtualAddress) correctly', () => {
     const flag_3bit_1: CollectionPermissionSchema = { valid: true, write: true, read: false };
     const flag_3bit_2: CollectionPermissionSchema = { valid: true, write: false, read: true };
     const flag_3bit_invalid: CollectionPermissionSchema = { valid: false, write: false, read: false };
-
-    const value: MetadataAndDoubleVirtualAddress = {
+    const value: DoubleVirtualAddressLBL = {
       metadata: {
         permissionFlags: new Array<CollectionPermissionSchema>(
           flag_3bit_1,
@@ -274,6 +238,7 @@ describe('StringMetadataDoubleVAConfig', () => {
       },
       virtualAddress1: 12345678,
       virtualAddress2: 87654321,
+      linkedBucketListBytes: Buffer.alloc(LinkedBucketList.lengthInBytes, 0x12),
     };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
@@ -294,6 +259,104 @@ describe('StringMetadataDoubleVAConfig', () => {
     );
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
-    expect(length).toBe(16 + FLAGS_BYTES);
+    expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
+    expect(length).toBe(16 + LinkedBucketList.lengthInBytes + FLAGS_BYTES); // DoubleVirtualAddress is 16 bytes (8 + 8)
   });
 });
+describe('LogBTreeConfig', () => {
+  const btreeConfig = new LogBTreeConfig();
+  it('should compare keys correctly', () => {
+    expect(btreeConfig.compareKeys(1, 2)).toBeLessThan(0);
+    expect(btreeConfig.compareKeys(2, 1)).toBeGreaterThan(0);
+    expect(btreeConfig.compareKeys(2, 2)).toBe(0);
+  });
+
+  it('should serialize and deserialize a key correctly', () => {
+    const key = 1;
+    const bytes = btreeConfig.keyToBytes(key);
+    const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
+
+    expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedKey).toBe(key);
+    expect(length).toBe(8);
+  });
+
+  it('should serialize and deserialize a value correctly', () => {
+    const pointer: VirtualAddressAndLength = { virtualAddress: 12345678, length: 20, maxLength: BLOCK_SIZE };
+    const name1 = 'collection1';
+    const name2 = '2';
+    const name3 = 'Collection';
+    const collections: string[] = [name1, name2, name3];
+    const value = { pointer: pointer, collections: collections };
+    const bytes = btreeConfig.valueToBytes(value) as Buffer;
+    const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+    const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
+
+    expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedValue).toStrictEqual(value);
+    expect(length).toBe(bytes.length);
+  });
+});
+
+// describe('StringMetadataDoubleVAConfig', () => {
+//   const btreeConfig = new StringMetadataDoubleVAConfig();
+
+//   it('should compare keys in reverse lexicographical order', () => {
+//     expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
+//     expect(btreeConfig.compareKeys('a', 'b')).toBeLessThan(0);
+//     expect(btreeConfig.compareKeys('a', 'a')).toBe(0);
+//   });
+
+//   it('should serialize and deserialize a key correctly', () => {
+//     const key = 'exampleKey';
+//     const bytes = btreeConfig.keyToBytes(key);
+//     const [deserializedKey, length] = btreeConfig.bytesToKey(bytes);
+
+//     expect(Buffer.isBuffer(bytes)).toBe(true);
+//     expect(deserializedKey).toBe(key);
+//     expect(length).toBe(key.length + 1); // +1 for the null byte
+//   });
+
+//   it('should serialize and deserialize a value (MetadataAndDoubleVirtualAddress) correctly', () => {
+//     const flag_3bit_1: CollectionPermissionSchema = { valid: true, write: true, read: false };
+//     const flag_3bit_2: CollectionPermissionSchema = { valid: true, write: false, read: true };
+//     const flag_3bit_invalid: CollectionPermissionSchema = { valid: false, write: false, read: false };
+
+//     const value: MetadataAndDoubleVirtualAddress = {
+//       metadata: {
+//         permissionFlags: new Array<CollectionPermissionSchema>(
+//           flag_3bit_1,
+//           flag_3bit_2,
+//           flag_3bit_invalid,
+//           flag_3bit_1,
+//           flag_3bit_2,
+//           flag_3bit_invalid,
+//           flag_3bit_1,
+//           flag_3bit_2,
+//         ), // 8 flag maximum set in MAX_FLAGS
+//       },
+//       virtualAddress1: 12345678,
+//       virtualAddress2: 87654321,
+//     };
+//     const bytes = btreeConfig.valueToBytes(value) as Buffer;
+//     const longBuffer = Buffer.concat([bytes, Buffer.from('test')]);
+//     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
+
+//     expect(Buffer.isBuffer(bytes)).toBe(true);
+//     expect(deserializedValue.metadata.permissionFlags).toEqual(
+//       new Array<CollectionPermissionSchema>(
+//         flag_3bit_1,
+//         flag_3bit_2,
+//         flag_3bit_invalid,
+//         flag_3bit_1,
+//         flag_3bit_2,
+//         flag_3bit_invalid,
+//         flag_3bit_1,
+//         flag_3bit_2,
+//       ),
+//     );
+//     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
+//     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
+//     expect(length).toBe(16 + FLAGS_BYTES);
+//   });
+// });

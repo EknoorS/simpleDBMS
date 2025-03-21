@@ -1,11 +1,10 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-14
+// @author Arnaud Vauterin, Ward Van Nuffelen
+// @date 2024-3-13
 
 import {
   fetchDocumentsFromCollection,
   fetchDeleteCollection,
-  fetchCollectionNamesAfterAddingCollection,
   fetchDeleteField,
   fetchDeleteDocument,
   fetchAddDocument,
@@ -16,6 +15,7 @@ import {
   fetchJoin,
   fetchGroup,
   fetchRenameCollection,
+  fetchCollectionAccessAfterAddingCollection,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -40,7 +40,7 @@ import type { Field, Value } from '../simpledbms.mjs';
  *
  * @param collections an array of the names of all the collections
  */
-export async function populateCollections(collections: Array<string>): Promise<void> {
+export function populateCollections(collections: Array<string>, transactionID: number | undefined): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
@@ -50,17 +50,11 @@ export async function populateCollections(collections: Array<string>): Promise<v
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   collectionSelector3.innerHTML = '';
   collections.forEach((colName) => {
-    populateCollection(colName);
+    populateCollection(colName, transactionID);
   });
-  if (collections.length !== 0) {
-    await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
-    await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
-    await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
-    await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
-  }
 }
 
-export function populateCollection(colName: string) {
+export function populateCollection(colName: string, transactionID: number | undefined) {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
@@ -85,14 +79,14 @@ export function populateCollection(colName: string) {
   renameDoc.classList.add('small-button');
   renameDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
   renameDoc.addEventListener('mousedown', () => {
-    populateEditCollection(colName, li);
+    populateEditCollection(colName, li, transactionID);
   });
   const deleteDoc = document.createElement('button');
   deleteDoc.classList.add('small-button');
   deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
   deleteDoc.addEventListener('mousedown', () => {
     void (async () => {
-      await deleteCollection(colName);
+      await deleteCollection(colName, transactionID);
       signalChange();
       colHTMLEl.removeChild(li);
     })();
@@ -122,8 +116,8 @@ export function populateCollection(colName: string) {
  *
  * @param colName the name of the collection
  */
-export async function deleteCollection(colName: string) {
-  await fetchDeleteCollection(colName);
+export async function deleteCollection(colName: string, transactionID: number | undefined) {
+  await fetchDeleteCollection(colName, transactionID);
   if (colName === getActiveCollectionName()) {
     const fieldsBox = document.getElementById('fields') as HTMLDivElement;
     fieldsBox.innerHTML = '';
@@ -245,10 +239,10 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
  * This function updates the fields section according to the change in
  * fields of one document.
  */
-export async function updateFields(): Promise<void> {
+export async function updateFields(transactionID: number | undefined): Promise<void> {
   //get the new set of documents
   const collectionName = getActiveCollectionName();
-  const documents = await fetchDocumentsFromCollection(collectionName);
+  const documents = await fetchDocumentsFromCollection(collectionName, transactionID);
   if (documents) {
     const newFields = getFieldNamesFromDocuments(documents);
     const newFieldsSet = new Set<string>();
@@ -263,19 +257,39 @@ export async function updateFields(): Promise<void> {
 
     const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
     if (collectionSelector1.value === collectionName)
-      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1', newFields);
+      await handleCollectionSelectorChange(
+        'join-collection-selector-1',
+        'field-selector-join-1',
+        newFields,
+        transactionID,
+      );
     const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
     if (collectionSelector2.value === collectionName)
-      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2', newFields);
+      await handleCollectionSelectorChange(
+        'join-collection-selector-2',
+        'field-selector-join-2',
+        newFields,
+        transactionID,
+      );
     const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
     if (collectionSelector3.value === collectionName) {
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1', newFields);
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2', newFields);
+      await handleCollectionSelectorChange(
+        'group-collection-selector',
+        'field-selector-group-1',
+        newFields,
+        transactionID,
+      );
+      await handleCollectionSelectorChange(
+        'group-collection-selector',
+        'field-selector-group-2',
+        newFields,
+        transactionID,
+      );
     }
     populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
     populateHeader();
-    populateDocuments(documents);
+    populateDocuments(documents, transactionID);
   }
 }
 
@@ -306,19 +320,19 @@ export function populateHeaderWithFields(fields: Array<string>) {
  *
  * @param documents this is the array of documents
  *  */
-export function populateDocuments(documents: Array<Array<Field>>): void {
+export function populateDocuments(documents: Array<Array<Field>>, transactionID: number | undefined): void {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   documentList.innerHTML = '';
   addDocumentDiv.innerHTML = '';
   documents.forEach((doc) => {
-    populateDocument(documentList, doc);
+    populateDocument(documentList, doc, false, transactionID);
   });
   const addDoc = document.createElement('button');
   addDoc.textContent = 'Add document...';
   addDoc.addEventListener('mousedown', () => {
     openPopup();
-    populateAddDocument();
+    populateAddDocument(transactionID);
   });
   addDocumentDiv.appendChild(addDoc);
 }
@@ -331,7 +345,12 @@ export function populateDocuments(documents: Array<Array<Field>>): void {
  * @param documentList a list for all documents
  * @param doc the document
  */
-export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>, iterating: boolean = false): void {
+export function populateDocument(
+  documentList: HTMLDivElement,
+  doc: Array<Field>,
+  iterating: boolean = false,
+  transactionID: number | undefined,
+): void {
   const div = document.createElement('div');
   div.className = 'document';
   getVisibleFields().forEach((fieldName) => {
@@ -355,7 +374,7 @@ export function populateDocument(documentList: HTMLDivElement, doc: Array<Field>
     }
   });
   const buttonsDiv = document.createElement('div');
-  populateDocumentButtons(doc, div, buttonsDiv, documentList, iterating);
+  populateDocumentButtons(doc, div, buttonsDiv, documentList, iterating, transactionID);
   documentList.appendChild(div);
 }
 
@@ -387,7 +406,7 @@ export function populateDocumentsWithAllFields(
           const span = document.createElement('span');
           span.classList.add('field-value');
           span.id = 'field-value-' + fieldName;
-          updateValueSpan(div.children[div.children.length - 1], field.value);
+          updateValueSpan(span, field.value);
           div.appendChild(span);
           documentHasField = true;
         }
@@ -410,7 +429,7 @@ export function populateDocumentsWithAllFields(
  * @param newVal the new Value
  */
 function updateValueSpan(valSpan: Element, newVal: Value): void {
-  while (valSpan.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
+  while (valSpan?.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
   if (typeof newVal === 'string' && newVal[0] === '!') {
     const img = document.createElement('img');
     img.classList.add('field-image');
@@ -432,7 +451,7 @@ function updateValueSpan(valSpan: Element, newVal: Value): void {
  * @param docDiv the container the document lives in
  * @param newDoc the new document containing the new values
  */
-function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): void {
+function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, transactionID: number | undefined): void {
   Array.from(docDiv.getElementsByClassName('field-value')).forEach((span) => {
     let key = span.getAttribute('id');
     if (key && key !== 'field-value-id') {
@@ -447,7 +466,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
   });
   const buttonsDiv = docDiv.getElementsByTagName('div')[0];
   const documentList = document.getElementById('document-list') as HTMLDivElement;
-  populateDocumentButtons(newDoc, docDiv, buttonsDiv, documentList);
+  populateDocumentButtons(newDoc, docDiv, buttonsDiv, documentList, false, transactionID);
 }
 
 /**
@@ -456,7 +475,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>): voi
  * title, a close button, a text field to input the name of the new
  * collection and a save changes button.
  */
-export function populateAddCollection(): void {
+export function populateAddCollection(transactionID: number | undefined): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -479,11 +498,11 @@ export function populateAddCollection(): void {
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
       const colName = nameInput.value;
-      const collectionNames = await fetchCollectionNamesAfterAddingCollection(colName);
+      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID);
       if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
-        await populateCollections(collectionNames);
+        populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
         activateCollection(oldActiveColName);
         signalChange();
@@ -559,7 +578,12 @@ function modifyDeleteFieldButtonForFileUpload(btn: HTMLElement, valIn: HTMLInput
  * @param doc the document to be changed
  * @param docDiv the container in which the document is represented
  */
-export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, iterating: boolean = false): void {
+export function populateEditDocument(
+  doc: Array<Field>,
+  docDiv: HTMLDivElement,
+  iterating: boolean = false,
+  transactionID: number | undefined,
+): void {
   populatePopupHeader('Edit Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -633,16 +657,16 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
       deletedFields.forEach((fieldName) => {
         void (async () => {
           const collectionName = getActiveCollectionName();
-          await fetchDeleteField(documentId, collectionName, fieldName);
+          await fetchDeleteField(documentId, collectionName, fieldName, transactionID);
         })();
       });
-      const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc);
-      const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId);
+      const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc, transactionID);
+      const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId, transactionID);
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
-      updateDocumentFields(docDiv, newDoc);
+      updateDocumentFields(docDiv, newDoc, transactionID);
       signalChange();
       if (!iterating) {
-        await updateFields();
+        await updateFields(transactionID);
       }
       closePopup();
     })();
@@ -650,7 +674,7 @@ export function populateEditDocument(doc: Array<Field>, docDiv: HTMLDivElement, 
   popupBody.appendChild(applyChangesButton);
 }
 
-export function populateEditCollection(colName: string, li: HTMLElement) {
+export function populateEditCollection(colName: string, li: HTMLElement, transactionID: number | undefined) {
   populatePopupHeader('Rename Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -676,12 +700,12 @@ export function populateEditCollection(colName: string, li: HTMLElement) {
       if (newColName === '') {
         return;
       }
-      const newColNameOrVoid = await fetchRenameCollection(colName, newColName);
+      const newColNameOrVoid = await fetchRenameCollection(colName, newColName, transactionID);
       if (newColNameOrVoid) {
         const oldSelectedColName = getSelectedCollectionName();
         const colHTMLEl = document.getElementById('collections') as HTMLUListElement;
         colHTMLEl.removeChild(li);
-        populateCollection(newColNameOrVoid);
+        populateCollection(newColNameOrVoid, transactionID);
         if (oldSelectedColName === colName) {
           selectCollection(newColNameOrVoid);
         }
@@ -783,6 +807,7 @@ export function populateDocumentButtons(
   buttonsDiv: HTMLDivElement,
   documentList: HTMLDivElement,
   iterating: boolean = false,
+  transactionID: number | undefined,
 ): void {
   buttonsDiv.innerHTML = '';
   const editDoc = document.createElement('button');
@@ -790,7 +815,7 @@ export function populateDocumentButtons(
   editDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
   editDoc.addEventListener('mousedown', () => {
     openPopup();
-    populateEditDocument(doc, docDiv, iterating);
+    populateEditDocument(doc, docDiv, iterating, transactionID);
   });
   buttonsDiv.appendChild(editDoc);
   buttonsDiv.classList.add('document-button-container');
@@ -802,9 +827,9 @@ export function populateDocumentButtons(
     void (async () => {
       documentList.removeChild(docDiv);
       signalChange();
-      await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName());
+      await fetchDeleteDocument(getIdValueOfDocument(doc), getActiveCollectionName(), transactionID);
       if (!iterating) {
-        await updateFields();
+        await updateFields(transactionID);
       }
     })();
   });
@@ -818,7 +843,7 @@ export function populateDocumentButtons(
  * a document. The popup after consists of a title, a close button
  * a field text input to give the value for id and a save changes button.
  */
-export function populateAddDocument(): void {
+export function populateAddDocument(transactionID: number | undefined): void {
   populatePopupHeader('Add Document');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -884,11 +909,11 @@ export function populateAddDocument(): void {
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
       doc.push({ name: 'id', value: documentId });
-      const docOrVoid = await fetchAddDocument(doc, collectionName);
+      const docOrVoid = await fetchAddDocument(doc, collectionName, transactionID);
       if (docOrVoid) {
         const documentList = document.getElementById('document-list') as HTMLDivElement;
-        populateDocument(documentList, docOrVoid);
-        await updateFields();
+        populateDocument(documentList, docOrVoid, false, transactionID);
+        await updateFields(transactionID);
         signalChange();
         closePopup();
       }
@@ -912,9 +937,13 @@ export function populateAddDocument(): void {
  * @param documents these are the documents of that collection
  * @param fields these are the fields that the user want to see
  *  */
-export function handleCollectionClick(documents: Array<Array<Field>>, fields: string[]): void {
+export function handleCollectionClick(
+  documents: Array<Array<Field>>,
+  fields: string[],
+  transactionID: number | undefined,
+): void {
   populateFields(fields);
-  updateView(documents);
+  updateView(documents, transactionID);
 }
 
 /**
@@ -922,7 +951,7 @@ export function handleCollectionClick(documents: Array<Array<Field>>, fields: st
  * request. It fetches the starting document and sets the document table
  * up so that the user can press next (for the rest of the iteration).
  */
-export async function handleIterateClick() {
+export async function handleIterateClick(transactionID: number | undefined) {
   //make request to server
   const colName = getActiveCollectionName();
   const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLInputElement;
@@ -937,7 +966,7 @@ export async function handleIterateClick() {
   }
   const startValueInputBox = document.getElementById('iterate-start-value-input-box') as HTMLInputElement;
   const startValue = stringToValue(startValueInputBox.value);
-  const doc = await fetchStartIterator(colName, startValue, fieldName, sortOrder);
+  const doc = await fetchStartIterator(colName, startValue, fieldName, sortOrder, transactionID);
   if (doc) {
     //first clear table
     const fields = getFieldNamesFromDocuments([doc]);
@@ -946,7 +975,7 @@ export async function handleIterateClick() {
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
     populateFields(fields);
-    populateDocument(documentList, doc, true);
+    populateDocument(documentList, doc, true, transactionID);
     populateHeader();
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
     fieldsDiv.innerHTML = '';
@@ -956,12 +985,12 @@ export async function handleIterateClick() {
     nextButton.textContent = 'Next';
     nextButton.addEventListener('mousedown', () => {
       void (async () => {
-        const doc = await fetchNextIterator();
+        const doc = await fetchNextIterator(transactionID);
         if (doc) {
           const fields = getFieldNamesFromDocuments([doc]);
           populateFields(fields);
           documentList.innerHTML = '';
-          populateDocument(documentList, doc, true);
+          populateDocument(documentList, doc, true, transactionID);
           const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
           fieldsDiv.innerHTML = '';
         } else {
@@ -980,7 +1009,7 @@ export async function handleIterateClick() {
  * This function populates the document table with the right sorted
  * list based on user inputs from the sidebar sort menu.
  */
-export async function handleSortClick() {
+export async function handleSortClick(transactionID: number | undefined) {
   const colName = getActiveCollectionName();
   const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLInputElement;
   const fieldName = fieldsSelectorSort.value;
@@ -993,11 +1022,11 @@ export async function handleSortClick() {
   } else {
     sortOrder = false;
   }
-  const docs = await fetchSort(colName, fieldName, sortOrder);
+  const docs = await fetchSort(colName, fieldName, sortOrder, transactionID);
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
-    populateDocuments(docs);
+    populateDocuments(docs, transactionID);
     populateHeader();
   }
 }
@@ -1006,7 +1035,7 @@ export async function handleSortClick() {
  * This function populates the document table with the right filtered
  * list based on user inputs from the sidebar filter menu.
  */
-export async function handleFilterClick() {
+export async function handleFilterClick(transactionID: number | undefined) {
   const colName = getActiveCollectionName();
   const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLInputElement;
   const fieldName = fieldsSelectorFilter.value;
@@ -1015,11 +1044,11 @@ export async function handleFilterClick() {
   const startValue = stringToValue(startValueInputBox.value);
   const endValueInputBox = document.getElementById('filter-end-value-input-box') as HTMLInputElement;
   const endValue = stringToValue(endValueInputBox.value);
-  const docs = await fetchFilter(colName, fieldName, startValue, endValue);
+  const docs = await fetchFilter(colName, fieldName, startValue, endValue, transactionID);
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
-    populateDocuments(docs);
+    populateDocuments(docs, transactionID);
     populateHeader();
   }
 }
@@ -1037,6 +1066,7 @@ export async function handleCollectionSelectorChange(
   idColSel: string,
   idFieldSel: string,
   fields: Array<string> | undefined = undefined,
+  transactionID: number | undefined,
 ) {
   if (fields) {
     const fieldSelector = document.getElementById(idFieldSel) as HTMLSelectElement;
@@ -1051,7 +1081,7 @@ export async function handleCollectionSelectorChange(
   } else {
     const collectionSelector = document.getElementById(idColSel) as HTMLSelectElement;
     const colName = collectionSelector.value;
-    const docs = await fetchDocumentsFromCollection(colName);
+    const docs = await fetchDocumentsFromCollection(colName, transactionID);
     if (docs) {
       const fields = getFieldNamesFromDocuments(docs);
       const fieldSelector = document.getElementById(idFieldSel) as HTMLSelectElement;
@@ -1071,7 +1101,7 @@ export async function handleCollectionSelectorChange(
  * This function populates the document table with the right joined
  * documents based on user inputs from the sidebar join menu.
  */
-export async function handleJoinClick() {
+export async function handleJoinClick(transactionID: number | undefined) {
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
   const colName1 = collectionSelector1.value;
@@ -1080,7 +1110,7 @@ export async function handleJoinClick() {
   const fieldSelector2 = document.getElementById('field-selector-join-2') as HTMLInputElement;
   const fieldName1 = fieldSelector1.value;
   const fieldName2 = fieldSelector2.value;
-  const docs = await fetchJoin(colName1, colName2, fieldName1, fieldName2);
+  const docs = await fetchJoin(colName1, colName2, fieldName1, fieldName2, transactionID);
   if (docs) {
     const documentList = document.getElementById('document-list') as HTMLDivElement;
     documentList.innerHTML = '';
@@ -1090,7 +1120,7 @@ export async function handleJoinClick() {
   }
 }
 
-export async function handleGroupClick() {
+export async function handleGroupClick(transactionID: number | undefined) {
   const collectionSelector = document.getElementById('group-collection-selector') as HTMLSelectElement;
   const colName = collectionSelector.value;
   const fieldSelector1 = document.getElementById('field-selector-group-1') as HTMLInputElement;
@@ -1104,7 +1134,7 @@ export async function handleGroupClick() {
   } else if (!(operator === 'MIN' || operator === 'MAX' || operator === 'SUM' || operator === 'COUNT')) {
     AlertUser('Message', 'Unidentified operator');
   } else {
-    const docs = await fetchGroup(colName, fieldName1, fieldName2, operator);
+    const docs = await fetchGroup(colName, fieldName1, fieldName2, operator, transactionID);
     if (docs) {
       const documentList = document.getElementById('document-list') as HTMLDivElement;
       documentList.innerHTML = '';
@@ -1120,9 +1150,9 @@ export async function handleGroupClick() {
  *
  * @param currentCollectionDocs the documents of the current collection
  *  */
-export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
+export function updateView(currentCollectionDocs: Array<Array<Field>>, transactionID: number | undefined): void {
   populateHeader();
-  populateDocuments(currentCollectionDocs);
+  populateDocuments(currentCollectionDocs, transactionID);
 }
 
 /**
