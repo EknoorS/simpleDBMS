@@ -68,7 +68,8 @@ export async function validLogin(
   password: string,
   transactionID: number | undefined,
 ): Promise<number> {
-  if ((await db.getCollection(USERCOLLECTIONNAME, transactionID)) === undefined) {
+  const userColl = await db.getCollection(USERCOLLECTIONNAME, transactionID);
+  if ( userColl === undefined) {
     return -3;
   }
   const userDoc = await db.getDocument(username, USERCOLLECTIONNAME, transactionID);

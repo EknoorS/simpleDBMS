@@ -12,6 +12,7 @@ import {
   setUserAdmin,
   setUserCollectionFlag,
   USERCOLLECTIONNAME,
+  validLogin,
   type userAuth,
 } from './login.mjs';
 
@@ -36,10 +37,23 @@ describe('create users', () => {
   });
 
   it('valid user gets added', async () => {
-    await createUser(db, 'testuser', 'test123', transactionID);
+    const status = await createUser(db, 'testuser', 'test123', transactionID);
+    expect(status).toBe(0);
     expect(await db.getCollection(USERCOLLECTIONNAME, transactionID)).toBeDefined();
     const userDoc = await db.getDocument('testuser', USERCOLLECTIONNAME, transactionID);
     expect(userDoc).toBeDefined();
+  });
+  it('valid login cases', async () => {
+    expect(await validLogin(db, 'testuser', 'password', transactionID)).toBe(-3);
+    await createUser(db, 'testuser', 'test123', transactionID);
+    expect(await validLogin(db, 'testuser', 'test123', transactionID)).toBe(0);
+    expect(await validLogin(db, 'nonexistinguser', '123', transactionID)).toBe(-1);
+    expect(await validLogin(db, 'testuser', 'wrongpassword', transactionID)).toBe(-2);
+  });
+  it('user already exists', async () => {
+    await createUser(db, 'testuser', 'test123', transactionID);
+    const status = await createUser(db, 'testuser', 'test123', transactionID);
+    expect(status).toBe(-1);
   });
   it('(de)compress auth info', () => {
     const decomp = decompressUserFlags('1010101');
