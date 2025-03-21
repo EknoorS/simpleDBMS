@@ -1592,6 +1592,8 @@ describe('Database: transactions + crash consistency', () => {
 
     const restored = await database.startTransaction(new Set(['discarded']));
     expect(await database.getCollection('discarded', restored)).toBeDefined();
+    await expect(database.startTransaction(new Set(['new']))).rejects.toThrow();
+    await expect(database.createEmptyCollection('new', restored)).resolves.not.toThrow();
   });
 });
 
