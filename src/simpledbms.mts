@@ -301,7 +301,6 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      console.log('reached');
       lockRelease(this.methodLock);
       return;
     }
@@ -1792,14 +1791,12 @@ export class Database {
           ...functionArgs,
         );
         operation = operations.pop();
-        if (functionName === 'renameCollection') console.log('reached');
       }
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
     await this.clearLog(false);
     await this.commit(TRANSACTION_ID_RESTORE);
     lockRelease(this.startTransactionLock);
-    console.log('== restoring done');
   }
 }
 

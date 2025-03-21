@@ -30,7 +30,7 @@ const setupDatabase = async () => {
   return { dbFile, database, transactionID };
 };
 
-describe.skip('Database: minimal requirements', () => {
+describe('Database: minimal requirements', () => {
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
@@ -603,7 +603,7 @@ describe.sequential.skip('Database: use cases', () => {
     //await database.visualizeLog();
   });
 });
-describe.skip('Database: edge cases', () => {
+describe('Database: edge cases', () => {
   let database: Database;
   let transactionID: number | undefined;
 
@@ -1152,7 +1152,7 @@ describe.skip('Database: edge cases', () => {
       await database.addField('collection1', 1, { name: i.toString(), value: i }, transactionID);
   });
 });
-describe.skip('Vector Database', () => {
+describe('Vector Database', () => {
   test('Finds the right document', async () => {
     const setup = await setupDatabase();
     const database = setup.database;
