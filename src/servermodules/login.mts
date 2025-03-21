@@ -31,16 +31,17 @@ export async function createUser(
   db: Database,
   username: string,
   password: string,
+  transactionID: number | undefined,
   authConfig?: userAuth,
 ): Promise<number> {
   const passwordHash = await bcrypt.hash(password, 10);
   let auths: userAuth = DEFAULTAUTHCONFIG;
 
-  if ((await db.getCollection(USERCOLLECTIONNAME)) === undefined) {
-    await db.createEmptyCollection(USERCOLLECTIONNAME);
+  if ((await db.getCollection(USERCOLLECTIONNAME, transactionID)) === undefined) {
+    await db.createEmptyCollection(USERCOLLECTIONNAME, transactionID);
   }
-  const userColl: Collection = (await db.getCollection(USERCOLLECTIONNAME)) as Collection;
-  if ((await db.getDocument(username, USERCOLLECTIONNAME)) !== undefined) {
+  const userColl: Collection = (await db.getCollection(USERCOLLECTIONNAME, transactionID)) as Collection;
+  if ((await db.getDocument(username, USERCOLLECTIONNAME, transactionID)) !== undefined) {
     return -1; // Username already exists
   }
   if (authConfig !== undefined) {
@@ -53,7 +54,7 @@ export async function createUser(
     createField(HASHEDPWNAME, passwordHash),
     createField(AUTHFIELDNAME, compressUserFlags(auths)),
   );
-  await db.createDocument(userDoc, USERCOLLECTIONNAME);
+  await db.createDocument(userDoc, USERCOLLECTIONNAME, transactionID);
   return 0;
 }
 
@@ -61,11 +62,16 @@ export async function createUser(
  * Check if user login is valid
  * @returns status code: 0: success, -1: username not in DB, -2: wrong password, -3: user collection undefined
  */
-export async function validLogin(db: Database, username: string, password: string): Promise<number> {
-  if ((await db.getCollection(USERCOLLECTIONNAME)) === undefined) {
+export async function validLogin(
+  db: Database,
+  username: string,
+  password: string,
+  transactionID: number | undefined,
+): Promise<number> {
+  if ((await db.getCollection(USERCOLLECTIONNAME, transactionID)) === undefined) {
     return -3;
   }
-  const userDoc = await db.getDocument(username, USERCOLLECTIONNAME);
+  const userDoc = await db.getDocument(username, USERCOLLECTIONNAME, transactionID);
   if (userDoc === undefined) {
     return -1;
   } else {
@@ -96,21 +102,27 @@ export function decompressUserFlags(auths: string): userAuth {
   };
 }
 
-export async function setUserAdmin(db: Database, username: string, bool: boolean) {
-  const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME))?.value as string;
+export async function setUserAdmin(db: Database, username: string, bool: boolean, transactionID: number | undefined) {
+  const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID))?.value as string;
   const oldvalDecod = decompressUserFlags(oldval);
   oldvalDecod.admin = bool;
   const newval = compressUserFlags(oldvalDecod);
-  await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval);
+  await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval, transactionID);
 }
 
-export async function setUserCollectionFlag(db: Database, username: string, flag: number, bool: boolean) {
+export async function setUserCollectionFlag(
+  db: Database,
+  username: string,
+  flag: number,
+  bool: boolean,
+  transactionID: number | undefined,
+) {
   if (!(flag >= 0 && flag < MAX_FLAGS)) {
     throw new Error('Invalid flag.');
   }
-  const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME))?.value as string;
+  const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID))?.value as string;
   const oldvalDecod = decompressUserFlags(oldval);
   oldvalDecod.collectionFlags[flag] = bool;
   const newval = compressUserFlags(oldvalDecod);
-  await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval);
+  await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval, transactionID);
 }

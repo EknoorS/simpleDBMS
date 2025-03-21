@@ -5,7 +5,6 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-//import { createUser } from '../servermodules/login.mjs';
 import { Database, type Field } from '../simpledbms.mjs';
 import {
   createUser,
@@ -33,11 +32,14 @@ export function createAuthRoutes(db: Database) {
   const router = Router();
 
   // Log in user, creating session token on success
-  router.post('/api/login', async (req: Request, res: Response) => {
+  router.post('/api/login/:transactionID', async (req: Request, res: Response) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
     const { username, password } = req.body as loginRequest;
-    const status = await validLogin(db, username, password);
+    const status = await validLogin(db, username, password, parsedID);
     if (status === 0) {
-      const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, 'auths')) as Field).value as string;
+      const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, 'auths', parsedID)) as Field)
+        .value as string;
       const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
       const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
       res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
@@ -52,9 +54,11 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Sign up user
-  router.post('/api/register', async (req, res) => {
+  router.post('/api/register/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
     const { username, password } = req.body as loginRequest;
-    const status = await createUser(db, username, password);
+    const status = await createUser(db, username, password, parsedID);
     if (status === 0) {
       res.json({ succesful: true, message: 'User created' } as loginResponse);
     } else if (status === -1) {
@@ -78,7 +82,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Logout, clearing session token
-  router.post('/api/logout', (_req, res) => {
+  router.post('/api/logout/:transactionID', (_req, res) => {
     res.clearCookie('token');
     res.json({ message: 'Logged out' });
   });

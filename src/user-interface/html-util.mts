@@ -1,11 +1,6 @@
 /* c8 ignore start browser */
-<<<<<<< HEAD
-// @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel
-// @date 2024-02-23
-=======
-// @author Arnaud Vauterin, Ward Van Nuffelen
-// @date 2024-2-24
->>>>>>> main
+// @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel, Ward Van Nuffelen
+// @date 2024-02-24
 
 import type { loginResponse, tokenPayload } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
@@ -338,7 +333,6 @@ export function signalChangeSaved() {
   titleSpan.textContent = 'Documents Viewer';
 }
 
-<<<<<<< HEAD
 type privileges = { admin: boolean; read: boolean; write: boolean };
 export function updatePrivileges(privileges: privileges) {
   const privilegeContainer = document.getElementById('privilege-container');
@@ -365,13 +359,13 @@ type action = 'login' | 'logout' | 'register';
  * this function adds an eventlistener to the login, logout or register button.
  * @param action the button that has been clicked: i.e.: login | logout | register
  */
-export function eventListenerAccessControl(action: action) {
+export function eventListenerAccessControl(action: action, transactionID: number | undefined) {
   void (async () => {
     const username = (document.getElementById('username') as HTMLInputElement).value;
     const password = (document.getElementById('password') as HTMLInputElement).value;
     console.log(`detected action: ${action}`);
     console.log(`logging in : ${username}`);
-    const response = await fetch(`/api/${action}`, {
+    const response = await fetch(`/api/${action}/${transactionID}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -460,7 +454,7 @@ export function updateAuthInformation() {
       endSession();
     }
   })();
-=======
+}
 export async function searchformFunction(event: SubmitEvent, transactionID: number | undefined) {
   event.preventDefault(); // Prevents page reload
   const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
@@ -554,5 +548,4 @@ export async function waitForTransactionID(): Promise<void> {
       }
     }, 100); // Check every 100ms
   });
->>>>>>> main
 }

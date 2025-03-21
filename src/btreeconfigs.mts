@@ -283,7 +283,7 @@ export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtua
     const va3 = startBuffer.subarray(FLAGS_BYTES + 16, FLAGS_BYTES + 16 + LinkedBucketList.lengthInBytes);
     return [
       { metadata: { permissionFlags: flags }, virtualAddress1: va1, virtualAddress2: va2, linkedBucketListBytes: va3 },
-      16 + LinkedBucketList.lengthInBytes,
+      16 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
     ];
   }
 }

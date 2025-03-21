@@ -1,8 +1,9 @@
-// @author Eknoor Singh, Ward Van Nuffelen
-// @date 2025-3-13
+// // @author Eknoor Singh, Ward Van Nuffelen
+// // @date 2025-3-13
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
 import fetch from 'node-fetch';
+import jwt from 'jsonwebtoken';
 import {
   startServer,
   type addFieldRequest,
@@ -37,9 +38,14 @@ import {
   type traverseStartResponse,
 } from './server.mjs';
 import { MockFile } from './file.mjs';
-import type { Field } from './simpledbms.mjs';
+import { type Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
+import type { tokenPayload } from './routes/auth.mjs';
+
+const SECRET = 'secret';
+const unsignedToken = { username: 'admin', userAuth: '111111111' } as tokenPayload;
+const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
 
 describe.sequential('API Endpoints', () => {
   let close: () => void, finishP: Promise<void>;
@@ -49,19 +55,7 @@ describe.sequential('API Endpoints', () => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
-<<<<<<< HEAD
 
-    const res1 = await fetch(`${baseUrl}/api/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'admin', password: 'admin' }),
-    });
-    await fetch(`${baseUrl}/api/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'admin', password: 'admin' }),
-    });
-=======
     const requestBody: startTransactionRequest = {
       collectionNames: new Array<string>(),
     };
@@ -71,7 +65,6 @@ describe.sequential('API Endpoints', () => {
       body: JSON.stringify(requestBody),
     });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
->>>>>>> main
   });
   afterAll(async () => {
     await fetch(`${baseUrl}/api/commit/${transactionID}`);
@@ -90,7 +83,13 @@ describe.sequential('API Endpoints', () => {
   it('should create a new collection Cities', async () => {
     const collectionName = 'Cities';
 
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      method: 'GET',
+      headers: {
+        Cookie: 'token=' + token,
+      },
+    });
+
     expect(response.status).toBe(201);
     const updatedCollectionNames: newCollectionResponse = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -107,7 +106,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc1 }),
     });
     expect(response.status).toBe(200);
@@ -127,7 +126,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(200);
@@ -142,15 +141,19 @@ describe.sequential('API Endpoints', () => {
     expect(collectionNames.result).toEqual(['Cities']);
   });
 
-  it('give status 400 if collection does noet exits', async () => {
-    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/foo`);
+  it('give status 400 if collection does not exits', async () => {
+    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/foo`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(400);
     const message = (await response.json()) as newCollectionResponse;
     expect(message.message).toBe('Collection "foo" does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
-    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/Cities`);
+    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/Cities`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(200);
     const documents = (await response.json()) as collectionResponse;
     expect(documents.result).toEqual(expect.arrayContaining([cityDoc1, cityDoc2]));
@@ -158,7 +161,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection', async () => {
     const collectionName = 'TestCollection';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -172,7 +177,7 @@ describe.sequential('API Endpoints', () => {
     ];
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: document }),
     });
     expect(response.status).toBe(200);
@@ -188,7 +193,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/delete-field/${transactionID}`, {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
 
       body: JSON.stringify(body),
     });
@@ -204,7 +209,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/delete-documents/${transactionID}`, {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(body),
     });
     expect(response.status).toBe(200);
@@ -216,6 +221,7 @@ describe.sequential('API Endpoints', () => {
     const collectionName = 'TestCollection';
     const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
       method: 'DELETE',
+      headers: { Cookie: 'token=' + token },
     });
     expect(response.status).toBe(200);
     const message = (await response.json()) as deleteCollectionResponse;
@@ -234,7 +240,7 @@ describe.sequential('API Endpoints', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/mutate-field/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -256,7 +262,7 @@ describe.sequential('API Endpoints', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/mutate-field/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -276,7 +282,7 @@ describe.sequential('API Endpoints', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -302,7 +308,7 @@ describe.sequential('API Endpoints', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/add-field/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -314,7 +320,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for traversing', async () => {
     const collectionName = 'traverseCollection';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
 
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
@@ -332,7 +340,7 @@ describe.sequential('API Endpoints', () => {
       ];
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
@@ -345,7 +353,7 @@ describe.sequential('API Endpoints', () => {
     for (let i = 6; i < 10; i++) {
       const response = await fetch(`${baseUrl}/api/traverse/next/${transactionID}`, {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       });
       expect(response.status).toBe(400);
       const serverResponse = (await response.json()) as traverseNextResponse;
@@ -363,7 +371,10 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/traverse/start/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'token=' + token, // Add the token here
+      },
       body: JSON.stringify(requestBody),
     });
     const serverResponse = (await response.json()) as traverseStartResponse;
@@ -376,7 +387,10 @@ describe.sequential('API Endpoints', () => {
     // Act
     const responseForDocument = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'token=' + token, // Add the token here
+      },
       body: JSON.stringify(body),
     });
     const document = (await responseForDocument.json()) as getDocumentResponse;
@@ -388,7 +402,10 @@ describe.sequential('API Endpoints', () => {
     for (let i = 6; i < 10; i++) {
       const response = await fetch(`${baseUrl}/api/traverse/next/${transactionID}`, {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: 'token=' + token, // Add the token here
+        },
       });
       expect(response.status).toBe(200);
       const serverResponse = (await response.json()) as traverseNextResponse;
@@ -400,7 +417,10 @@ describe.sequential('API Endpoints', () => {
       };
       const responseForDocument = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: 'token=' + token, // Add the token here
+        },
         body: JSON.stringify(body),
       });
       const document = (await responseForDocument.json()) as getDocumentResponse;
@@ -411,7 +431,10 @@ describe.sequential('API Endpoints', () => {
   it('next when done', async () => {
     const response = await fetch(`${baseUrl}/api/traverse/next/${transactionID}`, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'token=' + token, // Add the token here
+      },
     });
     expect(response.status).toBe(200);
     const serverResponse = (await response.json()) as traverseNextResponse;
@@ -427,7 +450,10 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'token=' + token, // Add the token here
+      },
       body: JSON.stringify(requestBody),
     });
 
@@ -460,7 +486,10 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'token=' + token, // Add the token here
+      },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(200);
@@ -493,7 +522,10 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: 'token=' + token, // Add the token here
+      },
       body: JSON.stringify(requestBody),
     });
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
@@ -514,11 +546,13 @@ describe.sequential('API Endpoints', () => {
     }
   });
 
-  // make new collection for filter characters
+  //   // make new collection for filter characters
 
   it('should create a new collection for filtering of characters', async () => {
     const collectionName = 'alphabetCollection';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -537,7 +571,7 @@ describe.sequential('API Endpoints', () => {
 
       const request = fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       }).then(async (response) => {
         expect(response.status).toBe(200);
@@ -561,7 +595,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
@@ -584,7 +618,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(200);
@@ -605,7 +639,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -618,7 +652,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(200);
@@ -637,7 +671,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -651,11 +685,13 @@ describe.sequential('API Endpoints', () => {
     }
   });
 
-  // Join
+  //   // Join
 
   it('should create a new collection for joining', async () => {
     const collectionName = 'joinCollection1';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -663,7 +699,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create another new collection for joining', async () => {
     const collectionName = 'joinCollection2';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -687,7 +725,7 @@ describe.sequential('API Endpoints', () => {
     for (const document of documents) {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
@@ -705,7 +743,7 @@ describe.sequential('API Endpoints', () => {
     ];
     let response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: documents }),
     });
     expect(response.status).toBe(200);
@@ -719,7 +757,7 @@ describe.sequential('API Endpoints', () => {
     ];
     response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: documents }),
     });
     expect(response.status).toBe(200);
@@ -732,7 +770,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: citydocfaultive }),
     });
     expect(response.status).toBe(400);
@@ -756,7 +794,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: citydocNoId }),
     });
     expect(response.status).toBe(400);
@@ -773,7 +811,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     const serverRes = (await response.json()) as serverResponse;
@@ -796,7 +834,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for joining', async () => {
     const collectionName = '_joinCollection1';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -804,7 +844,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create another new collection for joining', async () => {
     const collectionName = '_joinCollection2';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -828,7 +870,7 @@ describe.sequential('API Endpoints', () => {
     for (const document of documents) {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
@@ -855,7 +897,7 @@ describe.sequential('API Endpoints', () => {
     for (const document of documents) {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
@@ -874,7 +916,7 @@ describe.sequential('API Endpoints', () => {
 
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     const serverRes = (await response.json()) as serverResponse;
@@ -899,7 +941,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for grouping', async () => {
     const collectionName = 'students';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -943,7 +987,7 @@ describe.sequential('API Endpoints', () => {
     for (const document of documents) {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
@@ -961,7 +1005,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -980,7 +1024,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -994,7 +1038,9 @@ describe.sequential('API Endpoints', () => {
 
   it('should create a new collection for grouping', async () => {
     const collectionName = 'pupils';
-    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    const response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     const updatedCollectionNames = (await response.json()) as newCollectionResponse;
     expect(updatedCollectionNames.result).toContain(collectionName);
@@ -1038,7 +1084,7 @@ describe.sequential('API Endpoints', () => {
     for (const document of documents) {
       const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
         body: JSON.stringify({ fields: document }),
       });
       expect(response.status).toBe(200);
@@ -1056,7 +1102,7 @@ describe.sequential('API Endpoints', () => {
     };
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -1067,17 +1113,19 @@ describe.sequential('API Endpoints', () => {
   });
 
   it('search cities', async () => {
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/!Cities`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/!Cities`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     response = await fetch(`${baseUrl}/api/insert/${transactionID}/!Cities`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc1 }),
     });
     expect(response.status).toBe(200);
     response = await fetch(`${baseUrl}/api/insert/${transactionID}/!Cities`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(200);
@@ -1087,7 +1135,7 @@ describe.sequential('API Endpoints', () => {
     };
     response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -1112,7 +1160,7 @@ describe.sequential('API Recovarble errors', () => {
     };
     const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
@@ -1136,7 +1184,7 @@ describe.sequential('API Recovarble errors', () => {
 
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({
         fields: [
           { name: 'id', value: 'New-York2' },
@@ -1160,7 +1208,7 @@ describe.sequential('API Recovarble errors', () => {
 
     const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1172,7 +1220,7 @@ describe.sequential('API Recovarble errors', () => {
     const collectionName = 'foo';
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
@@ -1192,7 +1240,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
     const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
@@ -1212,7 +1260,9 @@ describe.sequential('API Endpoints Errors', () => {
 
   it('should throw error creating a new existing collection Cities', async () => {
     const collectionName = 'Cities';
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
     expect(response.status).toBe(400);
   });
@@ -1222,7 +1272,7 @@ describe.sequential('API Endpoints Errors', () => {
 
     const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
@@ -1235,7 +1285,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
     const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1243,13 +1293,17 @@ describe.sequential('API Endpoints Errors', () => {
 
   it('error renaming a collection to a collection that already exists', async () => {
     const collectionName1 = 'Cities';
-    const response1 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName1}`);
+    const response1 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName1}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response1.status).toBe(201);
     const updatedCollectionNames1: newCollectionResponse = (await response1.json()) as newCollectionResponse;
     expect(updatedCollectionNames1.result).toContain(collectionName1);
 
     const collectionName2 = 'newNameCollection';
-    const response2 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName2}`);
+    const response2 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName2}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response2.status).toBe(201);
     const updatedCollectionNames2: newCollectionResponse = (await response2.json()) as newCollectionResponse;
     expect(updatedCollectionNames2.result).toContain(collectionName2);
@@ -1260,7 +1314,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
     const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1271,6 +1325,7 @@ describe.sequential('API Endpoints Errors', () => {
     const collectionName = 'foo';
     const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
       method: 'DELETE',
+      headers: { Cookie: 'token=' + token },
     });
     expect(response.status).toBe(400);
   });
@@ -1282,7 +1337,7 @@ describe.sequential('API Endpoints Errors', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     // Assert
@@ -1301,7 +1356,7 @@ describe.sequential('API Endpoints Errors', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/add-field/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
 
@@ -1316,7 +1371,7 @@ describe.sequential('API Endpoints Errors', () => {
     // Act
     const response = await fetch(`${baseUrl}/api/mutate-field/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     // Assert
@@ -1333,7 +1388,7 @@ describe.sequential('API Endpoints Errors', () => {
 
     const response = await fetch(`${baseUrl}/api/traverse/start/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1349,7 +1404,7 @@ describe.sequential('API Endpoints Errors', () => {
 
     const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1367,7 +1422,7 @@ describe.sequential('API Endpoints Errors', () => {
 
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     const serverRes = (await response.json()) as serverResponse;
@@ -1384,7 +1439,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1399,7 +1454,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1413,7 +1468,7 @@ describe.sequential('API Endpoints Errors', () => {
     };
     const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
@@ -1449,7 +1504,7 @@ describe.sequential('commit', () => {
     };
     const transaction = await fetch(`${baseUrl}/api/start-transaction`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
@@ -1460,7 +1515,9 @@ describe.sequential('commit', () => {
   });
   const baseUrl = 'http://localhost:3000';
   it('make commit', async () => {
-    const response = await fetch(`${baseUrl}/api/commit/${transactionID}`);
+    const response = await fetch(`${baseUrl}/api/commit/${transactionID}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(200);
     const message = (await response.json()) as commitResponse;
     expect(message.succesful).toBe(true);

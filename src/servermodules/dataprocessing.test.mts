@@ -1,17 +1,10 @@
 // @author Mats Vanhamel, Ward Van Nuffelen
 // @date 2025-2-28
 
-<<<<<<< HEAD:src/servermodules/dataprocessing.test.mts
-import { it, expect, describe } from 'vitest';
+import { it, expect, describe, beforeAll } from 'vitest';
 import * as servermodules from './dataprocessing.mjs';
 import { Database, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
 import { MockFile } from '../file.mjs';
-=======
-import { it, expect, describe, beforeAll } from 'vitest';
-import * as servermodules from './servermodules.mjs';
-import { Database, type Collection, type Document, type Field, type Value } from './simpledbms.mjs';
-import { MockFile } from './file.mjs';
->>>>>>> main:src/servermodules.test.mts
 
 // Helper functions
 const createField = (name: string, value: Value): Field => ({ name, value }) as Field;

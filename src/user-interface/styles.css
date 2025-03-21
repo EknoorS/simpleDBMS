@@ -357,7 +357,6 @@ input {
   box-sizing: border-box;
 }
 
-<<<<<<< HEAD
 .login-form {
   display: flex;
   align-items: center;
@@ -386,7 +385,7 @@ input {
   font-size: 16px;
   padding: 5px;
   border-radius: 5px;
-=======
+}
 .search-container {
   justify-self: right;
   display: flex;
@@ -429,5 +428,4 @@ input {
 /* Search Icon */
 .search-container button i {
   color: #fff;
->>>>>>> main
 }

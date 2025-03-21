@@ -1,11 +1,6 @@
 /* c8 ignore start browser */
-<<<<<<< HEAD
-// @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel
-// @date 2024-02-18
-=======
-// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT]
+// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT], Mats Vanhamel
 // @date 2024-3-13
->>>>>>> main
 
 import { fetchCollectionAccess, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
 import {
@@ -23,20 +18,17 @@ import {
 } from './html-populators.mjs';
 import {
   activateCollection,
-<<<<<<< HEAD
   eventListenerAccessControl,
-  getFieldNamesFromDocuments,
-  updateAuthInformation,
-=======
   getFieldNamesFromDocuments,
   retrieveTransactionID,
   searchformFunction,
   showTransactionPopup,
   storeTransactionID,
   waitForTransactionID,
->>>>>>> main
+  getActiveCollectionName,
+  signalChangeSaved,
+  getSelectedCollectionName,
 } from './html-util.mjs';
-import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
  * Main function to be run by html
@@ -67,16 +59,6 @@ async function main() {
     })();
   });
   navbar.appendChild(commitButton);
-
-  const loginButton = document.getElementById('login-button') as HTMLButtonElement;
-  const registerButton = document.getElementById('register-button') as HTMLButtonElement;
-  const logoutButton = document.getElementById('logout-button') as HTMLButtonElement;
-  const privilegeButton = document.getElementById('privilege-button') as HTMLButtonElement;
-
-  loginButton.addEventListener('mousedown', () => eventListenerAccessControl('login'));
-  registerButton.addEventListener('mousedown', () => eventListenerAccessControl('register'));
-  logoutButton.addEventListener('mousedown', () => eventListenerAccessControl('logout'));
-  privilegeButton.addEventListener('mousedown', () => updateAuthInformation());
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
@@ -169,6 +151,37 @@ async function main() {
         await waitForTransactionID();
       }
       await handleGroupClick(retrieveTransactionID());
+    })();
+  });
+
+  const loginButton = document.getElementById('login-button') as HTMLInputElement;
+  loginButton.addEventListener('mousedown', () => {
+    void (async () => {
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      eventListenerAccessControl('login', retrieveTransactionID());
+    })();
+  });
+  const registerButton = document.getElementById('register-button') as HTMLInputElement;
+  registerButton.addEventListener('mousedown', () => {
+    void (async () => {
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      eventListenerAccessControl('register', retrieveTransactionID());
+    })();
+  });
+  const logoutButton = document.getElementById('logout-button') as HTMLInputElement;
+  logoutButton.addEventListener('mousedown', () => {
+    void (async () => {
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      eventListenerAccessControl('logout', retrieveTransactionID());
     })();
   });
 
