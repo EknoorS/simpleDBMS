@@ -109,6 +109,10 @@ describe('test flag (de)compression', () => {
     const buf1 = compressFlags(new Array<TestPermissionSchema_2bit>(flag_2bit_2), 2);
     expect(bufferToBinaryString(buf1)).toEqual('11000000 00000000');
   });
+
+  it('Padding too small error', () => {
+    expect(() => compressFlags(new Array<TestPermissionSchema_2bit>(flag_2bit_2), 0)).toThrowError();
+  });
 });
 
 function bufferToBinaryString(buffer: Uint8Array | Buffer): string {
