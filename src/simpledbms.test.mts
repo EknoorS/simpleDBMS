@@ -1425,7 +1425,7 @@ describe('Database: transactions + crash consistency', () => {
     database = await Database.openFromBlockfile(blockFile);
 
     const restored = await database.startTransaction(new Set(['discarded']));
-    await expect(database.getField('discarded', 1, 'new', restored)).rejects.toThrow();
+    expect(await database.getField('discarded', 1, 'new', restored)).toEqual(undefined);
     await expect(database.addField('discarded', 1, { name: 'new', value: 2 }, restored)).resolves.not.toThrow();
   });
   test('restore: deleteField', async () => {
