@@ -77,7 +77,7 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  *
  * The map below maps the abbreviation to the function name of the function that needs to be called to revert the operation
  */
-const functionNameAbbreviations: Map<string, string> = new Map([
+const abbreviationToUndoFunction: Map<string, string> = new Map([
   ['CEC', 'deleteCollection'],
   ['DC', 'createCollection'],
   ['RC', 'renameCollection'],
@@ -1770,7 +1770,7 @@ export class Database {
       let operation: Operation | undefined = operations.pop();
       while (operation !== undefined) {
         if (operation.function === 'start') break;
-        const functionName = functionNameAbbreviations.get(operation.function)!;
+        const functionName = abbreviationToUndoFunction.get(operation.function)!;
         const functionArgs: ArgumentValue[] = [];
         const logArgs = operation.arguments;
         for (const arg of logArgs) {
