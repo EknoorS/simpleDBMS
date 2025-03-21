@@ -1590,8 +1590,8 @@ describe('Database: transactions + crash consistency', () => {
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = await Database.openFromBlockfile(blockFile);
 
-    const restored = await database.startTransaction(new Set(['new']));
-    expect(await database.getCollection('new', restored)).toBeDefined();
+    const restored = await database.startTransaction(new Set(['discarded']));
+    expect(await database.getCollection('discarded', restored)).toBeDefined();
   });
 });
 
