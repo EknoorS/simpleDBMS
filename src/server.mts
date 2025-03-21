@@ -1,5 +1,5 @@
 // @author Eknoor Singh, Ward Van Nuffelen
-// @date 2024-3-13
+// @date 2025-3-18
 
 import express, { response } from 'express';
 import type { Request, Response } from 'express';
@@ -209,14 +209,7 @@ export async function startServer(
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (
-        !(
-          error.message.includes('Collection') &&
-          (error.message.includes('does not exist') ||
-            error.message.includes('is already in use by another transaction'))
-        )
-      )
-        server.close(finish);
+      if (!error.message.includes('(recoverable)')) server.close(finish);
     }
   });
 
@@ -711,7 +704,7 @@ export async function startServer(
     if (globalCursor !== undefined) {
       await globalCursor.advanceCursor(parsedID);
 
-      if (!(await globalCursor.isDoneTraversing(parsedID))) {
+      if (!globalCursor.isDoneTraversing(parsedID)) {
         const temp = await globalCursor.retrieveDocument(parsedID);
 
         if (temp) {

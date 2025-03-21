@@ -1,5 +1,5 @@
-// @author Rik Robben, Vladislav Morozov
-// @date 2024-11-28
+// @author Rik Robben, Vladislav Morozov, Ward Van Nuffelen
+// @date 2025-3-18
 
 import assert from 'node:assert/strict';
 import * as fsPromises from 'node:fs/promises';
@@ -307,6 +307,7 @@ export class MockFile implements File {
     }
     this.newSectors.clear();
     this.opened = false;
+    this.crashOnSync = false;
     throw new Error('Crashed');
   }
 
