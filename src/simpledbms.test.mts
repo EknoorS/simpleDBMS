@@ -136,7 +136,7 @@ describe('Database: minimal requirements', () => {
     expect(receivedField?.value).toEqual(2000);
   });
 });
-describe.sequential.skip('Database: use cases', () => {
+describe.sequential('Database: use cases', () => {
   test('start transaction', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -1170,7 +1170,6 @@ describe('Vector Database', () => {
     expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
   });
 });
-
 describe('Database: transactions + crash consistency', () => {
   test('transaction: acquire collections already in use', async () => {
     const dbFile = new MockFile();
