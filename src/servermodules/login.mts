@@ -1,5 +1,5 @@
 // @author Mats Vanhamel
-// @date 2024-02-23
+// @date 2025-03-21
 
 import bcrypt from 'bcryptjs';
 import { Database, MAX_FLAGS, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
@@ -69,7 +69,7 @@ export async function validLogin(
   transactionID: number | undefined,
 ): Promise<number> {
   const userColl = await db.getCollection(USERCOLLECTIONNAME, transactionID);
-  if ( userColl === undefined) {
+  if (userColl === undefined) {
     return -3;
   }
   const userDoc = await db.getDocument(username, USERCOLLECTIONNAME, transactionID);

@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen, Mats Vanhamel
-// @date: 2025-03-02
+// @date: 2025-03-21
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
