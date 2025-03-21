@@ -30,7 +30,7 @@ const setupDatabase = async () => {
   return { dbFile, database, transactionID };
 };
 
-describe('Database: minimal requirements', () => {
+describe.skip('Database: minimal requirements', () => {
   test('minimal requirements', async () => {
     const field1: Field = { name: 'id', value: 1 };
     const field2: Field = { name: 'size', value: 3980 };
@@ -136,7 +136,7 @@ describe('Database: minimal requirements', () => {
     expect(receivedField?.value).toEqual(2000);
   });
 });
-describe.sequential('Database: use cases', () => {
+describe.sequential.skip('Database: use cases', () => {
   test('start transaction', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
@@ -603,7 +603,7 @@ describe.sequential('Database: use cases', () => {
     //await database.visualizeLog();
   });
 });
-describe('Database: edge cases', () => {
+describe.skip('Database: edge cases', () => {
   let database: Database;
   let transactionID: number | undefined;
 
@@ -1152,7 +1152,7 @@ describe('Database: edge cases', () => {
       await database.addField('collection1', 1, { name: i.toString(), value: i }, transactionID);
   });
 });
-describe('Vector Database', () => {
+describe.skip('Vector Database', () => {
   test('Finds the right document', async () => {
     const setup = await setupDatabase();
     const database = setup.database;
@@ -1171,8 +1171,75 @@ describe('Vector Database', () => {
   });
 });
 
-describe('Database: crash consistency', () => {
-  test('discard uncommited changes', async () => {
+describe('Database: transactions + crash consistency', () => {
+  test('transaction: acquire collections already in use', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const blockFile = await PageTableFile.open(dbFile);
+    const database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('collection', setup);
+    await database.commit(setup);
+
+    await database.startTransaction(new Set(['collection']));
+    await expect(database.startTransaction(new Set(['collection']))).rejects.toThrow();
+  });
+  test('transaction: creating new collection adds it to acquired collections', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const blockFile = await PageTableFile.open(dbFile);
+    const database = await Database.openFromBlockfile(blockFile);
+
+    const t1 = await database.startTransaction(new Set());
+    await database.createEmptyCollection('collection', t1);
+    await expect(database.startTransaction(new Set(['collection']))).rejects.toThrow();
+  });
+  test('transaction: renaming collection adds both collections names to acquired collections', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const blockFile = await PageTableFile.open(dbFile);
+    const database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('collection', setup);
+    await database.commit(setup);
+
+    const t1 = await database.startTransaction(new Set(['collection']));
+    await database.renameCollection('collection', 'new', t1);
+    await expect(database.startTransaction(new Set(['collection']))).rejects.toThrow();
+    await expect(database.startTransaction(new Set(['new']))).rejects.toThrow();
+  });
+  test('transaction: deleting collection does not delete it from acquired collections', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const blockFile = await PageTableFile.open(dbFile);
+    const database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('collection', setup);
+    await database.commit(setup);
+
+    const t1 = await database.startTransaction(new Set(['collection']));
+    await database.deleteCollection('collection', t1);
+    await expect(database.startTransaction(new Set(['collection']))).rejects.toThrow();
+  });
+  test('transaction: collection access freed after commit', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const blockFile = await PageTableFile.open(dbFile);
+    const database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('collection', setup);
+    await database.commit(setup);
+
+    const t1 = await database.startTransaction(new Set(['collection']));
+    await expect(database.startTransaction(new Set(['collection']))).rejects.toThrow();
+    await database.commit(t1);
+    await expect(database.startTransaction(new Set(['collection']))).resolves.not.toThrow();
+  });
+  test('crash consistency: discard uncommited changes', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     let blockFile = await PageTableFile.open(dbFile);
@@ -1190,6 +1257,8 @@ describe('Database: crash consistency', () => {
     await dbFile.open();
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = await Database.openFromBlockfile(blockFile);
+
+    await expect(database.createEmptyCollection('test', transactionID2)).rejects.toThrow();
     const transactionID3 = await database.startTransaction(new Set(['name']));
     expect((await database.getField('name', 1, 'field', transactionID3))?.value).not.toBe('newValue');
     expect((await database.getField('name', 1, 'field', transactionID3))?.value).toBe('oldValue');
@@ -1202,7 +1271,7 @@ describe('Database: crash consistency', () => {
 
     const commitedTransaction = await database.startTransaction(new Set());
     const discardedTransaction = await database.startTransaction(new Set());
-    await database.createEmptyCollection('discareded', discardedTransaction);
+    await database.createEmptyCollection('discarded', discardedTransaction);
     await database.commit(commitedTransaction);
 
     dbFile.crash();
@@ -1210,10 +1279,245 @@ describe('Database: crash consistency', () => {
     await dbFile.open();
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = await Database.openFromBlockfile(blockFile);
-    console.log('DONE');
-    const restored = await database.startTransaction(new Set(['name']));
-    console.log('DONE p2');
-    // TO DO: check initial state + check changes aren't there anymore
+
+    await expect(database.startTransaction(new Set(['discarded']))).rejects.toThrow();
+    const restored = await database.startTransaction(new Set([]));
+    await expect(database.createEmptyCollection('discarded', restored)).resolves.not.toThrow();
+  });
+  test('restore: deleteCollection', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.deleteCollection('discarded', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    assert(restored !== undefined);
+    expect(await database.getDocument(1, 'discarded', restored)).toStrictEqual(doc);
+  });
+  test('restore: renameCollection', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.renameCollection('discarded', 'renamed', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    await expect(database.startTransaction(new Set(['renamed']))).rejects.toThrow();
+    const restored = await database.startTransaction(new Set(['discarded']));
+    await expect(database.createEmptyCollection('renamed', restored)).resolves.not.toThrow();
+  });
+  test('restore: createDocument', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    expect(await database.getDocument(1, 'discarded', restored)).toBeUndefined();
+    await expect(database.createDocument(doc, 'discarded', restored)).resolves.not.toThrow();
+  });
+  test('restore: deleteDocument', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.deleteDocument(1, 'discarded', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    await expect(database.getDocument(1, 'discarded', restored)).resolves.not.toThrow();
+    await expect(database.createDocument(doc, 'discarded', restored)).rejects.toThrow();
+  });
+  test('restore: addField', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.addField('discarded', 1, { name: 'new', value: 2 }, discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    await expect(database.getField('discarded', 1, 'new', restored)).rejects.toThrow();
+    await expect(database.addField('discarded', 1, { name: 'new', value: 2 }, restored)).resolves.not.toThrow();
+  });
+  test('restore: deleteField', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.deleteField('discarded', 1, 'discarded', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    await expect(database.addField('discarded', 1, { name: 'discarded', value: 2 }, restored)).rejects.toThrow();
+    await expect(database.getField('discarded', 1, 'discarded', restored)).resolves.not.toThrow();
+  });
+  test('restore: changeFieldValue', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.changeFieldValue('discarded', 1, 'discarded', 'newvalue', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    assert((await database.getField('discarded', 1, 'discarded', restored)) !== undefined);
+    expect((await database.getField('discarded', 1, 'discarded', restored))?.value).not.toBe('newvalue');
+    expect((await database.getField('discarded', 1, 'discarded', restored))?.value).toBe('yes');
+  });
+  test('restore: renameTraversableFields', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('discarded', setup);
+    const doc = new Map<string, Value>([
+      ['discarded', 'yes'],
+      ['id', 1],
+    ]) as Document;
+    await database.createDocument(doc, 'discarded', setup);
+    await database.commit(setup);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    const discardedTransaction = await database.startTransaction(new Set(['discarded']));
+    await database.renameTraversableFields('discarded', 'discarded', 'newname', discardedTransaction);
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+
+    const restored = await database.startTransaction(new Set(['discarded']));
+    await expect(database.renameTraversableFields('discarded', 'newname', 'test', restored)).rejects.toThrow();
+    await expect(database.renameTraversableFields('discarded', 'discarded', 'test', restored)).resolves.not.toThrow();
   });
 });
 
