@@ -218,8 +218,7 @@ describe('StringTripleVAConfig', () => {
     expect(length).toBe(key.length + 1); // +1 for the null byte
   });
 
-  it('should serialize and deserialize a value (DoubleVirtualAddress) correctly', () => {
-    // Mock DoubleVirtualAddress as an object with two numbers
+  it('should serialize and deserialize a value (DoubleVirtualAddressLBL) correctly', () => {
     const flag_3bit_1: CollectionPermissionSchema = { valid: true, write: true, read: false };
     const flag_3bit_2: CollectionPermissionSchema = { valid: true, write: false, read: true };
     const flag_3bit_invalid: CollectionPermissionSchema = { valid: false, write: false, read: false };

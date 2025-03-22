@@ -310,9 +310,6 @@ export class Database {
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<void> {
-    // check wether new name is already in use
-    if ((await this.getCollectionNames()).has(newCollectionName))
-      throw Error('The new name collection name is already occupied!');
     this.validateCollectionName(newCollectionName);
     await lockAcquire(this.methodLock);
     await this.checkCollectionAccess(oldCollectionName, transactionID);
@@ -691,7 +688,10 @@ export class Database {
     await lockAcquire(this.methodLock);
     await this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(fieldName, newValue);
-    if (fieldName === 'id') throw new Error(`Value of Field with name "id" cannot be changed`);
+    if (fieldName === 'id') {
+      lockRelease(this.methodLock);
+      throw new Error(`Value of Field with name "id" cannot be changed`);
+    }
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     this.checkPermission(
       userAuth,
@@ -1817,7 +1817,7 @@ export class Database {
     await collectionsBTree.insert(collectionName, collectionAddresses);
   }
 
-  public checkPermission<T extends Record<string, boolean>>(
+  private checkPermission<T extends Record<string, boolean>>(
     userAuth: userAuth | undefined,
     permission: keyof T | 'admin',
     collectionFlags?: Array<T>,

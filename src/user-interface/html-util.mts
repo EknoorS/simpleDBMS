@@ -363,8 +363,6 @@ export function eventListenerAccessControl(action: action, transactionID: number
   void (async () => {
     const username = (document.getElementById('username') as HTMLInputElement).value;
     const password = (document.getElementById('password') as HTMLInputElement).value;
-    console.log(`detected action: ${action}`);
-    console.log(`logging in : ${username}`);
     const response = await fetch(`/api/${action}/${transactionID}`, {
       method: 'POST',
       headers: {
