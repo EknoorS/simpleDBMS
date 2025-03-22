@@ -1177,7 +1177,7 @@ export class PageTableFile {
 
   private calculateStorageForFreeList(freeReadOnly: number, freeWritable: number) {
     const ENTRIES_PER_BLOCK = this.ENTRIES_PER_PAGE - 1;
-    let slotsInFreeWritable = freeWritable * 3;
+    let slotsInFreeWritable = freeWritable * ENTRIES_PER_BLOCK;
     // put freeReadOnly into freewritable
     const FRFitsInFW = Math.min(freeReadOnly, slotsInFreeWritable);
     freeReadOnly -= FRFitsInFW;

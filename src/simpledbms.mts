@@ -91,18 +91,30 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  * AF = addField
  * DF = deteleField
  * CFV = changeFieldValue
- * RTF = renameTraversableField
- * CC = createCursor
- * GCN = getCollectionNames
- * GDB = getDatabase
- * GC = getCollection
- * GD = getDocument
- * GF = getField
+ * RTF = renameTraversableFields
+ *
+ * The map below maps the abbreviation to the function name of the function that needs to be called to revert the operation
  */
-type Operation = { function: string; arguments?: Arguments };
-type Arguments = Map<string, ArgumentValue>;
-type ArgumentValue = Value | Document | Field;
+const abbreviationToUndoFunction: Map<string, string> = new Map([
+  ['CEC', 'deleteCollection'],
+  ['DC', 'createCollection'],
+  ['RC', 'renameCollection'],
+  ['CD', 'deleteDocument'],
+  ['DD', 'createDocument'],
+  ['AF', 'deleteField'],
+  ['DF', 'addField'],
+  ['CFV', 'changeFieldValue'],
+  ['RTF', 'renameTraversableFields'],
+]);
+type Arguments = (
+  | { type: 0; value: Value | Field }
+  | { type: 1; value: { name: string; documents: [string, Value][][] } }
+  | { type: 2; value: [string, Value][] }
+)[];
+type Operation = { function: string; arguments: Arguments };
+type ArgumentValue = Value | Collection | Document | Field;
 type Log = Operation[];
+const TRANSACTION_ID_RESTORE = -1;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
@@ -142,10 +154,10 @@ export class Database {
   private file: BlockFile;
 
   /** MULTI-USER CONTEXT */
-  private transactionID: number | undefined;
+  private transactionID: number = 0;
   methodLock: AsyncLock = [];
   private startTransactionLock: AsyncLock = [];
-  private collectionAccess: Map<number, Set<string>> | undefined;
+  private collectionAccess: Map<number, Set<string>> = new Map();
 
   /**
    * Creates an instance of the DataBase class
@@ -192,7 +204,7 @@ export class Database {
   ): Promise<void> {
     this.validateCollectionName(collectionName);
     await lockAcquire(this.methodLock);
-    await this.checkTransaction(transactionID);
+    this.checkTransaction(transactionID);
     if (userAuth !== undefined) {
       this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createEmptyCollection.name]);
     }
@@ -220,13 +232,23 @@ export class Database {
     };
     // TODO: allocate embedding btree, and pointer to HSNW graph
     await collectionsBTree.insert(collectionName, collectionAddresses);
-    await this.addCollectionAccess(transactionID!, collectionName);
 
-    // const args: Arguments = new Map();
-    // args.set('collectionName', collectionName);
-    // const operation = { function: 'CEC', arguments: args } as Operation;
-    // await this.writeToLog(transactionID!, operation);
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    await this.addCollectionAccess(transactionID!, collectionName);
+    const args: Arguments = [{ type: 0, value: collectionName }];
+    const operation: Operation = { function: 'CEC', arguments: args };
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
+  }
+  public async createCollection(collection: Collection, transactionID?: number): Promise<void> {
+    const name = collection.name;
+    const documents = collection.documents;
+    await this.createEmptyCollection(name, transactionID);
+    for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
   /**
    * Delete a collection
@@ -239,7 +261,7 @@ export class Database {
     userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
     if (userAuth !== undefined) {
       this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteCollection.name]);
@@ -268,11 +290,15 @@ export class Database {
       documentBTreeRoot,
     );
 
+    const docs: [string, Value][][] = [];
     let retrievedFromDocumentBTree = await documentBTree.next();
     while (retrievedFromDocumentBTree !== undefined) {
-      const [currentId, currentAddress] = retrievedFromDocumentBTree;
-      await this.deleteDocumentFromAddress(documentBTree, currentId, collectionName, currentAddress);
-      retrievedFromDocumentBTree = await documentBTree.next(currentId);
+      const [currentID, currentAddress] = retrievedFromDocumentBTree;
+      const docToAdd: [string, Value][] = Array.from(
+        (await this.deleteDocumentFromAddress(documentBTree, currentID, collectionName, currentAddress)).document,
+      );
+      docs.push(docToAdd);
+      retrievedFromDocumentBTree = await documentBTree.next(currentID);
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     let retrievedFromIndexBTree = await indexBTree.next();
@@ -292,9 +318,13 @@ export class Database {
     );
     await embeddingsBucketList.clear();
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    const operation = { function: 'DC', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [{ type: 1, value: { name: collectionName, documents: docs } }];
+    const operation: Operation = { function: 'DC', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -312,7 +342,7 @@ export class Database {
   ): Promise<void> {
     this.validateCollectionName(newCollectionName);
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(oldCollectionName, transactionID);
+    this.checkCollectionAccess(oldCollectionName, transactionID);
     if (userAuth !== undefined) {
       this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.renameCollection.name]);
     }
@@ -333,12 +363,18 @@ export class Database {
     }
     await collectionsBTree.insert(newCollectionName, collectionAddresses);
     await collectionsBTree.remove(oldCollectionName);
-    await this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
 
-    const args: Arguments = new Map();
-    args.set('oldCollectionName', oldCollectionName);
-    args.set('newCollectionName', newCollectionName);
-    const operation = { function: 'RC', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    await this.editCollectionAccess(transactionID!, oldCollectionName, newCollectionName);
+    const args: Arguments = [
+      { type: 0, value: newCollectionName },
+      { type: 0, value: oldCollectionName },
+    ];
+    const operation: Operation = { function: 'RC', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -356,8 +392,9 @@ export class Database {
     userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
-    if (!document.has('id')) {
+    this.checkCollectionAccess(collectionName, transactionID);
+    const documentID = document.get('id');
+    if (documentID === undefined) {
       lockRelease(this.methodLock);
       throw new Error('Document must contain an "id" field.');
     }
@@ -417,27 +454,33 @@ export class Database {
       }
     }
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    args.set('documentID', idValue);
-    const operation = { function: 'CD', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [
+      { type: 0, value: documentID },
+      { type: 0, value: collectionName },
+    ];
+    const operation: Operation = { function: 'CD', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
   /**
    * Deletes a document
    *
-   * @param documentId collection has to contain document with this id value
+   * @param documentID collection has to contain document with this id value
    * @param collectionName collection with this name has to exist
    */
   public async deleteDocument(
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteDocument.name], BTreeData.metadata.permissionFlags);
@@ -448,14 +491,14 @@ export class Database {
       this.file,
       documentBTreeRoot,
     );
-    const documentAddressInFile = await documentBTree.get(documentId);
+    const documentAddressInFile = await documentBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with ID "${documentId}" does not exist in collection "${collectionName}".`);
+      throw new Error(`Document with ID "${documentID}" does not exist in collection "${collectionName}".`);
     }
     const documentWithMetadata = await this.deleteDocumentFromAddress(
       documentBTree,
-      documentId,
+      documentID,
       collectionName,
       documentAddressInFile,
     );
@@ -464,7 +507,7 @@ export class Database {
       if (!this.isFieldNonTraversable(key)) {
         const fieldBTreeAddress = (await indexBTree.get(key)) as VirtualAddress;
         const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-        const fieldBTreeKey: FieldBTreeKey = { id: documentId, value: documentWithMetadata.document.get(key)! };
+        const fieldBTreeKey: FieldBTreeKey = { id: documentID, value: documentWithMetadata.document.get(key)! };
         await fieldBTree.remove(fieldBTreeKey);
         if (await fieldBTree.isEmpty()) {
           await fieldBTree.free();
@@ -474,10 +517,17 @@ export class Database {
       }
     }
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    args.set('document', documentWithMetadata.document);
-    const operation = { function: 'DD', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const docToAdd: [string, Value][] = Array.from(documentWithMetadata.document);
+    const args: Arguments = [
+      { type: 2, value: docToAdd },
+      { type: 0, value: collectionName },
+    ];
+    const operation: Operation = { function: 'DD', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -485,18 +535,18 @@ export class Database {
    * Add a field to a given document in a given collection
    *
    * @param collectionName collection with this name has to exist
-   * @param documentId document with this id has to exist
+   * @param documentID document with this id has to exist
    * @param field field to add to the document with given id of the given collection
    */
   public async addField(
     collectionName: string,
-    documentId: Value,
+    documentID: Value,
     field: Field,
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id') {
       lockRelease(this.methodLock);
@@ -507,10 +557,10 @@ export class Database {
     this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.addField.name], BTreeData.metadata.permissionFlags);
     const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-    const documentAddressInFile = await documentsBTree.get(documentId);
+    const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
     }
 
     // Load document
@@ -519,12 +569,12 @@ export class Database {
     if (document.has(field.name)) {
       lockRelease(this.methodLock);
       throw new Error(
-        `Document with id "${documentId}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
+        `Document with id "${documentID}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
       );
     }
 
     document.set(field.name, field.value);
-    await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+    await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     let newAddress = documentAddressInFile.virtualAddress;
@@ -533,10 +583,10 @@ export class Database {
       if (Math.ceil(toWrite.length / BLOCK_SIZE) !== documentAddressInFile.maxLength / BLOCK_SIZE) {
         newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
         // following line already removes in btree
-        await this.deleteDocumentFromAddress(documentsBTree, documentId, collectionName, documentAddressInFile, false);
+        await this.deleteDocumentFromAddress(documentsBTree, documentID, collectionName, documentAddressInFile, false);
         newAddress = await this.file.alloc(newMaxLength);
-      } else await documentsBTree.remove(documentId);
-      await documentsBTree.insert(documentId, {
+      } else await documentsBTree.remove(documentID);
+      await documentsBTree.insert(documentID, {
         virtualAddress: newAddress,
         length: toWrite.length,
         maxLength: newMaxLength,
@@ -553,19 +603,25 @@ export class Database {
     const fieldBTreeRoot = await indexBTree.get(field.name);
     if (fieldBTreeRoot !== undefined) {
       const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-      await fieldBTree.insert({ value: field.value, id: documentId });
+      await fieldBTree.insert({ value: field.value, id: documentID });
     } else {
       const fieldBTreeRoot = await this.file.alloc(VIRTUAL_ADDRESS_LENGTH);
       const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-      await fieldBTree.insert({ value: field.value, id: documentId });
+      await fieldBTree.insert({ value: field.value, id: documentID });
       await indexBTree.insert(field.name, fieldBTreeRoot);
     }
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    args.set('documentID', documentId);
-    args.set('fieldName', field.name);
-    const operation = { function: 'AF', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: documentID },
+      { type: 0, value: field.name },
+    ];
+    const operation: Operation = { function: 'AF', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -573,18 +629,18 @@ export class Database {
    * Delete a given field of a given document of a given collection
    *
    * @param collectionName collection with this name has to exist
-   * @param documentId document with this id has to exist
+   * @param documentID document with this id has to exist
    * @param fieldName field with this key name has to exist
    */
   public async deleteField(
     collectionName: string,
-    documentId: Value,
+    documentID: Value,
     fieldName: string,
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "id" cannot be deleted`);
@@ -594,10 +650,10 @@ export class Database {
     this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteField.name], BTreeData.metadata.permissionFlags);
     const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-    const documentAddressInFile = await documentsBTree.get(documentId);
+    const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
     }
     const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
     const document = documentWithMetadata.document;
@@ -608,7 +664,7 @@ export class Database {
       const value = document.get(fieldName);
       field = { name: fieldName, value: value! };
       document.delete(fieldName);
-      await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+      await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
@@ -619,14 +675,14 @@ export class Database {
           // following line already removes in btree
           await this.deleteDocumentFromAddress(
             documentsBTree,
-            documentId,
+            documentID,
             collectionName,
             documentAddressInFile,
             false,
           );
           newAddress = await this.file.alloc(newMaxLength);
-        } else await documentsBTree.remove(documentId);
-        await documentsBTree.insert(documentId, {
+        } else await documentsBTree.remove(documentID);
+        await documentsBTree.insert(documentID, {
           virtualAddress: newAddress,
           length: toWrite.length,
           maxLength: newMaxLength,
@@ -636,7 +692,7 @@ export class Database {
     } else {
       lockRelease(this.methodLock);
       throw new Error(
-        `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
+        `Document with id "${documentID}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
     }
 
@@ -652,18 +708,24 @@ export class Database {
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    await fieldBTree.remove({ value: valueFromDocument, id: documentId });
+    await fieldBTree.remove({ value: valueFromDocument, id: documentID });
     if (await fieldBTree.isEmpty()) {
       await fieldBTree.free();
       await this.file.free(fieldBTreeRoot);
       await indexBTree.remove(fieldName);
     }
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    args.set('documentID', documentId);
-    args.set('field', field);
-    const operation = { function: 'DF', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: documentID },
+      { type: 0, value: field },
+    ];
+    const operation: Operation = { function: 'DF', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -672,13 +734,13 @@ export class Database {
    * Change value of a given field of a given document of a given collection
    *
    * @param collectionName collection with this name has to exist
-   * @param documentId document with this id has to exist
+   * @param documentID document with this id has to exist
    * @param fieldName field with this name has to exist
    * @param newValue new value of the given field
    */
   public async changeFieldValue(
     collectionName: string,
-    documentId: Value,
+    documentID: Value,
     fieldName: string,
     newValue: Value,
     transactionID: number | undefined,
@@ -686,7 +748,7 @@ export class Database {
     /* c8 ignore next unreachable */
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
     this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
@@ -700,10 +762,10 @@ export class Database {
     );
     const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-    const documentAddressInFile = await documentsBTree.get(documentId);
+    const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
     }
     const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
     const document = documentWithMetadata.document;
@@ -711,7 +773,7 @@ export class Database {
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
       document.set(fieldName, newValue);
-      await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+      await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
@@ -722,14 +784,14 @@ export class Database {
           // following line already removes in btree
           await this.deleteDocumentFromAddress(
             documentsBTree,
-            documentId,
+            documentID,
             collectionName,
             documentAddressInFile,
             false,
           );
           newAddress = await this.file.alloc(newMaxLength);
-        } else await documentsBTree.remove(documentId);
-        await documentsBTree.insert(documentId, {
+        } else await documentsBTree.remove(documentID);
+        await documentsBTree.insert(documentID, {
           virtualAddress: newAddress,
           length: toWrite.length,
           maxLength: newMaxLength,
@@ -739,7 +801,7 @@ export class Database {
     } else {
       lockRelease(this.methodLock);
       throw new Error(
-        `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
+        `Document with id "${documentID}" in Collection with name "${collectionName}" doesn't have a Field with name "${fieldName}"`,
       );
     }
 
@@ -755,16 +817,21 @@ export class Database {
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    await fieldBTree.remove({ value: valueFromDocument, id: documentId });
-    await fieldBTree.insert({ value: newValue, id: documentId });
+    await fieldBTree.remove({ value: valueFromDocument, id: documentID });
+    await fieldBTree.insert({ value: newValue, id: documentID });
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    args.set('documentID', documentId);
-    args.set('fieldName', fieldName);
-    args.set('oldValue', valueFromDocument);
-    args.set('newValue', newValue);
-    const operation = { function: 'CFV', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: documentID },
+      { type: 0, value: fieldName },
+      { type: 0, value: valueFromDocument },
+    ];
+    const operation: Operation = { function: 'CFV', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -783,7 +850,7 @@ export class Database {
     userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
     if (this.isFieldNonTraversable(oldFieldName)) {
       lockRelease(this.methodLock);
@@ -822,16 +889,16 @@ export class Database {
     while (retrievedFromBTree !== undefined) {
       const keyFromBTree = retrievedFromBTree[0];
       const hint = retrievedFromBTree[2];
-      const documentId = keyFromBTree.id;
+      const documentID = keyFromBTree.id;
       retrievedFromBTree = await fieldBTree.next(keyFromBTree, hint);
 
       // Find document with given id in BTree of all documents
       const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-      const documentAddressInFile = await documentsBTree.get(documentId);
+      const documentAddressInFile = await documentsBTree.get(documentID);
       /* c8 ignore next 2 */
       if (documentAddressInFile === undefined) {
         lockRelease(this.methodLock);
-        throw new Error(`Document with id "${documentId}" in Collection with name "${collectionName}" doesn't exist.`);
+        throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
       }
 
       // Load document
@@ -842,7 +909,7 @@ export class Database {
       if (valueFromDocument !== undefined) {
         document.delete(oldFieldName);
         document.set(newFieldName, valueFromDocument);
-        await this.updateEmbedding(documentId, collectionName, documentWithMetadata);
+        await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
         const serializedDocument = this.documentToJSON(documentWithMetadata);
         const toWrite = Buffer.from(serializedDocument) as ByteString;
         let newAddress = documentAddressInFile.virtualAddress;
@@ -853,14 +920,14 @@ export class Database {
             // following line already removes in btree
             await this.deleteDocumentFromAddress(
               documentsBTree,
-              documentId,
+              documentID,
               collectionName,
               documentAddressInFile,
               false,
             );
             newAddress = await this.file.alloc(newMaxLength);
-          } else await documentsBTree.remove(documentId);
-          await documentsBTree.insert(documentId, {
+          } else await documentsBTree.remove(documentID);
+          await documentsBTree.insert(documentID, {
             virtualAddress: newAddress,
             length: toWrite.length,
             maxLength: newMaxLength,
@@ -870,16 +937,22 @@ export class Database {
       } /* c8 ignore next 4 unreachable*/ else {
         lockRelease(this.methodLock);
         throw new Error(
-          `Document with id "${documentId}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
+          `Document with id "${documentID}" in Collection with name "${collectionName}" doesn't have a Field with name "${oldFieldName}"`,
         );
       }
     }
 
-    const args: Arguments = new Map();
-    args.set('collectionName', collectionName);
-    args.set('oldFieldName', oldFieldName);
-    args.set('newFieldName', newFieldName);
-    const operation = { function: 'RTF', arguments: args } as Operation;
+    // Logging + Permissions
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: newFieldName },
+      { type: 0, value: oldFieldName },
+    ];
+    const operation: Operation = { function: 'RTF', arguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -906,7 +979,7 @@ export class Database {
     userAuth?: userAuth,
   ): Promise<Cursor> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
     if (this.isFieldNonTraversable(fieldName)) {
       lockRelease(this.methodLock);
       throw new Error(`Cursor objects can only be made of traversable Fields`);
@@ -934,12 +1007,12 @@ export class Database {
    */
   public async commit(transactionID: number | undefined): Promise<void> {
     await lockAcquire(this.methodLock);
-    await this.checkTransaction(transactionID);
-    const operation = { function: 'commit', arguments: undefined } as Operation;
-    await this.writeToLog(transactionID!, operation);
+    this.checkTransaction(transactionID);
+    if (transactionID !== TRANSACTION_ID_RESTORE) {
+      const operation = { function: 'commit', arguments: [] as Arguments } as Operation;
+      await this.writeToLog(transactionID!, operation);
+    }
     await this.file.commit();
-
-    await this.clearFromLog(transactionID!); // Should this function call wait to try to deliver the 'succesful commit' earlier?
     lockRelease(this.methodLock);
     return;
   }
@@ -956,7 +1029,7 @@ export class Database {
     await lockAcquire(this.methodLock);
     this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.getDatabase.name]);
     const collectionNames = await this.getCollectionNamesPrivate();
-    for (const name of collectionNames) await this.checkCollectionAccess(name, transactionID);
+    for (const name of collectionNames) this.checkCollectionAccess(name, transactionID);
 
     const result = new Map<string, Set<Document>>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
@@ -999,7 +1072,7 @@ export class Database {
       lockRelease(this.methodLock);
       return undefined;
     }
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(
       collectionName,
@@ -1024,18 +1097,18 @@ export class Database {
   /**
    * Get a representation of a given document in a given collection
    *
-   * @param documentId id of the document
+   * @param documentID id of the document
    * @param collectionName collection name, throws if this collection doesn't exist
    * @returns a document with the given id or undefined if it doesn't exist
    */
   public async getDocument(
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<Document | undefined> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
     const documentBTree = await this.getDocumentBTree(
       collectionName,
@@ -1046,7 +1119,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
     }
-    const documentKeyValue = await documentBTree.get(documentId);
+    const documentKeyValue = await documentBTree.get(documentID);
     if (documentKeyValue === undefined) {
       lockRelease(this.methodLock);
       return undefined;
@@ -1056,7 +1129,7 @@ export class Database {
     return document.document;
   }
   async getDocumentPrivate(
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     userAuth?: userAuth,
   ): Promise<Document | undefined> {
@@ -1069,7 +1142,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
     }
-    const documentKeyValue = await documentBTree.get(documentId);
+    const documentKeyValue = await documentBTree.get(documentID);
     if (documentKeyValue === undefined) {
       return undefined;
     }
@@ -1080,21 +1153,21 @@ export class Database {
    * Get a value of a given field of a given document in a given collection
    *
    * @param collectionName collection name, throws if this collection doesn't exist
-   * @param documentId document id, throws if this document doesn't exist
+   * @param documentID document id, throws if this document doesn't exist
    * @param fieldName field name
    * @returns the Field with fieldName, or undefined if the field doesn't exist within document
    */
   public async getField(
     collectionName: string,
-    documentId: Value,
+    documentID: Value,
     fieldName: string,
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<Field | undefined> {
     await lockAcquire(this.methodLock);
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
-    const doc = await this.getDocumentPrivate(documentId, collectionName, userAuth);
+    const doc = await this.getDocumentPrivate(documentID, collectionName, userAuth);
     /* c8 ignore next unreachable */
     if (doc === undefined) {
       lockRelease(this.methodLock);
@@ -1165,7 +1238,7 @@ export class Database {
    */
   /* c8 ignore start */
   public async visualizeBTrees(transactionID: number | undefined): Promise<string> {
-    await this.checkTransaction(transactionID);
+    this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock); // ??? Q: Should this method be locked ???
 
     let result = ``;
@@ -1307,14 +1380,14 @@ export class Database {
   /**
    * Delete a Document from a given address
    * @param documentBTree Document BTree
-   * @param documentId Id of the Document to be deleted
+   * @param documentID Id of the Document to be deleted
    * @param collectionName Name of the Collection wherein the Document is located
    * @param documentAddressInFile Address of the Document in the file
    * @returns the deleted Document
    */
   private async deleteDocumentFromAddress(
     documentBTree: BTree<Value, VirtualAddressAndLength>,
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     serializedDocument: VirtualAddressAndLength,
     removeEmbedding = true,
@@ -1325,9 +1398,9 @@ export class Database {
     }
     // Load document
     const document = await this.addressToDocument(serializedDocument);
-    if (removeEmbedding) await this.removeEmbedding(documentId, collectionName, document);
+    if (removeEmbedding) await this.removeEmbedding(documentID, collectionName, document);
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
-    await documentBTree.remove(documentId);
+    await documentBTree.remove(documentID);
     return document;
   }
   /* Private methods - Validate input */
@@ -1383,17 +1456,17 @@ export class Database {
    * Adds embedding of document to the Vector Database, if document is too large adds multiple embeddings,
    * if embedding already exists it returns an error
    *
-   * @param documentId Id of document to add embedding for
+   * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
    * @param document document to add embedding to (it will get mutated)
    */
   public async addEmbedding(
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
-    if (document.embeddingAddress) throw new Error(`Document ${collectionName}/${documentId} already embedded`);
+    if (document.embeddingAddress) throw new Error(`Document ${collectionName}/${documentID} already embedded`);
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
@@ -1416,17 +1489,17 @@ export class Database {
   /**
    * Changes embedding of document, if document is too large adds multiple embeddings
    *
-   * @param documentId Id of document to add embedding for
+   * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
    */
   public async updateEmbedding(
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
     if (document.embeddingAddress === undefined)
-      throw new Error(`Document ${collectionName}/${documentId} not embedded`);
+      throw new Error(`Document ${collectionName}/${documentID} not embedded`);
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
@@ -1451,18 +1524,18 @@ export class Database {
   /**
    * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
    *
-   * @param documentId Id of document to add embedding for
+   * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
    * @param embedding The embedding
    */
   public async removeEmbedding(
-    documentId: Value,
+    documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<void> {
     if (!this.isCollectionSearchable(collectionName)) return;
     if (document.embeddingAddress === undefined)
-      throw new Error(`Document ${collectionName}/${documentId} not embedded`);
+      throw new Error(`Document ${collectionName}/${documentID} not embedded`);
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
@@ -1482,7 +1555,7 @@ export class Database {
   /**
    * Returns an embedding or undefined if the document doesn't have an embedding
    *
-   * @param documentId Id of document to get embedding for
+   * @param documentID Id of document to get embedding for
    * @param collectionName Collection of document
    */
   public async getEmbedding(document: DocumentWithMetadata): Promise<Embedding | undefined> {
@@ -1511,7 +1584,7 @@ export class Database {
       lockRelease(this.methodLock);
       return [];
     }
-    await this.checkCollectionAccess(collectionName, transactionID);
+    this.checkCollectionAccess(collectionName, transactionID);
 
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
 
@@ -1542,40 +1615,41 @@ export class Database {
    */
   public async startTransaction(collectionNames: Set<string>): Promise<number | undefined> {
     await lockAcquire(this.startTransactionLock);
-    if (this.transactionID === undefined) await this.loadTransactionID();
-    await this.acquireCollectionAccess(this.transactionID!, collectionNames);
+    await this.loadTransactionID();
 
-    this.transactionID!++;
-    await this.storeTransactionID(this.transactionID!);
+    await this.acquireCollectionAccess(this.transactionID, collectionNames);
+    if (this.transactionID >= 2 ** 31 - 1) this.transactionID = 0; // Assumption: by the time transactionID 2^31 - 1 is issued, transaction with ID 0 is free again
+    this.transactionID++;
+    await this.storeTransactionID(this.transactionID);
     lockRelease(this.startTransactionLock);
-    return this.transactionID! - 1;
+    return this.transactionID - 1;
   }
   /**
    * Throws an error if the given transaction ID is wrong OR if it is outdated OR if there is no transaction active
    * @param transactionID the ID that will be checked
    */
-  async checkTransaction(transactionID: number | undefined): Promise<void> {
+  checkTransaction(transactionID: number | undefined): void {
     if (transactionID === undefined) {
       lockRelease(this.methodLock);
-      throw new Error('Transaction ID cannot be undefined');
+      throw new Error('Transaction ID cannot be undefined (recoverable)');
     }
-    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (!this.collectionAccess?.has(transactionID)) {
+    if (transactionID === -1) return; // Transaction ID reserved for restoring the database
+    if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
-      throw new Error(`Transaction with ID ${transactionID} is not valid`);
+      throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
     }
   }
   /**
    * Write operation to log
    * @param transactionID ID of the transaction that performs the operation
    * @param operation the operation performed
+   * @param btreeEntry optional argument, value from LogBTree associated with the key transactionID
    */
   private async writeToLog(
     transactionID: number,
     operation: Operation,
     btreeEntry?: FatPointerAndCollectionList,
   ): Promise<void> {
-    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
     let btreeValue;
     let log: Log;
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
@@ -1615,41 +1689,81 @@ export class Database {
   }
   /**
    * Clear transaction from log
-   * @param transactionID ID of the operation to clear from log
-   * @param virtualAddressAndLength optional argument, value from LogBTree associated with the key transactionID
+   * @param onlyCommited tells wether or not the whole log needs to be cleared, or only the commited transactions
    */
-  private async clearFromLog(transactionID: number): Promise<void> {
-    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
+  private async clearLog(onlyCommited: boolean = true): Promise<void> {
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
-    const btreeValue = await logBTree.get(transactionID);
-    if (btreeValue === undefined) return;
+    let btreeValue = await logBTree.next();
+    while (btreeValue !== undefined) {
+      if (onlyCommited) {
+        const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
+        const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
+        const log = JSON.parse(sector) as Log;
+        if (log.length > 0 && log.pop()!.function !== 'commit') {
+          btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
+          continue;
+        }
+      }
+      await this.file.free(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
+      await logBTree.remove(btreeValue[0]);
+      this.collectionAccess.delete(btreeValue[0]);
 
-    const buffer = await this.file.read(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
-    const sector = buffer.toString(undefined, 0, btreeValue.pointer.length);
-    const log = JSON.parse(sector) as Log;
-    if (log.length > 0 && log.pop()!.function !== 'commit') {
-      lockRelease(this.methodLock);
-      throw new Error("Uncommited transaction can't be cleared");
+      btreeValue = await logBTree.next(btreeValue[0]); // no hint after deletion
     }
-
-    await this.file.free(btreeValue.pointer.virtualAddress, btreeValue.pointer.length);
-    await logBTree.remove(transactionID);
-    this.collectionAccess!.delete(transactionID);
   }
-  public async visualizeLog(): Promise<void> {}
+  /**
+   * Load log of transaction with given transactionID from file
+   * @param transactionID the ID of the transction of which the log needs to be loaded
+   * @param fatPointer optional argument, pointer from the value from LogBTree associated with the key transactionID
+   * @returns
+   */
+  private async loadLog(transactionID: number, fatPointer?: VirtualAddressAndLength): Promise<Log> {
+    let pointer: VirtualAddress;
+    let length: number;
+    if (fatPointer === undefined) {
+      const logBTree = new BTree<number, FatPointerAndCollectionList>(
+        new LogBTreeConfig(),
+        this.file,
+        ADDRESS_LOG_BTREE,
+      );
+      const btreeValue = await logBTree.get(transactionID);
+      if (btreeValue === undefined) throw new Error(`Transaction ID ${transactionID} is not valid`);
+      pointer = btreeValue?.pointer.virtualAddress;
+      length = btreeValue?.pointer.length;
+    } else {
+      pointer = fatPointer.virtualAddress;
+      length = fatPointer.length;
+    }
+    const buffer = await this.file.read(pointer, length);
+    return JSON.parse(buffer.toString(undefined, 0, length)) as Log;
+  }
+  public async visualizeLog(): Promise<void> {
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    let btreeValue = await logBTree.next();
+    console.log('[');
+    while (btreeValue !== undefined) {
+      console.log('   [');
+      const result: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
+      for (const operation of result)
+        console.log('      { function: ', operation.function, ' ; arguments: ', operation.arguments, '},');
+      btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
+      console.log('   ],');
+    }
+    console.log(']');
+  }
   /**
    * Acquire collections for a certain transaction, startTransactionLock must be acquired before calling this function
    * @param transactionID ID of the transaction that tries to
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
   private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
-    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) !== undefined) {
+    await this.clearLog();
+    if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
       throw new Error(`Transaction ${transactionID} is already active`);
     }
     const existingCollections = await this.getCollectionNamesPrivate();
-    const sets = this.collectionAccess!.values();
+    const sets = this.collectionAccess.values();
     for (const coll of collectionNames) {
       if (!existingCollections.has(coll)) {
         lockRelease(this.startTransactionLock);
@@ -1663,8 +1777,8 @@ export class Database {
       }
     }
 
-    if (collectionNames.size === 0) this.collectionAccess!.set(transactionID, new Set<string>());
-    else this.collectionAccess!.set(transactionID, collectionNames);
+    if (collectionNames.size === 0) this.collectionAccess.set(transactionID, new Set<string>());
+    else this.collectionAccess.set(transactionID, collectionNames);
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const address = await this.file.alloc();
     const toInsert = {
@@ -1672,7 +1786,7 @@ export class Database {
       collections: Array.from(collectionNames),
     };
     await logBTree.insert(transactionID, toInsert);
-    const operation = { function: 'start', arguments: undefined } as Operation;
+    const operation = { function: 'start', arguments: [] as Arguments } as Operation;
     await this.writeToLog(transactionID, operation, toInsert);
   }
   /**
@@ -1681,14 +1795,14 @@ export class Database {
    * @param collectionName name of the new collection
    */
   private async addCollectionAccess(transactionID: number, collectionName: string) {
-    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) === undefined) {
+    await this.clearLog();
+    if (this.collectionAccess.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
     }
-    const set = this.collectionAccess!.get(transactionID)!;
+    const set = this.collectionAccess.get(transactionID)!;
     set.add(collectionName);
-    this.collectionAccess!.set(transactionID, set);
+    this.collectionAccess.set(transactionID, set);
 
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const btreeValue = await logBTree.get(transactionID);
@@ -1710,15 +1824,15 @@ export class Database {
     oldCollectionName: string,
     newCollectionName: string,
   ): Promise<void> {
-    if (this.collectionAccess === undefined) await this.loadCollectionAccess();
-    if (this.collectionAccess!.get(transactionID) === undefined) {
+    await this.clearLog();
+    if (this.collectionAccess.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
     }
-    const set = this.collectionAccess!.get(transactionID)!;
-    if (!set.delete(oldCollectionName)) throw new Error(`Collection ${oldCollectionName} not acquired`);
+    const set = this.collectionAccess.get(transactionID)!;
+    if (!set.has(oldCollectionName)) throw new Error(`Collection ${oldCollectionName} not acquired`);
     set.add(newCollectionName);
-    this.collectionAccess!.set(transactionID, set);
+    this.collectionAccess.set(transactionID, set);
 
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     const btreeValue = await logBTree.get(transactionID);
@@ -1734,9 +1848,11 @@ export class Database {
    * @param transactionID ID of the transaction that creates a new collection
    * @param operation the operation performed
    */
-  private async checkCollectionAccess(collectionName: string, transactionID: number | undefined): Promise<void> {
-    await this.checkTransaction(transactionID);
-    const names = this.collectionAccess!.get(transactionID!);
+  private checkCollectionAccess(collectionName: string, transactionID: number | undefined): void {
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
+
+    this.checkTransaction(transactionID);
+    const names = this.collectionAccess.get(transactionID!);
 
     if (!names?.has(collectionName)) {
       lockRelease(this.methodLock);
@@ -1761,9 +1877,9 @@ export class Database {
   }
   public async getCollectionAccess(transactionID: number): Promise<Set<string>> {
     await lockAcquire(this.methodLock);
-    await this.checkTransaction(transactionID);
+    this.checkTransaction(transactionID);
     lockRelease(this.methodLock);
-    return this.collectionAccess!.get(transactionID)!;
+    return this.collectionAccess.get(transactionID)!;
   }
   private async loadTransactionID(): Promise<void> {
     const buf = await this.file.read(ADDRESS_TRANSACTION_ID, 8);
@@ -1779,17 +1895,40 @@ export class Database {
    */
   private async restore(): Promise<void> {
     await lockAcquire(this.startTransactionLock);
-    //console.log(await this.visualizeLog());
+    await this.clearLog();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
-
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
-      const pointer = btreeValue[1].pointer;
-      await this.file.free(pointer.virtualAddress, pointer.length);
-      await logBTree.remove(btreeValue[0]);
+      const operations: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
+      let operation: Operation | undefined = operations.pop();
+      while (operation !== undefined) {
+        if (operation.function === 'start') break;
+        const functionName = abbreviationToUndoFunction.get(operation.function)!;
+        const functionArgs: ArgumentValue[] = [];
+        const logArgs = operation.arguments;
+        for (const arg of logArgs) {
+          if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
+          if (arg.type === 1) {
+            const documents: Set<Document> = new Set();
+            for (const docArray of arg.value.documents) documents.add(new Map<string, Value>(docArray));
+            functionArgs.push({ name: arg.value.name, documents: documents } as Collection);
+          }
+          if (arg.type === 2) {
+            const result = new Map<string, Value>(arg.value) as Document;
+            functionArgs.push(result);
+          }
+        }
+        functionArgs.push(TRANSACTION_ID_RESTORE); // Transaction ID reserved for restoring the database
+
+        await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
+          ...functionArgs,
+        );
+        operation = operations.pop();
+      }
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
-    await logBTree.free();
+    await this.clearLog(false);
+    await this.commit(TRANSACTION_ID_RESTORE);
     lockRelease(this.startTransactionLock);
   }
 
@@ -1898,7 +2037,7 @@ export class Cursor {
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
   public async retrieveDocument(transactionID: number | undefined): Promise<Document | undefined> {
-    await this.database.checkTransaction(transactionID);
+    this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
     // make function "getDataAtAddress"
     if (this.isDone) {
@@ -1910,9 +2049,9 @@ export class Cursor {
       lockRelease(this.database.methodLock);
       return undefined;
     }
-    const documentId = this.current!.id;
+    const documentID = this.current!.id;
     this.firstTimeRetrieving = false;
-    const res = await this.database.getDocumentPrivate(documentId, this.collectionName);
+    const res = await this.database.getDocumentPrivate(documentID, this.collectionName);
     /* c8 ignore next unreachable */
     if (res === undefined) {
       lockRelease(this.database.methodLock);
@@ -1927,7 +2066,7 @@ export class Cursor {
    * @returns true if has a next value, returns false if traversing has ended
    */
   public async advanceCursor(transactionID: number | undefined): Promise<[boolean, number | undefined]> {
-    await this.database.checkTransaction(transactionID);
+    this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
     this.firstTimeRetrieving = false;
     let next = undefined;
@@ -1997,8 +2136,8 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns true if the Cursor is done traversing, false if not
    */
-  public async isDoneTraversing(transactionID: number | undefined): Promise<boolean> {
-    await this.database.checkTransaction(transactionID);
+  public isDoneTraversing(transactionID: number | undefined): boolean {
+    this.database.checkTransaction(transactionID);
     return this.isDone;
   }
 
