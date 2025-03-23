@@ -11,6 +11,7 @@ const MODEL = 'nomic-embed-text';
  * DEFAULT_EMBEDDING_DIM-long, normalized
  */
 export type Embedding = Branded<Buffer, 'TrimmedModelEmbedding'>;
+export type Embedding768n = Branded<number[], 'ModelEmbedding'>;
 export function makeRawDBChunk(emb: Embedding768n): Embedding {
   const ans = Buffer.allocUnsafe(EMBEDDING_DIM * 4);
   let norm = 0;
@@ -24,7 +25,6 @@ export function makeRawDBChunk(emb: Embedding768n): Embedding {
   }
   return ans as Embedding;
 }
-export type Embedding768n = Branded<number[], 'ModelEmbedding'>;
 async function embedoll(input: string[]): Promise<Embedding768n[]> {
   const response = await ollama.embed({ model: MODEL, input: input });
   return response.embeddings as Embedding768n[];
