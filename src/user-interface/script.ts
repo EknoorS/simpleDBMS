@@ -4,7 +4,6 @@
 
 import { fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
 import {
-
   populateAddCollection,
   openPopup,
   updateView,
@@ -15,7 +14,6 @@ import {
   handleGroupClick,
   handleCollectionClick,
   populateHeaderWithFields,
-
 } from './html-populators.mjs';
 import {
   activateCollection,
@@ -35,7 +33,6 @@ import {
 document.addEventListener('DOMContentLoaded', () => {
   console.log('DOM CONTENT LOADED');
   main().catch(console.error);
-
 });
 
 /**
@@ -43,7 +40,6 @@ document.addEventListener('DOMContentLoaded', () => {
  */
 async function main() {
   storeTransactionID(undefined);
-
 
   const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
   commitButton.addEventListener('mousedown', () => {
@@ -68,7 +64,6 @@ async function main() {
     })();
   });
 
-
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
     const activeColName = getActiveCollectionName();
@@ -87,11 +82,7 @@ async function main() {
     }
   });
 
-
-  await handleTransactionButtonInitialisation()
-
-
-
+  await handleTransactionButtonInitialisation();
 
   /**
    * Utility function to safely add an event listener to an element if it exists.
@@ -199,15 +190,12 @@ async function main() {
   }) as EventListener);
 
   addEventListenerIfExists('start-transaction-button', 'mousedown', () => {
-    void ( async () => {
+    void (async () => {
       await showTransactionPopup();
       await waitForTransactionID();
     })();
-  })
-
-
+  });
 }
-
 
 declare global {
   interface Window {
@@ -216,6 +204,3 @@ declare global {
 }
 
 window.assignTransactionID = assignTransactionID;
-
-
-

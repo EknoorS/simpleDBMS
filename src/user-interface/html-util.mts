@@ -538,7 +538,6 @@ export async function showTransactionPopup() {
       await startTransaction(selectedCollections);
       closePopup();
       await handleTransactionButtonInitialisation();
-
     })();
   });
 }
@@ -553,7 +552,6 @@ export async function waitForTransactionID(): Promise<void> {
     }, 100); // Check every 100ms
   });
 }
-
 
 /**
  * Function to handle transaction button initialisation.
@@ -571,7 +569,7 @@ export async function handleTransactionButtonInitialisation() {
     addCollectionButton.disabled = true;
     showTransactionButton.style.visibility = 'visible';
     populateCollections([], retrieveTransactionID());
-    
+
     console.log('disabled buttons');
   } else {
     console.log('enabled buttons');
@@ -584,7 +582,6 @@ export async function handleTransactionButtonInitialisation() {
       populateCollections(collections, retrieveTransactionID());
     }
   }
-
 }
 export async function assignTransactionID(event: Event) {
   const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
@@ -604,4 +601,3 @@ export async function assignTransactionID(event: Event) {
     AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
   }
 }
-
