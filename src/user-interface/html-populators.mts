@@ -31,6 +31,7 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
+  handleTransactionButtonInitialisation,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 
@@ -478,7 +479,7 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, tran
  * title, a close button, a text field to input the name of the new
  * collection and a save changes button.
  */
-export function populateAddCollection(transactionID: number | undefined): void {
+export  function populateAddCollection(transactionID: number | undefined): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   popupBody.innerHTML = '';
@@ -1172,6 +1173,7 @@ export function openPopup() {
 export function closePopup() {
   const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
+  handleTransactionButtonInitialisation().catch((e : Error) => AlertUser('Error', e.toString()));
 }
 
 /**

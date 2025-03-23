@@ -10,6 +10,7 @@ import {
   fetchStartTransaction,
   fetchCollectionNames,
   fetchSearch,
+  fetchCollectionAccess,
 } from './fetchers.mjs';
 import {
   closePopup,
@@ -17,6 +18,7 @@ import {
   populateCollections,
   populatePopupHeader,
   populateDocuments,
+  AlertUser,
 } from './html-populators.mjs';
 
 /**
@@ -535,6 +537,8 @@ export async function showTransactionPopup() {
       });
       await startTransaction(selectedCollections);
       closePopup();
+      await handleTransactionButtonInitialisation();
+
     })();
   });
 }
@@ -549,3 +553,55 @@ export async function waitForTransactionID(): Promise<void> {
     }, 100); // Check every 100ms
   });
 }
+
+
+/**
+ * Function to handle transaction button initialisation.
+ * It makes the load, commit and add collectionsbutton buttons disabled until a transaction ID is started. IF one is started, it enables the buttons.
+ */
+export async function handleTransactionButtonInitialisation() {
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  const commitButton = document.getElementById('floppy-disk-icon') as HTMLButtonElement;
+  const addCollectionButton = document.getElementById('add-collection') as HTMLButtonElement;
+  const showTransactionButton = document.getElementById('start-transaction-button') as HTMLButtonElement;
+
+  if (retrieveTransactionID() === undefined) {
+    loadCollectionButton.disabled = true;
+    commitButton.disabled = true;
+    addCollectionButton.disabled = true;
+    showTransactionButton.style.visibility = 'visible';
+    populateCollections([], retrieveTransactionID());
+    
+    console.log('disabled buttons');
+  } else {
+    console.log('enabled buttons');
+    loadCollectionButton.disabled = false;
+    commitButton.disabled = false;
+    addCollectionButton.disabled = false;
+    showTransactionButton.style.visibility = 'hidden';
+    const collections = await fetchCollectionAccess(retrieveTransactionID()!);
+    if (collections) {
+      populateCollections(collections, retrieveTransactionID());
+    }
+  }
+
+}
+export async function assignTransactionID(event: Event) {
+  const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
+  event.preventDefault();
+  if (retrieveTransactionID() === undefined) {
+    await startTransaction(new Set<string>());
+  }
+
+  if (transactionIDInput) {
+    transactionIDInput.value = String(retrieveTransactionID()); // Set hidden input value
+
+    console.log(retrieveTransactionID());
+    // Explicitly cast event.target to an HTMLFormElement before calling submit()
+    const form = event.target as HTMLFormElement;
+    form.submit();
+  } else {
+    AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
+  }
+}
+

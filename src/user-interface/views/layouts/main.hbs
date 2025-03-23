@@ -19,16 +19,16 @@
     <div class='navbar' id='navbar'>
       <div>
         <a href='/'>home</a>
+        {{#if user}} <a href='/me' style="margin-left: 10px;">profile</a> {{/if}}
       </div>
 
       <div id='title' class='title'>{{title}}</div>
 
       {{#if user}}
         <div id='logout-container' class='user-info'>
-          <a href='/me'>welcome, {{user.username}}</a>
           <form action='/logout' method='post'>
             <a href=''>
-              <button class='btn' id='logout-button'>Log out</button>
+              <button class='btn'>Log out</button>
             </a>
 
           </form>

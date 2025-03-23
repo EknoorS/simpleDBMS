@@ -2,9 +2,9 @@
 // @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT], Mats Vanhamel
 // @date 2024-3-13
 
-import { fetchCollectionAccess, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
+import { fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
 import {
-  populateCollections,
+
   populateAddCollection,
   openPopup,
   updateView,
@@ -15,7 +15,7 @@ import {
   handleGroupClick,
   handleCollectionClick,
   populateHeaderWithFields,
-  AlertUser,
+
 } from './html-populators.mjs';
 import {
   activateCollection,
@@ -28,12 +28,14 @@ import {
   getActiveCollectionName,
   signalChangeSaved,
   getSelectedCollectionName,
-  startTransaction,
+  assignTransactionID,
+  handleTransactionButtonInitialisation,
 } from './html-util.mjs';
 
 document.addEventListener('DOMContentLoaded', () => {
-  main().catch(console.error);
   console.log('DOM CONTENT LOADED');
+  main().catch(console.error);
+
 });
 
 /**
@@ -42,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function main() {
   storeTransactionID(undefined);
 
-  const navbar = document.getElementById('navbar') as HTMLDivElement;
+
   const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
@@ -65,7 +67,7 @@ async function main() {
       await waitForTransactionID();
     })();
   });
-  navbar.appendChild(commitButton);
+
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
@@ -85,14 +87,11 @@ async function main() {
     }
   });
 
-  if (retrieveTransactionID() === undefined) {
-    await showTransactionPopup();
-    await waitForTransactionID();
-  }
-  const collections = await fetchCollectionAccess(retrieveTransactionID()!);
-  if (collections) {
-    populateCollections(collections, retrieveTransactionID());
-  }
+
+  await handleTransactionButtonInitialisation()
+
+
+
 
   /**
    * Utility function to safely add an event listener to an element if it exists.
@@ -198,26 +197,17 @@ async function main() {
       await searchformFunction(event, retrieveTransactionID());
     })();
   }) as EventListener);
+
+  addEventListenerIfExists('start-transaction-button', 'mousedown', () => {
+    void ( async () => {
+      await showTransactionPopup();
+      await waitForTransactionID();
+    })();
+  })
+
+
 }
 
-async function assignTransactionID(event: Event) {
-  const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
-  event.preventDefault();
-  if (retrieveTransactionID() === undefined) {
-    await startTransaction(new Set<string>());
-  }
-
-  if (transactionIDInput) {
-    transactionIDInput.value = String(retrieveTransactionID()); // Set hidden input value
-
-    console.log(retrieveTransactionID());
-    // Explicitly cast event.target to an HTMLFormElement before calling submit()
-    const form = event.target as HTMLFormElement;
-    form.submit();
-  } else {
-    AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
-  }
-}
 
 declare global {
   interface Window {
@@ -226,3 +216,6 @@ declare global {
 }
 
 window.assignTransactionID = assignTransactionID;
+
+
+

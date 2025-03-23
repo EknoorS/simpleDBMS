@@ -1,16 +1,17 @@
 <div class='main-container'>
   <div class='sidebar'>
     <div class='collections-section'>
-      <div style='display: flex;'>
+      <div style='display: flex; align-items: center'>
         <h3>Collections</h3>
-        <a id='floppy-disk-icon' style='15px'>
-          <img src='images/floppy-disk.svg' alt='Save' />
-        </a>
+        <a id='floppy-disk-icon' style="width: 15px; height: 15px; margin-bottom: 15px" href='#'>
+          <img src='../images/floppy-disk.svg' alt='Save' />
+        </a>        
       </div>
 
       <ul id='collections'></ul>
+      <button id='start-transaction-button'>Start transaction</button>
       <button id='load-collection'>Load</button>
-      <button id='add-collection'>Add Collection...</button>
+      <button id='add-collection'>Add Collection</button>
     </div>
 
     <div class='fields-section'>
