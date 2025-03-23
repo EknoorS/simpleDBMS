@@ -3,7 +3,7 @@
 // Server functions for handling user authorization
 
 import { Router } from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { Database, type Field } from '../simpledbms.mjs';
 import {
@@ -79,7 +79,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Get user info
-  router.get('/me', (_req, res) => {
+  router.get('/me', isAuthenticated, (_req, res) => {
     res.render('profile.hbs', { title: 'Profile' });
   });
 
@@ -112,4 +112,19 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;
   return decompressUserFlags(decoded.userAuth);
+}
+
+// middleware route to check if user is authenticated
+export function isAuthenticated(req: Request, res: Response, next: NextFunction) {
+  const token = (req.cookies as cookie).token;
+  if (!token) {
+    res.redirect('/login'); // Redirect to login page if not authenticated
+    return;
+  }
+  try {
+    jwt.verify(token, SECRET);
+    return next();
+  } catch {
+    res.redirect('/login'); // Redirect to login page if not authenticated -> TODO:  ERROR : INVALID TOKEN optionaly to add
+  }
 }
