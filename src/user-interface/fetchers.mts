@@ -31,7 +31,6 @@ import type {
   deleteDocumentRequest,
   renameCollectionRequest,
   renameCollectionResponse,
-  searchRequest,
   createCollectionRequest,
   startTransactionResponse,
   startTransactionRequest,
@@ -607,4 +606,3 @@ export async function fetchSearch(
     }
   }
 }
-

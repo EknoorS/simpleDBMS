@@ -1,4 +1,4 @@
-// @author Eknoor Singh, Ward Van Nuffelen
+// @author Eknoor Singh, Vladislav Morozov, Mats Van Hamel, Ward Van Nuffelen
 // @date 2024-3-13
 
 import express from 'express';
@@ -16,7 +16,7 @@ import {
   type Value,
   type Document,
   type Collection,
-  RECOVERABLE_ERROR_KEYWORD,
+  //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
 import {
@@ -61,7 +61,11 @@ import type {
   joinRequest,
   projectRequest,
   groupRequest,
+  createCollectionRequest,
+  startTransactionRequest,
+  startTransactionResponse,
 } from './servermodules/server-request-responses.mjs';
+//import { server } from 'typescript';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -79,120 +83,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
 }
-
-export type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
-
-export type traverseRequest = {
-  startValue: Value; // or the expected type, e.g., number
-  collectionName: string;
-  fieldName: string;
-  sortOrder: boolean; // or string, depending on the application
-};
-
-export type searchRequest = {
-  collectionName: string;
-  query: string;
-};
-
-export type sortRequest = {
-  collectionName: string;
-  fieldName: string;
-  ascending: boolean;
-};
-export type serverResponse = {
-  result: undefined | Array<Array<Field>>;
-  succesful: boolean;
-  message: string;
-};
-export type filterRequest = {
-  collectionName: string;
-  fieldName: string;
-  startValue: Value;
-  endValue: Value;
-};
-export type joinRequest = {
-  collectionName1: string;
-  collectionName2: string;
-  fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
-  otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
-};
-export type projectRequest = {
-  collectionName: string;
-  fieldNames: Array<string>;
-};
-export type groupRequest = {
-  colName1: string;
-  groupFieldName: string;
-  operatorFieldName: string;
-  operator: Operator;
-};
-export type deleteFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-};
-export type addFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-  fieldValue: Value;
-};
-export type deleteDocumentRequest = {
-  documentId: string | number;
-  collectionName: string;
-};
-export type mutateFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-  newValue: Value;
-};
-export type getDocumentRequest = {
-  documentId: number | string;
-  collectionName: string;
-};
-export type renameCollectionRequest = {
-  oldName: string;
-  newName: string;
-};
-
-export type loginRequest = {
-  username: string;
-  password: string;
-};
-
-export type createCollectionRequest = {
-  fields: Array<Field>;
-};
-export type startTransactionRequest = {
-  collectionNames: Array<string>;
-};
-type response = {
-  succesful: boolean;
-  message: string;
-};
-export type renameCollectionResponse = response & { result: string };
-export type errorResponse = response & { result: undefined };
-export type collectionsNamesResponse = response & { result: string[] };
-export type newCollectionResponse = response & { result: string[] };
-export type insertResponse = response & { result: Field[] };
-export type addFieldResponse = response & { result: Field };
-export type deleteFieldResponse = response & { result: undefined };
-export type deleteCollectionResponse = response & { result: undefined };
-export type deleteDocuementResponse = response & { result: undefined };
-export type mutateFieldResponse = response & { result: Field };
-export type commitResponse = response & { result: undefined };
-export type getDocumentResponse = response & { result: Field[] };
-export type traverseStartResponse = response & { result: Field[]; done: boolean };
-export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
-export type collectionResponse = response & { result: Field[][] };
-export type loginResponse = response;
-
-export type cookie = { token: string };
-export type auths = { write: boolean; read: boolean; admin: boolean };
-export type user = { username: string; passwordHash: string; auths: auths };
-export type tokenPayload = { username: string; auths: auths };
-export type startTransactionResponse = response & { result?: number };
 
 export async function startServer(
   databaseFile: File,
@@ -215,10 +105,6 @@ export async function startServer(
   const server = app.listen(port, () => {
     if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
-
-
-
-
 
   const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
     const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
@@ -279,7 +165,7 @@ export async function startServer(
    *
    */
   app.get('/', (_req, res) => {
-    res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
+    res.render('homepage', { title: 'Documents Viewer' });
   });
 
   /** start transaction
@@ -310,9 +196,6 @@ export async function startServer(
       )
         server.close(finish);
     }
-  });
-
-    res.render('homepage', { title: 'Documents Viewer' });
   });
 
   app.get('/login', (_req, res) => {
@@ -1043,10 +926,11 @@ export async function startServer(
     flags: Array<string>;
   };
 
-  app.get('/user-management', async (_req, res) => {
+  app.get('/user-management/:transactionID', async (req, res) => {
     console.log('USER MANAGEMENT');
     // get usernames
-    const usersCollection: Collection = (await db.getCollection('Users')) as Collection;
+    const { transactionID } = req.params;
+    const usersCollection: Collection = (await db.getCollection('Users', parseInt(transactionID))) as Collection;
     const usersDocuments = usersCollection.documents;
 
     const users: { [id: string]: userinfo } = {};
@@ -1101,6 +985,25 @@ export async function startServer(
     await finishP;
   }
   return [() => server.close(finish), finishP];
+
+  function handleAPIError(res: Response, error: Error) {
+    if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+      };
+      res.status(200).json(response);
+    } else {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message,
+      };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  }
 }
 
 function documentToArrayFields(document: Document): Array<Field> {
@@ -1114,23 +1017,4 @@ function documentToArrayFields(document: Document): Array<Field> {
     result.push(newField);
   }
   return result;
-}
-
-function handleAPIError(res: Response, error: Error) {
-  if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
-    const response: errorResponse = {
-      result: undefined,
-      succesful: false,
-      message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
-    };
-    res.status(200).json(response);
-  } else {
-    const response: errorResponse = {
-      result: undefined,
-      succesful: false,
-      message: error.message,
-    };
-    res.status(400).json(response);
-    server.close(finish);
-  }
 }

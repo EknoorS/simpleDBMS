@@ -1,5 +1,11 @@
 <div style='display: flex; justify-content: center; margin-top: 50px'>
-  <form class='login-logout-form' action='/register' method='post' style='align-self: center;'>
+  <form
+    class='login-logout-form'
+    onsubmit='assignTransactionID(event)'
+    action='/register'
+    method='post'
+    style='align-self: center;'
+  >
     <div class='form-group'>
       <input autofocus class='form-control' type='text' name='username' placeholder='Username' />
     </div>
@@ -7,6 +13,8 @@
       <input class='form-control' type='password' name='password' placeholder='Password' />
     </div>
     <input class='btn btn-black' type='submit' value='register' id='register-button' />
+
+    <input type='hidden' name='transactionID' id='transactionID' />
 
     <footer style='margin-top: 10px;'>
       Already have an account?

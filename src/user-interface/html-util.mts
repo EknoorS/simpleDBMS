@@ -361,6 +361,8 @@ type action = 'login' | 'logout' | 'register';
  */
 export function eventListenerAccessControl(action: action, transactionID: number | undefined) {
   void (async () => {
+    console.log(action);
+
     const loginContainer = document.getElementById('login-container');
     const logoutContainer = document.getElementById('logout-container');
     if (action === 'logout') {
@@ -411,8 +413,6 @@ export function eventListenerAccessControl(action: action, transactionID: number
     }
   })();
 }
-
-
 
 export function endSession() {
   void (async () => {

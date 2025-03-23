@@ -15,12 +15,11 @@ import {
   handleGroupClick,
   handleCollectionClick,
   populateHeaderWithFields,
+  AlertUser,
 } from './html-populators.mjs';
 import {
   activateCollection,
-  eventListenerAccessControl,
   getFieldNamesFromDocuments,
-
   retrieveTransactionID,
   searchformFunction,
   showTransactionPopup,
@@ -29,14 +28,20 @@ import {
   getActiveCollectionName,
   signalChangeSaved,
   getSelectedCollectionName,
+  startTransaction,
 } from './html-util.mjs';
 
+document.addEventListener('DOMContentLoaded', () => {
+  main().catch(console.error);
+  console.log('DOM CONTENT LOADED');
+});
 
 /**
  * Main function to initialize event listeners and fetch initial data.
  */
 async function main() {
   storeTransactionID(undefined);
+
   const navbar = document.getElementById('navbar') as HTMLDivElement;
   const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
   commitButton.addEventListener('mousedown', () => {
@@ -89,8 +94,25 @@ async function main() {
     populateCollections(collections, retrieveTransactionID());
   }
 
-  const colAddButton = document.getElementById('add-collection') as HTMLInputElement;
-  colAddButton.addEventListener('mousedown', () => {
+  /**
+   * Utility function to safely add an event listener to an element if it exists.
+   * @param elementId - The ID of the element.
+   * @param eventType - The type of event to listen for (e.g., 'mousedown').
+   * @param listener - The event listener function.
+   */
+  function addEventListenerIfExists(
+    elementId: string,
+    eventType: string,
+    listener: EventListenerOrEventListenerObject,
+  ): void {
+    const element = document.getElementById(elementId);
+    if (element) {
+      element.addEventListener(eventType, listener);
+    }
+  }
+
+  // Example usage of the utility function for all buttons
+  addEventListenerIfExists('add-collection', 'mousedown', () => {
     void (async () => {
       openPopup();
       if (retrieveTransactionID() === undefined) {
@@ -101,8 +123,7 @@ async function main() {
     })();
   });
 
-  const iterateButton = document.getElementById('iterate-start-button') as HTMLInputElement;
-  iterateButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('iterate-start-button', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -112,8 +133,7 @@ async function main() {
     })();
   });
 
-  const sortButton = document.getElementById('sort-button') as HTMLInputElement;
-  sortButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('sort-button', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -123,8 +143,7 @@ async function main() {
     })();
   });
 
-  const filterButton = document.getElementById('filter-button') as HTMLInputElement;
-  filterButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('filter-button', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -134,8 +153,7 @@ async function main() {
     })();
   });
 
-  const joinButton = document.getElementById('join-button') as HTMLInputElement;
-  joinButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('join-button', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -145,8 +163,7 @@ async function main() {
     })();
   });
 
-  const groupButton = document.getElementById('group-button') as HTMLInputElement;
-  groupButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('group-button', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -156,47 +173,7 @@ async function main() {
     })();
   });
 
-  const loginButton = document.getElementById('login-button') as HTMLInputElement;
-  loginButton.addEventListener('mousedown', () => {
-    void (async () => {
-      if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
-      }
-      eventListenerAccessControl('login', retrieveTransactionID());
-    })();
-  });
-  const registerButton = document.getElementById('register-button') as HTMLInputElement;
-  registerButton.addEventListener('mousedown', () => {
-    void (async () => {
-      if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
-      }
-      eventListenerAccessControl('register', retrieveTransactionID());
-    })();
-  });
-  const logoutButton = document.getElementById('logout-button') as HTMLInputElement;
-  logoutButton.addEventListener('mousedown', () => {
-    void (async () => {
-      if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
-      }
-      eventListenerAccessControl('logout', retrieveTransactionID());
-    })();
-  });
-
-  const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
-    'search-form': (event) => searchformFunction(event, retrieveTransactionID()),
-  };
-  Object.entries(buttonSubmitActions).forEach(([id, action]) => {
-    const button = document.getElementById(id);
-    if (button) button.addEventListener('submit', (event) => void action(event));
-  });
-
-  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
-  loadCollectionButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('load-collection', 'mousedown', () => {
     void (async () => {
       const colName = getSelectedCollectionName();
       activateCollection(colName);
@@ -209,31 +186,43 @@ async function main() {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields, retrieveTransactionID());
       }
-    },
-  };
-
-  const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
-    'search-form': (event) => searchformFunction(event),
-  };
-
-  // Attach event listeners dynamically
-  Object.entries(buttonClickActions).forEach(([id, action]) => {
-    const button = document.getElementById(id);
-    if (button) button.addEventListener('click', () => void action());
+    })();
   });
 
-  Object.entries(buttonSubmitActions).forEach(([id, action]) => {
-    const button = document.getElementById(id);
-    if (button) button.addEventListener('submit', (event) => void action(event));
-  });
+  addEventListenerIfExists('searchbarButton', 'submit', ((event: SubmitEvent) => {
+    void (async () => {
+      if (retrieveTransactionID() === undefined) {
+        await showTransactionPopup();
+        await waitForTransactionID();
+      }
+      await searchformFunction(event, retrieveTransactionID());
+    })();
+  }) as EventListener);
 }
 
-/**
- * Fetches and populates collections in the UI.
- */
-async function initializeCollections() {
-  const collections = await fetchCollectionNames();
-  if (collections) {
-    await populateCollections(collections);
+async function assignTransactionID(event: Event) {
+  const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
+  event.preventDefault();
+  if (retrieveTransactionID() === undefined) {
+    await startTransaction(new Set<string>());
+  }
+
+  if (transactionIDInput) {
+    transactionIDInput.value = String(retrieveTransactionID()); // Set hidden input value
+
+    console.log(retrieveTransactionID());
+    // Explicitly cast event.target to an HTMLFormElement before calling submit()
+    const form = event.target as HTMLFormElement;
+    form.submit();
+  } else {
+    AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
   }
 }
+
+declare global {
+  interface Window {
+    assignTransactionID: typeof assignTransactionID;
+  }
+}
+
+window.assignTransactionID = assignTransactionID;

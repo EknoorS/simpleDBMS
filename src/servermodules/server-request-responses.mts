@@ -1,8 +1,5 @@
 import type { Field, Value } from '../simpledbms.mjs';
-
 export type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
-
-// response of request
 
 export type traverseRequest = {
   startValue: Value; // or the expected type, e.g., number
@@ -21,13 +18,11 @@ export type sortRequest = {
   fieldName: string;
   ascending: boolean;
 };
-
 export type serverResponse = {
   result: undefined | Array<Array<Field>>;
   succesful: boolean;
   message: string;
 };
-
 export type filterRequest = {
   collectionName: string;
   fieldName: string;
@@ -44,14 +39,12 @@ export type projectRequest = {
   collectionName: string;
   fieldNames: Array<string>;
 };
-
 export type groupRequest = {
   colName1: string;
   groupFieldName: string;
   operatorFieldName: string;
   operator: Operator;
 };
-
 export type deleteFieldRequest = {
   documentId: string | number;
   collectionName: string;
@@ -63,12 +56,10 @@ export type addFieldRequest = {
   fieldName: string;
   fieldValue: Value;
 };
-
 export type deleteDocumentRequest = {
   documentId: string | number;
   collectionName: string;
 };
-
 export type mutateFieldRequest = {
   documentId: string | number;
   collectionName: string;
@@ -79,7 +70,6 @@ export type getDocumentRequest = {
   documentId: number | string;
   collectionName: string;
 };
-
 export type renameCollectionRequest = {
   oldName: string;
   newName: string;
@@ -90,6 +80,12 @@ export type loginRequest = {
   password: string;
 };
 
+export type createCollectionRequest = {
+  fields: Array<Field>;
+};
+export type startTransactionRequest = {
+  collectionNames: Array<string>;
+};
 type response = {
   succesful: boolean;
   message: string;
@@ -115,3 +111,4 @@ export type cookie = { token: string };
 export type auths = { write: boolean; read: boolean; admin: boolean };
 export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
+export type startTransactionResponse = response & { result?: number };
