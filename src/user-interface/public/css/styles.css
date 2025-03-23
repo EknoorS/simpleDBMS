@@ -182,7 +182,7 @@ h3 {
 }
 
 .collection-button:hover {
-  background-color: #f0f0f0;
+  background-color: #ccc;
 }
 
 .collection-button.selected {
@@ -506,15 +506,17 @@ a:hover {
 
 /* Search Button */
 .search-container button {
-  align-items: center;
-  width: 10px;
+  background-color: #007bff;
+  color: white;
   border: none;
-  padding: 10px 15px;
-  border-radius: 50%;
+  padding: 5px;
+  border-radius: 4px;
+  width: auto;
+  height: auto;
+  display: block;
   cursor: pointer;
-  transition: background 0.3s ease;
-  justify-content: center;
-  display: flex;
+  transition: background-color 0.3s ease;
+  margin: 15;
 }
 
 .search-container button:hover {
