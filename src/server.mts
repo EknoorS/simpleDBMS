@@ -28,6 +28,7 @@ import {
   paginate,
   sortTraversablePaginated,
   filterTraversablePaginated,
+  joinOnTraversablesPaginated,
 } from './servermodules.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -155,6 +156,21 @@ export type filteredPageRequest = {
   sortOrder: boolean;
   endValue: Value;
   startValue: Value;
+};
+
+export type joinPageRequest = {
+  collectionName1: string;
+  collectionName2: string;
+  travFieldName1: string;
+  travFieldName2: string;
+  startId1: Value;
+  startValue1: Value;
+  startId2: Value;
+  startValue2: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+  otherFieldNameMap: Map<string, string>;
 };
 
 type response = {
@@ -1008,6 +1024,63 @@ export async function startServer(
         }
         const response: pageResponse = {
           result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getJoinedPage', async (req, res) => {
+    const body: joinPageRequest = req.body as joinPageRequest;
+    const collectionName1 = body.collectionName1;
+    const collectionName2 = body.collectionName2;
+    const travFieldName1 = body.travFieldName1;
+    const travFieldName2 = body.travFieldName2;
+    const startId1 = body.startId1;
+    const startValue1 = body.startValue1;
+    const startId2 = body.startId2;
+    const startValue2 = body.startValue2;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const documents = await joinOnTraversablesPaginated(
+        db,
+        collectionName1,
+        collectionName2,
+        travFieldName1,
+        travFieldName2,
+        startId1,
+        startValue1,
+        startId2,
+        startValue2,
+        amount,
+        inclusive,
+        sortOrder,
+        new Map<string, string>(),
+      );
+      if (documents.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const result = documents.map((x) => documentToArrayFields(x));
+        const response: pageResponse = {
+          result: result,
           succesful: true,
           message: `Page retrieved`,
           lastPage: false,

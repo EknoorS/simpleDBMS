@@ -5,7 +5,7 @@
 import type { Field, Value } from '../simpledbms.mjs';
 import { fetchChangeField, fetchAddField, fetchPage, fetchAddDocument } from './fetchers.mjs';
 import { handleCollectionClick } from './html-populators.mjs';
-import { PAGE_SIZE } from './script.js';
+import { joinArgs, PAGE_SIZE } from './script.js';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -213,20 +213,24 @@ export function idFieldStringToStringOrNumber(newFieldString: string): string | 
 
 /**
  * This function looks at all documents in a collection to
- * determine what is the collection of all fields in a collection.
- *
+ * determine what is the collection of all fields in a collection.*
  * @param documents all documents in a collection
  * @returns all fields in a collection
  */
 export function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
   const setOfFields = new Set<string>();
+  let hasId = false;
   documents.forEach((doc) => {
     doc.forEach((field) => {
-      if (field.name !== 'id') setOfFields.add(field.name);
+      if (field.name === 'id') {
+        hasId = true;
+      } else {
+        setOfFields.add(field.name);
+      }
     });
   });
   const output = Array.from(setOfFields);
-  return ['id'].concat(output);
+  return hasId ? ['id'].concat(output) : output;
 }
 
 /**
@@ -323,30 +327,13 @@ export function signalChangeSaved() {
  * @param fieldName fieldName of the wanted value
  */
 export function getFirstDocIdAndValue(fieldName?: string): [Value | undefined, Value | undefined] {
-  const documentList = document.getElementById('document-list') as HTMLDivElement;
-  const documents = documentList.getElementsByClassName('document');
-  const doc = documents[0];
-  if (!doc) {
-    return [undefined, undefined];
+  const index = 0;
+  const id = getValueOfField('id', index);
+  let value = undefined;
+  if (fieldName) {
+    value = getValueOfField(fieldName, index);
   }
-  const spans = doc.getElementsByTagName('span');
-  const idString = spans[0].textContent;
-  if (idString) {
-    const id = idFieldStringToStringOrNumber(idString);
-    let value: Value | undefined = undefined;
-    if (fieldName) {
-      Array.from(spans).forEach((span) => {
-        if (span.id === 'field-value-' + fieldName) {
-          const valueString = span.textContent;
-          if (valueString) {
-            value = stringToValue(valueString);
-          }
-        }
-      });
-    }
-    return [id, value];
-  }
-  return [undefined, undefined];
+  return [id, value];
 }
 
 /**
@@ -356,83 +343,16 @@ export function getFirstDocIdAndValue(fieldName?: string): [Value | undefined, V
  *
  * @param fieldName fieldName of the wanted value
  */
-export function getLastDocIdAndValue(fieldName?: Value): [Value | undefined, Value | undefined] {
+export function getLastDocIdAndValue(fieldName?: string): [Value | undefined, Value | undefined] {
   const documentList = document.getElementById('document-list') as HTMLDivElement;
   const documents = documentList.getElementsByClassName('document');
-  const doc = documents[documents.length - 1];
-  if (!doc) {
-    return [undefined, undefined];
+  const index = documents.length - 1;
+  const id = getValueOfField('id', index);
+  let value = undefined;
+  if (fieldName) {
+    value = getValueOfField(fieldName, index);
   }
-  const spans = doc.getElementsByTagName('span');
-  const idString = spans[0].textContent;
-  if (idString) {
-    const id = idFieldStringToStringOrNumber(idString);
-    let value: Value | undefined = undefined;
-    if (fieldName) {
-      Array.from(spans).forEach((span) => {
-        if (span.id === 'field-value-' + fieldName) {
-          const valueString = span.textContent;
-          if (valueString) {
-            value = stringToValue(valueString);
-          }
-        }
-      });
-    }
-    return [id, value];
-  }
-  return [undefined, undefined];
-}
-
-/**
- * This function clears all the attributes of the page
- * div which holds the mode and metadata so that
- * the pagination know how to sort/filter.
- * And sets it to default.
- */
-export function setPageDivDefault() {
-  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
-  pageDiv.setAttribute('mode', 'default');
-  pageDiv.removeAttribute('field-name');
-  pageDiv.removeAttribute('sort-order');
-  pageDiv.removeAttribute('start-value');
-  pageDiv.removeAttribute('end-value');
-}
-
-/**
- * This function clears all the attributes of the page
- * div which holds the mode and metadata so that
- * the pagination know how to sort/filter.
- * And sets it to sort.
- *
- * @param fieldName fieldname on which we are sorting
- * @param sortOrder ascending or descending
- */
-export function setPageDivSort(fieldName: string, sortOrder: string) {
-  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
-  pageDiv.setAttribute('mode', 'sort');
-  pageDiv.setAttribute('field-name', fieldName);
-  pageDiv.setAttribute('sort-order', sortOrder);
-  pageDiv.removeAttribute('start-value');
-  pageDiv.removeAttribute('end-value');
-}
-
-/**
- * This function clears all the attributes of the page
- * div which holds the mode and metadata so that
- * the pagination know how to sort/filter.
- * And sets it to filter.
- *
- * @param fieldName fieldname on which we are filtering
- * @param startValue first value of filter (in string form)
- * @param endValue last value of filter (in string form)
- */
-export function setPageDivFilter(fieldName: string, startValue: string, endValue: string) {
-  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
-  pageDiv.setAttribute('mode', 'filter');
-  pageDiv.setAttribute('field-name', fieldName);
-  pageDiv.removeAttribute('sort-order');
-  pageDiv.setAttribute('start-value', startValue);
-  pageDiv.setAttribute('end-value', endValue);
+  return [id, value];
 }
 
 /**
@@ -470,4 +390,83 @@ export async function spamDocuments(): Promise<void> {
       handleCollectionClick(documents, fields);
     }
   }
+}
+
+/**
+ * Returns the ids and fieldvalues of the last or first
+ * documents that were joined and which are currently
+ * show in the documents table. Note that
+ * startValue is the same since the docs were joined on
+ * that value
+ *
+ * @returns undefined if nothing is shown on the webpage
+ */
+export function getDocsFromJoin(
+  same: boolean,
+  next: boolean,
+): [Value | undefined, Value | undefined, Value | undefined] {
+  let startId1: Value | undefined = undefined;
+  let startId2: Value | undefined = undefined;
+  let startValue: Value | undefined = undefined;
+  if (same) {
+    startId1 = getValueOfField('id1', 0);
+    startId2 = getValueOfField('id2', 0);
+    startValue = getValueOfField(`${joinArgs.fieldName1}`, 0);
+  } else {
+    const documentList = document.getElementById('document-list') as HTMLDivElement;
+    const documents = documentList.getElementsByClassName('document');
+    const index = documents.length - 1;
+    if (next) {
+      startId1 = getValueOfField('id1', index);
+      startId2 = getValueOfField('id2', index);
+      if (joinArgs.fieldName1 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, index);
+      } else if (joinArgs.fieldName2 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, index);
+      } else {
+        startValue = getValueOfField(`${joinArgs.fieldName1}_`, index);
+      }
+    } else {
+      startId1 = getValueOfField('id1', 0);
+      startId2 = getValueOfField('id2', 0);
+      if (joinArgs.fieldName1 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, 0);
+      } else if (joinArgs.fieldName2 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, 0);
+      } else {
+        startValue = getValueOfField(`${joinArgs.fieldName1}_`, 0);
+      }
+    }
+  }
+  return [startId1, startId2, startValue];
+}
+
+export function getValueOfField(fieldName: string, index: number): Value | undefined {
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const documents = documentList.getElementsByClassName('document');
+  const doc = documents[index];
+  if (!doc) return undefined;
+  const spans = doc.getElementsByTagName('span');
+  let value: Value | undefined = undefined;
+  Array.from(spans).forEach((span) => {
+    if (span.id === 'field-value-' + fieldName) {
+      const valueString = span.textContent;
+      if (valueString) {
+        value = stringToValue(valueString);
+      }
+    }
+  });
+  return value;
+}
+
+/**
+ * Compares two Value objects, where string > number > bool, strings are compared
+ * alphabetically, numbers in size, and true > false. Outputs a positive number
+ * if v1 > v2, a negative number if v1 < v2, and 0 if v1 === v2
+ */
+export function compareValues(v1: Value, v2: Value | Buffer): number {
+  if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
+  else if (typeof v1 === 'number')
+    return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
+  else return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
 }

@@ -2,6 +2,7 @@
 // @author Arnaud Vauterin
 // @date 2024-12-2
 
+import type { Value } from '../simpledbms.mjs';
 import { fetchCollectionNames, fetchCommit, fetchPage } from './fetchers.mjs';
 import {
   populateCollections,
@@ -16,10 +17,26 @@ import {
   handleCollectionClick,
   switchPage,
 } from './html-populators.mjs';
-import { activateCollection, getFieldNamesFromDocuments, setPageDivDefault, spamDocuments } from './html-util.mjs';
+import { activateCollection, getFieldNamesFromDocuments, spamDocuments } from './html-util.mjs';
 import { signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 export const PAGE_SIZE = 10;
+
+//global variables
+export const state: { mode: 'default' | 'sort' | 'filter' | 'join' } = { mode: 'default' };
+export const sortArgs: { sortOrder: boolean; fieldName: string } = { sortOrder: true, fieldName: '' };
+export const filterArgs: { sortOrder: boolean; fieldName: string; startValue: Value; endValue: Value } = {
+  sortOrder: true,
+  fieldName: '',
+  startValue: '',
+  endValue: '',
+};
+export const joinArgs: { collectionName1: string; collectionName2: string; fieldName1: string; fieldName2: string } = {
+  collectionName1: '',
+  collectionName2: '',
+  fieldName1: '',
+  fieldName2: '',
+};
 
 /**
  * Main function to be run by html
@@ -120,7 +137,7 @@ async function main() {
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   loadCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
-      setPageDivDefault();
+      state.mode = 'default';
       const colName = getSelectedCollectionName();
       activateCollection(colName);
       const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);

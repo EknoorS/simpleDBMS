@@ -11,12 +11,12 @@ import {
   fetchAddDocument,
   fetchStartIterator,
   fetchNextIterator,
-  fetchJoin,
   fetchGroup,
   fetchRenameCollection,
   fetchPage,
   fetchSortedPage,
   fetchFilteredPage,
+  fetchJoinedPage,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -34,11 +34,10 @@ import {
   activateCollection,
   getFirstDocIdAndValue,
   getLastDocIdAndValue,
-  setPageDivSort,
-  setPageDivFilter,
+  getDocsFromJoin,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
-import { PAGE_SIZE } from './script.js';
+import { state, PAGE_SIZE, sortArgs, filterArgs, joinArgs } from './script.js';
 
 /**
  * This function populates the sidebar with the given collections, it also
@@ -310,7 +309,9 @@ export function populateHeader(fields?: string[]): void {
   fields.forEach((field) => {
     documentHeader.innerHTML += '<span class="field">' + field + '</span>';
   });
-  documentHeader.innerHTML += '<span class="dummy-span"></span>';
+  if (state.mode !== 'join') {
+    documentHeader.innerHTML += '<span class="dummy-span"></span>';
+  }
 }
 
 export function populateHeaderWithFields(fields: Array<string>) {
@@ -342,48 +343,8 @@ export function populateDocuments(documents: Array<Array<Field>>): void {
     populateAddDocument();
   });
   addDocumentDiv.appendChild(addDoc);
-  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-  prevDiv.innerHTML = '';
-  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-  nextDiv.innerHTML = '';
-  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
-  pageNumberDiv.innerHTML = '';
-  const next = document.createElement('a');
-  next.classList.add('next-previous');
-  next.textContent = '>';
-  const previous = document.createElement('a');
-  previous.classList.add('next-previous');
-  previous.textContent = '<';
-  const pageSpan = document.createElement('span');
-  pageSpan.classList.add('page-number');
-  pageSpan.setAttribute('id', 'page-number');
-  pageSpan.textContent = 'page';
 
-  next.addEventListener('mousedown', () => {
-    void (async () => {
-      const documents = await switchPage(false, true);
-      if (documents) {
-        const fields = getFieldNamesFromDocuments(documents);
-        populateFields(fields);
-        updateView(documents);
-      }
-    })();
-  });
-
-  previous.addEventListener('mousedown', () => {
-    void (async () => {
-      const documents = await switchPage(false, false);
-      if (documents) {
-        const fields = getFieldNamesFromDocuments(documents);
-        populateFields(fields);
-        updateView(documents);
-      }
-    })();
-  });
-
-  prevDiv.appendChild(previous);
-  pageNumberDiv.appendChild(pageSpan);
-  nextDiv.appendChild(next);
+  populateNextPrevious();
 }
 
 /**
@@ -446,6 +407,7 @@ export function populateDocumentsWithAllFields(
   docs: Array<Array<Field>>,
   fields: Array<string>,
 ) {
+  documentList.innerHTML = '';
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   addDocumentDiv.innerHTML = '';
   docs.forEach((doc) => {
@@ -458,8 +420,8 @@ export function populateDocumentsWithAllFields(
           const span = document.createElement('span');
           span.classList.add('field-value');
           span.id = 'field-value-' + fieldName;
-          updateValueSpan(div.children[div.children.length - 1], field.value);
           div.appendChild(span);
+          updateValueSpan(div.children[div.children.length - 1], field.value);
           documentHasField = true;
         }
       });
@@ -481,7 +443,7 @@ export function populateDocumentsWithAllFields(
  * @param newVal the new Value
  */
 function updateValueSpan(valSpan: Element, newVal: Value): void {
-  while (valSpan.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
+  while (valSpan.childNodes?.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
   if (typeof newVal === 'string' && newVal[0] === '!') {
     const img = document.createElement('img');
     img.classList.add('field-image');
@@ -1087,7 +1049,9 @@ export async function handleSortClick() {
     startId = '\uFFFF';
     startValue = '\uFFFF';
   }
-  setPageDivSort(fieldName, AD);
+  state.mode = 'sort';
+  sortArgs.fieldName = fieldName;
+  sortArgs.sortOrder = sortOrder;
   const docs = await fetchSortedPage(colName, fieldName, startId, startValue, PAGE_SIZE, true, sortOrder);
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
@@ -1110,7 +1074,12 @@ export async function handleFilterClick() {
   const startValue = stringToValue(startValueInputBox.value);
   const endValueInputBox = document.getElementById('filter-end-value-input-box') as HTMLInputElement;
   const endValue = stringToValue(endValueInputBox.value);
-  setPageDivFilter(fieldName, startValueInputBox.value, endValueInputBox.value);
+
+  state.mode = 'filter';
+  filterArgs.fieldName = fieldName;
+  filterArgs.startValue = startValue;
+  filterArgs.endValue = endValue;
+
   const docs = await fetchFilteredPage(
     colName,
     fieldName,
@@ -1186,13 +1155,33 @@ export async function handleJoinClick() {
   const fieldSelector2 = document.getElementById('field-selector-join-2') as HTMLInputElement;
   const fieldName1 = fieldSelector1.value;
   const fieldName2 = fieldSelector2.value;
-  const docs = await fetchJoin(colName1, colName2, fieldName1, fieldName2);
+
+  state.mode = 'join';
+  joinArgs.collectionName1 = colName1;
+  joinArgs.collectionName2 = colName2;
+  joinArgs.fieldName1 = fieldName1;
+  joinArgs.fieldName2 = fieldName2;
+
+  const docs = await fetchJoinedPage(
+    colName1,
+    colName2,
+    fieldName1,
+    fieldName2,
+    false,
+    false,
+    false,
+    false,
+    PAGE_SIZE,
+    true,
+    true,
+  );
   if (docs) {
     const documentList = document.getElementById('document-list') as HTMLDivElement;
     documentList.innerHTML = '';
     const fieldNames = getFieldNamesFromDocuments(docs);
     populateHeaderWithFields(fieldNames);
     populateDocumentsWithAllFields(documentList, docs, fieldNames);
+    populateNextPrevious();
   }
 }
 
@@ -1228,8 +1217,15 @@ export async function handleGroupClick() {
  * @param pageNumber the number of the page
  *  */
 export function updateView(currentCollectionDocs: Array<Array<Field>>): void {
-  populateHeader();
-  populateDocuments(currentCollectionDocs);
+  if (state.mode === 'join') {
+    const fields = getFieldNamesFromDocuments(currentCollectionDocs);
+    populateHeader(fields);
+    const documentList = document.getElementById('document-list') as HTMLDivElement;
+    populateDocumentsWithAllFields(documentList, currentCollectionDocs, fields);
+  } else {
+    populateHeader();
+    populateDocuments(currentCollectionDocs);
+  }
 }
 
 /**
@@ -1316,15 +1312,13 @@ export function checkFieldBox(field: string): void {
  * note that this parameter does nothing if same parameter is true;
  */
 export async function switchPage(same: boolean, next: boolean): Promise<Array<Array<Field>> | void> {
-  const pageDiv = document.getElementById('page-div') as HTMLDivElement;
   const colName = getActiveCollectionName();
-  const mode = pageDiv.getAttribute('mode');
   let documents: Array<Array<Field>> | void = undefined;
   let startIdPage: Value | undefined;
   let startValuePage: Value | undefined;
   let sortOrder: boolean;
   let inclusive: boolean;
-  if (mode === 'default') {
+  if (state.mode === 'default') {
     //get first document of cursor/page and sorting order
     if (same) {
       [startIdPage] = getFirstDocIdAndValue();
@@ -1340,74 +1334,99 @@ export async function switchPage(same: boolean, next: boolean): Promise<Array<Ar
     if (startIdPage === undefined) startIdPage = false;
 
     documents = await fetchPage(colName, startIdPage, PAGE_SIZE, inclusive, sortOrder);
-  } else if (mode === 'sort') {
-    const fieldName = pageDiv.getAttribute('field-name');
-    const sortOrderString = pageDiv.getAttribute('sort-order');
-
-    if (fieldName && sortOrderString) {
-      checkFieldBox(fieldName);
-      //get first document of cursor/page and sorting order
-      if (same) {
-        [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
-        if (sortOrderString === 'ascending') sortOrder = true;
-        else sortOrder = false;
-        inclusive = true;
+  } else if (state.mode === 'sort') {
+    checkFieldBox(sortArgs.fieldName);
+    //get first document of cursor/page and sorting order
+    if (same) {
+      [startIdPage, startValuePage] = getFirstDocIdAndValue(sortArgs.fieldName);
+      if (sortArgs.sortOrder) sortOrder = true;
+      else sortOrder = false;
+      inclusive = true;
+    } else {
+      if (next) [startIdPage, startValuePage] = getLastDocIdAndValue(sortArgs.fieldName);
+      else [startIdPage, startValuePage] = getFirstDocIdAndValue(sortArgs.fieldName);
+      if ((sortArgs.sortOrder && next) || (!sortArgs.sortOrder && !next)) sortOrder = true;
+      else sortOrder = false;
+      inclusive = false;
+    }
+    if (startIdPage === undefined) startIdPage = false;
+    if (startValuePage === undefined) startValuePage = false;
+    documents = await fetchSortedPage(
+      colName,
+      sortArgs.fieldName,
+      startIdPage,
+      startValuePage,
+      PAGE_SIZE,
+      inclusive,
+      sortOrder,
+    );
+  } else if (state.mode === 'filter') {
+    checkFieldBox(filterArgs.fieldName);
+    let startValue: Value = filterArgs.startValue;
+    let endValue: Value = filterArgs.endValue;
+    if (same) {
+      [startIdPage, startValuePage] = getFirstDocIdAndValue(filterArgs.fieldName);
+      sortOrder = true;
+      inclusive = true;
+    } else {
+      if (next) {
+        [startIdPage, startValuePage] = getLastDocIdAndValue(filterArgs.fieldName);
+        sortOrder = true;
       } else {
-        if (next) [startIdPage, startValuePage] = getLastDocIdAndValue(fieldName);
-        else [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
-        if ((sortOrderString === 'ascending' && next) || (sortOrderString === 'descending' && !next)) sortOrder = true;
-        else sortOrder = false;
-        inclusive = false;
+        [startIdPage, startValuePage] = getFirstDocIdAndValue(filterArgs.fieldName);
+        sortOrder = false;
+        [startValue, endValue] = [endValue, startValue];
       }
-      if (startIdPage === undefined) startIdPage = false;
-      if (startValuePage === undefined) startValuePage = false;
-      documents = await fetchSortedPage(
+      inclusive = false;
+    }
+    if (startIdPage && startValuePage) {
+      documents = await fetchFilteredPage(
         colName,
-        fieldName,
+        filterArgs.fieldName,
         startIdPage,
         startValuePage,
         PAGE_SIZE,
         inclusive,
         sortOrder,
+        endValue,
+        startValue,
       );
     }
-  } else if (mode === 'filter') {
-    const fieldName = pageDiv.getAttribute('field-name');
-    const startValueString = pageDiv.getAttribute('start-value');
-    const endValueString = pageDiv.getAttribute('end-value');
-    if (fieldName && startValueString && endValueString) {
-      checkFieldBox(fieldName);
-      let startValue = stringToValue(startValueString);
-      let endValue = stringToValue(endValueString);
-      if (same) {
-        [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
-        sortOrder = true;
-        inclusive = true;
-      } else {
-        if (next) {
-          [startIdPage, startValuePage] = getLastDocIdAndValue(fieldName);
-          sortOrder = true;
-        } else {
-          [startIdPage, startValuePage] = getFirstDocIdAndValue(fieldName);
-          sortOrder = false;
-          [startValue, endValue] = [endValue, startValue];
-        }
+  } else if (state.mode === 'join') {
+    let startId1: Value | undefined;
+    let startId2: Value | undefined;
+    let startValue: Value | undefined;
+    if (same) {
+      [startId1, startId2, startValue] = getDocsFromJoin(true, false);
+      inclusive = true;
+      sortOrder = true;
+    } else {
+      if (next) {
+        [startId1, startId2, startValue] = getDocsFromJoin(false, true);
         inclusive = false;
-      }
-      if (startIdPage && startValuePage) {
-        documents = await fetchFilteredPage(
-          colName,
-          fieldName,
-          startIdPage,
-          startValuePage,
-          PAGE_SIZE,
-          inclusive,
-          sortOrder,
-          endValue,
-          startValue,
-        );
+        sortOrder = true;
+      } else {
+        [startId1, startId2, startValue] = getDocsFromJoin(false, false);
+        inclusive = false;
+        sortOrder = false;
       }
     }
+    if (startId1 === undefined) startId1 = false;
+    if (startId2 === undefined) startId2 = false;
+    if (startValue === undefined) startValue = false;
+    documents = await fetchJoinedPage(
+      joinArgs.collectionName1,
+      joinArgs.collectionName2,
+      joinArgs.fieldName1,
+      joinArgs.fieldName2,
+      startId1,
+      startValue,
+      startId2,
+      startValue,
+      PAGE_SIZE,
+      inclusive,
+      sortOrder,
+    );
   }
   if (documents) {
     if (!next) {
@@ -1415,4 +1434,53 @@ export async function switchPage(same: boolean, next: boolean): Promise<Array<Ar
     }
     return documents;
   }
+}
+
+export function populateNextPrevious() {
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  nextDiv.innerHTML = '';
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  pageNumberDiv.innerHTML = '';
+  const next = document.createElement('a');
+  next.classList.add('next-previous');
+  next.textContent = '>';
+  const previous = document.createElement('a');
+  previous.classList.add('next-previous');
+  previous.textContent = '<';
+  const pageSpan = document.createElement('span');
+  pageSpan.classList.add('page-number');
+  pageSpan.setAttribute('id', 'page-number');
+  pageSpan.textContent = 'page';
+
+  next.addEventListener('mousedown', () => {
+    void (async () => {
+      const documents = await switchPage(false, true);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        if (state.mode !== 'join') {
+          populateFields(fields);
+        }
+        updateView(documents);
+      }
+    })();
+  });
+
+  previous.addEventListener('mousedown', () => {
+    void (async () => {
+      const documents = await switchPage(false, false);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        if (state.mode !== 'join') {
+          populateFields(fields);
+        }
+        updateView(documents);
+      }
+    })();
+  });
+
+  prevDiv.appendChild(previous);
+  pageNumberDiv.appendChild(pageSpan);
+  nextDiv.appendChild(next);
 }

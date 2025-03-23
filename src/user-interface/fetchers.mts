@@ -35,6 +35,7 @@ import type {
   pageResponse,
   sortedPageRequest,
   filteredPageRequest,
+  joinPageRequest,
 } from '../server.mjs';
 
 /**
@@ -606,6 +607,68 @@ export async function fetchFilteredPage(
     startValue: startValue,
   } as filteredPageRequest;
   const result = await fetchToType<pageResponse>('/api/getFilteredPage', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else if (result.emptyCollection) {
+      return [];
+    } else if (!result.lastPage) {
+      return result.result;
+    }
+  }
+}
+
+/**
+ * This function fetches a page of joined documents of two collections
+ * from the daemon.
+ *
+ * @param collectionName1 The name of the first collection for the join operation, which keeps all field names
+ * @param collectionName2 The name of the second collection for the join operation, which loses all joined upon
+ * field names and for which any other duplicate field names get renamed in the output
+ * @param travFieldName1 The name of the traversable field of collection1 on which to perform the join operation
+ * @param travFieldName2 The name of the traversable field of collection2 on which to perform the join operation
+ * @param startId1 first id of collection1 in the page
+ * @param startValue1 first value of the collection1 in the page
+ * @param startId2 first id of collection2 in the page
+ * @param startValue2 first value of collection2 in the page
+ * @param amount the amount of docs in the page
+ * @param inclusive true = include the start documents, false = exclude them
+ * @param otherFieldNameMap A map of (non-)traversable fieldnames of !collection2 onto fieldnames of collection1! representing
+ * all pairs of fields by which to join the two collections NOT including the traversable field names given by
+ * travFieldName1 and travFieldName2
+ * @returns The joined collection with name "collectionName1 join collectionName2"
+ */
+export async function fetchJoinedPage(
+  collectionName1: string,
+  collectionName2: string,
+  travFieldName1: string,
+  travFieldName2: string,
+  startId1: Value,
+  startValue1: Value,
+  startId2: Value,
+  startValue2: Value,
+  amount: number,
+  inclusive: boolean,
+  sortOrder: boolean,
+): Promise<Array<Array<Field>> | void> {
+  const body = {
+    collectionName1: collectionName1,
+    collectionName2: collectionName2,
+    travFieldName1: travFieldName1,
+    travFieldName2: travFieldName2,
+    startId1: startId1,
+    startValue1: startValue1,
+    startId2: startId2,
+    startValue2: startValue2,
+    amount: amount,
+    inclusive: inclusive,
+    sortOrder: sortOrder,
+  } as joinPageRequest;
+  const result = await fetchToType<pageResponse>('/api/getJoinedPage', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
