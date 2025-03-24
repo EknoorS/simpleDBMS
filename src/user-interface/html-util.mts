@@ -450,9 +450,17 @@ export function getValueOfField(fieldName: string, index: number): Value | undef
   let value: Value | undefined = undefined;
   Array.from(spans).forEach((span) => {
     if (span.id === 'field-value-' + fieldName) {
-      const valueString = span.textContent;
-      if (valueString) {
-        value = stringToValue(valueString);
+      if (span.querySelector('img') !== null) {
+        const img = span.querySelector('img') as HTMLImageElement;
+        const temp = img.getAttribute('src');
+        if (temp) {
+          value = stringToValue('!' + temp.split('data:image;base64,')[1]);
+        }
+      } else {
+        const valueString = span.textContent;
+        if (valueString) {
+          value = stringToValue(valueString);
+        }
       }
     }
   });

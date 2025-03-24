@@ -321,3 +321,11 @@ input {
   text-decoration: underline;
   cursor: pointer;
 }
+
+button.secret {
+  all: unset; 
+  position: absolute; 
+  width: 10px;
+  height: 10px;
+  cursor: pointer; 
+}

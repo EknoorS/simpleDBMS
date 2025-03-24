@@ -16,6 +16,7 @@ import {
   handleGroupClick,
   handleCollectionClick,
   switchPage,
+  populatePopupHeader,
 } from './html-populators.mjs';
 import { activateCollection, getFieldNamesFromDocuments, spamDocuments } from './html-util.mjs';
 import { signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
@@ -148,13 +149,20 @@ async function main() {
     })();
   });
 
-  document.addEventListener('keydown', (event) => {
-    if (event.ctrlKey && event.key === 'd') {
-      event.preventDefault();
+  const debugButton = document.getElementById('debug') as HTMLButtonElement;
+  debugButton.addEventListener('mousedown', () => {
+    populatePopupHeader('Debug');
+    const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+    popupBody.innerHTML = '';
+    const spamDocumentsButton = document.createElement('button');
+    spamDocumentsButton.textContent = 'Spam Documents (empty collection)';
+    spamDocumentsButton.addEventListener('mousedown', () => {
       void (async () => {
         await spamDocuments();
       })();
-    }
+    });
+    popupBody.appendChild(spamDocumentsButton);
+    openPopup();
   });
 }
 main().catch(console.error);

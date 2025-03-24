@@ -57,12 +57,6 @@ export function populateCollections(collections: Array<string>): void {
   collections.forEach((colName) => {
     populateCollection(colName);
   });
-  /*if (collections.length !== 0) {
-    await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1');
-    await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2');
-    await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1');
-    await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2');
-  }*/
 }
 
 export function populateCollection(colName: string) {
@@ -228,27 +222,12 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
  */
 export function removeFieldsFromSidebar(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
-  /*const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
-  const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
-  const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;*/
   fields.forEach((field) => {
     const label = document.getElementById(field) as HTMLElement;
     const fieldDiv = label.parentNode;
     if (fieldDiv) {
       fieldsContainer.removeChild(fieldDiv);
     }
-    /*const fieldOptionIterate = document.getElementById('field-option-iterate-' + field) as HTMLOptionElement;
-    if (fieldOptionIterate) {
-      fieldsSelectorIterate.removeChild(fieldOptionIterate);
-    }
-    const fieldOptionSort = document.getElementById('field-option-sort-' + field) as HTMLOptionElement;
-    if (fieldOptionSort) {
-      fieldsSelectorSort.removeChild(fieldOptionSort);
-    }
-    const fieldOptionFilter = document.getElementById('field-option-filter-' + field) as HTMLOptionElement;
-    if (fieldOptionFilter) {
-      fieldsSelectorFilter.removeChild(fieldOptionFilter);
-    }*/
   });
 }
 
@@ -263,7 +242,6 @@ export async function updateFields(startId?: Value): Promise<void> {
   if (startId === undefined) {
     documents = await switchPage(true, true);
   } else {
-    //TO DO: maybe make this function call use the right sorting mode according to html
     documents = await fetchPage(collectionName, startId, PAGE_SIZE, true, true);
   }
   if (documents) {
@@ -278,17 +256,6 @@ export async function updateFields(startId?: Value): Promise<void> {
       if (newFieldsSet.has(fieldName)) newVisibleFields.push(fieldName);
     });
 
-    /*const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
-    if (collectionSelector1.value === collectionName)
-      await handleCollectionSelectorChange('join-collection-selector-1', 'field-selector-join-1', newFields);
-    const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
-    if (collectionSelector2.value === collectionName)
-      await handleCollectionSelectorChange('join-collection-selector-2', 'field-selector-join-2', newFields);
-    const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
-    if (collectionSelector3.value === collectionName) {
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-1', newFields);
-      await handleCollectionSelectorChange('group-collection-selector', 'field-selector-group-2', newFields);
-    }*/
     populateFields(newFields);
     checkFieldBoxes(newVisibleFields);
     populateHeader();

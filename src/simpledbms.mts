@@ -862,14 +862,15 @@ export class Cursor {
    */
   public async advanceCursor(): Promise<[boolean, number | undefined]> {
     if (!this.btree) {
+      this.isDone = true;
       return [false, this.hint];
     }
     let next = undefined;
-    if (this.firstTimeRetrieving && this.inclusive) {
+    if (this.firstTimeRetrieving) {
       if (this.traversingOrder) {
-        next = await this.btree.next(this.current, this.hint, true);
+        next = await this.btree.next(this.current, this.hint, this.inclusive);
       } else {
-        next = await this.btree.prev(this.current, this.hint, true);
+        next = await this.btree.prev(this.current, this.hint, this.inclusive);
       }
     } else {
       if (this.traversingOrder) {
