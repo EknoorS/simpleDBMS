@@ -896,7 +896,7 @@ export class PageTableFile {
     if (pBlockId === pte3.pBlockId) {
       if (sideEffects) {
         pte3.pBlockId = await this.duplicateForWriting(pte3.pBlockId, vAddress, false);
-        this.updatePTE(page3, p3BlockId, p3A, pte3.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK);
+        this.updatePTE(page3, p3BlockId, p3A, pte3.pBlockId * this.BLOCK_SIZE + PTE_VALID_MASK + PTE_FULL_MASK);
       }
       /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${pte3.pBlockId}`);
@@ -1177,7 +1177,7 @@ export class PageTableFile {
 
   private calculateStorageForFreeList(freeReadOnly: number, freeWritable: number) {
     const ENTRIES_PER_BLOCK = this.ENTRIES_PER_PAGE - 1;
-    let slotsInFreeWritable = freeWritable * 3;
+    let slotsInFreeWritable = freeWritable * ENTRIES_PER_BLOCK;
     // put freeReadOnly into freewritable
     const FRFitsInFW = Math.min(freeReadOnly, slotsInFreeWritable);
     freeReadOnly -= FRFitsInFW;

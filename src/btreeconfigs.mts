@@ -9,9 +9,11 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type FieldBTreeKey,
   type Value,
-  type DoubleVirtualAddress,
+  type DoubleVirtualAddressLBL,
   type VirtualAddressAndLength,
+  type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
+import { LinkedBucketList } from './linked-bucket-list.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -244,7 +246,7 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAnd
   }
 }
 
-export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAddress> {
+export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtualAddressLBL> {
   compareKeys(key1: string, key2: string): number {
     return key1.localeCompare(key2);
   }
@@ -255,19 +257,77 @@ export class StringDoubleVAConfig implements BTreeConfig<string, DoubleVirtualAd
     const bufferNull = Buffer.from([0x00]);
     return Buffer.concat([keyBuffer, bufferNull]);
   }
-  valueToBytes(value: DoubleVirtualAddress): ByteString {
+  valueToBytes(value: DoubleVirtualAddressLBL): ByteString {
     return Buffer.concat([
       pointerToBytes(value.virtualAddress1) as Buffer,
       pointerToBytes(value.virtualAddress2) as Buffer,
+      value.linkedBucketListBytes as Buffer,
     ]);
   }
   bytesToKey(startBuffer: ByteString): [string, number] {
     const nullByteIndex = startBuffer.indexOf(0x00);
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
-  bytesToValue(startBuffer: ByteString): [DoubleVirtualAddress, number] {
+  bytesToValue(startBuffer: ByteString): [DoubleVirtualAddressLBL, number] {
     const va1 = bytesToPointer(startBuffer.subarray(0, 8));
     const va2 = bytesToPointer(startBuffer.subarray(8, 16));
-    return [{ virtualAddress1: va1, virtualAddress2: va2 }, 16];
+    const va3 = startBuffer.subarray(16, 16 + LinkedBucketList.lengthInBytes);
+    return [
+      { virtualAddress1: va1, virtualAddress2: va2, linkedBucketListBytes: va3 },
+      16 + LinkedBucketList.lengthInBytes,
+    ];
+  }
+}
+
+export class LogBTreeConfig implements BTreeConfig<number, FatPointerAndCollectionList> {
+  compareKeys(key1: number, key2: number): number {
+    return key1 - key2;
+  }
+  keyToBytes(key: number): ByteString {
+    const valueBytes = Buffer.alloc(8);
+    valueBytes.writeDoubleLE(key);
+    return valueBytes as ByteString;
+  }
+  valueToBytes(value: FatPointerAndCollectionList): ByteString {
+    const stringBuffer = Buffer.concat(value.collections.map((str) => Buffer.from(str + '\0')));
+
+    const totalLength = 4 + 24 + stringBuffer.length;
+    const buffer = Buffer.alloc(totalLength);
+
+    buffer.writeUInt32LE(totalLength, 0);
+
+    // Store fat pointer fields (8 bytes each, 24 bytes in total)
+    buffer.writeDoubleLE(value.pointer.virtualAddress, 4);
+    buffer.writeDoubleLE(value.pointer.length, 12);
+    buffer.writeDoubleLE(value.pointer.maxLength, 20);
+
+    // Store collections after the fat pointer
+    stringBuffer.copy(buffer, 28);
+
+    return buffer;
+  }
+  bytesToKey(startBuffer: ByteString): [number, number] {
+    return [Number(startBuffer.readDoubleLE()), 8];
+  }
+  bytesToValue(startBuffer: ByteString): [FatPointerAndCollectionList, number] {
+    const buffer = startBuffer as Buffer;
+
+    // Read total length of the buffer
+    const totalLength = buffer.readUInt32LE(0);
+
+    // Read fat pointer fields
+    const virtualAddress = Number(buffer.readDoubleLE(4));
+    const length = Number(buffer.readDoubleLE(12));
+    const maxLength = Number(buffer.readDoubleLE(20));
+    const pointer: VirtualAddressAndLength = { virtualAddress, length, maxLength };
+
+    // Read collections using null termination
+    const collectionsBuffer = buffer.slice(28, totalLength);
+    const collections = collectionsBuffer
+      .toString('utf-8')
+      .split('\0')
+      .filter((s) => s.length > 0);
+
+    return [{ pointer, collections }, totalLength];
   }
 }

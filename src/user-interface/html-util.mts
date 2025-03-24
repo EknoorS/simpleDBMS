@@ -1,9 +1,24 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin
-// @date 2024-12-2
+// @author Arnaud Vauterin, Ward Van Nuffelen
+// @date 2024-2-24
 
 import type { Field, Value } from '../simpledbms.mjs';
-import { fetchChangeField, fetchAddField, fetchPage, fetchAddDocument } from './fetchers.mjs';
+import {
+  fetchChangeField,
+  fetchAddField,
+  fetchPage,
+  fetchAddDocument,
+  fetchStartTransaction,
+  fetchCollectionNames,
+  fetchSearch,
+} from './fetchers.mjs';
+import {
+  closePopup,
+  openPopup,
+  populateCollections,
+  populatePopupHeader,
+  populateDocuments,
+} from './html-populators.mjs';
 import { handleCollectionClick } from './html-populators.mjs';
 import { joinArgs, PAGE_SIZE } from './script.js';
 
@@ -95,7 +110,10 @@ export function getSelectedCollectionName(): string {
  * @returns an array of fields which contain the updated
  * fields
  */
-export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Field>): Promise<Array<Field>> {
+export async function getNewFieldValuesFromExistingFieldsAndFetch(
+  doc: Array<Field>,
+  transactionID: number | undefined,
+): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   const documentId = getIdValueOfDocument(doc);
@@ -109,7 +127,7 @@ export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Fie
     const fieldString = inputElement.value;
     if (fieldString !== '') {
       const newField = fieldStringToValue(fieldName, fieldString);
-      await fetchChangeField(documentId, collectionName, newField.name, newField.value);
+      await fetchChangeField(documentId, collectionName, newField.name, newField.value, transactionID);
       output.push(newField);
     } else {
       doc.forEach((field) => {
@@ -130,7 +148,10 @@ export async function getNewFieldValuesFromExistingFieldsAndFetch(doc: Array<Fie
  * @returns an array of fields which to be added to
  * the document
  */
-export async function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value): Promise<Array<Field>> {
+export async function getNewFieldValuesFromNewFieldsAndFetch(
+  documentId: Value,
+  transactionID: number | undefined,
+): Promise<Array<Field>> {
   const output = new Array<Field>();
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
   const collectionName = getActiveCollectionName();
@@ -142,7 +163,7 @@ export async function getNewFieldValuesFromNewFieldsAndFetch(documentId: Value):
     const fieldString = inputValue.value;
     const newField = fieldStringToValue(fieldName, fieldString);
     if (fieldName !== '' && fieldString !== '') {
-      await fetchAddField(documentId, collectionName, newField.name, newField.value);
+      await fetchAddField(documentId, collectionName, newField.name, newField.value, transactionID);
       //check if field was added since field name should be unique
       output.push(newField);
     }
@@ -319,6 +340,101 @@ export function signalChangeSaved() {
   titleSpan.textContent = 'Documents Viewer';
 }
 
+export async function searchformFunction(event: SubmitEvent, transactionID: number | undefined) {
+  event.preventDefault(); // Prevents page reload
+  const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();
+  if (query) {
+    const documentsToPopulateWith = await fetchSearch(getActiveCollectionName(), query, transactionID);
+    if (documentsToPopulateWith) {
+      populateDocuments(documentsToPopulateWith, transactionID);
+    }
+  }
+}
+
+/**
+ * Start a transaction and save the ID
+ */
+export async function startTransaction(collectionNames: Set<string>): Promise<void> {
+  storeTransactionID(await fetchStartTransaction(collectionNames));
+  populateCollections(Array.from(collectionNames), retrieveTransactionID());
+}
+
+/**
+ * Store the transaction ID in session storage
+ * @param transactionID
+ */
+export function storeTransactionID(transactionID: number | undefined | void): void {
+  if (typeof transactionID === 'number') {
+    sessionStorage.setItem('transactionID', transactionID.toString());
+  } else sessionStorage.setItem('transactionID', 'undefined');
+}
+
+/**
+ * Retrieve the transaction ID from session storage
+ * @returns the transaction ID or 'undefined' if no transaction has started
+ */
+export function retrieveTransactionID(): number | undefined {
+  const storage = sessionStorage.getItem('transactionID');
+  if (storage === null || storage === 'undefined') return undefined;
+  else return parseInt(storage);
+}
+
+export async function showTransactionPopup() {
+  if (sessionStorage.getItem('transactionID') !== 'undefined') return;
+
+  populatePopupHeader('');
+  const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+  popupBody.innerHTML = `
+    <h2>Start a Transaction</h2>
+    <p>Select collections:</p>
+    <div id="collections-container" class="collections-container"></div>
+    <button id="start-transaction-btn" class="start-transaction-btn">Start</button>
+  `;
+  openPopup();
+
+  // Fetch collection names
+  const collections: string[] = (await fetchCollectionNames()) as string[]; // Fetch the list of collection names
+  const collectionsContainer = document.getElementById('collections-container') as HTMLDivElement;
+
+  if (collections.length === 0) {
+    collectionsContainer.innerHTML = '<p id="no-collections-message">No collections available.</p>';
+  } else {
+    for (const collection of collections) {
+      const collectionButton = document.createElement('button');
+      collectionButton.classList.add('collection-button');
+      collectionButton.textContent = collection;
+      collectionButton.addEventListener('mousedown', () => {
+        collectionButton.classList.toggle('selected');
+      });
+      collectionsContainer.appendChild(collectionButton);
+    }
+  }
+
+  // Handle "Start" button click
+  const startButton = document.getElementById('start-transaction-btn') as HTMLButtonElement;
+  startButton.addEventListener('mousedown', () => {
+    void (async () => {
+      const selectedCollections = new Set<string>();
+      document.querySelectorAll('.collection-button.selected').forEach((btn) => {
+        if (btn.textContent !== '') selectedCollections.add(btn.textContent!);
+      });
+      await startTransaction(selectedCollections);
+      closePopup();
+    })();
+  });
+}
+
+export async function waitForTransactionID(): Promise<void> {
+  return new Promise((resolve) => {
+    const interval = setInterval(() => {
+      if (retrieveTransactionID() !== undefined) {
+        clearInterval(interval);
+        resolve();
+      }
+    }, 100); // Check every 100ms
+  });
+}
+
 /**
  * Gets the documentId and potentially the value of the field fieldName
  * of the first portrayed document in the document table
@@ -359,8 +475,9 @@ export function getLastDocIdAndValue(fieldName?: string): [Value | undefined, Va
  * Function makes a bunch of documents so that you dont have to do it.
  */
 export async function spamDocuments(): Promise<void> {
+  const transactionID = retrieveTransactionID();
   const colName = getActiveCollectionName();
-  const documents = await fetchPage(colName, false, 1, true, true);
+  const documents = await fetchPage(colName, false, 1, true, true, transactionID);
   if (documents && documents.length < 1) {
     let id = 'aaa';
     for (let i = 0; i < 1000; i++) {
@@ -371,6 +488,7 @@ export async function spamDocuments(): Promise<void> {
           { name: 'field', value: Math.floor(Math.random() * 100) },
         ],
         colName,
+        transactionID,
       );
       let index = 0;
       let code = id.charCodeAt(id.length - index - 1);
@@ -384,10 +502,10 @@ export async function spamDocuments(): Promise<void> {
       }
       id = id.slice(0, id.length - index - 1) + String.fromCharCode(code + 1) + id.slice(id.length - index);
     }
-    const documents = await fetchPage(colName, false, PAGE_SIZE, true, true);
+    const documents = await fetchPage(colName, false, PAGE_SIZE, true, true, transactionID);
     if (documents) {
       const fields = getFieldNamesFromDocuments(documents);
-      handleCollectionClick(documents, fields);
+      handleCollectionClick(documents, fields, transactionID);
     }
   }
 }

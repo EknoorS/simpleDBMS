@@ -1,5 +1,5 @@
-// @author Mats Vanhamel, Arnaud Vauterin
-// @date 2024-12-15
+// @author Mats Vanhamel, Ward Van Nuffelen, Arnaud Vauterin
+// @date 2025-3-18
 
 import {
   type Document,
@@ -44,8 +44,9 @@ export async function sortNonTraversable(
   collectionName: string,
   fieldName: string,
   sortOrder: boolean,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
-  const collection = (await db.getCollection(collectionName)) as Collection;
+  const collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
   return arrayOfDocuments
     .filter((item) => documentContainsFieldName(item, fieldName))
@@ -73,15 +74,25 @@ export async function sortTraversable(
   collectionName: string,
   fieldName: string,
   sortOrder: boolean,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
   // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
-  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder);
+  const cursor = await db.createCursor(
+    collectionName,
+    fieldName,
+    btreeKey,
+    undefined,
+    sortOrder,
+    undefined,
+    true,
+    transactionID,
+  );
   const sortedCollection: Array<Document> = new Array<Document>();
 
-  while (!cursor.isDoneTraversing()) {
-    sortedCollection.push((await cursor.retrieveDocument()) as Document);
-    await cursor.advanceCursor();
+  while (!cursor.isDoneTraversing(transactionID)) {
+    sortedCollection.push((await cursor.retrieveDocument(transactionID)) as Document);
+    await cursor.advanceCursor(transactionID);
   }
 
   return sortedCollection;
@@ -112,18 +123,28 @@ export async function sortTraversablePaginated(
   startValue: Value,
   startId: Value,
   amount: number,
+  transactionID: number | undefined,
   inclusive: boolean = true,
 ): Promise<Array<Document>> {
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
   }
   const btreeKey: FieldBTreeKey = { value: startValue, id: startId };
-  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, sortOrder, inclusive);
+  const cursor = await db.createCursor(
+    collectionName,
+    fieldName,
+    btreeKey,
+    undefined,
+    sortOrder,
+    undefined,
+    inclusive,
+    transactionID,
+  );
   const sortedCollection: Array<Document> = new Array<Document>();
   let index = 0;
-  while (!cursor.isDoneTraversing() && index < amount) {
-    sortedCollection.push((await cursor.retrieveDocument()) as Document);
-    await cursor.advanceCursor();
+  while (!cursor.isDoneTraversing(transactionID) && index < amount) {
+    sortedCollection.push((await cursor.retrieveDocument(transactionID)) as Document);
+    await cursor.advanceCursor(transactionID);
     index++;
   }
   return sortedCollection;
@@ -148,18 +169,28 @@ export async function paginate(
   sortOrder: boolean,
   startId: Value,
   amount: number,
+  transactionID: number | undefined,
   inclusive: boolean = true,
 ): Promise<Array<Document>> {
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
   }
   const btreeKey: FieldBTreeKey = { value: startId, id: startId };
-  const cursor = await db.createCursor(collectionName, 'id', btreeKey, undefined, sortOrder, inclusive);
+  const cursor = await db.createCursor(
+    collectionName,
+    'id',
+    btreeKey,
+    undefined,
+    sortOrder,
+    undefined,
+    inclusive,
+    transactionID,
+  );
   const page = new Array<Document>();
   let index = 0;
-  while (!cursor.isDoneTraversing() && index < amount) {
-    page.push((await cursor.retrieveDocument()) as Document);
-    await cursor.advanceCursor();
+  while (!cursor.isDoneTraversing(transactionID) && index < amount) {
+    page.push((await cursor.retrieveDocument(transactionID)) as Document);
+    await cursor.advanceCursor(transactionID);
     index++;
   }
   return page;
@@ -181,12 +212,13 @@ export async function filterNonTraversable(
   fieldName: string,
   startValue: Value,
   endValue: Value,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
   }
 
-  const collection = (await db.getCollection(collectionName)) as Collection;
+  const collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
 
   return arrayOfDocuments
@@ -219,24 +251,34 @@ export async function filterTraversable(
   fieldName: string,
   startValue: Value,
   endValue: Value,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
   }
 
   const btreeKey: FieldBTreeKey = { value: startValue, id: false };
-  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, undefined, true);
+  const cursor = await db.createCursor(
+    collectionName,
+    fieldName,
+    btreeKey,
+    undefined,
+    true,
+    undefined,
+    true,
+    transactionID,
+  );
   const filteredCollection: Array<Document> = new Array<Document>();
 
-  while (!cursor.isDoneTraversing()) {
-    const currentDoc = (await cursor.retrieveDocument()) as Document;
+  while (!cursor.isDoneTraversing(transactionID)) {
+    const currentDoc = (await cursor.retrieveDocument(transactionID)) as Document;
     const currentValue = getValueOfField(currentDoc, fieldName) as Value;
     if (compareValues(currentValue, endValue) <= 0) {
       filteredCollection.push(currentDoc);
     } else {
       break;
     }
-    await cursor.advanceCursor();
+    await cursor.advanceCursor(transactionID);
   }
 
   return filteredCollection;
@@ -269,6 +311,7 @@ export async function filterTraversablePaginated(
   startIdPage: Value,
   startValuePage: Value,
   amount: number,
+  transactionID: number | undefined,
   inclusive: boolean = true,
 ): Promise<Array<Document>> {
   if (sortOrder) {
@@ -289,13 +332,22 @@ export async function filterTraversablePaginated(
 
   const btreeKey: FieldBTreeKey = { value: startValuePage, id: startIdPage };
   const btreeKeyEnd: FieldBTreeKey = { value: endValue, id: sortOrder ? '\uFFFF' : false };
-  const cursor = await db.createCursor(collectionName, fieldName, btreeKey, btreeKeyEnd, sortOrder, inclusive);
+  const cursor = await db.createCursor(
+    collectionName,
+    fieldName,
+    btreeKey,
+    btreeKeyEnd,
+    sortOrder,
+    undefined,
+    inclusive,
+    transactionID,
+  );
   const filteredCollection: Array<Document> = new Array<Document>();
   let index = 0;
-  while (!cursor.isDoneTraversing() && index < amount) {
-    const currentDoc = (await cursor.retrieveDocument()) as Document;
+  while (!cursor.isDoneTraversing(transactionID) && index < amount) {
+    const currentDoc = (await cursor.retrieveDocument(transactionID)) as Document;
     filteredCollection.push(currentDoc);
-    await cursor.advanceCursor();
+    await cursor.advanceCursor(transactionID);
     index++;
   }
 
@@ -319,14 +371,15 @@ export async function joinOnNonTraversables(
   collectionName1: string,
   collectionName2: string,
   fieldNames: Map<string, string>,
+  transactionID: number | undefined,
 ): Promise<Collection> {
   const joinedCollection: Collection = {
     name: collectionName1 + ' join ' + collectionName2,
     documents: new Set<Document>(),
   };
 
-  const collection1 = await db.getCollection(collectionName1);
-  const collection2 = await db.getCollection(collectionName2);
+  const collection1 = await db.getCollection(collectionName1, transactionID);
+  const collection2 = await db.getCollection(collectionName2, transactionID);
   if (collection1 !== undefined && collection2 !== undefined) {
     for (const doc1 of collection1.documents) {
       for (const doc2 of collection2.documents) {
@@ -365,10 +418,29 @@ export async function joinOnTraversables(
   travFieldName1: string,
   travFieldName2: string,
   otherFieldNameMap: Map<string, string>,
+  transactionID: number | undefined,
 ): Promise<Collection> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
-  const cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey, undefined, true);
-  const cursor2 = await db.createCursor(collectionName2, travFieldName2, btreeKey, undefined, true);
+  const cursor1 = await db.createCursor(
+    collectionName1,
+    travFieldName1,
+    btreeKey,
+    undefined,
+    true,
+    undefined,
+    true,
+    transactionID,
+  );
+  const cursor2 = await db.createCursor(
+    collectionName2,
+    travFieldName2,
+    btreeKey,
+    undefined,
+    true,
+    undefined,
+    true,
+    transactionID,
+  );
   const allFieldNameMap: Map<string, string> = new Map(otherFieldNameMap);
   allFieldNameMap.set(travFieldName2, travFieldName1);
 
@@ -377,24 +449,24 @@ export async function joinOnTraversables(
     documents: new Set<Document>(),
   };
 
-  let currentDoc1: Document | undefined = await cursor1.retrieveDocument();
-  let currentDoc2: Document | undefined = await cursor2.retrieveDocument();
+  let currentDoc1: Document | undefined = await cursor1.retrieveDocument(transactionID);
+  let currentDoc2: Document | undefined = await cursor2.retrieveDocument(transactionID);
   let currentValue1: Value = getValueOfField(currentDoc1 as Document, travFieldName1) as Value;
   let currentValue2: Value = getValueOfField(currentDoc2 as Document, travFieldName2) as Value;
 
-  while (!(cursor1.isDoneTraversing() || cursor2.isDoneTraversing())) {
+  while (!(cursor1.isDoneTraversing(transactionID) || cursor2.isDoneTraversing(transactionID))) {
     const compare: number = compareValues(currentValue1, currentValue2);
     if (compare < 0) {
       // First value is smaller, advance first cursor
-      await cursor1.advanceCursor();
-      currentDoc1 = await cursor1.retrieveDocument();
+      await cursor1.advanceCursor(transactionID);
+      currentDoc1 = await cursor1.retrieveDocument(transactionID);
       if (currentDoc1 !== undefined) {
         currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
       }
     } else if (compare > 0) {
       // Second value is smaller, advance second cursor
-      await cursor2.advanceCursor();
-      currentDoc2 = await cursor2.retrieveDocument();
+      await cursor2.advanceCursor(transactionID);
+      currentDoc2 = await cursor2.retrieveDocument(transactionID);
       if (currentDoc2 !== undefined) {
         currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
       }
@@ -403,19 +475,19 @@ export async function joinOnTraversables(
       const equalDocuments1 = new Array<Document>();
       const equalDocuments2 = new Array<Document>();
 
-      while (currentValue1 === compValue && !cursor1.isDoneTraversing()) {
+      while (currentValue1 === compValue && !cursor1.isDoneTraversing(transactionID)) {
         equalDocuments1.push(currentDoc1!);
-        await cursor1.advanceCursor();
-        currentDoc1 = await cursor1.retrieveDocument();
+        await cursor1.advanceCursor(transactionID);
+        currentDoc1 = await cursor1.retrieveDocument(transactionID);
         if (currentDoc1 !== undefined) {
           currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
         }
       }
 
-      while (currentValue2 === compValue && !cursor2.isDoneTraversing()) {
+      while (currentValue2 === compValue && !cursor2.isDoneTraversing(transactionID)) {
         equalDocuments2.push(currentDoc2!);
-        await cursor2.advanceCursor();
-        currentDoc2 = await cursor2.retrieveDocument();
+        await cursor2.advanceCursor(transactionID);
+        currentDoc2 = await cursor2.retrieveDocument(transactionID);
         if (currentDoc2 !== undefined) {
           currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
         }
@@ -470,6 +542,7 @@ export async function joinOnTraversablesPaginated(
   amount: number,
   inclusive: boolean,
   sortOrder: boolean,
+  transactionID: number | undefined,
   otherFieldNameMap: Map<string, string>,
 ): Promise<Array<Document>> {
   let btreeKey1: FieldBTreeKey;
@@ -486,11 +559,47 @@ export async function joinOnTraversablesPaginated(
   let cursor2: Cursor;
 
   if (sortOrder) {
-    cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey1, undefined, sortOrder, true);
-    cursor2 = await db.createCursor(collectionName2, travFieldName2, btreeKey2, undefined, sortOrder, inclusive);
+    cursor1 = await db.createCursor(
+      collectionName1,
+      travFieldName1,
+      btreeKey1,
+      undefined,
+      sortOrder,
+      undefined,
+      true,
+      transactionID,
+    );
+    cursor2 = await db.createCursor(
+      collectionName2,
+      travFieldName2,
+      btreeKey2,
+      undefined,
+      sortOrder,
+      undefined,
+      inclusive,
+      transactionID,
+    );
   } else {
-    cursor1 = await db.createCursor(collectionName1, travFieldName1, btreeKey1, undefined, sortOrder, true);
-    cursor2 = await db.createCursor(collectionName2, travFieldName2, btreeKey2, undefined, sortOrder, inclusive);
+    cursor1 = await db.createCursor(
+      collectionName1,
+      travFieldName1,
+      btreeKey1,
+      undefined,
+      sortOrder,
+      undefined,
+      true,
+      transactionID,
+    );
+    cursor2 = await db.createCursor(
+      collectionName2,
+      travFieldName2,
+      btreeKey2,
+      undefined,
+      sortOrder,
+      undefined,
+      inclusive,
+      transactionID,
+    );
   }
   const allFieldNameMap: Map<string, string> = new Map();
 
@@ -498,8 +607,8 @@ export async function joinOnTraversablesPaginated(
 
   const output = new Array<Document>();
 
-  let currentDoc1: Document | undefined = await cursor1.retrieveDocument();
-  let currentDoc2: Document | undefined = await cursor2.retrieveDocument();
+  let currentDoc1: Document | undefined = await cursor1.retrieveDocument(transactionID);
+  let currentDoc2: Document | undefined = await cursor2.retrieveDocument(transactionID);
   if (currentDoc1 === undefined || currentDoc2 === undefined) {
     return [];
   }
@@ -507,7 +616,10 @@ export async function joinOnTraversablesPaginated(
   let currentValue2: Value = getValueOfField(currentDoc2, travFieldName2) as Value;
 
   let amntDocsJoined = 0;
-  while (!(cursor1.isDoneTraversing() || cursor2.isDoneTraversing()) && amntDocsJoined < amount) {
+  while (
+    !(cursor1.isDoneTraversing(transactionID) || cursor2.isDoneTraversing(transactionID)) &&
+    amntDocsJoined < amount
+  ) {
     let compare: number;
     if (sortOrder) {
       compare = compareValues(currentValue1, currentValue2);
@@ -516,15 +628,15 @@ export async function joinOnTraversablesPaginated(
     }
     if (compare < 0) {
       // First value is smaller, advance first cursor
-      await cursor1.advanceCursor();
-      currentDoc1 = await cursor1.retrieveDocument();
+      await cursor1.advanceCursor(transactionID);
+      currentDoc1 = await cursor1.retrieveDocument(transactionID);
       if (currentDoc1 !== undefined) {
         currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
       }
     } else if (compare > 0) {
       // Second value is smaller, advance second cursor
-      await cursor2.advanceCursor();
-      currentDoc2 = await cursor2.retrieveDocument();
+      await cursor2.advanceCursor(transactionID);
+      currentDoc2 = await cursor2.retrieveDocument(transactionID);
       if (currentDoc2 !== undefined) {
         currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
       }
@@ -535,21 +647,21 @@ export async function joinOnTraversablesPaginated(
       const equalDocuments1 = new Array<Document>();
       const equalDocuments2 = new Array<Document>();
 
-      while (currentValue1 === compValue && !cursor1.isDoneTraversing() && amntDocsJoined1 <= amount) {
+      while (currentValue1 === compValue && !cursor1.isDoneTraversing(transactionID) && amntDocsJoined1 <= amount) {
         amntDocsJoined1++;
         equalDocuments1.push(currentDoc1!);
-        await cursor1.advanceCursor();
-        currentDoc1 = await cursor1.retrieveDocument();
+        await cursor1.advanceCursor(transactionID);
+        currentDoc1 = await cursor1.retrieveDocument(transactionID);
         if (currentDoc1 !== undefined) {
           currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
         }
       }
 
-      while (currentValue2 === compValue && !cursor2.isDoneTraversing() && amntDocsJoined2 < amount) {
+      while (currentValue2 === compValue && !cursor2.isDoneTraversing(transactionID) && amntDocsJoined2 < amount) {
         amntDocsJoined2++;
         equalDocuments2.push(currentDoc2!);
-        await cursor2.advanceCursor();
-        currentDoc2 = await cursor2.retrieveDocument();
+        await cursor2.advanceCursor(transactionID);
+        currentDoc2 = await cursor2.retrieveDocument(transactionID);
         if (currentDoc2 !== undefined) {
           currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
         }
@@ -631,15 +743,25 @@ export async function groupOnTraversable(
   groupFieldName: string,
   operateFieldName: string,
   operation: Operation,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
-  const cursor = await db.createCursor(collectionName, groupFieldName, btreeKey, undefined, true);
+  const cursor = await db.createCursor(
+    collectionName,
+    groupFieldName,
+    btreeKey,
+    undefined,
+    true,
+    undefined,
+    true,
+    transactionID,
+  );
   const groupedCollection: Array<Document> = new Array<Document>();
 
   let groupingValue: Value | undefined = undefined;
   let operationResult: number | undefined = undefined;
-  while (!cursor.isDoneTraversing()) {
-    const currentDoc: Document = (await cursor.retrieveDocument()) as Document;
+  while (!cursor.isDoneTraversing(transactionID)) {
+    const currentDoc: Document = (await cursor.retrieveDocument(transactionID)) as Document;
     const currentGroup: Value = getValueOfField(currentDoc, groupFieldName) as Value;
     const currentValue: Value | undefined = getValueOfField(currentDoc, operateFieldName);
     if (groupingValue === undefined) {
@@ -686,7 +808,7 @@ export async function groupOnTraversable(
       }
     }
 
-    await cursor.advanceCursor();
+    await cursor.advanceCursor(transactionID);
   }
 
   if (operationResult !== undefined && groupingValue !== undefined) {
@@ -721,9 +843,10 @@ export async function groupOnNonTraversable(
   groupFieldName: string,
   operateFieldName: string,
   operation: Operation,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const groupMap: Map<Value, number> = new Map<Value, number>();
-  const coll: Collection = (await db.getCollection(collectionName)) as Collection;
+  const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   for (const doc of coll.documents) {
     const currentGroupVal: Value | undefined = getValueOfField(doc, groupFieldName);
     const currentOpVal: Value | undefined = getValueOfField(doc, operateFieldName);
@@ -856,8 +979,12 @@ function documentContainsFieldName(doc: Document, fieldName: string): boolean {
 /**
  * Returns the set of all field names present in a given collection
  */
-export async function getCollectionFieldNames(db: Database, collectionName: string): Promise<Set<string>> {
-  const coll: Collection = (await db.getCollection(collectionName)) as Collection;
+export async function getCollectionFieldNames(
+  db: Database,
+  collectionName: string,
+  transactionID: number | undefined,
+): Promise<Set<string>> {
+  const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const fieldNames = new Set<string>();
   for (const doc of coll.documents) {
     for (const key of doc.keys()) {
@@ -875,9 +1002,10 @@ export async function getJoinFieldNames(
   targetCollectionName: string,
   sourceCollectionName: string,
   fieldNames: Map<string, string>,
+  transactionID: number | undefined,
 ): Promise<Set<string>> {
-  const targetFieldNames = await getCollectionFieldNames(db, targetCollectionName);
-  const sourceFieldNames = await getCollectionFieldNames(db, sourceCollectionName);
+  const targetFieldNames = await getCollectionFieldNames(db, targetCollectionName, transactionID);
+  const sourceFieldNames = await getCollectionFieldNames(db, sourceCollectionName, transactionID);
   const resultFieldNames = new Set<string>();
 
   for (const fieldPair of fieldNames) {

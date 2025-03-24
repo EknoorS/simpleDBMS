@@ -122,6 +122,64 @@ h3 {
   display: none;
 }
 
+/* Collections container */
+.collections-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  padding: 10px 0;
+  max-height: 200px;
+  max-width: 100%;
+  overflow-y: auto;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+/* Collection button */
+.collection-button {
+  margin: 5px;
+  padding: 10px;
+  cursor: pointer;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  background-color: white;
+  white-space: nowrap;
+  display: inline-block;
+  transition: background-color 0.2s ease;
+  width: auto;
+}
+
+.collection-button:hover {
+  background-color: #f0f0f0;
+}
+
+.collection-button.selected {
+  background-color: #a8d8ff;
+}
+
+/* Primary button */
+.start-transaction-btn {
+  background-color: #007bff;
+  color: white;
+  border: none;
+  padding: 10px 15px;
+  font-size: 1rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    transform 0.1s ease;
+}
+
+.start-transaction-btn:hover {
+  background-color: #0056b3;
+}
+
+.start-transaction-btn:active {
+  transform: scale(0.98);
+}
+
 .popup-header {
   display: flex;
   justify-content: space-between;
@@ -298,6 +356,50 @@ input {
 
 * {
   box-sizing: border-box;
+}
+
+.search-container {
+  justify-self: right;
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border-radius: 25px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  padding: 5px;
+  width: 300px;
+  height: 50px;
+}
+
+/* Search Input */
+.search-container input {
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 10px;
+  border-radius: 25px;
+  height: 100%;
+}
+
+/* Search Button */
+.search-container button {
+  align-items: center;
+  width: 10px;
+  border: none;
+  padding: 10px 15px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.3s ease;
+  justify-content: center;
+  display: flex;
+}
+
+.search-container button:hover {
+  background: #0056b3;
+}
+
+/* Search Icon */
+.search-container button i {
+  color: #fff;
 }
 
 .page-div {
