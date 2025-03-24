@@ -239,9 +239,8 @@ export class Database {
       lockRelease(this.methodLock);
       return;
     }
-    if (transactionID !== TRANSACTION_ID_USERMANAGEMENT) {
-      await this.addCollectionAccess(transactionID!, collectionName);
-    }
+
+    await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', arguments: args };
     await this.writeToLog(transactionID!, operation);
