@@ -361,31 +361,17 @@ type action = 'login' | 'logout' | 'register';
  * this function adds an eventlistener to the login, logout or register button.
  * @param action the button that has been clicked: i.e.: login | logout | register
  */
-export function eventListenerAccessControl(action: action, transactionID: number | undefined) {
+export function eventListenerAccessControl(action: action) {
   void (async () => {
-    console.log(action);
-
-    const loginContainer = document.getElementById('login-container');
-    const logoutContainer = document.getElementById('logout-container');
-    if (action === 'logout') {
-      if (loginContainer) {
-        loginContainer.style.visibility = 'visible';
-      }
-      if (logoutContainer) {
-        logoutContainer.style.visibility = 'hidden';
-      }
-    } else {
-      const username = (document.getElementById('username') as HTMLInputElement).value;
-      const password = (document.getElementById('password') as HTMLInputElement).value;
-      console.log(`detected action: ${action}`);
-      console.log(`logging in : ${username}`);
-      const response = await fetch(`/${action}/${transactionID}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ username: username, password: password }),
-      });
+    const username = (document.getElementById('username') as HTMLInputElement).value;
+    const password = (document.getElementById('password') as HTMLInputElement).value;
+    const response = await fetch(`/api/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username: username, password: password }),
+    });
 
       const result = (await response.json()) as loginResponse;
 

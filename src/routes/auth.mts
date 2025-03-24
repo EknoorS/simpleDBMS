@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { Database, type Field } from '../simpledbms.mjs';
+import { Database, TRANSACTION_ID_USERMANAGEMENT, type Field } from '../simpledbms.mjs';
 import {
   createUser,
   decompressUserFlags,
@@ -34,12 +34,10 @@ export function createAuthRoutes(db: Database) {
 
   // Log in user, creating session token on success
   router.post('/login', async (req: Request, res: Response) => {
-    const { username, password, transactionID } = req.body as loginRequest;
-    const parsedID = parseInt(transactionID);
-
-    const status = await validLogin(db, username, password, parsedID);
+    const { username, password } = req.body as loginRequest;
+    const status = await validLogin(db, username, password, TRANSACTION_ID_USERMANAGEMENT);
     if (status === 0) {
-      await signuserin_and_redirect(db, username, parsedID, res);
+      await signuserin_and_redirect(db, username, res);
     } else if (status === -1 || status === -3) {
       res.render('login', { title: 'Login Page', error: 'Invalid username' });
     } else if (status === -2) {
@@ -51,13 +49,10 @@ export function createAuthRoutes(db: Database) {
 
   // Sign up user
   router.post('/register', async (req, res) => {
-    console.log('registration running');
-    const { username, password, transactionID } = req.body as loginRequest;
-    const parsedID = parseInt(transactionID);
-
-    const status = await createUser(db, username, password, parsedID);
+    const { username, password } = req.body as loginRequest;
+    const status = await createUser(db, username, password, TRANSACTION_ID_USERMANAGEMENT);
     if (status === 0) {
-      await signuserin_and_redirect(db, username, parsedID, res);
+      await signuserin_and_redirect(db, username, res);
     } else if (status === -1) {
       res.render('register', { title: 'Register Page', error: 'Username already exists' });
     } else res.render('register', { title: 'Register Page', error: 'Unknown error' });
@@ -84,8 +79,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Logout, clearing session token
-  router.post('/logout', (_req, res) => {
-    console.log('logout running');
+  router.post('/api/logout', (_req, res) => {
     res.clearCookie('token');
     res.redirect('/');
   });
@@ -93,13 +87,12 @@ export function createAuthRoutes(db: Database) {
   return router;
 }
 
-async function signuserin_and_redirect(db: Database, username: string, parsedID: number, res: Response) {
-  const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, 'auths', parsedID)) as Field)
-    .value as string;
+async function signuserin_and_redirect(db: Database, username: string,res: Response) {
+  const userAuth: string = (
+    (await db.getField(USERCOLLECTIONNAME, username, 'auths', TRANSACTION_ID_USERMANAGEMENT)) as Field
+  ).value as string;
   const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
   const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
-  res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
-
   res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
   res.redirect('/');
 }

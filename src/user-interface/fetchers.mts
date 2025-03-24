@@ -339,7 +339,6 @@ export async function fetchCommit(transactionID: number | undefined): Promise<vo
     if (!result.succesful) {
       AlertUser('Message', result.message);
     } else {
-      console.log('commit made');
       AlertUser('Message', result.message);
     }
   }

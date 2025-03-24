@@ -2,7 +2,7 @@
 // @date 2025-03-21
 
 import bcrypt from 'bcryptjs';
-import { Database, MAX_FLAGS, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
+import { Database, type Collection, type Document, type Field, type Value } from '../simpledbms.mjs';
 
 export type userAuth = { admin: boolean; collectionFlags: authFlags };
 export type authFlags = Array<boolean>;
@@ -11,6 +11,7 @@ export type tokenPayload = { username: string; auths: string };
 export const USERCOLLECTIONNAME = 'Users';
 export const AUTHFIELDNAME = 'auths';
 const HASHEDPWNAME = 'password-hash';
+const MAX_FLAGS = 8; // Temporary fix because import from simpledbms failed
 const DEFAULTAUTHCONFIG: userAuth = { admin: false, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(false) };
 const ADMINAUTHCONFIG: userAuth = { admin: true, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(true) };
 
