@@ -527,3 +527,11 @@ a:hover {
 .search-container button i {
   color: #fff;
 }
+
+.login-logout-error {
+  margin: 10px;
+  text-align: center;
+  justify-self: center;
+
+  color: tomato;
+}

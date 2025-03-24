@@ -41,11 +41,11 @@ export function createAuthRoutes(db: Database) {
     if (status === 0) {
       await signuserin_and_redirect(db, username, parsedID, res);
     } else if (status === -1 || status === -3) {
-      res.render('error', { 'error-message': 'Invalid username' });
+      res.render('login', { title: 'Login Page', error: 'Invalid username' });
     } else if (status === -2) {
-      res.render('error', { 'error-message': 'Invalid password' });
+      res.render('login', { title: 'Login Page', error: 'Invalid password' });
     } else {
-      res.render('error', { 'error-message': 'Unknown Error' });
+      res.render('login', { title: 'Login Page', error: 'Unknown Error' });
     }
   });
 
@@ -59,11 +59,11 @@ export function createAuthRoutes(db: Database) {
     if (status === 0) {
       await signuserin_and_redirect(db, username, parsedID, res);
     } else if (status === -1) {
-      res.render('error', { 'error-message': 'Username already exists' });
-    } else res.render('error', { 'error-message': 'Unknown Error' });
+      res.render('register', { title: 'Register Page', error: 'Username already exists' });
+    } else res.render('register', { title: 'Register Page', error: 'Unknown error' });
   });
 
-  // Get post info
+  // Get post info -> unused i think (Eknoor)
   router.post('/me', (req, res) => {
     const token = (req.cookies as cookie).token;
     if (!token) {
