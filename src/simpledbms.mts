@@ -15,7 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
-import type { userAuth } from './servermodules/login.mjs';
+import { USERCOLLECTIONNAME, type userAuth } from './servermodules/login.mjs';
 
 /**
  * Type for values of Field objects
@@ -115,6 +115,7 @@ type Operation = { function: string; arguments: Arguments };
 type ArgumentValue = Value | Collection | Document | Field;
 type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
+export const TRANSACTION_ID_USERMANAGEMENT = -2;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
@@ -234,11 +235,13 @@ export class Database {
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE) {
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
       lockRelease(this.methodLock);
       return;
     }
-    await this.addCollectionAccess(transactionID!, collectionName);
+    if (transactionID !== TRANSACTION_ID_USERMANAGEMENT) {
+      await this.addCollectionAccess(transactionID!, collectionName);
+    }
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', arguments: args };
     await this.writeToLog(transactionID!, operation);
@@ -455,7 +458,7 @@ export class Database {
     }
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE) {
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
       lockRelease(this.methodLock);
       return;
     }
@@ -1212,6 +1215,9 @@ export class Database {
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
+    if (!userAuth?.admin) {
+      result.delete(USERCOLLECTIONNAME); // Don't pass User collection if user is not an admin
+    }
     lockRelease(this.methodLock);
     return result;
   }
@@ -1631,12 +1637,12 @@ export class Database {
   checkTransaction(transactionID: number | undefined): void {
     if (transactionID === undefined) {
       lockRelease(this.methodLock);
-      throw new Error('Transaction ID cannot be undefined (recoverable)');
+      throw new Error('Transaction ID cannot be undefined' + RECOVERABLE_ERROR_KEYWORD);
     }
-    if (transactionID === -1) return; // Transaction ID reserved for restoring the database
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) return; // Transaction ID reserved for restoring the database
     if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
-      throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
+      throw new Error(`Transaction with ID ${transactionID} is not valid` + RECOVERABLE_ERROR_KEYWORD);
     }
   }
   /**
@@ -1849,7 +1855,7 @@ export class Database {
    * @param operation the operation performed
    */
   private checkCollectionAccess(collectionName: string, transactionID: number | undefined): void {
-    if (transactionID === TRANSACTION_ID_RESTORE) return;
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) return;
 
     this.checkTransaction(transactionID);
     const names = this.collectionAccess.get(transactionID!);

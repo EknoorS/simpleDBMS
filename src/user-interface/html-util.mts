@@ -359,11 +359,11 @@ type action = 'login' | 'logout' | 'register';
  * this function adds an eventlistener to the login, logout or register button.
  * @param action the button that has been clicked: i.e.: login | logout | register
  */
-export function eventListenerAccessControl(action: action, transactionID: number | undefined) {
+export function eventListenerAccessControl(action: action) {
   void (async () => {
     const username = (document.getElementById('username') as HTMLInputElement).value;
     const password = (document.getElementById('password') as HTMLInputElement).value;
-    const response = await fetch(`/api/${action}/${transactionID}`, {
+    const response = await fetch(`/api/${action}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

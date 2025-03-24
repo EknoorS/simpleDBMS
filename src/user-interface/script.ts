@@ -156,33 +156,15 @@ async function main() {
 
   const loginButton = document.getElementById('login-button') as HTMLInputElement;
   loginButton.addEventListener('mousedown', () => {
-    void (async () => {
-      if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
-      }
-      eventListenerAccessControl('login', retrieveTransactionID());
-    })();
+    eventListenerAccessControl('login');
   });
   const registerButton = document.getElementById('register-button') as HTMLInputElement;
   registerButton.addEventListener('mousedown', () => {
-    void (async () => {
-      if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
-      }
-      eventListenerAccessControl('register', retrieveTransactionID());
-    })();
+    eventListenerAccessControl('register');
   });
   const logoutButton = document.getElementById('logout-button') as HTMLInputElement;
   logoutButton.addEventListener('mousedown', () => {
-    void (async () => {
-      if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
-      }
-      eventListenerAccessControl('logout', retrieveTransactionID());
-    })();
+    eventListenerAccessControl('logout');
   });
 
   const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
