@@ -79,7 +79,7 @@ export function createAuthRoutes(db: Database) {
   });
 
   // Logout, clearing session token
-  router.post('/api/logout', (_req, res) => {
+  router.post('/logout', (_req, res) => {
     res.clearCookie('token');
     res.redirect('/');
   });
@@ -87,7 +87,7 @@ export function createAuthRoutes(db: Database) {
   return router;
 }
 
-async function signuserin_and_redirect(db: Database, username: string,res: Response) {
+async function signuserin_and_redirect(db: Database, username: string, res: Response) {
   const userAuth: string = (
     (await db.getField(USERCOLLECTIONNAME, username, 'auths', TRANSACTION_ID_USERMANAGEMENT)) as Field
   ).value as string;

@@ -508,9 +508,9 @@ export function populateAddCollection(transactionID: number | undefined): void {
         const oldActiveColName = getActiveCollectionName();
         populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
-        activateCollection(oldActiveColName);
         signalChange();
         closePopup();
+        activateCollection(oldActiveColName);
       }
     })();
   });
@@ -910,6 +910,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
         const field = fieldStringToValue(fieldName, fieldValueString);
         doc.push(field);
       }
+
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
       doc.push({ name: 'id', value: documentId });
@@ -920,6 +921,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
         await updateFields(transactionID);
         signalChange();
         closePopup();
+        activateCollection(collectionName);
       }
     })();
   });

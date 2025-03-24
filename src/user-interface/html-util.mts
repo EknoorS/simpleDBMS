@@ -74,6 +74,7 @@ export function getActiveCollectionName(): string {
       output = colName;
     }
   });
+  console.log('Active collection: ' + output);
   return output;
 }
 
@@ -363,15 +364,27 @@ type action = 'login' | 'logout' | 'register';
  */
 export function eventListenerAccessControl(action: action) {
   void (async () => {
-    const username = (document.getElementById('username') as HTMLInputElement).value;
-    const password = (document.getElementById('password') as HTMLInputElement).value;
-    const response = await fetch(`/api/${action}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ username: username, password: password }),
-    });
+    const loginContainer = document.getElementById('login-container');
+    const logoutContainer = document.getElementById('logout-container');
+    if (action === 'logout') {
+      if (loginContainer) {
+        loginContainer.style.visibility = 'visible';
+      }
+      if (logoutContainer) {
+        logoutContainer.style.visibility = 'hidden';
+      }
+    } else {
+      const username = (document.getElementById('username') as HTMLInputElement).value;
+      const password = (document.getElementById('password') as HTMLInputElement).value;
+      console.log(`detected action: ${action}`);
+      console.log(`logging in : ${username}`);
+      const response = await fetch(`/${action}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username: username, password: password }),
+      });
 
       const result = (await response.json()) as loginResponse;
 
@@ -548,16 +561,15 @@ export async function handleTransactionButtonInitialisation() {
   const commitButton = document.getElementById('floppy-disk-icon') as HTMLButtonElement;
   const addCollectionButton = document.getElementById('add-collection') as HTMLButtonElement;
   const showTransactionButton = document.getElementById('start-transaction-button') as HTMLButtonElement;
-
   if (retrieveTransactionID() === undefined) {
     loadCollectionButton.disabled = true;
     commitButton.disabled = true;
     addCollectionButton.disabled = true;
     showTransactionButton.style.visibility = 'visible';
     populateCollections([], retrieveTransactionID());
-
     console.log('disabled buttons');
   } else {
+    const activeCollection = getActiveCollectionName();
     console.log('enabled buttons');
     loadCollectionButton.disabled = false;
     commitButton.disabled = false;
@@ -566,9 +578,16 @@ export async function handleTransactionButtonInitialisation() {
     const collections = await fetchCollectionAccess(retrieveTransactionID()!);
     if (collections) {
       populateCollections(collections, retrieveTransactionID());
+      activateCollection(activeCollection);
     }
   }
 }
+
+/**
+ * E.S.
+ * Function used in Login / register / forms to populate the <input type="hidden" name="transactionID"> field with the current transaction ID
+ * @param event passed by the html onsubmit() event handler
+ */
 export async function assignTransactionID(event: Event) {
   const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
   event.preventDefault();
