@@ -1,7 +1,14 @@
 // @author Mats Vanhamel, Ward Van Nuffelen
 // @date 2025-3-18
 
-import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
+import {
+  type Document,
+  type Collection,
+  type Field,
+  type Value,
+  Database,
+  type FieldBTreeKey,
+} from '../simpledbms.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 /**
  * Projects collection onto new collection with documents containing only the desired fields

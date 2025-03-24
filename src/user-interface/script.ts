@@ -1,5 +1,5 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT]
+// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT], Mats Vanhamel
 // @date 2024-3-13
 
 import { fetchCollectionAccess, fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
@@ -18,14 +18,17 @@ import {
 } from './html-populators.mjs';
 import {
   activateCollection,
+  eventListenerAccessControl,
   getFieldNamesFromDocuments,
   retrieveTransactionID,
   searchformFunction,
   showTransactionPopup,
   storeTransactionID,
   waitForTransactionID,
+  getActiveCollectionName,
+  signalChangeSaved,
+  getSelectedCollectionName,
 } from './html-util.mjs';
-import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName } from './html-util.mjs';
 
 /**
  * Main function to be run by html
@@ -33,9 +36,7 @@ import { getActiveCollectionName, signalChangeSaved, getSelectedCollectionName }
 async function main() {
   storeTransactionID(undefined);
   const navbar = document.getElementById('navbar') as HTMLDivElement;
-  const commitButton = document.createElement('button');
-  commitButton.classList.add('medium-button');
-  commitButton.innerHTML = '<img src="images/floppy-disk.svg" id="floppy-disk-icon">';
+  const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
   commitButton.addEventListener('mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
@@ -153,6 +154,19 @@ async function main() {
     })();
   });
 
+  const loginButton = document.getElementById('login-button') as HTMLInputElement;
+  loginButton.addEventListener('mousedown', () => {
+    eventListenerAccessControl('login');
+  });
+  const registerButton = document.getElementById('register-button') as HTMLInputElement;
+  registerButton.addEventListener('mousedown', () => {
+    eventListenerAccessControl('register');
+  });
+  const logoutButton = document.getElementById('logout-button') as HTMLInputElement;
+  logoutButton.addEventListener('mousedown', () => {
+    eventListenerAccessControl('logout');
+  });
+
   const buttonSubmitActions: { [key: string]: (event: SubmitEvent) => Promise<void> | void } = {
     'search-form': (event) => searchformFunction(event, retrieveTransactionID()),
   };
@@ -178,4 +192,5 @@ async function main() {
     })();
   });
 }
+
 main().catch(console.error);

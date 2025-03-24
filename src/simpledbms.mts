@@ -1,5 +1,5 @@
-// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov
-// @date: 2025-3-21
+// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov, Mats Vanhamel
+// @date: 2025-03-21
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -15,6 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import { USERCOLLECTIONNAME, type userAuth } from './servermodules/login.mjs';
 
 /**
  * Type for values of Field objects
@@ -38,6 +39,18 @@ export type Field = { name: string; value: Value };
  * Type for Documents
  */
 export type Document = Map<string, Value>;
+
+export type CollectionPermissionSchema = {
+  valid: boolean;
+  write: boolean;
+  read: boolean;
+};
+export type Permission = keyof CollectionPermissionSchema;
+
+export const permissionSchemaKeys: Array<keyof CollectionPermissionSchema> = ['valid', 'write', 'read'];
+
+export type CollectionMetadata = { permissionFlags: Array<CollectionPermissionSchema> };
+
 /**
  * Type for Documents with Metadata like embedding addresses
  */
@@ -49,9 +62,14 @@ export type DocumentWithMetadata = {
  * Type for concatenated VA
  */
 export type DoubleVirtualAddressLBL = {
+  metadata: CollectionMetadata;
   virtualAddress1: VirtualAddress;
   virtualAddress2: VirtualAddress;
   linkedBucketListBytes: ByteString;
+};
+export type DoubleVirtualAddress = {
+  virtualAddress1: VirtualAddress;
+  virtualAddress2: VirtualAddress;
 };
 
 export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
@@ -97,6 +115,7 @@ type Operation = { function: string; arguments: Arguments };
 type ArgumentValue = Value | Collection | Document | Field;
 type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
+export const TRANSACTION_ID_USERMANAGEMENT = -2;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
@@ -106,6 +125,30 @@ export const VIRTUAL_ADDRESS_LENGTH = 8;
 export const ADDRESS_COLLECTION_BTREE = 0;
 export const ADDRESS_LOG_BTREE = 8;
 export const ADDRESS_TRANSACTION_ID = 16;
+
+export const MAX_FLAGS = 8;
+export const BITS_PER_FLAG = permissionSchemaKeys.length;
+export const FLAGS_BYTES = Math.ceil((MAX_FLAGS * BITS_PER_FLAG) / 8);
+
+const FUNCTION_PERMISSIONS: Record<string, keyof CollectionPermissionSchema | 'admin'> = {
+  createEmptyCollection: 'admin',
+  deleteCollection: 'admin',
+  renameCollection: 'admin',
+  createDocument: 'write',
+  deleteDocument: 'write',
+  addField: 'write',
+  deleteField: 'write',
+  changeFieldValue: 'write',
+  renameTraversableFields: 'write',
+  createCursor: 'read',
+  getDatabase: 'read',
+  getCollection: 'read',
+  getDocument: 'read',
+  getField: 'read',
+  getCollectionNames: 'read',
+};
+
+export const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
 
 export class Database {
   /** DATABASE FILE */
@@ -155,10 +198,17 @@ export class Database {
    *
    * @param collectionName Name of the to be created empty collection
    */
-  public async createEmptyCollection(collectionName: string, transactionID: number | undefined): Promise<void> {
+  public async createEmptyCollection(
+    collectionName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<void> {
     this.validateCollectionName(collectionName);
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
+    if (userAuth !== undefined) {
+      this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createEmptyCollection.name]);
+    }
     if ((await this.getCollectionNamesPrivate()).has(collectionName)) {
       lockRelease(this.methodLock);
       throw new Error(`Collection "${collectionName}" already exists`);
@@ -172,7 +222,11 @@ export class Database {
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
     const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
+    const collectionMetadata: CollectionMetadata = {
+      permissionFlags: new Array<CollectionPermissionSchema>({ valid: true, write: true, read: true }),
+    };
     const collectionAddresses = {
+      metadata: collectionMetadata,
       virtualAddress1: documentBTreeRoot,
       virtualAddress2: indexBTreeRoot,
       linkedBucketListBytes: embeddingsBucketList.toBytes(),
@@ -181,10 +235,11 @@ export class Database {
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE) {
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
       lockRelease(this.methodLock);
       return;
     }
+
     await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', arguments: args };
@@ -202,9 +257,17 @@ export class Database {
    *
    * @param collectionName collection with this name has to exist
    */
-  public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
+  public async deleteCollection(
+    collectionName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
+
+    if (userAuth !== undefined) {
+      this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteCollection.name]);
+    }
 
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
       new StringDoubleVALBLConfig(),
@@ -277,10 +340,14 @@ export class Database {
     oldCollectionName: string,
     newCollectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     this.validateCollectionName(newCollectionName);
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(oldCollectionName, transactionID);
+    if (userAuth !== undefined) {
+      this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.renameCollection.name]);
+    }
     if ((await this.getCollectionNamesPrivate()).has(newCollectionName)) {
       lockRelease(this.methodLock);
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
@@ -324,6 +391,7 @@ export class Database {
     document: Document,
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -339,7 +407,11 @@ export class Database {
     }
 
     const idValue = document.get('id')!;
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createDocument.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
+
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
       this.file,
@@ -385,7 +457,7 @@ export class Database {
     }
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE) {
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
       lockRelease(this.methodLock);
       return;
     }
@@ -407,11 +479,14 @@ export class Database {
     documentID: Value,
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteDocument.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -470,6 +545,7 @@ export class Database {
     documentID: Value,
     field: Field,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -479,7 +555,9 @@ export class Database {
       throw new Error(`The field "id" already exists`);
     }
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.addField.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
@@ -561,6 +639,7 @@ export class Database {
     documentID: Value,
     fieldName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -569,7 +648,9 @@ export class Database {
       throw new Error(`Field with name "id" cannot be deleted`);
     }
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteField.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
@@ -665,6 +746,7 @@ export class Database {
     fieldName: string,
     newValue: Value,
     transactionID: number | undefined,
+    userAuth?: userAuth,
     /* c8 ignore next unreachable */
   ): Promise<void> {
     await lockAcquire(this.methodLock);
@@ -674,8 +756,13 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Value of Field with name "id" cannot be changed`);
     }
-
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(
+      userAuth,
+      FUNCTION_PERMISSIONS[this.changeFieldValue.name],
+      BTreeData.metadata.permissionFlags,
+    );
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
@@ -762,6 +849,7 @@ export class Database {
     oldFieldName: string,
     newFieldName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -780,7 +868,13 @@ export class Database {
     }
     this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(
+      userAuth,
+      FUNCTION_PERMISSIONS[this.renameTraversableFields.name],
+      BTreeData.metadata.permissionFlags,
+    );
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(oldFieldName);
     if (fieldBTreeRoot === undefined) {
@@ -884,6 +978,7 @@ export class Database {
     traversingOrder: boolean | undefined,
     hint: number | undefined,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Cursor> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -893,7 +988,10 @@ export class Database {
     }
 
     // Find zero block of the Collection with given name
-    const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createCursor.name], BTreeData.metadata.permissionFlags);
+    const [_, indexBTreeAddress] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
+
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined) {
@@ -926,8 +1024,12 @@ export class Database {
    *
    * @returns a set of collections
    */
-  public async getDatabase(transactionID: number | undefined): Promise<Map<string, Set<Document>>> {
+  public async getDatabase(
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Map<string, Set<Document>>> {
     await lockAcquire(this.methodLock);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.getDatabase.name]);
     const collectionNames = await this.getCollectionNamesPrivate();
     for (const name of collectionNames) this.checkCollectionAccess(name, transactionID);
 
@@ -964,6 +1066,7 @@ export class Database {
   public async getCollection(
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Collection | undefined> {
     await lockAcquire(this.methodLock);
     const names = await this.getCollectionNamesPrivate();
@@ -973,7 +1076,11 @@ export class Database {
     }
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const documentBTree = await this.getDocumentBTree(collectionName);
+    const documentBTree = await this.getDocumentBTree(
+      collectionName,
+      FUNCTION_PERMISSIONS[this.getCollection.name],
+      userAuth,
+    );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
       return undefined;
@@ -1000,11 +1107,16 @@ export class Database {
     documentID: Value,
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Document | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const documentBTree = await this.getDocumentBTree(collectionName);
+    const documentBTree = await this.getDocumentBTree(
+      collectionName,
+      FUNCTION_PERMISSIONS[this.getDocument.name],
+      userAuth,
+    );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
@@ -1018,8 +1130,16 @@ export class Database {
     lockRelease(this.methodLock);
     return document.document;
   }
-  async getDocumentPrivate(documentID: Value, collectionName: string): Promise<Document | undefined> {
-    const documentBTree = await this.getDocumentBTree(collectionName);
+  async getDocumentPrivate(
+    documentID: Value,
+    collectionName: string,
+    userAuth?: userAuth,
+  ): Promise<Document | undefined> {
+    const documentBTree = await this.getDocumentBTree(
+      collectionName,
+      FUNCTION_PERMISSIONS[this.getDocument.name],
+      userAuth,
+    );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
@@ -1044,11 +1164,12 @@ export class Database {
     documentID: Value,
     fieldName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Field | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const doc = await this.getDocumentPrivate(documentID, collectionName);
+    const doc = await this.getDocumentPrivate(documentID, collectionName, userAuth);
     /* c8 ignore next unreachable */
     if (doc === undefined) {
       lockRelease(this.methodLock);
@@ -1078,9 +1199,9 @@ export class Database {
    *
    * @returns a set of collection names
    */
-  public async getCollectionNames(): Promise<Set<string>> {
+  public async getCollectionNames(userAuth?: userAuth): Promise<Set<string>> {
     await lockAcquire(this.methodLock);
-
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.getCollectionNames.name]);
     const result = new Set<string>();
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
       new StringDoubleVALBLConfig(),
@@ -1092,6 +1213,9 @@ export class Database {
       result.add(collectionKeyValue[0]);
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
+    }
+    if (!userAuth?.admin) {
+      result.delete(USERCOLLECTIONNAME); // Don't pass User collection if user is not an admin
     }
     lockRelease(this.methodLock);
     return result;
@@ -1191,7 +1315,7 @@ export class Database {
    * @param collectionName name of the Collection whereof Document BTree & index BTree root have to be returned
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
-  private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
+  private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string): Promise<DoubleVirtualAddressLBL> {
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
       new StringDoubleVALBLConfig(),
       this.file,
@@ -1203,16 +1327,24 @@ export class Database {
       /* c8 ignore next */
       throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
     }
-    return [collectionAddresses.virtualAddress1, collectionAddresses.virtualAddress2];
+    return collectionAddresses;
   }
+
   /**
    *
    * @param collectionName name of collection
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
-  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
+  private async getDocumentBTree(
+    collectionName: string,
+    permission?: keyof CollectionPermissionSchema | 'admin',
+    userAuth?: userAuth,
+  ): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
     const collectionsBTree = new BTree(new StringDoubleVALBLConfig(), this.file, ADDRESS_COLLECTION_BTREE);
     const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (permission !== undefined) {
+      this.checkPermission(userAuth, permission, collectionAddresses?.metadata.permissionFlags);
+    }
     if (collectionAddresses === undefined) {
       return undefined;
     }
@@ -1459,7 +1591,10 @@ export class Database {
     }
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const [documentBTreeRoot, _indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+
+    const [documentBTreeRoot, _indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
+
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const queryEmb = makeRawDBChunk(await embed1(query));
     let res = await documentsBTree.next();
@@ -1501,12 +1636,12 @@ export class Database {
   checkTransaction(transactionID: number | undefined): void {
     if (transactionID === undefined) {
       lockRelease(this.methodLock);
-      throw new Error('Transaction ID cannot be undefined (recoverable)');
+      throw new Error('Transaction ID cannot be undefined' + RECOVERABLE_ERROR_KEYWORD);
     }
-    if (transactionID === -1) return; // Transaction ID reserved for restoring the database
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) return; // Transaction ID reserved for restoring the database
     if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
-      throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
+      throw new Error(`Transaction with ID ${transactionID} is not valid` + RECOVERABLE_ERROR_KEYWORD);
     }
   }
   /**
@@ -1719,7 +1854,7 @@ export class Database {
    * @param operation the operation performed
    */
   private checkCollectionAccess(collectionName: string, transactionID: number | undefined): void {
-    if (transactionID === TRANSACTION_ID_RESTORE) return;
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) return;
 
     this.checkTransaction(transactionID);
     const names = this.collectionAccess.get(transactionID!);
@@ -1800,6 +1935,61 @@ export class Database {
     await this.clearLog(false);
     await this.commit(TRANSACTION_ID_RESTORE);
     lockRelease(this.startTransactionLock);
+  }
+
+  /**
+   * Collection level permission functions
+   * make sure to set the valid bit to true prior to using this function
+   */
+
+  async setCollectionPermission(
+    collectionName: string,
+    flag: number,
+    permission: keyof CollectionPermissionSchema,
+    bool: boolean,
+  ) {
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (!collectionAddresses) {
+      throw new Error('Collection with this name does not exist.');
+    }
+    if (!(flag >= 0 && flag < MAX_FLAGS)) {
+      throw new Error('Not a valid flag.');
+    }
+    collectionAddresses.metadata.permissionFlags[flag][permission] = bool;
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+  }
+
+  private checkPermission<T extends Record<string, boolean>>(
+    userAuth: userAuth | undefined,
+    permission: keyof T | 'admin',
+    collectionFlags?: Array<T>,
+  ) {
+    if (userAuth === undefined) {
+      return;
+    }
+    if (permission === 'admin') {
+      if (!userAuth.admin) {
+        lockRelease(this.methodLock);
+        throw new Error('User does not have admin permissions.' + RECOVERABLE_ERROR_KEYWORD);
+      }
+    } else {
+      if (collectionFlags === undefined) {
+        lockRelease(this.methodLock);
+        throw new Error('Collection flags are needed to check collection-level permissions.');
+      }
+      if (!checkCollectionPermission(collectionFlags, userAuth.collectionFlags, permission)) {
+        lockRelease(this.methodLock);
+        throw new Error(
+          'User does not have ' +
+            permission.toString() +
+            ' permissions in this collection.' +
+            RECOVERABLE_ERROR_KEYWORD,
+        );
+      }
+    }
+    return;
   }
 }
 
@@ -1967,4 +2157,17 @@ export class Cursor {
     const valueComparison = compareValues(key1.value, key2.value);
     return valueComparison !== 0 ? valueComparison : compareValues(key1.id, key2.id);
   }
+}
+
+export function checkCollectionPermission<T extends Record<string, boolean>>(
+  collectionFlags: Array<T>,
+  userAuthFlags: boolean[],
+  permission: keyof T,
+): boolean {
+  for (let i = 0; i < MAX_FLAGS; i++) {
+    if (userAuthFlags[i] && collectionFlags[i][permission] && collectionFlags[i]['valid']) {
+      return true;
+    }
+  }
+  return false;
 }

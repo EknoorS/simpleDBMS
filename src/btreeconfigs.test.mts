@@ -1,5 +1,5 @@
-// @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter
-// @date: 2025-3-8
+// @author: ChatGPT [Rik Robben], Ward Van Nuffelen, Ilias Deschuyter, Mats Vanhamel
+// @date: 2025-03-21
 
 import { describe, it, expect } from 'vitest';
 import {
@@ -9,9 +9,15 @@ import {
   StringDoubleVALBLConfig,
   LogBTreeConfig,
 } from './btreeconfigs.mjs';
-import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
-import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddressLBL, type VirtualAddressAndLength } from './simpledbms.mjs';
+import {
+  FLAGS_BYTES,
+  VIRTUAL_ADDRESS_LENGTH,
+  type CollectionPermissionSchema,
+  type VirtualAddressAndLength,
+  type DoubleVirtualAddressLBL,
+} from './simpledbms.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
 
 describe('FieldBTreeConfig', () => {
   const btreeConfig = new FieldBTreeConfig();
@@ -212,9 +218,23 @@ describe('StringTripleVAConfig', () => {
     expect(length).toBe(key.length + 1); // +1 for the null byte
   });
 
-  it('should serialize and deserialize a value (DoubleVirtualAddress) correctly', () => {
-    // Mock DoubleVirtualAddress as an object with two numbers
+  it('should serialize and deserialize a value (DoubleVirtualAddressLBL) correctly', () => {
+    const flag_3bit_1: CollectionPermissionSchema = { valid: true, write: true, read: false };
+    const flag_3bit_2: CollectionPermissionSchema = { valid: true, write: false, read: true };
+    const flag_3bit_invalid: CollectionPermissionSchema = { valid: false, write: false, read: false };
     const value: DoubleVirtualAddressLBL = {
+      metadata: {
+        permissionFlags: new Array<CollectionPermissionSchema>(
+          flag_3bit_1,
+          flag_3bit_2,
+          flag_3bit_invalid,
+          flag_3bit_1,
+          flag_3bit_2,
+          flag_3bit_invalid,
+          flag_3bit_1,
+          flag_3bit_2,
+        ), // 8 flag maximum set in MAX_FLAGS
+      },
       virtualAddress1: 12345678,
       virtualAddress2: 87654321,
       linkedBucketListBytes: Buffer.alloc(LinkedBucketList.lengthInBytes, 0x12),
@@ -224,10 +244,22 @@ describe('StringTripleVAConfig', () => {
     const [deserializedValue, length] = btreeConfig.bytesToValue(longBuffer);
 
     expect(Buffer.isBuffer(bytes)).toBe(true);
+    expect(deserializedValue.metadata.permissionFlags).toEqual(
+      new Array<CollectionPermissionSchema>(
+        flag_3bit_1,
+        flag_3bit_2,
+        flag_3bit_invalid,
+        flag_3bit_1,
+        flag_3bit_2,
+        flag_3bit_invalid,
+        flag_3bit_1,
+        flag_3bit_2,
+      ),
+    );
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
     expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
-    expect(length).toBe(16 + LinkedBucketList.lengthInBytes); // DoubleVirtualAddress is 16 bytes (8 + 8)
+    expect(length).toBe(16 + LinkedBucketList.lengthInBytes + FLAGS_BYTES);
   });
 });
 describe('LogBTreeConfig', () => {

@@ -1,5 +1,5 @@
 import { describe, bench } from 'vitest';
-import * as servermodules from '../servermodules.mjs';
+import * as servermodules from '../servermodules/dataprocessing.mjs';
 import { Database, type Document, type Field, type Value } from '../simpledbms.mjs';
 import { MockFile } from '../file.mjs';
 

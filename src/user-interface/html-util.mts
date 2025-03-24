@@ -1,7 +1,8 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin, Ward Van Nuffelen
-// @date 2024-2-24
+// @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel, Ward Van Nuffelen
+// @date 2024-02-24
 
+import type { loginResponse, tokenPayload } from '../server.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import {
   fetchChangeField,
@@ -332,6 +333,126 @@ export function signalChangeSaved() {
   titleSpan.textContent = 'Documents Viewer';
 }
 
+type privileges = { admin: boolean; read: boolean; write: boolean };
+export function updatePrivileges(privileges: privileges) {
+  const privilegeContainer = document.getElementById('privilege-container');
+
+  if (privilegeContainer) {
+    privilegeContainer.style.visibility = 'visible';
+  }
+  const adminBox = document.getElementById('admin-auth') as HTMLInputElement;
+  const readBox = document.getElementById('read-auth') as HTMLInputElement;
+  const writeBox = document.getElementById('write-auth') as HTMLInputElement;
+
+  adminBox.textContent = `Admin: ${privileges.admin ? 'Granted' : 'Denied'}`;
+  adminBox.className = `privilege ${privileges.admin ? 'granted' : 'denied'}`;
+
+  readBox.textContent = `Read: ${privileges.read ? 'Granted' : 'Denied'}`;
+  readBox.className = `privilege ${privileges.read ? 'granted' : 'denied'}`;
+
+  writeBox.textContent = `Write: ${privileges.write ? 'Granted' : 'Denied'}`;
+  writeBox.className = `privilege ${privileges.write ? 'granted' : 'denied'}`;
+}
+
+type action = 'login' | 'logout' | 'register';
+/**
+ * this function adds an eventlistener to the login, logout or register button.
+ * @param action the button that has been clicked: i.e.: login | logout | register
+ */
+export function eventListenerAccessControl(action: action) {
+  void (async () => {
+    const username = (document.getElementById('username') as HTMLInputElement).value;
+    const password = (document.getElementById('password') as HTMLInputElement).value;
+    const response = await fetch(`/api/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ username: username, password: password }),
+    });
+
+    const result = (await response.json()) as loginResponse;
+
+    if (response.ok) {
+      const loginContainer = document.getElementById('login-container');
+      const logoutContainer = document.getElementById('logout-container');
+      const privilegeContainer = document.getElementById('privilege-container');
+      if (action === 'login') {
+        if (result.succesful) {
+          if (loginContainer) {
+            loginContainer.style.visibility = 'hidden';
+          }
+          if (logoutContainer) {
+            document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+            logoutContainer.style.visibility = 'visible';
+          }
+        } else {
+          alert(result.message);
+        }
+      } else if (action === 'register') {
+        if (result.succesful) {
+          alert(`User ${username} created succesfully!`);
+        } else {
+          alert(result.message);
+        }
+      } else {
+        if (loginContainer) {
+          loginContainer.style.visibility = 'visible';
+        }
+        if (logoutContainer) {
+          logoutContainer.style.visibility = 'hidden';
+        }
+        if (privilegeContainer) {
+          privilegeContainer.style.visibility = 'hidden';
+        }
+      }
+    } else {
+      alert(result.message);
+    }
+  })();
+}
+
+export function endSession() {
+  void (async () => {
+    await fetch(`/api/logout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    const loginContainer = document.getElementById('login-container');
+    const logoutContainer = document.getElementById('logout-container');
+    const privilegeContainer = document.getElementById('privilege-container');
+    if (loginContainer) {
+      loginContainer.style.visibility = 'visible';
+    }
+    if (logoutContainer) {
+      logoutContainer.style.visibility = 'hidden';
+    }
+    if (privilegeContainer) {
+      privilegeContainer.style.visibility = 'hidden';
+    }
+    alert('Session Token Invalid!');
+  })();
+}
+
+export function updateAuthInformation() {
+  void (async () => {
+    const response = await fetch(`/api/me`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    if (response.status !== 401) {
+      const infoMe = (await response.json()) as tokenPayload;
+      const privileges = { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
+      updatePrivileges(privileges);
+    } else {
+      endSession();
+    }
+  })();
+}
 export async function searchformFunction(event: SubmitEvent, transactionID: number | undefined) {
   event.preventDefault(); // Prevents page reload
   const query = (document.getElementById('search-query') as HTMLInputElement).value.trim();

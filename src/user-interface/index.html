@@ -9,7 +9,30 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
   </head>
   <body>
-    <div class="navbar" id="navbar"><span id="title">Documents Viewer</span></div>
+    <div class="navbar" id="navbar">
+      <span id="title">Documents Viewer</span>
+
+      <div id="login-container">
+        <input type="text" id="username" placeholder="Username" />
+        <input type="password" id="password" placeholder="Password" />
+        <button id="login-button">login</button>
+        <button id="register-button">register</button>
+      </div>
+      <div id="logout-container" , style="visibility: hidden">
+        <div class="welcome-message" id="welcome-message"></div>
+        <button id="logout-button">logout</button>
+      </div>
+      <button id="privilege-button">show privileges</button>
+      <div id="privilege-container" , style="visibility: hidden">
+        <h3>User Privileges</h3>
+        <div id="admin-auth" class="privilege"></div>
+        <div id="read-auth" class="privilege"></div>
+        <div id="write-auth" class="privilege"></div>
+      </div>
+      <a href="images/floppy-disk.svg" id="floppy-disk-icon">
+        <img src="images/floppy-disk.svg" alt="Save" />
+      </a>
+    </div>
     <div class="main-container">
       <div class="sidebar">
         <div class="collections-section">

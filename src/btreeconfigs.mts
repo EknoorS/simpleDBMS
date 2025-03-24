@@ -1,5 +1,5 @@
-// @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
-// @date: 2025-02-13
+// @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen, Mats Vanhamel
+// @date: 2025-03-21
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
@@ -9,10 +9,14 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type FieldBTreeKey,
   type Value,
+  FLAGS_BYTES,
+  permissionSchemaKeys,
+  type CollectionPermissionSchema,
   type DoubleVirtualAddressLBL,
   type VirtualAddressAndLength,
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
+import { compressFlags, decompressFlags } from './accesscontrol.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
@@ -259,6 +263,7 @@ export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtua
   }
   valueToBytes(value: DoubleVirtualAddressLBL): ByteString {
     return Buffer.concat([
+      compressFlags(value.metadata.permissionFlags, FLAGS_BYTES),
       pointerToBytes(value.virtualAddress1) as Buffer,
       pointerToBytes(value.virtualAddress2) as Buffer,
       value.linkedBucketListBytes as Buffer,
@@ -269,12 +274,16 @@ export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtua
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
   bytesToValue(startBuffer: ByteString): [DoubleVirtualAddressLBL, number] {
-    const va1 = bytesToPointer(startBuffer.subarray(0, 8));
-    const va2 = bytesToPointer(startBuffer.subarray(8, 16));
-    const va3 = startBuffer.subarray(16, 16 + LinkedBucketList.lengthInBytes);
+    const flags = decompressFlags<CollectionPermissionSchema>(
+      startBuffer.subarray(0, FLAGS_BYTES) as Buffer,
+      permissionSchemaKeys,
+    );
+    const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
+    const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
+    const va3 = startBuffer.subarray(FLAGS_BYTES + 16, FLAGS_BYTES + 16 + LinkedBucketList.lengthInBytes);
     return [
-      { virtualAddress1: va1, virtualAddress2: va2, linkedBucketListBytes: va3 },
-      16 + LinkedBucketList.lengthInBytes,
+      { metadata: { permissionFlags: flags }, virtualAddress1: va1, virtualAddress2: va2, linkedBucketListBytes: va3 },
+      16 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
     ];
   }
 }

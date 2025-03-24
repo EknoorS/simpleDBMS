@@ -5,6 +5,7 @@ import express, { response } from 'express';
 import type { Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import cookieParser from 'cookie-parser';
 import {
   Cursor,
   Database,
@@ -25,7 +26,8 @@ import {
   project,
   sortNonTraversable,
   sortTraversable,
-} from './servermodules.mjs';
+} from './servermodules/dataprocessing.mjs';
+import { createAuthRoutes, getAuthsFromCookie } from './routes/auth.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -119,6 +121,12 @@ export type renameCollectionRequest = {
   oldName: string;
   newName: string;
 };
+
+export type loginRequest = {
+  username: string;
+  password: string;
+};
+
 export type createCollectionRequest = {
   fields: Array<Field>;
 };
@@ -144,6 +152,12 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
+export type loginResponse = response;
+
+export type cookie = { token: string };
+export type auths = { write: boolean; read: boolean; admin: boolean };
+export type user = { username: string; passwordHash: string; auths: auths };
+export type tokenPayload = { username: string; auths: auths };
 export type startTransactionResponse = response & { result?: number };
 
 export async function startServer(
@@ -160,6 +174,8 @@ export async function startServer(
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
 
+  const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
+
   /**
    * SETUP WEBPAGE BENEATH
    */
@@ -167,9 +183,29 @@ export async function startServer(
     if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
 
+  function handleAPIError(res: Response, error: Error) {
+    if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+      };
+      res.status(200).json(response);
+    } else {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message,
+      };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  }
+
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
   app.use(express.json());
+  app.use(cookieParser());
 
   if (!databaseFile.isOpen()) {
     try {
@@ -179,6 +215,8 @@ export async function startServer(
     }
   }
   const db: Database = await Database.open(databaseFile);
+
+  app.use('', createAuthRoutes(db));
 
   /**
    *  GET REQUEST DONE
@@ -229,9 +267,7 @@ export async function startServer(
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -291,7 +327,12 @@ export async function startServer(
       return;
     }
     try {
-      const collection: Collection | undefined = (await db.getCollection(collectionName, parsedID)) as Collection; // Assume this returns a Set
+      const userAuths = getAuthsFromCookie(req);
+      const collection: Collection | undefined = (await db.getCollection(
+        collectionName,
+        parsedID,
+        userAuths,
+      )) as Collection; // Assume this returns a Set
       if (collection === undefined) {
         const response: errorResponse = {
           result: undefined,
@@ -314,10 +355,7 @@ export async function startServer(
       };
       res.json(response); // Send the transformed array of objects
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -334,7 +372,8 @@ export async function startServer(
 
     // Create an empty collection asynchronously
     try {
-      await db.createEmptyCollection(collectionName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      await db.createEmptyCollection(collectionName, parsedID, userAuths);
       // Get the updated list of collection names asynchronously
       const collectionNames = await db.getCollectionAccess(parsedID);
       // Respond with the updated list of collection names and a success message
@@ -345,10 +384,7 @@ export async function startServer(
       };
       res.status(201).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -361,82 +397,89 @@ export async function startServer(
    * @param collectionName the name of the collection user wants to insert in
    */
   app.post('/api/insert/:transactionID/:collectionName', async (req: Request, res: Response) => {
-    const body = req.body as createCollectionRequest;
-    const fields = body.fields;
-    const { collectionName, transactionID } = req.params;
-    const parsedID = parseInt(transactionID);
-    if (isNaN(parsedID)) {
-      res.status(400).json({ error: 'Invalid transaction ID' });
-      return;
-    }
+    try {
+      const userAuths = getAuthsFromCookie(req);
 
-    // Create a Set to store Field objects
-    const fieldMap = new Map<string, Value>();
+      const body = req.body as createCollectionRequest;
+      const fields = body.fields;
+      const { collectionName, transactionID } = req.params;
+      const parsedID = parseInt(transactionID);
+      if (isNaN(parsedID)) {
+        res.status(400).json({ error: 'Invalid transaction ID' });
+        return;
+      }
 
-    // Validate and populate the Set with fields
-    for (const item of fields) {
-      if (item.name !== undefined && item.value !== undefined) {
-        if (fieldMap.has(item.name)) {
+      // Create a Set to store Field objects
+      const fieldMap = new Map<string, Value>();
+
+      // Validate and populate the Set with fields
+      for (const item of fields) {
+        if (item.name !== undefined && item.value !== undefined) {
+          if (fieldMap.has(item.name)) {
+            const response: errorResponse = {
+              result: undefined,
+              succesful: false,
+              message: `Field ${item.name} was provided more than once in the document!`,
+            };
+            res.status(400).json(response);
+            return;
+          }
+          fieldMap.set(item.name, item.value);
+        } else {
           const response: errorResponse = {
             result: undefined,
             succesful: false,
-            message: `Field ${item.name} was provided more than once in the document!`,
+            message: `Invalid field format: {${item.name},${item.value}}`,
           };
           res.status(400).json(response);
+          return; // Exit the app.post function
+        }
+      }
+
+      if (fieldMap.has('id')) {
+        // insert the document
+        try {
+          await db.createDocument(fieldMap, collectionName, parsedID, userAuths);
+          const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName, parsedID, userAuths);
+          const result = documentToArrayFields(insertedDocument!);
+          const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
+          res.status(200).json(response);
+        } catch (err) {
+          handleAPIError(res, err as Error);
           return;
         }
-        fieldMap.set(item.name, item.value);
+        return;
       } else {
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: `Invalid field format: {${item.name},${item.value}}`,
+          message: 'Provide an id for the document',
         };
         res.status(400).json(response);
         return; // Exit the app.post function
       }
-    }
-
-    if (fieldMap.has('id')) {
-      // insert the document
-      try {
-        await db.createDocument(fieldMap, collectionName, parsedID);
-        const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName, parsedID);
-        const result = documentToArrayFields(insertedDocument!);
-        const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
-        res.status(200).json(response);
-      } catch (err) {
-        const error = err as Error;
-        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-        res.status(400).json(response);
-        server.close(finish);
-        return;
-      }
-      return;
-    } else {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: 'Provide an id for the document',
-      };
-      res.status(400).json(response);
-      return;
+    } catch (err) {
+      handleAPIError(res, err as Error);
     }
   });
 
-  // field verwijderen
   app.delete('/api/delete-field/:transactionID', async (req: Request, res: Response) => {
-    const body = req.body as deleteFieldRequest;
-    const documentId = body.documentId;
-    const collectionName = body.collectionName as unknown as string;
-    const fieldName = body.fieldName as unknown as string;
-    const { transactionID } = req.params;
-    const parsedID = parseInt(transactionID);
+    try {
+      const userAuths = getAuthsFromCookie(req);
+      const body = req.body as deleteFieldRequest;
+      const documentId = body.documentId;
+      const collectionName = body.collectionName as unknown as string;
+      const fieldName = body.fieldName as unknown as string;
+      const { transactionID } = req.params;
+      const parsedID = parseInt(transactionID);
 
-    await db.deleteField(collectionName, documentId, fieldName, parsedID);
-    // Respond to the client
-    const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
-    res.json(response);
+      await db.deleteField(collectionName, documentId, fieldName, parsedID, userAuths);
+      // Respond to the client
+      const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
+      res.json(response);
+    } catch (err) {
+      handleAPIError(res, err as Error);
+    }
   });
 
   // field toevoegen
@@ -446,22 +489,19 @@ export async function startServer(
     const collectionName = body.collectionName;
     const fieldName = body.fieldName;
     const fieldValue = body.fieldValue;
+    const newField: Field = { name: fieldName, value: fieldValue }; // make field
 
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    const newField: Field = { name: fieldName, value: fieldValue }; // make field
-
     try {
-      await db.addField(collectionName, documentId, newField, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      await db.addField(collectionName, documentId, newField, parsedID, userAuths);
       // Respond to the client
       const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -470,7 +510,8 @@ export async function startServer(
     const { transactionID, collectionName } = req.params;
     const parsedID = parseInt(transactionID);
     try {
-      await db.deleteCollection(collectionName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      await db.deleteCollection(collectionName, parsedID, userAuths);
       const response: deleteCollectionResponse = {
         result: undefined,
         succesful: true,
@@ -478,10 +519,7 @@ export async function startServer(
       };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
       return;
     }
   });
@@ -495,7 +533,8 @@ export async function startServer(
     const documentId = body.documentId;
     const collectionName = body.collectionName;
     try {
-      await db.deleteDocument(documentId, collectionName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      await db.deleteDocument(documentId, collectionName, parsedID, userAuths);
       // Respond to the client
       const response: deleteDocuementResponse = {
         result: undefined,
@@ -504,10 +543,7 @@ export async function startServer(
       };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
       return;
     }
   });
@@ -534,8 +570,9 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
     // dit zal aangepast moeten worden bij de nieuwe versie van de api
     try {
-      await db.changeFieldValue(collectionName, documentId, fieldName, newValue, parsedID);
-      const storedValue = await db.getField(collectionName, documentId, fieldName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      await db.changeFieldValue(collectionName, documentId, fieldName, newValue, parsedID, userAuths);
+      const storedValue = await db.getField(collectionName, documentId, fieldName, parsedID, userAuths);
       if (storedValue !== undefined) {
         const response: mutateFieldResponse = {
           result: storedValue,
@@ -552,10 +589,7 @@ export async function startServer(
         res.status(400).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
     return;
   });
@@ -568,8 +602,9 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
     try {
-      await db.renameCollection(oldName, newName, parsedID);
-      const storedCollection = await db.getCollection(newName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      await db.renameCollection(oldName, newName, parsedID, userAuths);
+      const storedCollection = await db.getCollection(newName, parsedID, userAuths);
 
       if (storedCollection) {
         const storedName = storedCollection.name;
@@ -589,10 +624,7 @@ export async function startServer(
         res.status(500).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -604,9 +636,7 @@ export async function startServer(
       const response: commitResponse = { result: undefined, succesful: true, message: `Commit made!` };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(500).json(response);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -619,7 +649,8 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
 
     try {
-      const document = await db.getDocument(documentId, collectionName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      const document = await db.getDocument(documentId, collectionName, parsedID, userAuths);
       if (document) {
         const response: getDocumentResponse = {
           result: documentToArrayFields(document),
@@ -638,12 +669,9 @@ export async function startServer(
         res.status(400).json(response);
       }
     } catch (err) {
-      // treed op als docID of collectionName invalid is.
+      // treedt op als docID of collectionName invalid is.
 
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -662,6 +690,7 @@ export async function startServer(
       ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
       : undefined;
     try {
+      const userAuths = getAuthsFromCookie(req);
       globalCursor = await db.createCursor(
         collectionName,
         fieldName,
@@ -670,6 +699,7 @@ export async function startServer(
         sortOrder,
         undefined,
         parsedID,
+        userAuths,
       );
       const document = await globalCursor.retrieveDocument(parsedID);
       if (document) {
@@ -691,10 +721,7 @@ export async function startServer(
         res.status(500).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -785,10 +812,7 @@ export async function startServer(
       }
       res.json({ result: result, succesful: true, message: 'sorted succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -815,10 +839,7 @@ export async function startServer(
       }
       res.json({ result: result, succesful: true, message: 'filtered succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -871,10 +892,7 @@ export async function startServer(
       }
       return;
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -886,7 +904,8 @@ export async function startServer(
     const fieldNames = body.fieldNames;
 
     try {
-      const collection = await db.getCollection(collectionName, parsedID);
+      const userAuths = getAuthsFromCookie(req);
+      const collection = await db.getCollection(collectionName, parsedID, userAuths);
       // i cannot make getCollection go wrong so this code cannot be tested
       if (!collection) {
         const response: errorResponse = {
@@ -902,10 +921,7 @@ export async function startServer(
       res.json({ result: result, succesful: true, message: 'collection not found' } as serverResponse);
     } catch (err) {
       // cannot be tested  - will be exected when problem in b-tree
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -948,10 +964,7 @@ export async function startServer(
         res.status(400).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 

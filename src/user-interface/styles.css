@@ -351,13 +351,41 @@ button[selected='true'] {
 
 input {
   display: block;
-  width: 100%;
 }
 
 * {
   box-sizing: border-box;
 }
 
+.login-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.granted {
+  color: white;
+  background-color: green;
+}
+.denied {
+  color: white;
+  background-color: red;
+}
+
+.privilege-box {
+  width: 250px;
+  padding: 15px;
+  border: 2px solid #ccc;
+  border-radius: 8px;
+  font-family: Arial, sans-serif;
+  background-color: #f9f9f9;
+}
+.privilege {
+  margin: 5px 0;
+  font-size: 16px;
+  padding: 5px;
+  border-radius: 5px;
+}
 .search-container {
   justify-self: right;
   display: flex;
