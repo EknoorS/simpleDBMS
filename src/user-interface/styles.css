@@ -425,9 +425,9 @@ input {
 }
 
 button.secret {
-  all: unset; 
-  position: absolute; 
+  all: unset;
+  position: absolute;
   width: 10px;
   height: 10px;
-  cursor: pointer; 
+  cursor: pointer;
 }
