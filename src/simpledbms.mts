@@ -1651,7 +1651,7 @@ export class Database {
     await this.clearLog();
     if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
-      throw new Error(`Transaction ${transactionID} is already active`);
+      throw new Error(`Transaction ${transactionID} is already active (recoverable)`);
     }
     const existingCollections = await this.getCollectionNamesPrivate();
     const sets = this.collectionAccess.values();
