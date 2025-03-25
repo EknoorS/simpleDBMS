@@ -1663,7 +1663,7 @@ export class Database {
       for (const set of sets) {
         if (set.has(coll)) {
           lockRelease(this.startTransactionLock);
-          throw new Error(`Collection "${coll}" is already in use by another transaction`);
+          throw new Error(`Collection "${coll}" is already in use by another transaction (recoverable)`);
         }
       }
     }
