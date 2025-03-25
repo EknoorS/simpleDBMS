@@ -53,6 +53,10 @@ export function populateCollections(collections: Array<string>, transactionID: n
   collectionSelector2.innerHTML = '';
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   collectionSelector3.innerHTML = '';
+  if (collections.length === 0) {
+    colHTMLEl.innerHTML = '<span class="no-collections">No collections available</span>';
+    return;
+  }
   collections.forEach((colName) => {
     populateCollection(colName, transactionID);
   });
