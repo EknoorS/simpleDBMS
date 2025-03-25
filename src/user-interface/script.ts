@@ -179,7 +179,7 @@ async function main() {
     })();
   });
 
-  addEventListenerIfExists('searchbarButton', 'submit', ((event: SubmitEvent) => {
+  addEventListenerIfExists('search-form', 'submit', ((event: SubmitEvent) => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
