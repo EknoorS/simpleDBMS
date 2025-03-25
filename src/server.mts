@@ -16,6 +16,7 @@ import {
   type Value,
   type Document,
   type Collection,
+  TRANSACTION_ID_USERMANAGEMENT,
   //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
@@ -126,6 +127,24 @@ export async function startServer(
     next();
   };
 
+  const isAdmin = (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      const auths = getAuthsFromCookie(req);
+      if (auths === undefined) {
+        res.locals['isAdmin'] = false;
+      } else if (auths.admin === true) {
+        res.locals['isAdmin'] = true;
+      } else {
+        res.locals['isAdmin'] = false;
+      }
+    } catch (err) {
+      console.log(err);
+      res.locals['isAdmin'] = false;
+    }
+
+    next();
+  };
+
   app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
@@ -133,6 +152,7 @@ export async function startServer(
   app.use(express.json());
   app.use(cookieParser());
   app.use(authenticateUser);
+  app.use(isAdmin);
   // Set Handlebars as the view engine
   app.engine(
     'hbs',
@@ -919,24 +939,33 @@ export async function startServer(
     flags: Array<string>;
   };
 
-  app.get('/user-management/:transactionID', async (req, res) => {
-    console.log('USER MANAGEMENT');
+  app.get('/user-management', async (_req, res) => {
     // get usernames
-    const { transactionID } = req.params;
-    const usersCollection: Collection = (await db.getCollection('Users', parseInt(transactionID))) as Collection;
-    const usersDocuments = usersCollection.documents;
+    const ca = await db.getCollectionNames();
 
-    const users: { [id: string]: userinfo } = {};
-
-    for (const document of usersDocuments) {
-      const username = document.get('id') as Value;
-      const userinfo: userinfo = { username: username, flags: new Array<string>() };
-      userinfo.flags = ['test', 'test2'];
-      users[username as string] = userinfo;
+    for (const collection of ca) {
+      console.log('col: ' + collection);
     }
-    console.log(users);
-
+    const usersCollection: Collection = (await db.getCollection('Users', TRANSACTION_ID_USERMANAGEMENT)) as Collection;
+    const users: { [id: string]: userinfo } = {};
+    if (usersCollection) {
+      const usersDocuments = usersCollection.documents;
+      for (const document of usersDocuments) {
+        const username = document.get('id') as Value;
+        const userinfo: userinfo = { username: username, flags: new Array<string>() };
+        userinfo.flags = ['test', 'test2'];
+        users[username as string] = userinfo;
+      }
+    }
     res.render('user-management.hbs', { title: 'user management', users: users });
+  });
+
+  app.get('/collection-permissions', (_req, res) => {
+    res.render('collection-permissions.hbs');
+  });
+
+  app.get('/flags', (_req, res) => {
+    res.render('flags.hbs');
   });
 
   // Cleanup logic

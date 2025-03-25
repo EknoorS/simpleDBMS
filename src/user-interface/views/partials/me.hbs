@@ -8,15 +8,18 @@
   <li class='nav-item'>
     <a class='nav-link' aria-current='page' href='/me'>Profile</a>
   </li>
-  <li class='nav-item'>
-    <a class='nav-link' href='/user-management' tabindex='-1'>User management</a>
-  </li>
-  <li class='nav-item'>
-    <a class='nav-link' href='/collection-permissions' tabindex='-1'>Collection permissions</a>
-  </li>
-  <li class='nav-item'>
-    <a class='nav-link' href='/flags' tabindex='-1'>Flags</a>
-  </li>
+
+  {{#if isAdmin}}
+    <li class='nav-item'>
+      <a class='nav-link' href='/user-management' tabindex='-1'>User management</a>
+    </li>
+    <li class='nav-item'>
+      <a class='nav-link' href='/collection-permissions' tabindex='-1'>Collection permissions</a>
+    </li>
+    <li class='nav-item'>
+      <a class='nav-link' href='/flags' tabindex='-1'>Flags</a>
+    </li>
+  {{/if}}
 
 </ul>
 
