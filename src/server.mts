@@ -1265,6 +1265,7 @@ export async function startServer(
   });
 
   app.post('/api/create-flag/:flagName', (req, res) => {
+  app.post('/api/create-flag/:flagName', (req, res) => {
     if (!req.params.flagName) {
       res.status(400).json({ error: 'Missing flag name' });
       return;
@@ -1278,7 +1279,7 @@ export async function startServer(
         } as serverResponse);
       })
       .catch((error: Error) => {
-        res.status(500).json({ error: error });
+        res.status(500).json({ error : error });
       });
   });
 
