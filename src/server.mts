@@ -1264,14 +1264,18 @@ export async function startServer(
       });
   });
 
-  app.post('/api/createFlag/:flagName', (req, res) => {
+  app.post('/api/create-flag/:flagName', (req, res) => {
     if (!req.params.flagName) {
       res.status(400).json({ error: 'Missing flag name' });
       return;
     }
     createFlag(db, req.params.flagName)
       .then(() => {
-        res.json({ message: `Flag ${req.params.flagName} created` });
+        res.json({
+          result: undefined,
+          message: `Flag ${req.params.flagName} created`,
+          succesful: true,
+        } as serverResponse);
       })
       .catch((error: Error) => {
         res.status(500).json({ error: error });

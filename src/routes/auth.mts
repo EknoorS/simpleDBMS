@@ -26,6 +26,9 @@ export type loginRequest = {
   password: string;
   transactionID: string;
 };
+export type registerRequest = loginRequest & {
+  verifiedPassword: string;
+};
 export type loginResponse = response;
 export const SECRET: string = 'secret';
 
@@ -49,7 +52,11 @@ export function createAuthRoutes(db: Database) {
 
   // Sign up user
   router.post('/register', async (req, res) => {
-    const { username, password } = req.body as loginRequest;
+    const { username, password, verifiedPassword } = req.body as registerRequest;
+    if (password !== verifiedPassword) {
+      res.render('register', { title: 'Register Page', error: 'passwords do not match' });
+      return;
+    }
     const status = await createUser(db, username, password, TRANSACTION_ID_USERMANAGEMENT);
     if (status === 0) {
       await signuserin_and_redirect(db, username, res);

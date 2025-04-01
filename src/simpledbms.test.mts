@@ -2035,10 +2035,30 @@ describe('Database: restrict user access', () => {
     ).resolves.not.toThrowError();
 
     await expect(
-      db.createCursor('Coll', 'Field', undefined, undefined, undefined, undefined,undefined, transactionID, uncertifiedUser),
+      db.createCursor(
+        'Coll',
+        'Field',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+        uncertifiedUser,
+      ),
     ).rejects.toThrowError();
     await expect(
-      db.createCursor('Coll', 'Field', undefined, undefined, undefined, undefined,undefined, transactionID, certifiedUser),
+      db.createCursor(
+        'Coll',
+        'Field',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+        certifiedUser,
+      ),
     ).resolves.not.toThrowError();
 
     await expect(db.getCollection('Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
