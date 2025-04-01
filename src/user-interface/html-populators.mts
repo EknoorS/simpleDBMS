@@ -10,12 +10,13 @@ import {
   fetchAddDocument,
   fetchStartIterator,
   fetchNextIterator,
-  fetchSort,
-  fetchFilter,
-  fetchJoin,
   fetchGroup,
   fetchRenameCollection,
   fetchCollectionAccessAfterAddingCollection,
+  fetchPage,
+  fetchSortedPage,
+  fetchFilteredPage,
+  fetchJoinedPage,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -31,8 +32,13 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
+  getFirstDocIdAndValue,
+  getLastDocIdAndValue,
+  getDocsFromJoin,
+  retrieveTransactionID,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
+import { state, PAGE_SIZE, sortArgs, filterArgs, joinArgs } from './script.js';
 
 /**
  * This function populates the sidebar with the given collections, it also
@@ -137,6 +143,12 @@ export async function deleteCollection(colName: string, transactionID: number | 
   collectionSelector1.removeChild(collectionOption1);
   collectionSelector2.removeChild(collectionOption2);
   collectionSelector3.removeChild(collectionOption3);
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  nextDiv.innerHTML = '';
+  pageNumberDiv.innerHTML = '';
 }
 
 /**
@@ -211,27 +223,12 @@ export function addFieldsToSidebar(newFields: Array<string>): void {
  */
 export function removeFieldsFromSidebar(fields: Array<string>): void {
   const fieldsContainer = document.getElementById('fields') as HTMLElement;
-  /*const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLSelectElement;
-  const fieldsSelectorSort = document.getElementById('field-selector-sort') as HTMLSelectElement;
-  const fieldsSelectorFilter = document.getElementById('field-selector-filter') as HTMLSelectElement;*/
   fields.forEach((field) => {
     const label = document.getElementById(field) as HTMLElement;
     const fieldDiv = label.parentNode;
     if (fieldDiv) {
       fieldsContainer.removeChild(fieldDiv);
     }
-    /*const fieldOptionIterate = document.getElementById('field-option-iterate-' + field) as HTMLOptionElement;
-    if (fieldOptionIterate) {
-      fieldsSelectorIterate.removeChild(fieldOptionIterate);
-    }
-    const fieldOptionSort = document.getElementById('field-option-sort-' + field) as HTMLOptionElement;
-    if (fieldOptionSort) {
-      fieldsSelectorSort.removeChild(fieldOptionSort);
-    }
-    const fieldOptionFilter = document.getElementById('field-option-filter-' + field) as HTMLOptionElement;
-    if (fieldOptionFilter) {
-      fieldsSelectorFilter.removeChild(fieldOptionFilter);
-    }*/
   });
 }
 
@@ -239,10 +236,15 @@ export function removeFieldsFromSidebar(fields: Array<string>): void {
  * This function updates the fields section according to the change in
  * fields of one document.
  */
-export async function updateFields(transactionID: number | undefined): Promise<void> {
+export async function updateFields(transactionID: number | undefined, startId?: Value): Promise<void> {
   //get the new set of documents
   const collectionName = getActiveCollectionName();
-  const documents = await fetchDocumentsFromCollection(collectionName, transactionID);
+  let documents: Array<Array<Field>> | void;
+  if (startId === undefined) {
+    documents = await switchPage(true, true, transactionID);
+  } else {
+    documents = await fetchPage(collectionName, startId, PAGE_SIZE, true, true, transactionID);
+  }
   if (documents) {
     const newFields = getFieldNamesFromDocuments(documents);
     const newFieldsSet = new Set<string>();
@@ -297,13 +299,18 @@ export async function updateFields(transactionID: number | undefined): Promise<v
  * This function populates the header of the documents
  * with the names of all visible fields.
  *  */
-export function populateHeader(): void {
+export function populateHeader(fields?: string[]): void {
   const documentHeader = document.getElementById('document-header') as HTMLElement;
   documentHeader.innerHTML = '';
-  getVisibleFields().forEach((field) => {
+  if (fields === undefined) {
+    fields = getVisibleFields();
+  }
+  fields.forEach((field) => {
     documentHeader.innerHTML += '<span class="field">' + field + '</span>';
   });
-  documentHeader.innerHTML += '<span class="dummy-span"></span>';
+  if (state.mode !== 'join') {
+    documentHeader.innerHTML += '<span class="dummy-span"></span>';
+  }
 }
 
 export function populateHeaderWithFields(fields: Array<string>) {
@@ -335,6 +342,8 @@ export function populateDocuments(documents: Array<Array<Field>>, transactionID:
     populateAddDocument(transactionID);
   });
   addDocumentDiv.appendChild(addDoc);
+
+  populateNextPrevious();
 }
 
 /**
@@ -350,10 +359,14 @@ export function populateDocument(
   doc: Array<Field>,
   iterating: boolean = false,
   transactionID: number | undefined,
+  fields?: string[],
 ): void {
   const div = document.createElement('div');
   div.className = 'document';
-  getVisibleFields().forEach((fieldName) => {
+  if (fields === undefined) {
+    fields = getVisibleFields();
+  }
+  fields.forEach((fieldName) => {
     let documentHasField = false;
     doc.forEach((field) => {
       if (field.name === fieldName) {
@@ -394,6 +407,7 @@ export function populateDocumentsWithAllFields(
   docs: Array<Array<Field>>,
   fields: Array<string>,
 ) {
+  documentList.innerHTML = '';
   const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
   addDocumentDiv.innerHTML = '';
   docs.forEach((doc) => {
@@ -406,8 +420,8 @@ export function populateDocumentsWithAllFields(
           const span = document.createElement('span');
           span.classList.add('field-value');
           span.id = 'field-value-' + fieldName;
-          updateValueSpan(span, field.value);
           div.appendChild(span);
+          updateValueSpan(div.children[div.children.length - 1], field.value);
           documentHasField = true;
         }
       });
@@ -429,7 +443,7 @@ export function populateDocumentsWithAllFields(
  * @param newVal the new Value
  */
 function updateValueSpan(valSpan: Element, newVal: Value): void {
-  while (valSpan?.childNodes.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
+  while (valSpan?.childNodes?.length) valSpan.removeChild(valSpan.childNodes[0]); // clear contents
   if (typeof newVal === 'string' && newVal[0] === '!') {
     const img = document.createElement('img');
     img.classList.add('field-image');
@@ -589,6 +603,7 @@ export function populateEditDocument(
   popupBody.innerHTML = '';
   const documentId = getIdValueOfDocument(doc);
   const deletedFields = new Array<string>();
+  const setOfFieldNames = new Set<string>();
 
   doc.forEach((field) => {
     if (field.name !== 'id') {
@@ -616,17 +631,20 @@ export function populateEditDocument(
       });
       editField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldInput));
       popupBody.appendChild(editField);
+      setOfFieldNames.add(field.name);
     }
   });
 
   const addFieldButton = document.createElement('button');
   addFieldButton.classList.add('popup-button');
   addFieldButton.textContent = 'Add New Field';
-  addFieldButton.addEventListener('mousedown', () => {
+
+  function addField(name = '') {
     const addField = document.createElement('div');
     addField.classList.add('add-field');
     const fieldNameInput = document.createElement('input');
     fieldNameInput.type = 'text';
+    fieldNameInput.value = name;
     fieldNameInput.placeholder = 'enter field name';
     fieldNameInput.classList.add('add-field-name-input-box');
     fieldNameInput.name = 'add-field-name-input-box';
@@ -645,21 +663,27 @@ export function populateEditDocument(
     addField.appendChild(fieldValueInput);
     addField.appendChild(modifyDeleteFieldButtonForFileUpload(deleteFieldButton, fieldValueInput));
     popupBody.insertBefore(addField, addFieldButton);
-  });
+  }
+
+  addFieldButton.addEventListener('mousedown', () => addField());
   popupBody.appendChild(addFieldButton);
+
+  getVisibleFields().forEach((v) => {
+    if (v !== 'id' && !setOfFieldNames.has(v)) {
+      addField(v);
+      setOfFieldNames.add(v);
+    }
+  });
 
   const applyChangesButton = document.createElement('button') as HTMLInputElement;
   applyChangesButton.classList.add('popup-button');
   applyChangesButton.textContent = 'Change Fields';
   applyChangesButton.addEventListener('mousedown', () => {
     void (async () => {
-      //update the documents
-      deletedFields.forEach((fieldName) => {
-        void (async () => {
-          const collectionName = getActiveCollectionName();
-          await fetchDeleteField(documentId, collectionName, fieldName, transactionID);
-        })();
-      });
+      const collectionName = getActiveCollectionName();
+      for (const fieldName of deletedFields) {
+        await fetchDeleteField(documentId, collectionName, fieldName, transactionID);
+      }
       const newDocExistingFields = await getNewFieldValuesFromExistingFieldsAndFetch(doc, transactionID);
       const newDocUnexistingFields = await getNewFieldValuesFromNewFieldsAndFetch(documentId, transactionID);
       const newDoc = newDocExistingFields.concat(newDocUnexistingFields);
@@ -903,8 +927,10 @@ export function populateAddDocument(transactionID: number | undefined): void {
         const fieldName = fieldNameInput.value;
         const fieldValueInput = div.getElementsByTagName('input')[1];
         const fieldValueString = fieldValueInput.value;
-        const field = fieldStringToValue(fieldName, fieldValueString);
-        doc.push(field);
+        if (!(fieldValueString === '')) {
+          const field = fieldStringToValue(fieldName, fieldValueString);
+          doc.push(field);
+        }
       }
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
@@ -913,7 +939,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
       if (docOrVoid) {
         const documentList = document.getElementById('document-list') as HTMLDivElement;
         populateDocument(documentList, docOrVoid, false, transactionID);
-        await updateFields(transactionID);
+        await updateFields(transactionID, documentId);
         signalChange();
         closePopup();
       }
@@ -953,7 +979,7 @@ export function handleCollectionClick(
  */
 export async function handleIterateClick(transactionID: number | undefined) {
   //make request to server
-  const colName = getActiveCollectionName();
+  const colName = getSelectedCollectionName();
   const fieldsSelectorIterate = document.getElementById('field-selector-iterate') as HTMLInputElement;
   const fieldName = fieldsSelectorIterate.value;
   const ADSelectorIterate = document.getElementById('a-d-iterate') as HTMLSelectElement;
@@ -974,9 +1000,14 @@ export async function handleIterateClick(transactionID: number | undefined) {
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    populateFields(fields);
-    populateDocument(documentList, doc, true, transactionID);
-    populateHeader();
+    const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+    prevDiv.innerHTML = '';
+    const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+    nextDiv.innerHTML = '';
+    const pageDiv = document.getElementById('page-number-div') as HTMLDivElement;
+    pageDiv.innerHTML = '';
+    populateHeader(fields);
+    populateDocument(documentList, doc, true, transactionID, fields);
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
     fieldsDiv.innerHTML = '';
     //add next button
@@ -988,9 +1019,9 @@ export async function handleIterateClick(transactionID: number | undefined) {
         const doc = await fetchNextIterator(transactionID);
         if (doc) {
           const fields = getFieldNamesFromDocuments([doc]);
-          populateFields(fields);
+          populateHeader(fields);
           documentList.innerHTML = '';
-          populateDocument(documentList, doc, true, transactionID);
+          populateDocument(documentList, doc, true, transactionID, fields);
           const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
           fieldsDiv.innerHTML = '';
         } else {
@@ -1017,12 +1048,30 @@ export async function handleSortClick(transactionID: number | undefined) {
   const ADSelectorSort = document.getElementById('a-d-sort') as HTMLSelectElement;
   const AD = ADSelectorSort.value;
   let sortOrder = true;
+  let startId: Value;
+  let startValue: Value;
   if (AD === 'ascending') {
     sortOrder = true;
+    startId = false;
+    startValue = false;
   } else {
     sortOrder = false;
+    startId = '\uFFFF';
+    startValue = '\uFFFF';
   }
-  const docs = await fetchSort(colName, fieldName, sortOrder, transactionID);
+  state.mode = 'sort';
+  sortArgs.fieldName = fieldName;
+  sortArgs.sortOrder = sortOrder;
+  const docs = await fetchSortedPage(
+    colName,
+    fieldName,
+    startId,
+    startValue,
+    PAGE_SIZE,
+    true,
+    sortOrder,
+    transactionID,
+  );
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
@@ -1044,7 +1093,24 @@ export async function handleFilterClick(transactionID: number | undefined) {
   const startValue = stringToValue(startValueInputBox.value);
   const endValueInputBox = document.getElementById('filter-end-value-input-box') as HTMLInputElement;
   const endValue = stringToValue(endValueInputBox.value);
-  const docs = await fetchFilter(colName, fieldName, startValue, endValue, transactionID);
+
+  state.mode = 'filter';
+  filterArgs.fieldName = fieldName;
+  filterArgs.startValue = startValue;
+  filterArgs.endValue = endValue;
+
+  const docs = await fetchFilteredPage(
+    colName,
+    fieldName,
+    false,
+    startValue,
+    PAGE_SIZE,
+    true,
+    true,
+    endValue,
+    startValue,
+    transactionID,
+  );
   if (docs) {
     const fields = getFieldNamesFromDocuments(docs);
     populateFields(fields);
@@ -1110,13 +1176,34 @@ export async function handleJoinClick(transactionID: number | undefined) {
   const fieldSelector2 = document.getElementById('field-selector-join-2') as HTMLInputElement;
   const fieldName1 = fieldSelector1.value;
   const fieldName2 = fieldSelector2.value;
-  const docs = await fetchJoin(colName1, colName2, fieldName1, fieldName2, transactionID);
+
+  state.mode = 'join';
+  joinArgs.collectionName1 = colName1;
+  joinArgs.collectionName2 = colName2;
+  joinArgs.fieldName1 = fieldName1;
+  joinArgs.fieldName2 = fieldName2;
+
+  const docs = await fetchJoinedPage(
+    colName1,
+    colName2,
+    fieldName1,
+    fieldName2,
+    false,
+    false,
+    false,
+    false,
+    PAGE_SIZE,
+    true,
+    true,
+    transactionID,
+  );
   if (docs) {
     const documentList = document.getElementById('document-list') as HTMLDivElement;
     documentList.innerHTML = '';
     const fieldNames = getFieldNamesFromDocuments(docs);
     populateHeaderWithFields(fieldNames);
     populateDocumentsWithAllFields(documentList, docs, fieldNames);
+    populateNextPrevious();
   }
 }
 
@@ -1149,10 +1236,18 @@ export async function handleGroupClick(transactionID: number | undefined) {
  * This function updates the document header and document list.
  *
  * @param currentCollectionDocs the documents of the current collection
+ * @param pageNumber the number of the page
  *  */
 export function updateView(currentCollectionDocs: Array<Array<Field>>, transactionID: number | undefined): void {
-  populateHeader();
-  populateDocuments(currentCollectionDocs, transactionID);
+  if (state.mode === 'join') {
+    const fields = getFieldNamesFromDocuments(currentCollectionDocs);
+    populateHeader(fields);
+    const documentList = document.getElementById('document-list') as HTMLDivElement;
+    populateDocumentsWithAllFields(documentList, currentCollectionDocs, fields);
+  } else {
+    populateHeader();
+    populateDocuments(currentCollectionDocs, transactionID);
+  }
 }
 
 /**
@@ -1224,4 +1319,199 @@ export function checkFieldBox(field: string): void {
       inputBox.checked = true;
     }
   });
+}
+
+/**
+ * This function looks at how the state of the html is right now
+ * to determine the arguments of a fetchPage call automatically
+ * to make next and previous page calls easy.
+ *
+ * TO DO: fix fields with images
+ * (if last document has a field with an image, the first page gets loaded again)
+ *
+ * @param same decides if the current page is fetched
+ * @param next decides if the next (true) or previous (false) page is fetched
+ * note that this parameter does nothing if same parameter is true;
+ */
+export async function switchPage(
+  same: boolean,
+  next: boolean,
+  transactionID: number | undefined,
+): Promise<Array<Array<Field>> | void> {
+  const colName = getActiveCollectionName();
+  let documents: Array<Array<Field>> | void = undefined;
+  let startIdPage: Value | undefined;
+  let startValuePage: Value | undefined;
+  let sortOrder: boolean;
+  let inclusive: boolean;
+  if (state.mode === 'default') {
+    //get first document of cursor/page and sorting order
+    if (same) {
+      [startIdPage] = getFirstDocIdAndValue();
+      sortOrder = true;
+      inclusive = true;
+    } else {
+      if (next) [startIdPage] = getLastDocIdAndValue();
+      else [startIdPage] = getFirstDocIdAndValue();
+      if (next) sortOrder = true;
+      else sortOrder = false;
+      inclusive = false;
+    }
+    if (startIdPage === undefined) startIdPage = false;
+
+    documents = await fetchPage(colName, startIdPage, PAGE_SIZE, inclusive, sortOrder, transactionID);
+  } else if (state.mode === 'sort') {
+    checkFieldBox(sortArgs.fieldName);
+    //get first document of cursor/page and sorting order
+    if (same) {
+      [startIdPage, startValuePage] = getFirstDocIdAndValue(sortArgs.fieldName);
+      if (sortArgs.sortOrder) sortOrder = true;
+      else sortOrder = false;
+      inclusive = true;
+    } else {
+      if (next) [startIdPage, startValuePage] = getLastDocIdAndValue(sortArgs.fieldName);
+      else [startIdPage, startValuePage] = getFirstDocIdAndValue(sortArgs.fieldName);
+      if ((sortArgs.sortOrder && next) || (!sortArgs.sortOrder && !next)) sortOrder = true;
+      else sortOrder = false;
+      inclusive = false;
+    }
+    if (startIdPage === undefined) startIdPage = false;
+    if (startValuePage === undefined) startValuePage = false;
+    documents = await fetchSortedPage(
+      colName,
+      sortArgs.fieldName,
+      startIdPage,
+      startValuePage,
+      PAGE_SIZE,
+      inclusive,
+      sortOrder,
+      transactionID,
+    );
+  } else if (state.mode === 'filter') {
+    checkFieldBox(filterArgs.fieldName);
+    let startValue: Value = filterArgs.startValue;
+    let endValue: Value = filterArgs.endValue;
+    if (same) {
+      [startIdPage, startValuePage] = getFirstDocIdAndValue(filterArgs.fieldName);
+      sortOrder = true;
+      inclusive = true;
+    } else {
+      if (next) {
+        [startIdPage, startValuePage] = getLastDocIdAndValue(filterArgs.fieldName);
+        sortOrder = true;
+      } else {
+        [startIdPage, startValuePage] = getFirstDocIdAndValue(filterArgs.fieldName);
+        sortOrder = false;
+        [startValue, endValue] = [endValue, startValue];
+      }
+      inclusive = false;
+    }
+    if (startIdPage && startValuePage) {
+      documents = await fetchFilteredPage(
+        colName,
+        filterArgs.fieldName,
+        startIdPage,
+        startValuePage,
+        PAGE_SIZE,
+        inclusive,
+        sortOrder,
+        endValue,
+        startValue,
+        transactionID,
+      );
+    }
+  } else if (state.mode === 'join') {
+    let startId1: Value | undefined;
+    let startId2: Value | undefined;
+    let startValue: Value | undefined;
+    if (same) {
+      [startId1, startId2, startValue] = getDocsFromJoin(true, false);
+      inclusive = true;
+      sortOrder = true;
+    } else {
+      if (next) {
+        [startId1, startId2, startValue] = getDocsFromJoin(false, true);
+        inclusive = false;
+        sortOrder = true;
+      } else {
+        [startId1, startId2, startValue] = getDocsFromJoin(false, false);
+        inclusive = false;
+        sortOrder = false;
+      }
+    }
+    if (startId1 === undefined) startId1 = false;
+    if (startId2 === undefined) startId2 = false;
+    if (startValue === undefined) startValue = false;
+    documents = await fetchJoinedPage(
+      joinArgs.collectionName1,
+      joinArgs.collectionName2,
+      joinArgs.fieldName1,
+      joinArgs.fieldName2,
+      startId1,
+      startValue,
+      startId2,
+      startValue,
+      PAGE_SIZE,
+      inclusive,
+      sortOrder,
+      transactionID,
+    );
+  }
+  if (documents) {
+    if (!next) {
+      documents = documents.reverse();
+    }
+    return documents;
+  }
+}
+
+export function populateNextPrevious() {
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  nextDiv.innerHTML = '';
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  pageNumberDiv.innerHTML = '';
+  const next = document.createElement('a');
+  next.classList.add('next-previous');
+  next.textContent = '>';
+  const previous = document.createElement('a');
+  previous.classList.add('next-previous');
+  previous.textContent = '<';
+  const pageSpan = document.createElement('span');
+  pageSpan.classList.add('page-number');
+  pageSpan.setAttribute('id', 'page-number');
+  pageSpan.textContent = 'page';
+
+  const transactionID = retrieveTransactionID();
+
+  next.addEventListener('mousedown', () => {
+    void (async () => {
+      const documents = await switchPage(false, true, transactionID);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        if (state.mode !== 'join') {
+          populateFields(fields);
+        }
+        updateView(documents, transactionID);
+      }
+    })();
+  });
+
+  previous.addEventListener('mousedown', () => {
+    void (async () => {
+      const documents = await switchPage(false, false, transactionID);
+      if (documents) {
+        const fields = getFieldNamesFromDocuments(documents);
+        if (state.mode !== 'join') {
+          populateFields(fields);
+        }
+        updateView(documents, transactionID);
+      }
+    })();
+  });
+
+  prevDiv.appendChild(previous);
+  pageNumberDiv.appendChild(pageSpan);
+  nextDiv.appendChild(next);
 }

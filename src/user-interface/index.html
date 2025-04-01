@@ -9,7 +9,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
   </head>
   <body>
-    <div class="navbar" id="navbar"><span id="title">Documents Viewer</span></div>
+    <div class="navbar" id="navbar">
+      <span id="title">Documents Viewer</span><button id="debug" class="secret"></button>
+    </div>
     <div class="main-container">
       <div class="sidebar">
         <div class="collections-section">
@@ -116,6 +118,11 @@
 
         <div id="document-header" class="document-header"></div>
         <div id="document-list" class="document-list"></div>
+        <div id="page-div" class="page-div" mode="default">
+          <div id="prev-div"></div>
+          <div id="page-number-div"></div>
+          <div id="next-div"></div>
+        </div>
         <div id="add-document-div"></div>
       </div>
 
