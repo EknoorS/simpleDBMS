@@ -1,4 +1,4 @@
-// // @author Eknoor Singh, Ward Van Nuffelen
+// // @author Eknoor Singh, Mats Van Hamel, Vladislav Morozov, Arnaud Vauterin, Ward Van Nuffelen
 // // @date 2025-3-13
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
@@ -1144,6 +1144,8 @@ describe.sequential('API Endpoints', () => {
     expect(serverResponse.succesful);
     expect(serverResponse.result?.length).toBe(2); // Finds both cities
   });
+
+
 });
 
 describe.sequential('API Recovarble errors', () => {

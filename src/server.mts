@@ -17,6 +17,11 @@ import {
   type Document,
   type Collection,
   TRANSACTION_ID_USERMANAGEMENT,
+  getAvailableFlags,
+  setUserFlag,
+  createFlag,
+  deleteFlag,
+  getFlagsFromUser,
   //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
@@ -1214,21 +1219,77 @@ export async function startServer(
 
   app.get('/user-management', async (_req, res) => {
     const users = await getUsers(db);
-    const availableFlags = getAvailableFlags(db);
-    console.log(availableFlags);
+    const availableFlags = await getAvailableFlags(db);
+
     res.render('user-management.hbs', {
       title: 'user management',
       users: users,
-      availableFlags: ['test1', 'test2', 'test3', 'test4'],
+      availableFlags: availableFlags,
     });
   });
 
-  app.post('/api/add-flag/:userid/:flag', () => {
-    throw Error('Not yet implemented');
+  app.post('/api/add-flag/:userid/:flag', (req, res) => {
+    if (!req.params.userid || !req.params.flag) {
+      res.status(400).json({ error: 'Missing user ID or flag' });
+      return;
+    }
+    if (!(req.params.flag in getAvailableFlags(db))) {
+      res.status(400).json({ error: 'flag is not available or valid' });
+      return;
+    }
+    setUserFlag(db, req.params.userid, req.params.flag, true)
+      .then(() => {
+        res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
+      })
+      .catch((error: Error) => {
+        res.status(500).json({ error: error });
+      });
   });
 
-  app.post('/api/remove-flag/:userid/:flag', () => {
-    throw Error('Not yet implemented');
+  app.post('/api/remove-flag/:userid/:flag', (req, res) => {
+    if (!req.params.userid || !req.params.flag) {
+      res.status(400).json({ error: 'Missing user ID or flag' });
+      return;
+    }
+    if (!(req.params.flag in getAvailableFlags(db))) {
+      res.status(400).json({ error: 'flag is not available/valid' });
+      return;
+    }
+    setUserFlag(db, req.params.userid, req.params.flag, false)
+      .then(() => {
+        res.json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
+      })
+      .catch((error: Error) => {
+        res.status(500).json({ error: error });
+      });
+  });
+
+  app.post('/api/createFlag/:flagName', (req, res) => {
+    if (!req.params.flagName) {
+      res.status(400).json({ error: 'Missing flag name' });
+      return;
+    }
+    createFlag(db, req.params.flagName)
+      .then(() => {
+        res.json({ message: `Flag ${req.params.flagName} created` });
+      })
+      .catch((error: Error) => {
+        res.status(500).json({ error: error });
+      });
+  });
+
+  app.post('/api/deleteFlag/:flagName', (req, res) => {
+    if (!req.params.flagName) {
+      res.status(400).json({ error: 'Missing flag name' });
+      return;
+    }
+    deleteFlag(db, req.params.flagName)
+      .then(() => {
+        res.json({ message: `Flag ${req.params.flagName} deleted` });
+      })
+      .catch((error: Error) => {
+        res.status(500).json({ error: error });
+      });
   });
 
   app.get('/collection-permissions', (_req, res) => {
@@ -1570,35 +1631,11 @@ async function getUsers(db: Database) {
     for (const document of usersDocuments) {
       const username = document.get('id') as Value;
       const userinfo: userinfo = { username: username, flags: new Array<string>() };
-      userinfo.flags = ['test', 'test2'];
+      userinfo.flags = await getFlagsFromUser(db, username as string);
       users[username as string] = userinfo;
     }
     return users;
   } else {
     throw Error('Users collection has no users: Unpermitted request');
   }
-}
-
-function getAvailableFlags(_db: Database): Array<string> {
-  throw Error('getAvailableFlags not implemented in server yet.');
-}
-
-function getFlagsFromUser(db: Database, username: Value): Array<string> {
-  throw Error('getFlagsFromUser not implemented in server yet.');
-}
-
-function makeAdmin(db: Database, userid: Value): void {
-  throw Error('makeAdmin not implemented in server yet.');
-}
-
-function setUserFlag(db: Database, userid: Value, flag: string, activate: boolean): void {
-  throw Error('setUserFlag not implemented in server yet.');
-}
-
-function createFlag(db: Database, flag: string): void {
-  throw Error('createFlag not implemented in server yet.');
-}
-
-function deleteFlag(db: Database, flag: string): void {
-  throw Error('deleteFlag not implemented in server yet.');
 }
