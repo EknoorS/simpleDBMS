@@ -5,6 +5,7 @@ import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { bytesToEmbedding, EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
+import { Heap } from 'heap-js';
 
 // node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
@@ -184,79 +185,61 @@ export class Layer {
 
   /**
    * @param queryVector vector to find the approx. nearest neighbor nodes of in this layer
-   * @param enterPoint node to start searching in the layer
+   * @param enterPoints node to start searching in the layer
    * @param k amount of nodes to return
    * @returns approx. of k nearest nodes to queryVector in layer
    */
-  public async searchLayer(queryVector: Embedding, enterPoint: Set<Node>, k: number): Promise<Set<Node>> {
+  public async searchLayer(queryVector: Embedding, enterPoints: Set<Node>, k: number): Promise<Set<Node>> {
     // Maybe better to make some of these arrays
-    const visitedElements: Set<Node> = new Set(enterPoint);
-    const candidates: Set<Node> = new Set(enterPoint);
-    const currentNearest: Set<Node> = new Set(enterPoint);
-    let nearestElementC: Node | undefined = undefined; //Nearest element in candidates
-    let furthestElementN: Node | undefined = undefined; //Furthest element in currentNearest
-    let cosine: number;
 
-    while (candidates.size !== 0) {
-      let cosineStoreC = -2; // Highest among candidates
-      let cosineStoreN = 2; // Lowest among currentNearest
+    // type for node and similarity to query vector
+    type NodeSim = { node: Node; similarity: number };
 
-      //Nearest element in candidates
-      for (const c of candidates) {
-        cosine = Layer.calculateCosineSimilarity(
-          queryVector,
-          await this.getEmbedding((await this.getNodeInfo(c))[0].embeddingPointer),
-        );
-        if (cosine > cosineStoreC) {
-          cosineStoreC = cosine;
-          nearestElementC = c;
-        }
-      }
-      //Furthest element in currentNearest
-      for (const n of currentNearest) {
-        cosine = Layer.calculateCosineSimilarity(
-          queryVector,
-          await this.getEmbedding((await this.getNodeInfo(n))[0].embeddingPointer),
-        );
-        if (cosine < cosineStoreN) {
-          cosineStoreN = cosine;
-        }
-      }
-      if (cosineStoreC < cosineStoreN) {
+    const enterPointsSim = new Array<NodeSim>();
+    for (const node of enterPoints) {
+      const similarity = Layer.calculateCosineSimilarity(
+        queryVector,
+        await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer),
+      );
+      enterPointsSim.push({ node: node, similarity: similarity });
+    }
+
+    const visitedElements: Set<Node> = new Set(enterPoints);
+    // Peek and pop return the closest node
+    const candidatesHeap = new Heap<NodeSim>((a, b) => b.similarity - a.similarity);
+    candidatesHeap.init(enterPointsSim);
+    // Peek and pop return the furthest node
+    const nearestHeap = new Heap<NodeSim>((a, b) => a.similarity - b.similarity);
+    nearestHeap.init(enterPointsSim);
+
+    while (candidatesHeap.length !== 0) {
+      const nearestC = candidatesHeap.pop()!;
+      const furthestN = nearestHeap.peek()!;
+      if (nearestC.similarity < furthestN.similarity) {
         break;
       }
-      candidates.delete(nearestElementC!);
-      for (const e of await this.getNeighbors(nearestElementC!)) {
+      for (const e of await this.getNeighbors(nearestC.node)) {
         if (!visitedElements.has(e)) {
           visitedElements.add(e);
-          //Furthest element in currentNearest
-          let localCosineStoreN = 2;
-          for (const n of currentNearest) {
-            cosine = Layer.calculateCosineSimilarity(
-              queryVector,
-              await this.getEmbedding((await this.getNodeInfo(n))[0].embeddingPointer),
-            );
-            if (cosine < localCosineStoreN) {
-              localCosineStoreN = cosine;
-              furthestElementN = n;
-            }
-          }
-          cosine = Layer.calculateCosineSimilarity(
+          const similarityE = Layer.calculateCosineSimilarity(
             queryVector,
             await this.getEmbedding((await this.getNodeInfo(e))[0].embeddingPointer),
           );
-          if (cosine > localCosineStoreN || currentNearest.size < k) {
-            candidates.add(e);
-            currentNearest.add(e);
-            if (currentNearest.size > k && furthestElementN !== undefined) {
-              // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-              currentNearest.delete(furthestElementN!);
+          if (nearestHeap.length < k || similarityE > nearestHeap.peek()!.similarity) {
+            candidatesHeap.add({ node: e, similarity: similarityE });
+            nearestHeap.add({ node: e, similarity: similarityE });
+            if (nearestHeap.length > k) {
+              nearestHeap.pop();
             }
           }
         }
       }
     }
-    return currentNearest;
+    const res = new Set<Node>();
+    for (const nodeSim of nearestHeap) {
+      res.add(nodeSim.node);
+    }
+    return res;
   }
 
   /**
