@@ -934,30 +934,23 @@ export async function startServer(
     }
   });
 
-  type userinfo = {
-    username: Value;
-    flags: Array<string>;
-  };
-
   app.get('/user-management', async (_req, res) => {
-    // get usernames
-    const ca = await db.getCollectionNames();
+    const users = await getUsers(db);
+    const availableFlags = getAvailableFlags(db);
+    console.log(availableFlags);
+    res.render('user-management.hbs', {
+      title: 'user management',
+      users: users,
+      availableFlags: ['test1', 'test2', 'test3', 'test4'],
+    });
+  });
 
-    for (const collection of ca) {
-      console.log('col: ' + collection);
-    }
-    const usersCollection: Collection = (await db.getCollection('Users', TRANSACTION_ID_USERMANAGEMENT)) as Collection;
-    const users: { [id: string]: userinfo } = {};
-    if (usersCollection) {
-      const usersDocuments = usersCollection.documents;
-      for (const document of usersDocuments) {
-        const username = document.get('id') as Value;
-        const userinfo: userinfo = { username: username, flags: new Array<string>() };
-        userinfo.flags = ['test', 'test2'];
-        users[username as string] = userinfo;
-      }
-    }
-    res.render('user-management.hbs', { title: 'user management', users: users });
+  app.post('/api/add-flag/:userid/:flag', () => {
+    throw Error('Not yet implemented');
+  });
+
+  app.post('/api/remove-flag/:userid/:flag', () => {
+    throw Error('Not yet implemented');
   });
 
   app.get('/collection-permissions', (_req, res) => {
@@ -1039,4 +1032,31 @@ function documentToArrayFields(document: Document): Array<Field> {
     result.push(newField);
   }
   return result;
+}
+
+type userinfo = {
+  username: Value;
+  flags: Array<string>;
+};
+
+// TODO : Echte flags van user displayen
+async function getUsers(db: Database) {
+  const usersCollection: Collection = (await db.getCollection('Users', TRANSACTION_ID_USERMANAGEMENT)) as Collection;
+  const users: { [id: string]: userinfo } = {};
+  if (usersCollection) {
+    const usersDocuments = usersCollection.documents;
+    for (const document of usersDocuments) {
+      const username = document.get('id') as Value;
+      const userinfo: userinfo = { username: username, flags: new Array<string>() };
+      userinfo.flags = ['test', 'test2'];
+      users[username as string] = userinfo;
+    }
+    return users;
+  } else {
+    throw Error('Users collection has no users: Unpermitted request');
+  }
+}
+
+function getAvailableFlags(_db: Database) {
+  throw Error('getAvailableFlags not implemented in server yet.');
 }

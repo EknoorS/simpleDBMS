@@ -1,14 +1,25 @@
 {{> me}}
 
-user-management: TODO
-<!--
-<ul class="list-group">
+<div class="user-list">
     {{#each users}}
-    <li class="list-group-item d-flex justify-content-between align-items-center">
-    {{username}}
-    <br>
-    flags:{{flags}}
-    <span class="badge bg-primary rounded-pill">+</span>
-    </li>
+    <div class="user" data-user-id="{{@key}}">
+        <h3>{{this.name}}</h3>
+        <div class="flags">
+            {{#each this.flags}}
+            <span class="flag">
+                {{this}}
+                <button class="remove-flag" onclick="removeFlag('{{../@key}}', '{{this}}')">×</button>
+            </span>
+            {{/each}}
+        </div>
+        <button class="add-flag" onclick="showFlagPopup(event, '{{@key}}')">+</button>
+        <div class="flag-popup">
+            {{#each availableFlags}}
+            {{#unless (includes this ../this.flags)}}
+            <button onclick="addFlag('{{../@key}}', '{{this}}')">{{this}}</button>
+            {{/unless}}
+            {{/each}}
+        </div>
+    </div>
     {{/each}}
-</ul>
+</div>

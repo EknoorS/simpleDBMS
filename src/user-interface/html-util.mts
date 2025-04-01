@@ -606,3 +606,25 @@ export async function assignTransactionID(event: Event) {
     AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
   }
 }
+
+export function showFlagPopup(userId: string) {
+  const userDiv = document.querySelector(`[data-user-id='${userId}']`) as HTMLElement;
+  if (!userDiv) return;
+
+  const flagPopup = userDiv.querySelector('.flag-popup') as HTMLElement;
+  if (!flagPopup) return;
+
+  flagPopup.style.display = flagPopup.style.display === 'block' ? 'none' : 'block';
+}
+
+export function addFlag(userId: string, flag: string) {
+  fetch(`/api/add-flag/${userId}/${flag}`, { method: 'POST' })
+    .then(() => location.reload())
+    .catch((error) => console.log(error));
+}
+
+export function removeFlag(userId: string, flag: string) {
+  fetch(`/api/remove-flag/${userId}/${flag}`, { method: 'POST' })
+    .then(() => location.reload())
+    .catch((error) => console.log(error));
+}

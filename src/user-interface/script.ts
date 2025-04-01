@@ -1,5 +1,5 @@
 /* c8 ignore start browser */
-// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT], Mats Vanhamel
+// @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT], Mats Vanhamel, Eknoor Singh
 // @date 2024-3-13
 
 import { fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
@@ -28,6 +28,9 @@ import {
   getSelectedCollectionName,
   assignTransactionID,
   handleTransactionButtonInitialisation,
+  addFlag,
+  removeFlag,
+  showFlagPopup,
 } from './html-util.mjs';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -203,4 +206,15 @@ declare global {
   }
 }
 
+declare global {
+  interface Window {
+    showFlagPopup: typeof showFlagPopup;
+    addFlag: typeof addFlag;
+    removeFlag: typeof removeFlag;
+  }
+}
+
 window.assignTransactionID = assignTransactionID;
+window.showFlagPopup = showFlagPopup;
+window.addFlag = addFlag;
+window.removeFlag = removeFlag;
