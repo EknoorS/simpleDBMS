@@ -12,6 +12,7 @@ const MODEL = 'nomic-embed-text';
  * DEFAULT_EMBEDDING_DIM-long, normalized
  */
 export type Embedding = Branded<Buffer, 'TrimmedModelEmbedding'>;
+export type Embedding768n = Branded<number[], 'ModelEmbedding'>;
 export function makeRawDBChunk(emb: Embedding768n): Embedding {
   const ans = Buffer.allocUnsafe(EMBEDDING_DIM * 4);
   let norm = 0;
