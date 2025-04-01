@@ -535,15 +535,7 @@ a:hover {
 
   color: tomato;
 }
-body {
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  background-color: #f4f4f9;
-  margin: 0;
-}
+
 .user-list {
   width: 350px;
   background: white;
