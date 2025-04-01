@@ -26,6 +26,10 @@ import {
   project,
   sortNonTraversable,
   sortTraversable,
+  paginate,
+  sortTraversablePaginated,
+  filterTraversablePaginated,
+  joinOnTraversablesPaginated,
 } from './servermodules/dataprocessing.mjs';
 import { createAuthRoutes, getAuthsFromCookie } from './routes/auth.mjs';
 
@@ -133,6 +137,51 @@ export type createCollectionRequest = {
 export type startTransactionRequest = {
   collectionNames: Array<string>;
 };
+export type pageRequest = {
+  colName: string;
+  startId: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+};
+
+export type sortedPageRequest = {
+  colName: string;
+  fieldName: string;
+  startId: Value;
+  startValue: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+};
+
+export type filteredPageRequest = {
+  colName: string;
+  fieldName: string;
+  startIdPage: Value;
+  startValuePage: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+  endValue: Value;
+  startValue: Value;
+};
+
+export type joinPageRequest = {
+  collectionName1: string;
+  collectionName2: string;
+  travFieldName1: string;
+  travFieldName2: string;
+  startId1: Value;
+  startValue1: Value;
+  startId2: Value;
+  startValue2: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+  otherFieldNameMap: Map<string, string>;
+};
+
 type response = {
   succesful: boolean;
   message: string;
@@ -159,6 +208,7 @@ export type auths = { write: boolean; read: boolean; admin: boolean };
 export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
 export type startTransactionResponse = response & { result?: number };
+export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean; emptyCollection: boolean };
 
 export async function startServer(
   databaseFile: File,
@@ -698,6 +748,7 @@ export async function startServer(
         undefined,
         sortOrder,
         undefined,
+        true,
         parsedID,
         userAuths,
       );
@@ -965,6 +1016,491 @@ export async function startServer(
       }
     } catch (err) {
       handleAPIError(res, err as Error);
+    }
+  });
+
+  app.post('/api/getPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: pageRequest = req.body as pageRequest;
+    const colName = body.colName;
+    const startId = body.startId;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const result = await paginate(db, colName, sortOrder, startId, amount, parsedID, inclusive);
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getSortedPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: sortedPageRequest = req.body as sortedPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startId = body.startId;
+    const startValue = body.startValue;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const result = await sortTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        sortOrder,
+        startValue,
+        startId,
+        amount,
+        parsedID,
+        inclusive,
+      );
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getFilteredPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: filteredPageRequest = req.body as filteredPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startIdPage = body.startIdPage;
+    const startValuePage = body.startValuePage;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const endValue = body.endValue;
+    const startValue = body.startValue;
+    try {
+      const result = await filterTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        startValue,
+        endValue,
+        sortOrder,
+        startIdPage,
+        startValuePage,
+        amount,
+        parsedID,
+        inclusive,
+      );
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getJoinedPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: joinPageRequest = req.body as joinPageRequest;
+    const collectionName1 = body.collectionName1;
+    const collectionName2 = body.collectionName2;
+    const travFieldName1 = body.travFieldName1;
+    const travFieldName2 = body.travFieldName2;
+    const startId1 = body.startId1;
+    const startValue1 = body.startValue1;
+    const startId2 = body.startId2;
+    const startValue2 = body.startValue2;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const documents = await joinOnTraversablesPaginated(
+        db,
+        collectionName1,
+        collectionName2,
+        travFieldName1,
+        travFieldName2,
+        startId1,
+        startValue1,
+        startId2,
+        startValue2,
+        amount,
+        inclusive,
+        sortOrder,
+        parsedID,
+        new Map<string, string>(),
+      );
+      if (documents.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const result = documents.map((x) => documentToArrayFields(x));
+        const response: pageResponse = {
+          result: result,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      handleAPIError(res, err as Error);
+    }
+  });
+
+  app.post('/api/getPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: pageRequest = req.body as pageRequest;
+    const colName = body.colName;
+    const startId = body.startId;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const result = await paginate(db, colName, sortOrder, startId, amount, parsedID, inclusive);
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getSortedPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: sortedPageRequest = req.body as sortedPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startId = body.startId;
+    const startValue = body.startValue;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const result = await sortTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        sortOrder,
+        startValue,
+        startId,
+        amount,
+        parsedID,
+        inclusive,
+      );
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getFilteredPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: filteredPageRequest = req.body as filteredPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startIdPage = body.startIdPage;
+    const startValuePage = body.startValuePage;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const endValue = body.endValue;
+    const startValue = body.startValue;
+    try {
+      const result = await filterTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        startValue,
+        endValue,
+        sortOrder,
+        startIdPage,
+        startValuePage,
+        amount,
+        parsedID,
+        inclusive,
+      );
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getJoinedPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: joinPageRequest = req.body as joinPageRequest;
+    const collectionName1 = body.collectionName1;
+    const collectionName2 = body.collectionName2;
+    const travFieldName1 = body.travFieldName1;
+    const travFieldName2 = body.travFieldName2;
+    const startId1 = body.startId1;
+    const startValue1 = body.startValue1;
+    const startId2 = body.startId2;
+    const startValue2 = body.startValue2;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    try {
+      const documents = await joinOnTraversablesPaginated(
+        db,
+        collectionName1,
+        collectionName2,
+        travFieldName1,
+        travFieldName2,
+        startId1,
+        startValue1,
+        startId2,
+        startValue2,
+        amount,
+        inclusive,
+        sortOrder,
+        parsedID,
+        new Map<string, string>(),
+      );
+      if (documents.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const result = documents.map((x) => documentToArrayFields(x));
+        const response: pageResponse = {
+          result: result,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
     }
   });
 

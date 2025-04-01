@@ -10,8 +10,7 @@
   </head>
   <body>
     <div class="navbar" id="navbar">
-      <span id="title">Documents Viewer</span>
-
+      <span id="title">Documents Viewer</span><button id="debug" class="secret"></button>
       <div id="login-container">
         <input type="text" id="username" placeholder="Username" />
         <input type="password" id="password" placeholder="Password" />
@@ -139,6 +138,11 @@
 
         <div id="document-header" class="document-header"></div>
         <div id="document-list" class="document-list"></div>
+        <div id="page-div" class="page-div" mode="default">
+          <div id="prev-div"></div>
+          <div id="page-number-div"></div>
+          <div id="next-div"></div>
+        </div>
         <div id="add-document-div"></div>
       </div>
 

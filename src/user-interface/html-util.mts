@@ -7,6 +7,8 @@ import type { Field, Value } from '../simpledbms.mjs';
 import {
   fetchChangeField,
   fetchAddField,
+  fetchPage,
+  fetchAddDocument,
   fetchStartTransaction,
   fetchCollectionNames,
   fetchSearch,
@@ -18,6 +20,8 @@ import {
   populatePopupHeader,
   populateDocuments,
 } from './html-populators.mjs';
+import { handleCollectionClick } from './html-populators.mjs';
+import { joinArgs, PAGE_SIZE } from './script.js';
 
 /**
  * This function looks at what fields are ticked off in the
@@ -231,20 +235,24 @@ export function idFieldStringToStringOrNumber(newFieldString: string): string | 
 
 /**
  * This function looks at all documents in a collection to
- * determine what is the collection of all fields in a collection.
- *
+ * determine what is the collection of all fields in a collection.*
  * @param documents all documents in a collection
  * @returns all fields in a collection
  */
 export function getFieldNamesFromDocuments(documents: Array<Array<Field>>): string[] {
   const setOfFields = new Set<string>();
+  let hasId = false;
   documents.forEach((doc) => {
     doc.forEach((field) => {
-      if (field.name !== 'id') setOfFields.add(field.name);
+      if (field.name === 'id') {
+        hasId = true;
+      } else {
+        setOfFields.add(field.name);
+      }
     });
   });
   const output = Array.from(setOfFields);
-  return ['id'].concat(output);
+  return hasId ? ['id'].concat(output) : output;
 }
 
 /**
@@ -546,4 +554,166 @@ export async function waitForTransactionID(): Promise<void> {
       }
     }, 100); // Check every 100ms
   });
+}
+
+/**
+ * Gets the documentId and potentially the value of the field fieldName
+ * of the first portrayed document in the document table
+ * returns undefined if there are no documents shown.
+ *
+ * @param fieldName fieldName of the wanted value
+ */
+export function getFirstDocIdAndValue(fieldName?: string): [Value | undefined, Value | undefined] {
+  const index = 0;
+  const id = getValueOfField('id', index);
+  let value = undefined;
+  if (fieldName) {
+    value = getValueOfField(fieldName, index);
+  }
+  return [id, value];
+}
+
+/**
+ * Gets the documentId and potentially the value of the field fieldName
+ * of the last portrayed document in the document table
+ * returns undefined if there are no documents shown.
+ *
+ * @param fieldName fieldName of the wanted value
+ */
+export function getLastDocIdAndValue(fieldName?: string): [Value | undefined, Value | undefined] {
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const documents = documentList.getElementsByClassName('document');
+  const index = documents.length - 1;
+  const id = getValueOfField('id', index);
+  let value = undefined;
+  if (fieldName) {
+    value = getValueOfField(fieldName, index);
+  }
+  return [id, value];
+}
+
+/**
+ * Function makes a bunch of documents so that you dont have to do it.
+ */
+export async function spamDocuments(): Promise<void> {
+  const transactionID = retrieveTransactionID();
+  const colName = getActiveCollectionName();
+  const documents = await fetchPage(colName, false, 1, true, true, transactionID);
+  if (documents && documents.length < 1) {
+    let id = 'aaa';
+    for (let i = 0; i < 1000; i++) {
+      if (id === 'zzz') break;
+      await fetchAddDocument(
+        [
+          { name: 'id', value: id },
+          { name: 'field', value: Math.floor(Math.random() * 100) },
+        ],
+        colName,
+        transactionID,
+      );
+      let index = 0;
+      let code = id.charCodeAt(id.length - index - 1);
+      while (index < id.length) {
+        if (code < 'z'.charCodeAt(0)) {
+          break;
+        }
+        id = id.slice(0, id.length - index - 1) + 'a' + id.slice(id.length - index);
+        index++;
+        code = id.charCodeAt(id.length - index - 1);
+      }
+      id = id.slice(0, id.length - index - 1) + String.fromCharCode(code + 1) + id.slice(id.length - index);
+    }
+    const documents = await fetchPage(colName, false, PAGE_SIZE, true, true, transactionID);
+    if (documents) {
+      const fields = getFieldNamesFromDocuments(documents);
+      handleCollectionClick(documents, fields, transactionID);
+    }
+  }
+}
+
+/**
+ * Returns the ids and fieldvalues of the last or first
+ * documents that were joined and which are currently
+ * show in the documents table. Note that
+ * startValue is the same since the docs were joined on
+ * that value
+ *
+ * @returns undefined if nothing is shown on the webpage
+ */
+export function getDocsFromJoin(
+  same: boolean,
+  next: boolean,
+): [Value | undefined, Value | undefined, Value | undefined] {
+  let startId1: Value | undefined = undefined;
+  let startId2: Value | undefined = undefined;
+  let startValue: Value | undefined = undefined;
+  if (same) {
+    startId1 = getValueOfField('id1', 0);
+    startId2 = getValueOfField('id2', 0);
+    startValue = getValueOfField(`${joinArgs.fieldName1}`, 0);
+  } else {
+    const documentList = document.getElementById('document-list') as HTMLDivElement;
+    const documents = documentList.getElementsByClassName('document');
+    const index = documents.length - 1;
+    if (next) {
+      startId1 = getValueOfField('id1', index);
+      startId2 = getValueOfField('id2', index);
+      if (joinArgs.fieldName1 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, index);
+      } else if (joinArgs.fieldName2 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, index);
+      } else {
+        startValue = getValueOfField(`${joinArgs.fieldName1}_`, index);
+      }
+    } else {
+      startId1 = getValueOfField('id1', 0);
+      startId2 = getValueOfField('id2', 0);
+      if (joinArgs.fieldName1 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, 0);
+      } else if (joinArgs.fieldName2 === 'id') {
+        startValue = getValueOfField(`${joinArgs.fieldName1}1`, 0);
+      } else {
+        startValue = getValueOfField(`${joinArgs.fieldName1}_`, 0);
+      }
+    }
+  }
+  return [startId1, startId2, startValue];
+}
+
+export function getValueOfField(fieldName: string, index: number): Value | undefined {
+  const documentList = document.getElementById('document-list') as HTMLDivElement;
+  const documents = documentList.getElementsByClassName('document');
+  const doc = documents[index];
+  if (!doc) return undefined;
+  const spans = doc.getElementsByTagName('span');
+  let value: Value | undefined = undefined;
+  Array.from(spans).forEach((span) => {
+    if (span.id === 'field-value-' + fieldName) {
+      if (span.querySelector('img') !== null) {
+        const img = span.querySelector('img') as HTMLImageElement;
+        const temp = img.getAttribute('src');
+        if (temp) {
+          value = stringToValue('!' + temp.split('data:image;base64,')[1]);
+        }
+      } else {
+        const valueString = span.textContent;
+        if (valueString) {
+          value = stringToValue(valueString);
+        }
+      }
+    }
+  });
+  return value;
+}
+
+/**
+ * Compares two Value objects, where string > number > bool, strings are compared
+ * alphabetically, numbers in size, and true > false. Outputs a positive number
+ * if v1 > v2, a negative number if v1 < v2, and 0 if v1 === v2
+ */
+export function compareValues(v1: Value, v2: Value | Buffer): number {
+  if (typeof v1 === 'string') return typeof v2 === 'string' ? v1.localeCompare(v2) : 1;
+  else if (typeof v1 === 'number')
+    return typeof v2 === 'string' ? -1 : typeof v2 === 'boolean' ? 1 : Buffer.isBuffer(v2) ? 1 : v1 - v2;
+  else return typeof v2 === 'boolean' ? (v1 ? 1 : 0) - (v2 ? 1 : 0) : -1;
 }
