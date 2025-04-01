@@ -43,9 +43,9 @@ async function fillLayer(
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
     nodesData.push({ embeddingPointer: embeddingAddress + i * embeddingLength, dataPointer: 0 });
     if (alwaysFirstThree) {
-      nodes.push(await layer.addNode(nodesData[i], new Set(nodes.slice(0, 3))));
+      nodes.push(await layer.addNode(nodesData[i], nodes.slice(0, 3)));
     } else {
-      nodes.push(await layer.addNode(nodesData[i], new Set(nodes.slice(Math.max(i - 3, 0), i))));
+      nodes.push(await layer.addNode(nodesData[i], nodes.slice(Math.max(i - 3, 0), i)));
     }
   }
   return nodes;
@@ -80,12 +80,12 @@ describe('Layer', () => {
     const neighborsLast = await layer.getNeighbors(nodes[amountEmbeddings - 1]);
 
     // neighbors of last node equal the first 3 (nothing added since this one otherwise it could change)
-    expect(new Set(nodes.slice(0, 3))).toEqual(neighborsLast);
+    expect(new Set(nodes.slice(0, 3))).toEqual(new Set(neighborsLast));
 
     const neighborsSecond = await layer.getNeighbors(nodes[1]);
     // this should include the first and third since these are close to neighborsSecond (all others at 90°), and then the last one since it was added last
     // the other neighbors are removed as the next one is added
-    expect(new Set([nodes[0], nodes[2], nodes[amountEmbeddings - 1]])).toEqual(neighborsSecond);
+    expect(new Set([nodes[0], nodes[2], nodes[amountEmbeddings - 1]])).toEqual(new Set(neighborsSecond));
   });
   test('should throw when adding too many neighbors', async () => {
     const [layer, blockFile] = await makeLayer();
@@ -96,7 +96,7 @@ describe('Layer', () => {
     await blockFile.write(embeddingAddress, embeddingToBytes(embedding));
     const nodes = await fillLayer(layer, blockFile, amountEmbeddings);
     const nodeData = { embeddingPointer: embeddingAddress, dataPointer: 0 } as NodeData;
-    expect(async () => await layer.addNode(nodeData, new Set(nodes))).rejects.toThrow();
+    expect(async () => await layer.addNode(nodeData, nodes)).rejects.toThrow();
   });
   test('selecting closest neighbors', async () => {
     const [layer, blockFile] = await makeLayer();
@@ -105,14 +105,14 @@ describe('Layer', () => {
     const lastEmbedding = await layer.getEmbedding(
       (await layer.getNodeInfo(nodes[amountEmbeddings - 1]))[0].embeddingPointer,
     );
-    const closestLast = await layer.selectNeighbors(lastEmbedding, new Set(nodes.slice(0, amountEmbeddings - 1)), 1);
+    const closestLast = await layer.selectNeighbors(lastEmbedding, nodes.slice(0, amountEmbeddings - 1), 1);
     // second to last neighbor should be the closest
-    expect(new Set([nodes[amountEmbeddings - 2]])).toEqual(closestLast);
+    expect([nodes[amountEmbeddings - 2]]).toEqual(closestLast);
 
     const secondEmbedding = await layer.getEmbedding((await layer.getNodeInfo(nodes[1]))[0].embeddingPointer);
-    const neighborsSecond = await layer.selectNeighbors(secondEmbedding, new Set(nodes), 3);
+    const neighborsSecond = await layer.selectNeighbors(secondEmbedding, nodes, 3);
     // first three should be the closest
-    expect(new Set([nodes[0], nodes[1], nodes[2]])).toEqual(neighborsSecond);
+    expect(new Set([nodes[0], nodes[1], nodes[2]])).toEqual(new Set(neighborsSecond));
   });
   test('cosine similarity', () => {
     const embedding1 = createEmbedding(new Array(EMBEDDING_DIM).fill(1) as number[]);
@@ -141,7 +141,7 @@ describe('Layer', () => {
     await layer.save();
 
     const loadedLayer = await Layer.load(blockFile, 0);
-    expect(await loadedLayer.getNeighbors(nodes[0])).toEqual(firstNeighbors);
+    expect(new Set(await loadedLayer.getNeighbors(nodes[0]))).toEqual(new Set(firstNeighbors));
 
     await loadedLayer.clear();
   });
@@ -155,7 +155,7 @@ describe('Layer', () => {
     const queryVector = createEmbedding([1 / Math.sqrt(2), 1 / Math.sqrt(2)]);
 
     // Start the search from node2.
-    const enterPoint = new Set<Node>([nodes[2]]);
+    const enterPoint = [nodes[2]];
 
     // Request the top 2 nearest nodes.
     const k = 2;
@@ -174,9 +174,9 @@ describe('Layer', () => {
     similarities.sort((a, b) => b.sim - a.sim);
 
     // The expected top-k nodes (highest two cosine similarities).
-    const expectedSet = new Set<Node>([similarities[0].node, similarities[1].node]);
+    const expectedArray = [similarities[0].node, similarities[1].node];
 
-    expect(nearestNodes).toEqual(expectedSet);
+    expect(new Set(nearestNodes)).toEqual(new Set(expectedArray));
   });
 });
 

@@ -62,20 +62,18 @@ export class Layer {
    * @param node The node to get the neighbors for
    * @returns The neighbors of the node (max maxEdges in size)
    */
-  public async getNeighbors(node: Node): Promise<Set<Node>> {
+  public async getNeighbors(node: Node): Promise<Node[]> {
     const info = await this.getNodeInfo(node);
     return info[1];
   }
 
   public async selectKClosest(
     queryVector: Embedding,
-    candidates: Set<Node>,
+    candidates: Node[],
     k: number,
   ): Promise<{ node: Node; sim: number }[]> {
-    const neighborArray = Array.from(candidates);
-
     const scoredNeighbors = await Promise.all(
-      neighborArray.map(async (node) => {
+      candidates.map(async (node) => {
         const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
         const sim = Layer.calculateCosineSimilarity(queryVector, embedding);
         return { node, sim };
@@ -97,11 +95,11 @@ export class Layer {
    * @param amount The amount of neighbors to select
    * @returns A Set of selected neighbors
    */
-  public async selectNeighbors(embedding: Embedding, candidates: Set<Node>, amount: number): Promise<Set<Node>> {
+  public async selectNeighbors(embedding: Embedding, candidates: Node[], amount: number): Promise<Node[]> {
     const closests = await this.selectKClosest(embedding, candidates, amount);
-    const res = new Set<Node>();
+    const res = new Array<Node>();
     for (const elem of closests) {
-      res.add(elem.node);
+      res.push(elem.node);
     }
     return res;
   }
@@ -112,9 +110,9 @@ export class Layer {
    * @param node Node to select neighbors for
    * @param amount Amount of neighbors to select
    */
-  private async selectNeighborsNode(node: Node, amount: number): Promise<Set<Node>> {
+  private async selectNeighborsNode(node: Node, amount: number): Promise<Node[]> {
     const [nodeData, neighbors] = await this.getNodeInfo(node);
-    if (neighbors.size <= amount) {
+    if (neighbors.length <= amount) {
       return neighbors;
     }
     const nodeEmbedding = await this.getEmbedding(nodeData.embeddingPointer);
@@ -128,8 +126,8 @@ export class Layer {
    * @param nodeData The data to save in the node
    * @param neighbors The neighbors of the node, must be max maxEdges in size
    */
-  public async addNode(nodeData: NodeData, neighbors: Set<Node>): Promise<Node> {
-    if (neighbors.size > this.maxEdges) {
+  public async addNode(nodeData: NodeData, neighbors: Node[]): Promise<Node> {
+    if (neighbors.length > this.maxEdges) {
       throw new Error(`Neighbors can be max ${this.maxEdges} in length`);
     }
     const nodeAsBytes = Buffer.alloc(this.nodeSize);
@@ -144,13 +142,13 @@ export class Layer {
 
     for (const neighbor of neighbors) {
       const neighborsToKeep = await this.selectNeighborsNode(neighbor, this.maxEdges - 1);
-      const newEdges = Buffer.alloc(neighborsToKeep.size * 8 + 8);
+      const newEdges = Buffer.alloc(neighborsToKeep.length * 8 + 8);
       let j = 0;
       for (const neighbor of neighborsToKeep) {
         newEdges.writeDoubleLE(neighbor, j * 8);
         j++;
       }
-      newEdges.writeDoubleLE(node, neighborsToKeep.size * 8);
+      newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
       await this.file.write(neighbor + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
@@ -168,16 +166,16 @@ export class Layer {
     return bytesToEmbedding(embeddingBytes);
   }
 
-  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Set<Node>]> {
+  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
     const nodeBytes = await this.file.read(node, this.nodeSize);
     const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
     const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
     const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
-    const neighbors = new Set<Node>();
+    const neighbors = new Array<Node>();
     for (let i = 0; i < this.maxEdges; i++) {
       const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
       if (neighbor !== 0) {
-        neighbors.add(neighbor);
+        neighbors.push(neighbor);
       }
     }
     return [nodeData, neighbors];
@@ -189,20 +187,19 @@ export class Layer {
    * @param k amount of nodes to return
    * @returns approx. of k nearest nodes to queryVector in layer
    */
-  public async searchLayer(queryVector: Embedding, enterPoints: Set<Node>, k: number): Promise<Set<Node>> {
+  public async searchLayer(queryVector: Embedding, enterPoints: Node[], k: number): Promise<Node[]> {
     // Maybe better to make some of these arrays
 
     // type for node and similarity to query vector
     type NodeSim = { node: Node; similarity: number };
 
-    const enterPointsSim = new Array<NodeSim>();
-    for (const node of enterPoints) {
-      const similarity = Layer.calculateCosineSimilarity(
-        queryVector,
-        await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer),
-      );
-      enterPointsSim.push({ node: node, similarity: similarity });
-    }
+    const enterPointsSim = await Promise.all(
+      enterPoints.map(async (node) => {
+        const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
+        const similarity = Layer.calculateCosineSimilarity(queryVector, embedding);
+        return { node, similarity };
+      }),
+    );
 
     const visitedElements: Set<Node> = new Set(enterPoints);
     // Peek and pop return the closest node
@@ -235,9 +232,9 @@ export class Layer {
         }
       }
     }
-    const res = new Set<Node>();
+    const res = new Array<Node>();
     for (const nodeSim of nearestHeap) {
-      res.add(nodeSim.node);
+      res.push(nodeSim.node);
     }
     return res;
   }
@@ -301,28 +298,28 @@ export class HNSWIndex {
     if (this.maxLayer === -1) {
       // no entryPoint yet, make this node the entrypoint and set layer to 0
       const nodeData = { embeddingPointer: embeddingPointer, dataPointer: documentPointer } as NodeData;
-      this.entryPoint = await this.layers[0].addNode(nodeData, new Set<Node>());
+      this.entryPoint = await this.layers[0].addNode(nodeData, new Array<Node>());
       this.maxLayer = 0;
       return;
     }
-    let entryPoints = new Set([this.entryPoint]);
+    let entryPoints = [this.entryPoint];
     const embedding = await this.layers[0].getEmbedding(embeddingPointer);
     const level = Math.floor(-Math.log(Math.random()) * HNSWIndex.mL);
     for (let lc = this.maxLayer; lc > level; lc--) {
       const nearestNeighbor = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
-      entryPoints = new Set<Node>();
+      entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbor) {
-        entryPoints.add((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
+        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
       }
     }
 
-    const neighborsPerLayer = new Array<Set<Node>>();
+    const neighborsPerLayer = new Array<Array<Node>>();
     // Search has to be top down
     for (let lc = Math.min(level, this.maxLayer); lc >= 0; lc--) {
       const nearestNeighbors = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
-      entryPoints = new Set<Node>();
+      entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbors) {
-        entryPoints.add((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
+        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
       }
       let neighbors;
       if (lc === 0) {
@@ -342,7 +339,7 @@ export class HNSWIndex {
       // Set as new entry point
       this.maxLayer++;
       const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
-      this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Set<Node>());
+      this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Array<Node>());
     }
   }
 
@@ -362,14 +359,14 @@ export class HNSWIndex {
     if (ef < k) {
       throw new Error('The intermediate count must be at least as high as k.');
     }
-    let currentNearest = new Set<Node>();
-    let entryPoints = new Set([this.entryPoint]);
+    let currentNearest = new Array<Node>();
+    let entryPoints = [this.entryPoint];
     let L = this.maxLayer;
     for (; L > 0; L--) {
-      const nearestNeighbor = new Set(await this.layers[L].searchLayer(queryVector, entryPoints, 1));
-      entryPoints = new Set<Node>();
+      const nearestNeighbor = await this.layers[L].searchLayer(queryVector, entryPoints, 1);
+      entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbor) {
-        entryPoints.add((await this.layers[L].getNodeInfo(neighbor))[0].dataPointer as Node);
+        entryPoints.push((await this.layers[L].getNodeInfo(neighbor))[0].dataPointer as Node);
       }
     }
     currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
