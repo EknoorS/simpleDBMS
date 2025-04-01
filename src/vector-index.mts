@@ -133,20 +133,16 @@ export class Layer {
     const nodeAsBytes = Buffer.alloc(this.nodeSize);
     nodeAsBytes.writeDoubleLE(nodeData.embeddingPointer, Layer.embeddingPointerOffset);
     nodeAsBytes.writeDoubleLE(nodeData.dataPointer, Layer.dataPointerOffset);
-    let i = 0;
-    for (const neighbor of neighbors) {
-      nodeAsBytes.writeDoubleLE(neighbor, Layer.nodeDataSize + i * Layer.edgeSize);
-      i++;
+    for (let i = 0; i < neighbors.length; i++) {
+      nodeAsBytes.writeDoubleLE(neighbors[i], Layer.nodeDataSize + i * Layer.edgeSize);
     }
     const [node, _] = await this.bucketList.insert(nodeAsBytes);
 
     for (const neighbor of neighbors) {
       const neighborsToKeep = await this.selectNeighborsNode(neighbor, this.maxEdges - 1);
-      const newEdges = Buffer.alloc(neighborsToKeep.length * 8 + 8);
-      let j = 0;
-      for (const neighbor of neighborsToKeep) {
-        newEdges.writeDoubleLE(neighbor, j * 8);
-        j++;
+      const newEdges = Buffer.alloc((neighborsToKeep.length + 1) * 8);
+      for (let i = 0; i < neighborsToKeep.length; i++) {
+        newEdges.writeDoubleLE(neighborsToKeep[i], i * 8);
       }
       newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
       await this.file.write(neighbor + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
@@ -289,7 +285,7 @@ export class HNSWIndex {
   }
 
   /**
-   * Inserts the pointer to the embedding in the search index
+   * Inserts the pointer to the embedding in the search index with given dataPointer
    *
    * @param embedding Pointer to the embedding to insert
    * @param document Pointer to the document data
@@ -309,7 +305,7 @@ export class HNSWIndex {
       const nearestNeighbor = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbor) {
-        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
+        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer);
       }
     }
 
@@ -319,7 +315,7 @@ export class HNSWIndex {
       const nearestNeighbors = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbors) {
-        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer as Node);
+        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer);
       }
       let neighbors;
       if (lc === 0) {
@@ -366,7 +362,7 @@ export class HNSWIndex {
       const nearestNeighbor = await this.layers[L].searchLayer(queryVector, entryPoints, 1);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbor) {
-        entryPoints.push((await this.layers[L].getNodeInfo(neighbor))[0].dataPointer as Node);
+        entryPoints.push((await this.layers[L].getNodeInfo(neighbor))[0].dataPointer);
       }
     }
     currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);

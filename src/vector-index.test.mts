@@ -96,7 +96,7 @@ describe('Layer', () => {
     await blockFile.write(embeddingAddress, embeddingToBytes(embedding));
     const nodes = await fillLayer(layer, blockFile, amountEmbeddings);
     const nodeData = { embeddingPointer: embeddingAddress, dataPointer: 0 } as NodeData;
-    expect(async () => await layer.addNode(nodeData, nodes)).rejects.toThrow();
+    await expect(async () => await layer.addNode(nodeData, nodes)).rejects.toThrow();
   });
   test('selecting closest neighbors', async () => {
     const [layer, blockFile] = await makeLayer();
@@ -225,7 +225,7 @@ describe('HNSWIndex', () => {
     await fillIndexRandom(index, blockFile, amountEmbeddings);
 
     const queryEmbedding = generateNormalizedEmbedding();
-    expect(async () => await index.getNearestNeighbors(queryEmbedding, 5, 3)).rejects.toThrow();
+    await expect(async () => await index.getNearestNeighbors(queryEmbedding, 5, 3)).rejects.toThrow();
   });
   test('saving and loading an index', async () => {
     const amountEmbeddings = 10;
@@ -235,7 +235,7 @@ describe('HNSWIndex', () => {
     const testQuery = generateNormalizedEmbedding();
     const resultBefore = await index.getNearestNeighbors(testQuery, 5, 10);
 
-    index.save();
+    await index.save();
     const loadedIndex = await HNSWIndex.load(blockFile, 0);
     const resultAfter = await loadedIndex.getNearestNeighbors(testQuery, 5, 10);
 
