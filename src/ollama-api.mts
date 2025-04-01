@@ -35,7 +35,6 @@ export function bytesToEmbedding(buf: ByteString): Embedding {
   return buf as Embedding;
 }
 
-export type Embedding768n = Branded<number[], 'ModelEmbedding'>;
 async function embedoll(input: string[]): Promise<Embedding768n[]> {
   const response = await ollama.embed({ model: MODEL, input: input });
   return response.embeddings as Embedding768n[];
