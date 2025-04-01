@@ -50,6 +50,10 @@ export class LinkedBucketList {
     this.bucketSize = this.bucketContentLength + this.bucketOverheadLength;
     return this;
   }
+
+  public getElementSize() {
+    return this.elementSize;
+  }
   /**
    * Creates a new bucketList in the BlockFile. Call `save` to write it or, if you didn't use an address, `toBytes`.
    */
