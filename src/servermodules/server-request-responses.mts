@@ -86,6 +86,52 @@ export type createCollectionRequest = {
 export type startTransactionRequest = {
   collectionNames: Array<string>;
 };
+
+export type pageRequest = {
+  colName: string;
+  startId: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+};
+
+export type sortedPageRequest = {
+  colName: string;
+  fieldName: string;
+  startId: Value;
+  startValue: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+};
+
+export type filteredPageRequest = {
+  colName: string;
+  fieldName: string;
+  startIdPage: Value;
+  startValuePage: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+  endValue: Value;
+  startValue: Value;
+};
+
+export type joinPageRequest = {
+  collectionName1: string;
+  collectionName2: string;
+  travFieldName1: string;
+  travFieldName2: string;
+  startId1: Value;
+  startValue1: Value;
+  startId2: Value;
+  startValue2: Value;
+  amount: number;
+  inclusive: boolean;
+  sortOrder: boolean;
+  otherFieldNameMap: Map<string, string>;
+};
+
 type response = {
   succesful: boolean;
   message: string;
@@ -105,6 +151,8 @@ export type getDocumentResponse = response & { result: Field[] };
 export type traverseStartResponse = response & { result: Field[]; done: boolean };
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
+export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean; emptyCollection: boolean };
+
 export type loginResponse = response;
 
 export type cookie = { token: string };

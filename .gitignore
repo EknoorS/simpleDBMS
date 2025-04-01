@@ -28,5 +28,5 @@ file.txt
 .venv/
 
 bench-results.json
-
+dbprep.test.mts
 dbprep.test.mts
