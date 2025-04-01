@@ -2,7 +2,9 @@
 // @author Arnaud Vauterin, Ward Van Nuffelen [ChatGPT], Mats Vanhamel, Eknoor Singh
 // @date 2024-3-13
 
-import { fetchDocumentsFromCollection, fetchCommit } from './fetchers.mjs';
+import { fetchPage, fetchCommit } from './fetchers.mjs';
+import type { Value } from '../simpledbms.mjs';
+ 
 import {
   populateAddCollection,
   openPopup,
@@ -14,22 +16,24 @@ import {
   handleGroupClick,
   handleCollectionClick,
   populateHeaderWithFields,
+  switchPage,
+  populatePopupHeader,
 } from './html-populators.mjs';
 import {
   activateCollection,
   getFieldNamesFromDocuments,
+  spamDocuments,
   retrieveTransactionID,
   searchformFunction,
   showTransactionPopup,
   storeTransactionID,
   waitForTransactionID,
-  getActiveCollectionName,
   signalChangeSaved,
   getSelectedCollectionName,
   assignTransactionID,
   handleTransactionButtonInitialisation,
   addFlag,
-  removeFlag,
+  removeFlag, 
   showFlagPopup,
 } from './html-util.mjs';
 
@@ -37,6 +41,25 @@ document.addEventListener('DOMContentLoaded', () => {
   console.log('DOM CONTENT LOADED');
   main().catch(console.error);
 });
+
+
+export const PAGE_SIZE = 10;
+
+//global variables
+export const state: { mode: 'default' | 'sort' | 'filter' | 'join' } = { mode: 'default' };
+export const sortArgs: { sortOrder: boolean; fieldName: string } = { sortOrder: true, fieldName: '' };
+export const filterArgs: { sortOrder: boolean; fieldName: string; startValue: Value; endValue: Value } = {
+  sortOrder: true,
+  fieldName: '',
+  startValue: '',
+  endValue: '',
+};
+export const joinArgs: { collectionName1: string; collectionName2: string; fieldName1: string; fieldName2: string } = {
+  collectionName1: '',
+  collectionName2: '',
+  fieldName1: '', 
+  fieldName2: '',
+};
 
 /**
  * Main function to initialize event listeners and fetch initial data.
@@ -69,7 +92,6 @@ async function main() {
 
   const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
   fieldButton.addEventListener('mousedown', () => {
-    const activeColName = getActiveCollectionName();
     if (!document.getElementById('next-button')) {
       void (async () => {
         if (retrieveTransactionID() === undefined) {
@@ -77,7 +99,7 @@ async function main() {
           await waitForTransactionID();
         }
         const ID = retrieveTransactionID();
-        const documents = await fetchDocumentsFromCollection(activeColName, ID);
+        const documents = await switchPage(true, true, ID);
         if (documents) {
           updateView(documents, ID);
         }
@@ -168,13 +190,14 @@ async function main() {
 
   addEventListenerIfExists('load-collection', 'mousedown', () => {
     void (async () => {
+      state.mode = 'default';
       const colName = getSelectedCollectionName();
       activateCollection(colName);
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
         await waitForTransactionID();
       }
-      const documents = await fetchDocumentsFromCollection(colName, retrieveTransactionID());
+      const documents = await fetchPage(colName, false, PAGE_SIZE, true, true, retrieveTransactionID());
       if (documents) {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields, retrieveTransactionID());
@@ -198,7 +221,24 @@ async function main() {
       await waitForTransactionID();
     })();
   });
-}
+  
+  
+  const debugButton = document.getElementById('debug') as HTMLButtonElement;
+  debugButton.addEventListener('mousedown', () => {
+    populatePopupHeader('Debug');
+    const popupBody = document.getElementById('popup-body') as HTMLDivElement;
+    popupBody.innerHTML = '';
+    const spamDocumentsButton = document.createElement('button');
+    spamDocumentsButton.textContent = 'Spam Documents (empty collection)';
+    spamDocumentsButton.addEventListener('mousedown', () => {
+      void (async () => {
+        await spamDocuments();
+      })();
+    });
+    popupBody.appendChild(spamDocumentsButton);
+    openPopup();
+  });
+}; 
 
 declare global {
   interface Window {

@@ -528,6 +528,36 @@ a:hover {
   color: #fff;
 }
 
+.page-div {
+  display: flex;
+  justify-content: center;
+  text-align: center;
+}
+
+.page-number {
+  margin: 10px;
+  font-size: 0.875em;
+}
+
+.next-previous {
+  font-size: 0.875em;
+  color: #007bff;
+}
+
+.next-previous:hover {
+  font-style: bold;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.secret {
+  all: unset;
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  cursor: pointer;
+}
+
 .login-logout-error {
   margin: 10px;
   text-align: center;

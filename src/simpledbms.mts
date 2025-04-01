@@ -977,6 +977,7 @@ export class Database {
     endValue: FieldBTreeKey | undefined,
     traversingOrder: boolean | undefined,
     hint: number | undefined,
+    inclusive: boolean | undefined,
     transactionID: number | undefined,
     userAuth?: userAuth,
   ): Promise<Cursor> {
@@ -994,14 +995,34 @@ export class Database {
 
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
-    if (fieldBTreeRoot === undefined) {
+    if (fieldBTreeRoot === undefined && fieldName === 'id') {
+      lockRelease(this.methodLock);
+      return new Cursor(
+        collectionName,
+        null,
+        this,
+        hint,
+        traversingOrder === undefined ? true : traversingOrder,
+        startValue,
+        endValue,
+        inclusive,
+      );
+    } else if (fieldBTreeRoot === undefined) {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    if (traversingOrder === undefined) traversingOrder = true;
     lockRelease(this.methodLock);
-    return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue);
+    return new Cursor(
+      collectionName,
+      fieldBTree,
+      this,
+      hint,
+      traversingOrder === undefined ? true : traversingOrder,
+      startValue,
+      endValue,
+      inclusive,
+    );
   }
   /* Commiting */
   /**
@@ -1765,7 +1786,7 @@ export class Database {
     await this.clearLog();
     if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
-      throw new Error(`Transaction ${transactionID} is already active`);
+      throw new Error(`Transaction ${transactionID} is already active (recoverable)`);
     }
     const existingCollections = await this.getCollectionNamesPrivate();
     const sets = this.collectionAccess.values();
@@ -1777,7 +1798,7 @@ export class Database {
       for (const set of sets) {
         if (set.has(coll)) {
           lockRelease(this.startTransactionLock);
-          throw new Error(`Collection "${coll}" is already in use by another transaction`);
+          throw new Error(`Collection "${coll}" is already in use by another transaction (recoverable)`);
         }
       }
     }
@@ -1999,7 +2020,7 @@ export class Database {
  */
 export class Cursor {
   private collectionName: string;
-  private btree: BTree<FieldBTreeKey, void>;
+  private btree: BTree<FieldBTreeKey, void> | null;
   private current?: FieldBTreeKey;
   private end: FieldBTreeKey | undefined;
   private firstTimeRetrieving: boolean;
@@ -2007,11 +2028,12 @@ export class Cursor {
   private hint: number | undefined;
   private traversingOrder: boolean; // true == next() ; false == prev()
   private database: Database;
+  private inclusive: boolean;
   /**
    * Creates a Cursor object
    *
    * @param collectionName the name of the Collection that is traversed
-   * @param btree the BTree object to traverse
+   * @param btree the BTree object to traverse, if null => empty cursor that is directly done
    * @param database the DB object for which the traversing has to be done
    * @param traversingOrder order in which to traverse ('true' is increasing of startingValue, 'false' is decreasing of startingValue)
    * @param startingValue value where traversing has to start
@@ -2019,22 +2041,29 @@ export class Cursor {
    */
   constructor(
     collectionName: string,
-    btree: BTree<FieldBTreeKey, void>,
+    btree: BTree<FieldBTreeKey, void> | null,
     database: Database,
     hint: number | undefined,
     traversingOrder: boolean,
     startingValue?: FieldBTreeKey,
     endValue?: FieldBTreeKey,
+    inclusive: boolean = true,
   ) {
     this.collectionName = collectionName;
-    this.btree = btree;
     this.current = startingValue;
     this.firstTimeRetrieving = true;
-    this.isDone = false;
     this.traversingOrder = traversingOrder;
     this.database = database;
     this.hint = hint;
     this.end = endValue;
+    this.inclusive = inclusive;
+    if (btree) {
+      this.btree = btree;
+      this.isDone = false;
+    } else {
+      this.btree = null;
+      this.isDone = true;
+    }
   }
   /**
    * Retrieve the document the Cursor points to, it points to nothing when not advanced yet and it advances itself once when this is the case
@@ -2073,13 +2102,25 @@ export class Cursor {
   public async advanceCursor(transactionID: number | undefined): Promise<[boolean, number | undefined]> {
     this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
-    this.firstTimeRetrieving = false;
-    let next = undefined;
-    if (this.traversingOrder) {
-      next = await this.btree.next(this.current, this.hint);
-    } else {
-      next = await this.btree.prev(this.current, this.hint);
+    if (!this.btree) {
+      this.isDone = true;
+      return [false, this.hint];
     }
+    let next = undefined;
+    if (this.firstTimeRetrieving) {
+      if (this.traversingOrder) {
+        next = await this.btree.next(this.current, this.hint, this.inclusive);
+      } else {
+        next = await this.btree.prev(this.current, this.hint, this.inclusive);
+      }
+    } else {
+      if (this.traversingOrder) {
+        next = await this.btree.next(this.current, this.hint);
+      } else {
+        next = await this.btree.prev(this.current, this.hint);
+      }
+    }
+    this.firstTimeRetrieving = false;
     if (next === undefined) {
       this.isDone = true;
       lockRelease(this.database.methodLock);
@@ -2087,17 +2128,32 @@ export class Cursor {
     } else if (this.end !== undefined) {
       this.current = next[0];
       this.hint = next[2];
-      if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
-        this.isDone = true;
-        lockRelease(this.database.methodLock);
-        return [false, this.hint];
-      } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
-        this.isDone = true;
-        lockRelease(this.database.methodLock);
-        return [false, this.hint];
+      if (this.inclusive) {
+        if (this.traversingOrder && this.compareKeys(this.end, this.current) < 0) {
+          this.isDone = true;
+          lockRelease(this.database.methodLock);
+          return [false, this.hint];
+        } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) > 0) {
+          this.isDone = true;
+          lockRelease(this.database.methodLock);
+          return [false, this.hint];
+        } else {
+          lockRelease(this.database.methodLock);
+          return [true, this.hint];
+        }
       } else {
-        lockRelease(this.database.methodLock);
-        return [true, this.hint];
+        if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
+          this.isDone = true;
+          lockRelease(this.database.methodLock);
+          return [false, this.hint];
+        } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
+          this.isDone = true;
+          lockRelease(this.database.methodLock);
+          return [false, this.hint];
+        } else {
+          lockRelease(this.database.methodLock);
+          return [true, this.hint];
+        }
       }
     } else {
       this.current = next[0];
@@ -2108,27 +2164,51 @@ export class Cursor {
   }
 
   private async advanceCursorPrivate(): Promise<[boolean, number | undefined]> {
-    this.firstTimeRetrieving = false;
-    let next = undefined;
-    if (this.traversingOrder) {
-      next = await this.btree.next(this.current, this.hint);
-    } else {
-      next = await this.btree.prev(this.current, this.hint);
+    if (!this.btree) {
+      this.isDone = true;
+      return [false, this.hint];
     }
+    let next = undefined;
+    if (this.firstTimeRetrieving) {
+      if (this.traversingOrder) {
+        next = await this.btree.next(this.current, this.hint, this.inclusive);
+      } else {
+        next = await this.btree.prev(this.current, this.hint, this.inclusive);
+      }
+    } else {
+      if (this.traversingOrder) {
+        next = await this.btree.next(this.current, this.hint);
+      } else {
+        next = await this.btree.prev(this.current, this.hint);
+      }
+    }
+    this.firstTimeRetrieving = false;
     if (next === undefined) {
       this.isDone = true;
       return [false, this.hint];
     } else if (this.end !== undefined) {
       this.current = next[0];
       this.hint = next[2];
-      if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
-        this.isDone = true;
-        return [false, this.hint];
-      } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
-        this.isDone = true;
-        return [false, this.hint];
+      if (this.inclusive) {
+        if (this.traversingOrder && this.compareKeys(this.end, this.current) < 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) > 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else {
+          return [true, this.hint];
+        }
       } else {
-        return [true, this.hint];
+        if (this.traversingOrder && this.compareKeys(this.end, this.current) <= 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else if (!this.traversingOrder && this.compareKeys(this.end, this.current) >= 0) {
+          this.isDone = true;
+          return [false, this.hint];
+        } else {
+          return [true, this.hint];
+        }
       }
     } else {
       this.current = next[0];
