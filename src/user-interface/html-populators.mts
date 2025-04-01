@@ -35,7 +35,7 @@ import {
   handleTransactionButtonInitialisation,
   getFirstDocIdAndValue,
   getLastDocIdAndValue,
-  getDocsFromJoin, 
+  getDocsFromJoin,
   retrieveTransactionID,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';

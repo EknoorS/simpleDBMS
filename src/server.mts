@@ -74,7 +74,6 @@ import type {
   pageRequest,
   pageResponse,
   sortedPageRequest,
-
 } from './servermodules/server-request-responses.mjs';
 //import { server } from 'typescript';
 
@@ -94,7 +93,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
 }
-
 
 export async function startServer(
   databaseFile: File,
@@ -1581,6 +1579,26 @@ async function getUsers(db: Database) {
   }
 }
 
-function getAvailableFlags(_db: Database) {
+function getAvailableFlags(_db: Database): Array<string> {
   throw Error('getAvailableFlags not implemented in server yet.');
+}
+
+function getFlagsFromUser(db: Database, username: Value): Array<string> {
+  throw Error('getFlagsFromUser not implemented in server yet.');
+}
+
+function makeAdmin(db: Database, userid: Value): void {
+  throw Error('makeAdmin not implemented in server yet.');
+}
+
+function setUserFlag(db: Database, userid: Value, flag: string, activate: boolean): void {
+  throw Error('setUserFlag not implemented in server yet.');
+}
+
+function createFlag(db: Database, flag: string): void {
+  throw Error('createFlag not implemented in server yet.');
+}
+
+function deleteFlag(db: Database, flag: string): void {
+  throw Error('deleteFlag not implemented in server yet.');
 }

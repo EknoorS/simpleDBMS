@@ -9,7 +9,7 @@ import {
   Database,
   type FieldBTreeKey,
   Cursor,
-} from './simpledbms.mjs';
+} from '../simpledbms.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 /**
  * Projects collection onto new collection with documents containing only the desired fields

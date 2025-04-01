@@ -4,7 +4,7 @@
 
 import { fetchPage, fetchCommit } from './fetchers.mjs';
 import type { Value } from '../simpledbms.mjs';
- 
+
 import {
   populateAddCollection,
   openPopup,
@@ -33,7 +33,7 @@ import {
   assignTransactionID,
   handleTransactionButtonInitialisation,
   addFlag,
-  removeFlag, 
+  removeFlag,
   showFlagPopup,
 } from './html-util.mjs';
 
@@ -41,7 +41,6 @@ document.addEventListener('DOMContentLoaded', () => {
   console.log('DOM CONTENT LOADED');
   main().catch(console.error);
 });
-
 
 export const PAGE_SIZE = 10;
 
@@ -57,7 +56,7 @@ export const filterArgs: { sortOrder: boolean; fieldName: string; startValue: Va
 export const joinArgs: { collectionName1: string; collectionName2: string; fieldName1: string; fieldName2: string } = {
   collectionName1: '',
   collectionName2: '',
-  fieldName1: '', 
+  fieldName1: '',
   fieldName2: '',
 };
 
@@ -221,8 +220,7 @@ async function main() {
       await waitForTransactionID();
     })();
   });
-  
-  
+
   const debugButton = document.getElementById('debug') as HTMLButtonElement;
   debugButton.addEventListener('mousedown', () => {
     populatePopupHeader('Debug');
@@ -238,7 +236,7 @@ async function main() {
     popupBody.appendChild(spamDocumentsButton);
     openPopup();
   });
-}; 
+}
 
 declare global {
   interface Window {
