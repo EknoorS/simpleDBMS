@@ -1,8 +1,10 @@
-// @author Eknoor Singh, Ward Van Nuffelen
+// @author Eknoor Singh, Vladislav Morozov, Mats Van Hamel, Ward Van Nuffelen
 // @date 2025-3-18
 
-import express, { response } from 'express';
-import type { Request, Response } from 'express';
+import express from 'express';
+import { engine } from 'express-handlebars';
+import jwt from 'jsonwebtoken';
+import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import cookieParser from 'cookie-parser';
@@ -14,6 +16,8 @@ import {
   type Value,
   type Document,
   type Collection,
+  TRANSACTION_ID_USERMANAGEMENT,
+  //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
 import {
@@ -27,7 +31,42 @@ import {
   sortNonTraversable,
   sortTraversable,
 } from './servermodules/dataprocessing.mjs';
-import { createAuthRoutes, getAuthsFromCookie } from './routes/auth.mjs';
+import { createAuthRoutes, SECRET, getAuthsFromCookie } from './routes/auth.mjs';
+import type {
+  collectionsNamesResponse,
+  errorResponse,
+  collectionResponse,
+  newCollectionResponse,
+  insertResponse,
+  deleteFieldRequest,
+  deleteFieldResponse,
+  addFieldRequest,
+  addFieldResponse,
+  deleteCollectionResponse,
+  deleteDocumentRequest,
+  deleteDocuementResponse,
+  mutateFieldRequest,
+  mutateFieldResponse,
+  renameCollectionRequest,
+  renameCollectionResponse,
+  commitResponse,
+  getDocumentRequest,
+  getDocumentResponse,
+  traverseRequest,
+  traverseStartResponse,
+  traverseNextResponse,
+  searchRequest,
+  serverResponse,
+  sortRequest,
+  filterRequest,
+  joinRequest,
+  projectRequest,
+  groupRequest,
+  createCollectionRequest,
+  startTransactionRequest,
+  startTransactionResponse,
+} from './servermodules/server-request-responses.mjs';
+//import { server } from 'typescript';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -46,120 +85,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
 }
 
-export type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
-
-export type traverseRequest = {
-  startValue: Value; // or the expected type, e.g., number
-  collectionName: string;
-  fieldName: string;
-  sortOrder: boolean; // or string, depending on the application
-};
-
-export type searchRequest = {
-  collectionName: string;
-  query: string;
-};
-
-export type sortRequest = {
-  collectionName: string;
-  fieldName: string;
-  ascending: boolean;
-};
-export type serverResponse = {
-  result: undefined | Array<Array<Field>>;
-  succesful: boolean;
-  message: string;
-};
-export type filterRequest = {
-  collectionName: string;
-  fieldName: string;
-  startValue: Value;
-  endValue: Value;
-};
-export type joinRequest = {
-  collectionName1: string;
-  collectionName2: string;
-  fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
-  otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
-};
-export type projectRequest = {
-  collectionName: string;
-  fieldNames: Array<string>;
-};
-export type groupRequest = {
-  colName1: string;
-  groupFieldName: string;
-  operatorFieldName: string;
-  operator: Operator;
-};
-export type deleteFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-};
-export type addFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-  fieldValue: Value;
-};
-export type deleteDocumentRequest = {
-  documentId: string | number;
-  collectionName: string;
-};
-export type mutateFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-  newValue: Value;
-};
-export type getDocumentRequest = {
-  documentId: number | string;
-  collectionName: string;
-};
-export type renameCollectionRequest = {
-  oldName: string;
-  newName: string;
-};
-
-export type loginRequest = {
-  username: string;
-  password: string;
-};
-
-export type createCollectionRequest = {
-  fields: Array<Field>;
-};
-export type startTransactionRequest = {
-  collectionNames: Array<string>;
-};
-type response = {
-  succesful: boolean;
-  message: string;
-};
-export type renameCollectionResponse = response & { result: string };
-export type errorResponse = response & { result: undefined };
-export type collectionsNamesResponse = response & { result: string[] };
-export type newCollectionResponse = response & { result: string[] };
-export type insertResponse = response & { result: Field[] };
-export type addFieldResponse = response & { result: Field };
-export type deleteFieldResponse = response & { result: undefined };
-export type deleteCollectionResponse = response & { result: undefined };
-export type deleteDocuementResponse = response & { result: undefined };
-export type mutateFieldResponse = response & { result: Field };
-export type commitResponse = response & { result: undefined };
-export type getDocumentResponse = response & { result: Field[] };
-export type traverseStartResponse = response & { result: Field[]; done: boolean };
-export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
-export type collectionResponse = response & { result: Field[][] };
-export type loginResponse = response;
-
-export type cookie = { token: string };
-export type auths = { write: boolean; read: boolean; admin: boolean };
-export type user = { username: string; passwordHash: string; auths: auths };
-export type tokenPayload = { username: string; auths: auths };
-export type startTransactionResponse = response & { result?: number };
-
 export async function startServer(
   databaseFile: File,
   wait = true,
@@ -169,7 +94,6 @@ export async function startServer(
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
   const port = 3000;
-  app.use(express.json({ limit: '50mb' }));
 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
@@ -183,29 +107,65 @@ export async function startServer(
     if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
 
-  function handleAPIError(res: Response, error: Error) {
-    if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
-      };
-      res.status(200).json(response);
-    } else {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: error.message,
-      };
-      res.status(400).json(response);
-      server.close(finish);
-    }
-  }
+  const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
+    const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
 
+    if (!token) {
+      res.locals['user'] = null; // No user authenticated
+      return next();
+    }
+
+    try {
+      const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
+
+      res.locals['user'] = decoded; // Make user available in Handlebars
+    } catch (err) {
+      console.log(err);
+      res.locals['user'] = null; // Invalid token
+    }
+
+    next();
+  };
+
+  const isAdmin = (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      const auths = getAuthsFromCookie(req);
+      if (auths === undefined) {
+        res.locals['isAdmin'] = false;
+      } else if (auths.admin === true) {
+        res.locals['isAdmin'] = true;
+      } else {
+        res.locals['isAdmin'] = false;
+      }
+    } catch (err) {
+      console.log(err);
+      res.locals['isAdmin'] = false;
+    }
+
+    next();
+  };
+
+  app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
+  app.use(express.urlencoded({ extended: true }));
   app.use(express.json());
   app.use(cookieParser());
+  app.use(authenticateUser);
+  app.use(isAdmin);
+  // Set Handlebars as the view engine
+  app.engine(
+    'hbs',
+    engine({
+      extname: '.hbs',
+      layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
+      defaultLayout: 'main', // This is the base template
+      partialsDir: path.join(__dirname, 'user-interface/views/partials'),
+    }) as unknown as (path: string, options: object, callback: (e: Error | null, rendered?: string) => void) => void, // It is actually ok, just type mistake in the library
+  );
+  app.set('view engine', 'hbs');
+  app.set('views', 'src/user-interface/views/'); // Ensure views are found
+  app.set('views', path.join(__dirname, 'user-interface/views'));
 
   if (!databaseFile.isOpen()) {
     try {
@@ -216,7 +176,7 @@ export async function startServer(
   }
   const db: Database = await Database.open(databaseFile);
 
-  app.use('', createAuthRoutes(db));
+  app.use(createAuthRoutes(db));
 
   /**
    *  GET REQUEST DONE
@@ -225,7 +185,7 @@ export async function startServer(
    *
    */
   app.get('/', (_req, res) => {
-    res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
+    res.render('homepage', { title: 'Documents Viewer' });
   });
 
   /** start transaction
@@ -251,6 +211,12 @@ export async function startServer(
     }
   });
 
+  app.get('/login', (_req, res) => {
+    res.render('login', { title: 'Login Page' });
+  });
+  app.get('/register', (_req, res) => {
+    res.render('register', { title: 'Register Page' });
+  });
   /** get collection-name
    * GET REQUEST DONE
    *
@@ -968,6 +934,33 @@ export async function startServer(
     }
   });
 
+  app.get('/user-management', async (_req, res) => {
+    const users = await getUsers(db);
+    const availableFlags = getAvailableFlags(db);
+    console.log(availableFlags);
+    res.render('user-management.hbs', {
+      title: 'user management',
+      users: users,
+      availableFlags: ['test1', 'test2', 'test3', 'test4'],
+    });
+  });
+
+  app.post('/api/add-flag/:userid/:flag', () => {
+    throw Error('Not yet implemented');
+  });
+
+  app.post('/api/remove-flag/:userid/:flag', () => {
+    throw Error('Not yet implemented');
+  });
+
+  app.get('/collection-permissions', (_req, res) => {
+    res.render('collection-permissions.hbs');
+  });
+
+  app.get('/flags', (_req, res) => {
+    res.render('flags.hbs');
+  });
+
   // Cleanup logic
   let cleanedUp = false;
   async function cleanup(forced = false) {
@@ -1007,6 +1000,25 @@ export async function startServer(
     await finishP;
   }
   return [() => server.close(finish), finishP];
+
+  function handleAPIError(res: Response, error: Error) {
+    if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+      };
+      res.status(200).json(response);
+    } else {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message,
+      };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  }
 }
 
 function documentToArrayFields(document: Document): Array<Field> {
@@ -1020,4 +1032,31 @@ function documentToArrayFields(document: Document): Array<Field> {
     result.push(newField);
   }
   return result;
+}
+
+type userinfo = {
+  username: Value;
+  flags: Array<string>;
+};
+
+// TODO : Echte flags van user displayen
+async function getUsers(db: Database) {
+  const usersCollection: Collection = (await db.getCollection('Users', TRANSACTION_ID_USERMANAGEMENT)) as Collection;
+  const users: { [id: string]: userinfo } = {};
+  if (usersCollection) {
+    const usersDocuments = usersCollection.documents;
+    for (const document of usersDocuments) {
+      const username = document.get('id') as Value;
+      const userinfo: userinfo = { username: username, flags: new Array<string>() };
+      userinfo.flags = ['test', 'test2'];
+      users[username as string] = userinfo;
+    }
+    return users;
+  } else {
+    throw Error('Users collection has no users: Unpermitted request');
+  }
+}
+
+function getAvailableFlags(_db: Database) {
+  throw Error('getAvailableFlags not implemented in server yet.');
 }

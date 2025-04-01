@@ -31,6 +31,7 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
+  handleTransactionButtonInitialisation,
 } from './html-util.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 
@@ -42,6 +43,9 @@ import type { Field, Value } from '../simpledbms.mjs';
  */
 export function populateCollections(collections: Array<string>, transactionID: number | undefined): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
+  if (!colHTMLEl) {
+    return;
+  }
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   collectionSelector1.innerHTML = '';
@@ -49,6 +53,10 @@ export function populateCollections(collections: Array<string>, transactionID: n
   collectionSelector2.innerHTML = '';
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   collectionSelector3.innerHTML = '';
+  if (collections.length === 0) {
+    colHTMLEl.innerHTML = '<span class="no-collections">No collections available</span>';
+    return;
+  }
   collections.forEach((colName) => {
     populateCollection(colName, transactionID);
   });
@@ -504,9 +512,9 @@ export function populateAddCollection(transactionID: number | undefined): void {
         const oldActiveColName = getActiveCollectionName();
         populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
-        activateCollection(oldActiveColName);
         signalChange();
         closePopup();
+        activateCollection(oldActiveColName);
       }
     })();
   });
@@ -906,6 +914,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
         const field = fieldStringToValue(fieldName, fieldValueString);
         doc.push(field);
       }
+
       const collectionName = getActiveCollectionName();
       const documentId = idFieldStringToStringOrNumber(fieldInput.value);
       doc.push({ name: 'id', value: documentId });
@@ -916,6 +925,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
         await updateFields(transactionID);
         signalChange();
         closePopup();
+        activateCollection(collectionName);
       }
     })();
   });
@@ -1169,6 +1179,7 @@ export function openPopup() {
 export function closePopup() {
   const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
+  handleTransactionButtonInitialisation().catch((e: Error) => AlertUser('Error', e.toString()));
 }
 
 /**

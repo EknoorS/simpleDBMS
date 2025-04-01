@@ -1,0 +1,25 @@
+{{> me}}
+
+<div class="user-list">
+    {{#each users}}
+    <div class="user" data-user-id="{{@key}}">
+        <h3>{{this.name}}</h3>
+        <div class="flags">
+            {{#each this.flags}}
+            <span class="flag">
+                {{this}}
+                <button class="remove-flag" onclick="removeFlag('{{../@key}}', '{{this}}')">×</button>
+            </span>
+            {{/each}}
+        </div>
+        <button class="add-flag" onclick="showFlagPopup(event, '{{@key}}')">+</button>
+        <div class="flag-popup">
+            {{#each availableFlags}}
+            {{#unless (includes this ../this.flags)}}
+            <button onclick="addFlag('{{../@key}}', '{{this}}')">{{this}}</button>
+            {{/unless}}
+            {{/each}}
+        </div>
+    </div>
+    {{/each}}
+</div>

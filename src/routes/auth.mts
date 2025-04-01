@@ -3,7 +3,7 @@
 // Server functions for handling user authorization
 
 import { Router } from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { Database, TRANSACTION_ID_USERMANAGEMENT, type Field } from '../simpledbms.mjs';
 import {
@@ -24,6 +24,7 @@ type response = {
 export type loginRequest = {
   username: string;
   password: string;
+  transactionID: string;
 };
 export type loginResponse = response;
 export const SECRET: string = 'secret';
@@ -32,59 +33,68 @@ export function createAuthRoutes(db: Database) {
   const router = Router();
 
   // Log in user, creating session token on success
-  router.post('/api/login', async (req: Request, res: Response) => {
+  router.post('/login', async (req: Request, res: Response) => {
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password, TRANSACTION_ID_USERMANAGEMENT);
     if (status === 0) {
-      const userAuth: string = (
-        (await db.getField(USERCOLLECTIONNAME, username, 'auths', TRANSACTION_ID_USERMANAGEMENT)) as Field
-      ).value as string;
-      const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
-      const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
-      res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
-      res.json({ succesful: true, message: 'Logged in successfully' } as loginResponse);
+      await signuserin_and_redirect(db, username, res);
     } else if (status === -1 || status === -3) {
-      res.json({ succesful: false, message: 'Invalid Username' });
+      res.render('login', { title: 'Login Page', error: 'Invalid username' });
     } else if (status === -2) {
-      res.json({ succesful: false, message: 'Invalid Password' });
+      res.render('login', { title: 'Login Page', error: 'Invalid password' });
     } else {
-      res.json({ succesful: false, message: 'Unkown Error' });
+      res.render('login', { title: 'Login Page', error: 'Unknown Error' });
     }
   });
 
   // Sign up user
-  router.post('/api/register', async (req, res) => {
+  router.post('/register', async (req, res) => {
     const { username, password } = req.body as loginRequest;
     const status = await createUser(db, username, password, TRANSACTION_ID_USERMANAGEMENT);
     if (status === 0) {
-      res.json({ succesful: true, message: 'User created' } as loginResponse);
+      await signuserin_and_redirect(db, username, res);
     } else if (status === -1) {
-      res.json({ succesful: false, message: 'Username already exists' } as loginResponse);
-    } else res.json({ succesful: false, message: 'Unknown error' } as loginResponse);
+      res.render('register', { title: 'Register Page', error: 'Username already exists' });
+    } else res.render('register', { title: 'Register Page', error: 'Unknown error' });
   });
 
-  // Get user info
-  router.get('/api/me', (req, res) => {
+  // Get post info -> unused i think (Eknoor)
+  router.post('/me', (req, res) => {
     const token = (req.cookies as cookie).token;
     if (!token) {
-      res.status(401).json({ message: 'Unauthorized' });
+      res.render('error', { 'error-message': 'Unauthorized' });
       return;
     }
     try {
       const decoded = jwt.verify(token, SECRET);
       res.json(decoded as tokenPayload);
     } catch {
-      res.status(401).json({ message: 'Invalid token' });
+      res.render('error', { 'error-message': 'Invalid Token' });
     }
   });
 
+  // Get user info
+  router.get('/me', isAuthenticated, (_req, res) => {
+    res.render('profile.hbs', { title: 'Profile' });
+  });
+
   // Logout, clearing session token
-  router.post('/api/logout', (_req, res) => {
+  router.post('/logout', (_req, res) => {
     res.clearCookie('token');
-    res.json({ message: 'Logged out' });
+    res.redirect('/');
   });
 
   return router;
+}
+
+async function signuserin_and_redirect(db: Database, username: string, res: Response) {
+  const userAuth: string = (
+    (await db.getField(USERCOLLECTIONNAME, username, 'auths', TRANSACTION_ID_USERMANAGEMENT)) as Field
+  ).value as string;
+  const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
+  const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
+  res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });
+  res.redirect('/');
 }
 
 export function getAuthsFromCookie(req: Request): userAuth | undefined {
@@ -95,4 +105,19 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;
   return decompressUserFlags(decoded.userAuth);
+}
+
+// middleware route to check if user is authenticated
+export function isAuthenticated(req: Request, res: Response, next: NextFunction) {
+  const token = (req.cookies as cookie).token;
+  if (!token) {
+    res.redirect('/login'); // Redirect to login page if not authenticated
+    return;
+  }
+  try {
+    jwt.verify(token, SECRET);
+    return next();
+  } catch {
+    res.redirect('/login'); // Redirect to login page if not authenticated -> TODO:  ERROR : INVALID TOKEN optionaly to add
+  }
 }

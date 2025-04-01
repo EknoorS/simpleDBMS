@@ -2,7 +2,7 @@
 // @author Arnaud Vauterin, Eknoor Singh, Mats Vanhamel, Ward Van Nuffelen
 // @date 2024-02-24
 
-import type { loginResponse, tokenPayload } from '../server.mjs';
+import type { loginResponse, tokenPayload } from '../servermodules/server-request-responses.mjs';
 import type { Field, Value } from '../simpledbms.mjs';
 import {
   fetchChangeField,
@@ -10,6 +10,7 @@ import {
   fetchStartTransaction,
   fetchCollectionNames,
   fetchSearch,
+  fetchCollectionAccess,
 } from './fetchers.mjs';
 import {
   closePopup,
@@ -17,6 +18,7 @@ import {
   populateCollections,
   populatePopupHeader,
   populateDocuments,
+  AlertUser,
 } from './html-populators.mjs';
 
 /**
@@ -72,6 +74,7 @@ export function getActiveCollectionName(): string {
       output = colName;
     }
   });
+  console.log('Active collection: ' + output);
   return output;
 }
 
@@ -361,53 +364,53 @@ type action = 'login' | 'logout' | 'register';
  */
 export function eventListenerAccessControl(action: action) {
   void (async () => {
-    const username = (document.getElementById('username') as HTMLInputElement).value;
-    const password = (document.getElementById('password') as HTMLInputElement).value;
-    const response = await fetch(`/api/${action}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ username: username, password: password }),
-    });
-
-    const result = (await response.json()) as loginResponse;
-
-    if (response.ok) {
-      const loginContainer = document.getElementById('login-container');
-      const logoutContainer = document.getElementById('logout-container');
-      const privilegeContainer = document.getElementById('privilege-container');
-      if (action === 'login') {
-        if (result.succesful) {
-          if (loginContainer) {
-            loginContainer.style.visibility = 'hidden';
-          }
-          if (logoutContainer) {
-            document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
-            logoutContainer.style.visibility = 'visible';
-          }
-        } else {
-          alert(result.message);
-        }
-      } else if (action === 'register') {
-        if (result.succesful) {
-          alert(`User ${username} created succesfully!`);
-        } else {
-          alert(result.message);
-        }
-      } else {
-        if (loginContainer) {
-          loginContainer.style.visibility = 'visible';
-        }
-        if (logoutContainer) {
-          logoutContainer.style.visibility = 'hidden';
-        }
-        if (privilegeContainer) {
-          privilegeContainer.style.visibility = 'hidden';
-        }
+    const loginContainer = document.getElementById('login-container');
+    const logoutContainer = document.getElementById('logout-container');
+    if (action === 'logout') {
+      if (loginContainer) {
+        loginContainer.style.visibility = 'visible';
+      }
+      if (logoutContainer) {
+        logoutContainer.style.visibility = 'hidden';
       }
     } else {
-      alert(result.message);
+      const username = (document.getElementById('username') as HTMLInputElement).value;
+      const password = (document.getElementById('password') as HTMLInputElement).value;
+      console.log(`detected action: ${action}`);
+      console.log(`logging in : ${username}`);
+      const response = await fetch(`/${action}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username: username, password: password }),
+      });
+
+      const result = (await response.json()) as loginResponse;
+
+      if (response.ok) {
+        if (action === 'login') {
+          if (result.succesful) {
+            if (loginContainer) {
+              loginContainer.style.visibility = 'hidden';
+            }
+            if (logoutContainer) {
+              document.getElementById('welcome-message')!.innerHTML = `Welcome, ${username}`;
+              logoutContainer.style.visibility = 'visible';
+            }
+          } else {
+            alert(result.message);
+          }
+        } else if (action === 'register') {
+          if (result.succesful) {
+            alert(`User ${username} created succesfully!`);
+          } else {
+            alert(result.message);
+          }
+        }
+      } else {
+        alert(result.message);
+      }
     }
   })();
 }
@@ -438,13 +441,13 @@ export function endSession() {
 
 export function updateAuthInformation() {
   void (async () => {
-    const response = await fetch(`/api/me`, {
-      method: 'GET',
+    const response = await fetch(`/me`, {
+      method: 'post',
       headers: {
         'Content-Type': 'application/json',
       },
     });
-    if (response.status !== 401) {
+    if (response.ok) {
       const infoMe = (await response.json()) as tokenPayload;
       const privileges = { admin: infoMe.auths.admin, write: infoMe.auths.write, read: infoMe.auths.read };
       updatePrivileges(privileges);
@@ -533,6 +536,7 @@ export async function showTransactionPopup() {
       });
       await startTransaction(selectedCollections);
       closePopup();
+      await handleTransactionButtonInitialisation();
     })();
   });
 }
@@ -546,4 +550,81 @@ export async function waitForTransactionID(): Promise<void> {
       }
     }, 100); // Check every 100ms
   });
+}
+
+/**
+ * Function to handle transaction button initialisation.
+ * It makes the load, commit and add collectionsbutton buttons disabled until a transaction ID is started. IF one is started, it enables the buttons.
+ */
+export async function handleTransactionButtonInitialisation() {
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  const commitButton = document.getElementById('floppy-disk-icon') as HTMLButtonElement;
+  const addCollectionButton = document.getElementById('add-collection') as HTMLButtonElement;
+  const showTransactionButton = document.getElementById('start-transaction-button') as HTMLButtonElement;
+  if (retrieveTransactionID() === undefined) {
+    loadCollectionButton.disabled = true;
+    commitButton.disabled = true;
+    addCollectionButton.disabled = true;
+    showTransactionButton.style.visibility = 'visible';
+    populateCollections([], retrieveTransactionID());
+    console.log('disabled buttons');
+  } else {
+    const activeCollection = getActiveCollectionName();
+    console.log('enabled buttons');
+    loadCollectionButton.disabled = false;
+    commitButton.disabled = false;
+    addCollectionButton.disabled = false;
+    showTransactionButton.style.visibility = 'hidden';
+    const collections = await fetchCollectionAccess(retrieveTransactionID()!);
+    if (collections) {
+      populateCollections(collections, retrieveTransactionID());
+      activateCollection(activeCollection);
+    }
+  }
+}
+
+/**
+ * E.S.
+ * Function used in Login / register / forms to populate the <input type="hidden" name="transactionID"> field with the current transaction ID
+ * @param event passed by the html onsubmit() event handler
+ */
+export async function assignTransactionID(event: Event) {
+  const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
+  event.preventDefault();
+  if (retrieveTransactionID() === undefined) {
+    await startTransaction(new Set<string>());
+  }
+
+  if (transactionIDInput) {
+    transactionIDInput.value = String(retrieveTransactionID()); // Set hidden input value
+
+    console.log(retrieveTransactionID());
+    // Explicitly cast event.target to an HTMLFormElement before calling submit()
+    const form = event.target as HTMLFormElement;
+    form.submit();
+  } else {
+    AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
+  }
+}
+
+export function showFlagPopup(userId: string) {
+  const userDiv = document.querySelector(`[data-user-id='${userId}']`) as HTMLElement;
+  if (!userDiv) return;
+
+  const flagPopup = userDiv.querySelector('.flag-popup') as HTMLElement;
+  if (!flagPopup) return;
+
+  flagPopup.style.display = flagPopup.style.display === 'block' ? 'none' : 'block';
+}
+
+export function addFlag(userId: string, flag: string) {
+  fetch(`/api/add-flag/${userId}/${flag}`, { method: 'POST' })
+    .then(() => location.reload())
+    .catch((error) => console.log(error));
+}
+
+export function removeFlag(userId: string, flag: string) {
+  fetch(`/api/remove-flag/${userId}/${flag}`, { method: 'POST' })
+    .then(() => location.reload())
+    .catch((error) => console.log(error));
 }

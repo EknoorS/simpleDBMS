@@ -31,11 +31,11 @@ import type {
   deleteDocumentRequest,
   renameCollectionRequest,
   renameCollectionResponse,
-  searchRequest,
   createCollectionRequest,
   startTransactionResponse,
   startTransactionRequest,
-} from '../server.mjs';
+  searchRequest,
+} from '../servermodules/server-request-responses.mjs';
 
 /**
  * Casts response of fetch to a given endpoint to a given type and returns

@@ -16,7 +16,8 @@
     "prettier-check": "prettier --check src/",
     "prettier-fix": "prettier --write src/",
     "trivialdbms.test": "tsx src/trivialdbms.test.mts",
-    "server": "npm run build && cd src/ && npx tsx server.mts"
+    "server": "npm run build && cd src/ && npx tsx server.mts",
+    "push": "npm run build && npm run lint && npm run test && npm run prettier-fix"
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",
@@ -36,8 +37,9 @@
   "dependencies": {
     "bcryptjs": "3.0.1",
     "cookie-parser": "1.4.7",
-    "jsonwebtoken": "9.0.2",
     "express": "4.21.2",
+    "express-handlebars": "8.0.1",
+    "jsonwebtoken": "9.0.2",
     "node-fetch": "3.3.2",
     "ollama": "0.5.13"
   }

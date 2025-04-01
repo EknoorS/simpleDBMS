@@ -7,7 +7,7 @@ body {
   height: 100vh;
 }
 
-/* Navbar styles */
+/* Navbar styles 
 .navbar {
   display: grid;
   grid-template-columns: 99fr 1fr;
@@ -18,13 +18,44 @@ body {
   text-align: center;
   font-size: 1.5rem;
 }
+*/
+
+/*NAVBAR DESIGNS */
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #333;
+  padding: 10px 20px;
+  color: white;
+}
+.navbar .title {
+  flex-grow: 1;
+  text-align: center;
+  font-size: 20px;
+}
+.navbar .user-info {
+  display: flex;
+  align-items: center;
+}
+.navbar .user-info a {
+  color: white;
+  text-decoration: none;
+  margin-left: 10px;
+  font-size: 16px;
+}
+.navbar .user-info a:hover {
+  text-decoration: underline;
+}
 
 /* Main layout */
 .main-container {
   display: flex;
   flex: 1;
 }
-
+main {
+  align-self: auto;
+}
 /* Sidebar styles */
 .sidebar {
   width: 25%;
@@ -151,7 +182,7 @@ h3 {
 }
 
 .collection-button:hover {
-  background-color: #f0f0f0;
+  background-color: #ccc;
 }
 
 .collection-button.selected {
@@ -386,6 +417,71 @@ input {
   padding: 5px;
   border-radius: 5px;
 }
+
+/* LOGIN START*/
+
+.login-logout-form {
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+  width: 300px;
+  text-align: center;
+}
+
+.error-background {
+  background: rgb(243, 82, 82);
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: -3px 14px 10px rgba(0, 0, 0, 0.1);
+  width: 300px;
+  text-align: center;
+  justify-self: center;
+  margin-top: 100px;
+  width: 90%;
+}
+
+.form-group {
+  margin-bottom: 15px;
+}
+
+.form-control {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  font-size: 16px;
+}
+
+.btn {
+  background-color: transparent;
+  color: white;
+  border: solid white;
+  padding: 10px 15px;
+  cursor: pointer;
+  border-radius: 5px;
+  font-size: 16px;
+  width: 100%;
+}
+
+.btn-black {
+  color: black;
+  border: solid black;
+}
+
+.btn:hover {
+  background-color: #ececec;
+}
+
+a {
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* LOGIN END*/
 .search-container {
   justify-self: right;
   display: flex;
@@ -410,15 +506,17 @@ input {
 
 /* Search Button */
 .search-container button {
-  align-items: center;
-  width: 10px;
+  background-color: #007bff;
+  color: white;
   border: none;
-  padding: 10px 15px;
-  border-radius: 50%;
+  padding: 5px;
+  border-radius: 4px;
+  width: auto;
+  height: auto;
+  display: block;
   cursor: pointer;
-  transition: background 0.3s ease;
-  justify-content: center;
-  display: flex;
+  transition: background-color 0.3s ease;
+  margin: 15;
 }
 
 .search-container button:hover {
@@ -428,4 +526,108 @@ input {
 /* Search Icon */
 .search-container button i {
   color: #fff;
+}
+
+.login-logout-error {
+  margin: 10px;
+  text-align: center;
+  justify-self: center;
+
+  color: tomato;
+}
+
+.user-list {
+  width: 350px;
+  background: white;
+  padding: 20px;
+  border-radius: 10px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+.user {
+  background: #ffffff;
+  padding: 15px;
+  margin: 10px 0;
+  border-radius: 8px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.user h3 {
+  margin: 0;
+  color: #333;
+  font-size: 18px;
+}
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.flag {
+  background-color: #007bff;
+  color: white;
+  padding: 5px 10px;
+  border-radius: 15px;
+  font-size: 12px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.flag .remove-flag {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0;
+}
+.flag .remove-flag:hover {
+  color: #ffdddd;
+}
+.add-flag {
+  background-color: #28a745;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+  align-self: flex-end;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+.add-flag:hover {
+  background-color: #218838;
+}
+.flag-popup {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: 40px;
+  background: white;
+  border: 1px solid #ccc;
+  padding: 10px;
+  border-radius: 5px;
+  box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.2);
+  z-index: 10;
+}
+.flag-popup button {
+  display: block;
+  padding: 5px 10px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  text-align: left;
+  font-size: 14px;
+  width: 100%;
+}
+.flag-popup button:hover {
+  background-color: #f0f0f0;
 }
