@@ -167,10 +167,19 @@ export async function startServer(
   app.use(cookieParser());
   app.use(authenticateUser);
   app.use(isAdmin);
+  app.use((req, res, next) => {
+    res.locals['currentPath'] = req.path; // Make currentPath available in all templates
+    next();
+  });
   // Set Handlebars as the view engine
   app.engine(
     'hbs',
     engine({
+      helpers: {
+        eq: (a: unknown, b: unknown) => a === b, // Define the eq helper
+        not: (value: unknown) => !value, // Ensure `not` helper is also defined
+        and: (a: unknown, b: unknown) => a && b,
+      },
       extname: '.hbs',
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
       defaultLayout: 'main', // This is the base template

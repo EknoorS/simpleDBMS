@@ -324,6 +324,8 @@ export function selectCollection(colName: string) {
       button.setAttribute('selected', 'false');
     }
   });
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.disabled = false;
 }
 
 /**
@@ -741,7 +743,6 @@ export async function handleTransactionButtonInitialisation() {
   } else {
     const activeCollection = getActiveCollectionName();
     console.log('enabled buttons');
-    loadCollectionButton.disabled = false;
     commitButton.disabled = false;
     addCollectionButton.disabled = false;
     showTransactionButton.style.visibility = 'hidden';

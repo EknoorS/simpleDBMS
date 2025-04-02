@@ -3,6 +3,7 @@
     <meta charset='UTF-8' />
     <meta name='viewport' content='width=device-width, initial-scale=1.0' />
     <title>Documents Viewer</title>
+    <button id='debug' class=''></button>
     <link rel='icon' type='image/svg' href='images/database.svg' />
     <link
       href='https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css'
@@ -17,9 +18,14 @@
   <body>
 
     <div class='navbar' id='navbar'>
+
       <div>
-        <a href='/'>home</a>
-        {{#if user}} <a href='/me' style='margin-left: 10px;'>profile</a> {{/if}}
+        {{#if (and currentPath (not (eq currentPath '/')))}} <a href='/'>home</a>{{/if}}
+        {{#if user}}
+          {{#if (not (eq currentPath '/me'))}}
+            <a href='/me' style='margin-left: 10px;'>profile</a>
+          {{/if}}
+        {{/if}}
       </div>
 
       <div id='title' class='title'>{{title}}</div>
@@ -34,13 +40,6 @@
           </form>
 
         </div>
-      {{else}}
-        <div class='user-info'>
-          <a href='/login' class='user-info'>
-            <button class='btn'>Log in</button>
-          </a>
-        </div>
-
       {{/if}}
 
     </div>
