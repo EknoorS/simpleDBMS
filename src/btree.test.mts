@@ -438,7 +438,7 @@ describe('TwoThreeBTree', () => {
   });
 });
 
-describe('OptiammlyFilledBPlusTree', () => {
+describe('OptimallyFilledBPlusTree', () => {
   test('works for bulk insert', async () => {
     const realFile = new MockFile();
     await realFile.open();
