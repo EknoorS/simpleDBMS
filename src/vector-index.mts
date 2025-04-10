@@ -11,7 +11,7 @@ import { Heap } from 'heap-js';
 export type Node = VirtualAddress;
 
 // dataPointer is either pointer to lower layer, or pointer to document data
-export type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualAddress };
+export type NodeData = { embeddingPointer: VirtualAddress; dataBytes: ByteString };
 
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
@@ -19,31 +19,37 @@ export type NodeData = { embeddingPointer: VirtualAddress; dataPointer: VirtualA
 export class Layer {
   public static lengthInBytes = LinkedBucketList.lengthInBytes;
 
-  private static nodeDataSize = 16;
   private static edgeSize = 8;
   private static embeddingPointerOffset = 0;
-  private static dataPointerOffset = 8;
+  private static dataOffset = 8;
   private file: BlockFile;
   private bucketList: LinkedBucketList;
   private maxEdges: number;
   private nodeSize: number;
+  private dataSize: number;
+  private totalDataSize: number;
 
-  public static create(file: BlockFile, address: VirtualAddress | undefined, maxEdges: number): Layer {
-    const elementSizeinBytes = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
+  public static create(
+    file: BlockFile,
+    address: VirtualAddress | undefined,
+    maxEdges: number,
+    dataSize: number,
+  ): Layer {
+    const elementSizeinBytes = 8 + dataSize + Layer.edgeSize * maxEdges;
     const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes, 32); // TODO how many?
-    return new Layer(file, bucketList, maxEdges);
+    return new Layer(file, bucketList, maxEdges, dataSize);
   }
 
   public static async load(
     file: BlockFile,
     address: VirtualAddress | undefined,
+    dataSize: number,
     buf?: ByteString,
     startInBuffer = 0,
   ): Promise<Layer> {
     const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
-    // A bit ugly but don't want to write extra metadata for Layer
-    const maxEdges = Math.round((bucketList.getElementSize() - Layer.nodeDataSize) / Layer.edgeSize);
-    return new Layer(file, bucketList, maxEdges);
+    const maxEdges = Math.round((bucketList.getElementSize() - (8 + dataSize)) / Layer.edgeSize);
+    return new Layer(file, bucketList, maxEdges, dataSize);
   }
 
   public save(): Promise<void> {
@@ -132,9 +138,9 @@ export class Layer {
     }
     const nodeAsBytes = Buffer.alloc(this.nodeSize);
     nodeAsBytes.writeDoubleLE(nodeData.embeddingPointer, Layer.embeddingPointerOffset);
-    nodeAsBytes.writeDoubleLE(nodeData.dataPointer, Layer.dataPointerOffset);
+    nodeData.dataBytes.copy(nodeAsBytes, Layer.dataOffset);
     for (let i = 0; i < neighbors.length; i++) {
-      nodeAsBytes.writeDoubleLE(neighbors[i], Layer.nodeDataSize + i * Layer.edgeSize);
+      nodeAsBytes.writeDoubleLE(neighbors[i], this.totalDataSize + i * Layer.edgeSize);
     }
     const [node, _] = await this.bucketList.insert(nodeAsBytes);
 
@@ -145,16 +151,18 @@ export class Layer {
         newEdges.writeDoubleLE(neighborsToKeep[i], i * 8);
       }
       newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
-      await this.file.write(neighbor + Layer.nodeDataSize, newEdges); // overwrite old edges with closest neighbors and this one
+      await this.file.write(neighbor + this.totalDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
     return node;
   }
 
-  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number) {
+  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number, dataSize: number) {
     this.file = file;
     this.bucketList = bucketList;
     this.maxEdges = maxEdges;
-    this.nodeSize = Layer.nodeDataSize + Layer.edgeSize * maxEdges;
+    this.dataSize = dataSize;
+    this.totalDataSize = dataSize + 8;
+    this.nodeSize = this.totalDataSize + Layer.edgeSize * maxEdges;
   }
 
   public async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
@@ -165,11 +173,13 @@ export class Layer {
   public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
     const nodeBytes = await this.file.read(node, this.nodeSize);
     const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
-    const dataPointer = nodeBytes.readDoubleLE(Layer.dataPointerOffset);
-    const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+    const nodeData = {
+      embeddingPointer: embeddingPointer,
+      dataBytes: nodeBytes.subarray(Layer.dataOffset, Layer.dataOffset + this.dataSize),
+    } as NodeData;
     const neighbors = new Array<Node>();
     for (let i = 0; i < this.maxEdges; i++) {
-      const neighbor = nodeBytes.readDoubleLE(Layer.nodeDataSize + i * Layer.edgeSize);
+      const neighbor = nodeBytes.readDoubleLE(this.totalDataSize + i * Layer.edgeSize);
       if (neighbor !== 0) {
         neighbors.push(neighbor);
       }
@@ -250,6 +260,8 @@ export class Layer {
   }
 }
 
+export type DocumentLength = { documentPointer: VirtualAddress; documentLength: number };
+
 /**
  * No deletion supported yet, to implement this we need to have a pointer from the document to the highest layer where the embedding is present.
  * We would also need to ensure Layer graphs are bidirectional (currently not the case).
@@ -296,10 +308,17 @@ export class HNSWIndex {
    * @param embedding Pointer to the embedding to insert
    * @param document Pointer to the document data
    */
-  async insert(embeddingPointer: VirtualAddress, documentPointer: VirtualAddress): Promise<void> {
+  async insert(
+    embeddingPointer: VirtualAddress,
+    documentPointer: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    const data = Buffer.allocUnsafe(16);
+    data.writeDoubleLE(documentPointer);
+    data.writeDoubleLE(documentLength);
+    const nodeData = { embeddingPointer: embeddingPointer, dataBytes: data } as NodeData;
     if (this.maxLayer === -1) {
       // no entryPoint yet, make this node the entrypoint and set layer to 0
-      const nodeData = { embeddingPointer: embeddingPointer, dataPointer: documentPointer } as NodeData;
       this.entryPoint = await this.layers[0].addNode(nodeData, new Array<Node>());
       this.maxLayer = 0;
       return;
@@ -311,7 +330,7 @@ export class HNSWIndex {
       const nearestNeighbor = await this.layers[lc].searchLayer(embedding, entryPoints, 1);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbor) {
-        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer);
+        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataBytes.readDoubleLE(0));
       }
     }
 
@@ -321,7 +340,7 @@ export class HNSWIndex {
       const nearestNeighbors = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbors) {
-        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataPointer);
+        entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataBytes.readDoubleLE(0));
       }
       let neighbors;
       if (lc === 0) {
@@ -332,15 +351,19 @@ export class HNSWIndex {
       neighborsPerLayer[lc] = neighbors;
     }
     // Insertion is bottom up
-    let dataPointer = documentPointer;
+    let nodePointer = await this.layers[0].addNode(nodeData, neighborsPerLayer[0]);
+    let dataBytes = Buffer.allocUnsafe(8);
+    dataBytes.writeDoubleLE(nodePointer);
     for (let lc = 0; lc <= Math.min(level, this.maxLayer); lc++) {
-      const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
-      dataPointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
+      const nodeData = { embeddingPointer: embeddingPointer, dataBytes: dataBytes } as NodeData;
+      nodePointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
+      dataBytes = Buffer.allocUnsafe(8);
+      dataBytes.writeDoubleLE(nodePointer);
     }
     if (level > this.maxLayer && this.maxLayer < HNSWIndex.maxAmountLayers) {
       // Set as new entry point
       this.maxLayer++;
-      const nodeData = { embeddingPointer: embeddingPointer, dataPointer: dataPointer } as NodeData;
+      const nodeData = { embeddingPointer: embeddingPointer, dataBytes: dataBytes } as NodeData;
       this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Array<Node>());
     }
   }
@@ -357,7 +380,7 @@ export class HNSWIndex {
     queryVector: Embedding,
     k: number,
     ef: number,
-  ): Promise<[documents: VirtualAddress[], distance: number[]]> {
+  ): Promise<[documents: DocumentLength[], distance: number[]]> {
     if (ef < k) {
       throw new Error('The intermediate count must be at least as high as k.');
     }
@@ -368,20 +391,27 @@ export class HNSWIndex {
       const nearestNeighbor = await this.layers[L].searchLayer(queryVector, entryPoints, 1);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbor) {
-        entryPoints.push((await this.layers[L].getNodeInfo(neighbor))[0].dataPointer);
+        entryPoints.push((await this.layers[L].getNodeInfo(neighbor))[0].dataBytes.readDoubleLE(0));
       }
     }
     currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
     const topK = await this.layers[0].selectKClosest(queryVector, currentNearest, k);
-    const documents: VirtualAddress[] = await Promise.all(
+    const documentBytes: ByteString[] = await Promise.all(
       topK.map(async ({ node }) => {
         const info = await this.layers[0].getNodeInfo(node);
-        return info[0].dataPointer;
+        return info[0].dataBytes;
       }),
     );
 
     const distances: number[] = topK.map(({ sim }) => 1 - sim);
-    return [documents, distances];
+    const result = new Array<DocumentLength>(documentBytes.length);
+    for (let i = 0; i < documentBytes.length; i++) {
+      result[i] = {
+        documentPointer: documentBytes[i].readDoubleLE(0),
+        documentLength: documentBytes[i].readDoubleLE(8),
+      };
+    }
+    return [result, distances];
   }
 
   ////
@@ -419,9 +449,9 @@ export class HNSWIndex {
    */
   public static create(file: BlockFile, address: VirtualAddress): HNSWIndex {
     const layers = new Array<Layer>(this.maxAmountLayers);
-    layers[0] = Layer.create(file, address + this.layersOffset, this.M0);
+    layers[0] = Layer.create(file, address + this.layersOffset, this.M0, 16);
     for (let i = 1; i < this.maxAmountLayers; i++) {
-      layers[i] = Layer.create(file, address + this.layersOffset + i * Layer.lengthInBytes, this.M);
+      layers[i] = Layer.create(file, address + this.layersOffset + i * Layer.lengthInBytes, this.M, 8);
     }
     const index = new HNSWIndex(file, address, -1, layers, 0);
     return index;
@@ -440,8 +470,9 @@ export class HNSWIndex {
 
     const layers = new Array<Layer>(this.maxAmountLayers);
 
-    for (let i = 0; i < this.maxAmountLayers; i++) {
-      layers[i] = await Layer.load(file, undefined, zeroBlock, this.layersOffset + i * Layer.lengthInBytes);
+    layers[0] = await Layer.load(file, undefined, 16, zeroBlock, this.layersOffset);
+    for (let i = 1; i < this.maxAmountLayers; i++) {
+      layers[i] = await Layer.load(file, undefined, 8, zeroBlock, this.layersOffset + i * Layer.lengthInBytes);
     }
 
     return new HNSWIndex(file, address, maxLayer, layers, entryPoint);

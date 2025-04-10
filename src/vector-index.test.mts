@@ -21,7 +21,7 @@ async function makeLayer(address?: VirtualAddress): Promise<[Layer, PageTableFil
   const mockFile = new MockFile();
   await mockFile.open();
   const blockFile = await PageTableFile.open(mockFile);
-  return [Layer.create(blockFile, address, 3), blockFile];
+  return [Layer.create(blockFile, address, 3, 8), blockFile];
 }
 
 async function fillLayer(
@@ -41,7 +41,7 @@ async function fillLayer(
     embedding.writeFloatLE(1 / Math.sqrt(2), (i + 1) * 4);
     embeddings.push(embedding);
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-    nodesData.push({ embeddingPointer: embeddingAddress + i * embeddingLength, dataPointer: 0 });
+    nodesData.push({ embeddingPointer: embeddingAddress + i * embeddingLength, dataBytes: Buffer.alloc(8) });
     if (alwaysFirstThree) {
       nodes.push(await layer.addNode(nodesData[i], nodes.slice(0, 3)));
     } else {
@@ -95,7 +95,7 @@ describe('Layer', () => {
     const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4);
     await blockFile.write(embeddingAddress, embeddingToBytes(embedding));
     const nodes = await fillLayer(layer, blockFile, amountEmbeddings);
-    const nodeData = { embeddingPointer: embeddingAddress, dataPointer: 0 } as NodeData;
+    const nodeData = { embeddingPointer: embeddingAddress, dataBytes: Buffer.alloc(8) } as NodeData;
     await expect(async () => await layer.addNode(nodeData, nodes)).rejects.toThrow();
   });
   test('selecting closest neighbors', async () => {
@@ -140,7 +140,7 @@ describe('Layer', () => {
 
     await layer.save();
 
-    const loadedLayer = await Layer.load(blockFile, 0);
+    const loadedLayer = await Layer.load(blockFile, 0, 8);
     expect(new Set(await loadedLayer.getNeighbors(nodes[0]))).toEqual(new Set(firstNeighbors));
 
     await loadedLayer.clear();
@@ -195,7 +195,7 @@ async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amoun
     const embedding = generateNormalizedEmbedding();
     embeddings.push(embedding);
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-    await index.insert(embeddingAddress + i * embeddingLength, 0);
+    await index.insert(embeddingAddress + i * embeddingLength, 0, 0);
   }
 }
 
