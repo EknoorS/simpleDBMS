@@ -205,7 +205,7 @@ describe('HNSWIndex', () => {
     await index.save();
   });
   test('inserting nodes in the index', async () => {
-    const amountEmbeddings = 30;
+    const amountEmbeddings = 100;
     const [index, blockFile] = await createIndex();
     await fillIndexRandom(index, blockFile, amountEmbeddings);
   });

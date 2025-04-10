@@ -250,6 +250,12 @@ export class Layer {
   }
 }
 
+/**
+ * No deletion supported yet, to implement this we need to have a pointer from the document to the highest layer where the embedding is present.
+ * We would also need to ensure Layer graphs are bidirectional (currently not the case).
+ * To delete then we do for every Layer where the node was present: remove node from graph, and remove all connections from neighbors, for each neighbor if it now has less then M_min connections, search in the layer for this neighbors embedding and add bidirectional connections to not full neigbors with the regular selection algorithm, (this could get tricky if many close nodes are full) (this would likely just connect many second neighbors). This should result in low chance of ending up with partitioned graphs and ensure that all nodes keep being connected, if it gets too bad (i.e. a certain percentage of the graph is deleted) we could opt to rebuild.
+ * This is a very significant change and would take a lot of time and introduce a lot of possibly inevitable edge cases where it doesn't work, but statistically for normal operation I think this approach could suffice.
+ */
 export class HNSWIndex {
   // Parameter choices, as suggested in paper https://arxiv.org/pdf/1603.09320
 

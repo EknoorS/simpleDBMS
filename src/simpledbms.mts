@@ -15,6 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import { HNSWIndex } from './vector-index.mjs';
 
 /**
  * Type for values of Field objects
@@ -1382,6 +1383,7 @@ export class Database {
 
   /**
    * Changes embedding of document, if document is too large adds multiple embeddings
+   * (this function doesn't work with search index for big changes)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1417,6 +1419,7 @@ export class Database {
 
   /**
    * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
+   * (this function doesn't work with search index)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1497,6 +1500,41 @@ export class Database {
     lockRelease(this.methodLock);
     matches.sort((a, b) => b[0] - a[0]);
     return matches.slice(0, Math.min(5, matches.length)).map((a) => a[1]);
+  }
+
+  /**
+   * This will go through every document in the collection, and add the embedding to the search index.
+   *
+   * @param collectionName Name of the collection to build an index for
+   * @param transactionID Transaction ID
+   */
+  public async buildSearchIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+    await lockAcquire(this.methodLock);
+    this.checkCollectionAccess(collectionName, transactionID);
+
+    if (!this.isCollectionSearchable(collectionName)) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection "${collectionName}" isn't searchable`);
+    }
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    const indexAddress = await this.file.alloc(HNSWIndex.lengthInBytes);
+    const index = HNSWIndex.create(this.file, indexAddress);
+
+    const documentBTree = await this.getDocumentBTree(collectionName);
+    if (documentBTree === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("Collection with given name doesn't exist");
+    }
+
+    // const documentKeyValue = await documentBTree.get(documentID);
+    // if (documentKeyValue === undefined) {
+    //   lockRelease(this.methodLock);
+    //   return undefined;
+    // }
+    // const document = await this.addressToDocument(documentKeyValue);
+    // lockRelease(this.methodLock);
   }
 
   /* Locking + logging functions */
