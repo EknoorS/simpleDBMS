@@ -228,7 +228,7 @@ describe('StringTripleVAConfig', () => {
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
     expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
-    expect(length).toBe(16 + LinkedBucketList.lengthInBytes); // TripleVirtualAddress is 16 bytes (8 + 8)
+    expect(length).toBe(24 + LinkedBucketList.lengthInBytes); // TripleVirtualAddress is 24 bytes (8 + 8 + 8)
   });
 });
 describe('LogBTreeConfig', () => {

@@ -276,7 +276,7 @@ export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtua
     const va4 = startBuffer.subarray(24, 24 + LinkedBucketList.lengthInBytes);
     return [
       { virtualAddress1: va1, virtualAddress2: va2, virtualAddress3: va3, linkedBucketListBytes: va4 },
-      16 + LinkedBucketList.lengthInBytes,
+      24 + LinkedBucketList.lengthInBytes,
     ];
   }
 }

@@ -67,7 +67,7 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  *
  * start
  * commit
- * CEC = createEmptyColleciton
+ * CEC = createEmptyCollection
  * DC = deleteCollection
  * RC = renameCollection
  * CD = createDocument
@@ -227,8 +227,7 @@ export class Database {
       undefined,
       collectionAddresses.linkedBucketListBytes,
     );
-    // TODO
-    // await this.deleteHNSWIndex(HNSWRoot);
+    await this.deleteHNSWIndex(HNSWRoot);
 
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -1530,27 +1529,34 @@ export class Database {
       throw new Error(`Collection "${collectionName}" isn't searchable`);
     }
     const collectionsBTree = new BTree<string, TripleVirtualAddressLBL>(new StringTripleVALBLConfig(), this.file, 0);
-    const collectionAddresses = await collectionsBTree.get(collectionName);
+    let collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
+    if (collectionAddresses.virtualAddress3 !== 0) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" already has a HNSW index`);
+    }
     const indexAddress = await this.file.alloc(HNSWIndex.lengthInBytes);
     const index = HNSWIndex.create(this.file, indexAddress);
 
-    const documentBTree = await this.getDocumentBTree(collectionName);
-    if (documentBTree === undefined) {
-      lockRelease(this.methodLock);
-      throw new Error("Collection with given name doesn't exist");
+    // we will loop through the whole BTree
+    const documentBTree = (await this.getDocumentBTree(collectionName))!;
+    let document = await documentBTree.next(); // we assume every document is embedded
+    while (document !== undefined) {
+      // suboptimal, we have to read whole document here
+      const [id, address, hint] = document;
+      const documentWithMetadata = await this.addressToDocument(address);
+      await index.insert(documentWithMetadata.embeddingAddress?.[0]!, address.virtualAddress);
+      document = await documentBTree.next(id, hint);
     }
+    await index.save();
 
-    // const documentKeyValue = await documentBTree.get(documentID);
-    // if (documentKeyValue === undefined) {
-    //   lockRelease(this.methodLock);
-    //   return undefined;
-    // }
-    // const document = await this.addressToDocument(documentKeyValue);
-    // lockRelease(this.methodLock);
+    await collectionsBTree.remove(collectionName);
+    collectionAddresses.virtualAddress3 = indexAddress;
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+    lockRelease(this.methodLock);
   }
 
   /* Locking + logging functions */

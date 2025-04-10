@@ -274,11 +274,11 @@ export class HNSWIndex {
   private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
   private static layersOffset = 16;
-  public maxLayer: number;
+  private maxLayer: number;
   private address: number;
   private file: BlockFile;
   private entryPoint: Node;
-  public layers: Layer[];
+  private layers: Layer[];
 
   public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
 
@@ -397,6 +397,18 @@ export class HNSWIndex {
       this.layers[i].toBytes().copy(zeroBlockBuffer, HNSWIndex.layersOffset + i * Layer.lengthInBytes);
     }
     await this.file.write(this.address, zeroBlockBuffer);
+  }
+
+  /**
+   * Clears the index
+   */
+  async clear(): Promise<void> {
+    for (const layer of this.layers) {
+      await layer.clear();
+    }
+    this.maxLayer = -1;
+    this.entryPoint = 0;
+    await this.save();
   }
 
   /**
