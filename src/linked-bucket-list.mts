@@ -220,7 +220,7 @@ export class LinkedBucketList {
   public async clear(): Promise<void> {
     let next = this.firstBucketAddress;
     while (next !== 0) {
-      const buf = await this.fbf.read(next + this.bucketNextOffset, 8);
+      const buf = await this.fbf.read(next + this.bucketContentLength + this.bucketNextOffset, 8);
       await this.fbf.free(next, this.bucketSize);
       next = buf.readDoubleLE();
     }
