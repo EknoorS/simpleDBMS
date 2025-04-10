@@ -6,11 +6,11 @@ import {
   DocumentBTreeConfig,
   FieldBTreeConfig,
   StringVAConfig,
-  StringDoubleVALBLConfig,
+  StringTripleVALBLConfig,
   LogBTreeConfig,
 } from './btreeconfigs.mjs';
 import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
-import { VIRTUAL_ADDRESS_LENGTH, type DoubleVirtualAddressLBL, type VirtualAddressAndLength } from './simpledbms.mjs';
+import { VIRTUAL_ADDRESS_LENGTH, type TripleVirtualAddressLBL, type VirtualAddressAndLength } from './simpledbms.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 
 describe('FieldBTreeConfig', () => {
@@ -194,7 +194,7 @@ describe('DocumentBTreeConfig', () => {
 });
 
 describe('StringTripleVAConfig', () => {
-  const btreeConfig = new StringDoubleVALBLConfig();
+  const btreeConfig = new StringTripleVALBLConfig();
 
   it('should compare keys in reverse lexicographical order', () => {
     expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
@@ -212,11 +212,12 @@ describe('StringTripleVAConfig', () => {
     expect(length).toBe(key.length + 1); // +1 for the null byte
   });
 
-  it('should serialize and deserialize a value (DoubleVirtualAddress) correctly', () => {
-    // Mock DoubleVirtualAddress as an object with two numbers
-    const value: DoubleVirtualAddressLBL = {
+  it('should serialize and deserialize a value (TripleVirtualAddress) correctly', () => {
+    // Mock TripleVirtualAddress as an object with two numbers
+    const value: TripleVirtualAddressLBL = {
       virtualAddress1: 12345678,
       virtualAddress2: 87654321,
+      virtualAddress3: 87654321,
       linkedBucketListBytes: Buffer.alloc(LinkedBucketList.lengthInBytes, 0x12),
     };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
@@ -227,7 +228,7 @@ describe('StringTripleVAConfig', () => {
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
     expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
-    expect(length).toBe(16 + LinkedBucketList.lengthInBytes); // DoubleVirtualAddress is 16 bytes (8 + 8)
+    expect(length).toBe(16 + LinkedBucketList.lengthInBytes); // TripleVirtualAddress is 16 bytes (8 + 8)
   });
 });
 describe('LogBTreeConfig', () => {
