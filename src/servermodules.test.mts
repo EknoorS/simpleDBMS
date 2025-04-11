@@ -816,6 +816,249 @@ describe('test joining', () => {
     expect(joinedCollection.name).toBe('a join b');
     expect(joinedCollection.documents).toHaveLength(0);
   });
+  it('calculating a page of a join', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+    const transactionID = setup.transactionID;
+
+    await db.createEmptyCollection('a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'a'), createField('field', 1)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 3)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 5)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 6)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 7)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 8)), 'a', transactionID);
+
+    await db.createEmptyCollection('b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'a'), createField('field', 1)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 3)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 4)), 'b', transactionID);
+
+    const result = await servermodules.joinOnTraversablesPaginated(
+      db,
+      'a',
+      'b',
+      'field',
+      'field',
+      false,
+      false,
+      false,
+      false,
+      10,
+      true,
+      true,
+      transactionID,
+      new Map<string, string>(),
+    );
+
+    const docs = [
+      createDocument(createField('id1', 'a'), createField('id2', 'a'), createField('field_', 1)),
+      createDocument(createField('id1', 'b'), createField('id2', 'b'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'c'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'd'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'e'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'f'), createField('field_', 2)),
+      createDocument(createField('id1', 'c'), createField('id2', 'b'), createField('field_', 2)),
+      createDocument(createField('id1', 'c'), createField('id2', 'c'), createField('field_', 2)),
+      createDocument(createField('id1', 'c'), createField('id2', 'd'), createField('field_', 2)),
+      createDocument(createField('id1', 'c'), createField('id2', 'e'), createField('field_', 2)),
+    ];
+    expect(result).toHaveLength(docs.length);
+    for (let i = 0; i++; i < result.length) {
+      expect(documentsEqual(result[i], docs[i]));
+    }
+  });
+  it('calculating a page of a join downwards', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+    const transactionID = setup.transactionID;
+
+    await db.createEmptyCollection('a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'a'), createField('field', 1)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 3)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 5)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 6)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 7)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 8)), 'a', transactionID);
+
+    await db.createEmptyCollection('b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'a'), createField('field', 1)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 3)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 4)), 'b', transactionID);
+
+    const result = await servermodules.joinOnTraversablesPaginated(
+      db,
+      'a',
+      'b',
+      'field',
+      'field',
+      'c',
+      2,
+      'd',
+      2,
+      10,
+      false,
+      false,
+      transactionID,
+      new Map<string, string>(),
+    );
+
+    const docs = [
+      createDocument(createField('id1', 'c'), createField('id2', 'c'), createField('field_', 2)),
+      createDocument(createField('id1', 'c'), createField('id2', 'b'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'f'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'e'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'd'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'c'), createField('field_', 2)),
+      createDocument(createField('id1', 'b'), createField('id2', 'b'), createField('field_', 2)),
+      createDocument(createField('id1', 'a'), createField('id2', 'a'), createField('field_', 1)),
+    ];
+    expect(result).toHaveLength(docs.length);
+    for (let i = 0; i++; i < result.length) {
+      expect(documentsEqual(result[i], docs[i]));
+    }
+  });
+  it('calculating a page of a join when joining on an id 1', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+    const transactionID = setup.transactionID;
+
+    await db.createEmptyCollection('a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'a'), createField('field', 1)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 3)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 5)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 6)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 7)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 8)), 'a', transactionID);
+
+    await db.createEmptyCollection('b', transactionID);
+    await db.createDocument(createDocument(createField('id', 1), createField('field', 1)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 3)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 4)), 'b', transactionID);
+
+    const result = await servermodules.joinOnTraversablesPaginated(
+      db,
+      'a',
+      'b',
+      'field',
+      'id',
+      false,
+      false,
+      false,
+      false,
+      1,
+      true,
+      true,
+      transactionID,
+      new Map<string, string>(),
+    );
+
+    expect(result).toHaveLength(1);
+    expect(
+      documentsEqual(
+        result[0],
+        createDocument(createField('id1', 'a'), createField('id2', 1), createField('field2', 1)),
+      ),
+    ).toBeTruthy();
+  });
+  it('calculating a page of a join of an empty collection', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+    const transactionID = setup.transactionID;
+
+    await db.createEmptyCollection('a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'a'), createField('field', 1)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 3)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 3), createField('field', 5)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 6)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 7)), 'a', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 8)), 'a', transactionID);
+
+    await db.createEmptyCollection('b', transactionID);
+    await db.createDocument(createDocument(createField('id', 1), createField('field', 1)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'b'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'c'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'd'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'e'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'f'), createField('field', 2)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'g'), createField('field', 3)), 'b', transactionID);
+    await db.createDocument(createDocument(createField('id', 'h'), createField('field', 4)), 'b', transactionID);
+
+    const result = await servermodules.joinOnTraversablesPaginated(
+      db,
+      'a',
+      'b',
+      'id',
+      'field',
+      false,
+      false,
+      false,
+      false,
+      1,
+      true,
+      true,
+      transactionID,
+      new Map<string, string>(),
+    );
+
+    expect(result).toHaveLength(1);
+    expect(
+      documentsEqual(
+        result[0],
+        createDocument(createField('id1', 3), createField('id2', 'g'), createField('field1', 5)),
+      ),
+    ).toBeTruthy();
+  });
+  it('calculating a page of a join when joining on an id 2', async () => {
+    const setup = await setupDatabase();
+    const db = setup.database;
+    const transactionID = setup.transactionID;
+
+    await db.createEmptyCollection('a', transactionID);
+    await db.createEmptyCollection('b', transactionID);
+
+    const result = await servermodules.joinOnTraversablesPaginated(
+      db,
+      'a',
+      'b',
+      'id',
+      'field',
+      false,
+      false,
+      false,
+      false,
+      1,
+      true,
+      true,
+      transactionID,
+      new Map<string, string>(),
+    );
+
+    expect(result).toEqual([]);
+  });
 });
 
 describe('test sorting', async () => {

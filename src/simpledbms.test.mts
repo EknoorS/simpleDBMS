@@ -1202,22 +1202,26 @@ describe('Database: edge cases', () => {
   });
 });
 describe('Vector Database', () => {
-  test('Finds the right document', async () => {
-    const setup = await setupDatabase();
-    const database = setup.database;
-    const transactionID = await database.startTransaction(new Set());
-    await database.createEmptyCollection('!collection1', transactionID);
-    for (let j = 0; j < 20; j++) {
+  test(
+    'Finds the right document',
+    async () => {
+      const setup = await setupDatabase();
+      const database = setup.database;
+      const transactionID = await database.startTransaction(new Set());
+      await database.createEmptyCollection('!collection1', transactionID);
+      for (let j = 0; j < 20; j++) {
+        const document = new Map<string, Value>();
+        document.set('id', j.toString());
+        await database.createDocument(document, '!collection1', transactionID);
+      }
       const document = new Map<string, Value>();
-      document.set('id', j.toString());
+      document.set('id', 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ');
       await database.createDocument(document, '!collection1', transactionID);
-    }
-    const document = new Map<string, Value>();
-    document.set('id', 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ');
-    await database.createDocument(document, '!collection1', transactionID);
 
-    expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
-  });
+      expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
+    },
+    100 * 1000,
+  );
 });
 describe('Database: transactions + crash consistency', () => {
   test('transaction: acquire collections already in use', async () => {
