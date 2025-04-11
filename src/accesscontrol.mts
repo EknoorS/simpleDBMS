@@ -60,3 +60,18 @@ export function decompressFlags<T extends Record<string, boolean>>(buf: Buffer, 
 
   return res;
 }
+
+export function bitStringToBuffer(bitStr: string): Buffer {
+  const padded = bitStr.padEnd(Math.ceil(bitStr.length / 8) * 8, '0');
+  const byteCount = padded.length / 8;
+
+  const bytes = new Uint8Array(byteCount);
+
+  for (let i = 0; i < byteCount; i++) {
+    const byteStr = padded.slice(i * 8, (i + 1) * 8);
+    bytes[i] = parseInt(byteStr, 2);
+  }
+
+  return Buffer.from(bytes);
+}
+

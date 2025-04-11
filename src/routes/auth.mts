@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { Database, TRANSACTION_ID_USERMANAGEMENT, type Field } from '../simpledbms.mjs';
 import {
+  AUTHFIELDNAME,
   createUser,
   decompressUserFlags,
   USERCOLLECTIONNAME,
@@ -89,7 +90,7 @@ export function createAuthRoutes(db: Database) {
 
 async function signuserin_and_redirect(db: Database, username: string, res: Response) {
   const userAuth: string = (
-    (await db.getField(USERCOLLECTIONNAME, username, 'auths', TRANSACTION_ID_USERMANAGEMENT)) as Field
+    (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, TRANSACTION_ID_USERMANAGEMENT)) as Field
   ).value as string;
   const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
   const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
