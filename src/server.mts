@@ -715,12 +715,12 @@ export async function startServer(
       globalCursor = await db.createCursor(
         collectionName,
         fieldName,
+        parsedID,
         btreeKey,
         undefined,
         sortOrder,
         undefined,
         true,
-        parsedID,
       );
       const document = await globalCursor.retrieveDocument(parsedID);
       if (document) {
@@ -1202,7 +1202,6 @@ export async function startServer(
         inclusive,
         sortOrder,
         parsedID,
-        new Map<string, string>(),
       );
       if (documents.length < 1) {
         const response: pageResponse = {
