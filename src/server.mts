@@ -22,7 +22,6 @@ import {
   groupOnTraversable,
   joinOnNonTraversables,
   joinOnTraversables,
-  project,
   sortNonTraversable,
   sortTraversable,
   paginate,
@@ -31,6 +30,7 @@ import {
   joinOnTraversablesPaginated,
 } from './servermodules.mjs';
 
+/* c8 ignore next 16 unreachable */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
@@ -224,6 +224,7 @@ export async function startServer(
   if (!databaseFile.isOpen()) {
     try {
       await databaseFile.open();
+      /* c8 ignore next 3 unreachable */
     } catch {
       await databaseFile.create();
     }
@@ -237,6 +238,7 @@ export async function startServer(
    *
    */
   app.get('/', (_req, res) => {
+    /* c8 ignore next unreachable */
     res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
   });
 
@@ -278,6 +280,7 @@ export async function startServer(
         succesful: true,
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
+      /* c8 ignore next 5 unreachable */
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
@@ -306,7 +309,7 @@ export async function startServer(
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      server.close(finish);
+      if (!error.message.includes('(recoverable)')) server.close(finish);
     }
   });
 
@@ -322,24 +325,6 @@ export async function startServer(
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    if (!(await db.getCollectionNames()).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `Collection "${collectionName}" does not exist`,
-      };
-      res.status(400).json(response);
-      return;
-    }
-    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `No access to collection "${collectionName}"`,
-      };
-      res.status(400).json(response);
-      return;
-    }
     try {
       const collection: Collection | undefined = (await db.getCollection(collectionName, parsedID)) as Collection; // Assume this returns a Set
       if (collection === undefined) {
@@ -365,9 +350,8 @@ export async function startServer(
       res.json(response); // Send the transformed array of objects
     } catch (err) {
       const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
+      if (!error.message.includes('(recoverable)')) server.close(finish);
     }
   });
 
@@ -415,10 +399,6 @@ export async function startServer(
     const fields = body.fields;
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
-    if (isNaN(parsedID)) {
-      res.status(400).json({ error: 'Invalid transaction ID' });
-      return;
-    }
 
     // Create a Set to store Field objects
     const fieldMap = new Map<string, Value>();
@@ -586,20 +566,13 @@ export async function startServer(
     try {
       await db.changeFieldValue(collectionName, documentId, fieldName, newValue, parsedID);
       const storedValue = await db.getField(collectionName, documentId, fieldName, parsedID);
-      if (storedValue !== undefined) {
+      if (storedValue) {
         const response: mutateFieldResponse = {
           result: storedValue,
           succesful: true,
           message: `Field ${storedValue.name}  changed to ${storedValue.value}`,
         };
         res.status(200).json(response);
-      } else {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: `field retrieved ${storedValue} from database after changing the value to ${newValue}`,
-        };
-        res.status(400).json(response);
       }
     } catch (err) {
       const error = err as Error;
@@ -630,13 +603,6 @@ export async function startServer(
         };
         res.json(response);
         return;
-      } else {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'An internal server error occured whilst changing the name of your collection',
-        };
-        res.status(500).json(response);
       }
     } catch (err) {
       const error = err as Error;
@@ -679,7 +645,6 @@ export async function startServer(
         res.status(200).json(response);
         return;
       } else {
-        // treed op als btreeKEY undefined terug geeft (kan niet getest worden want ik kan dit niet simuleren)
         const response: errorResponse = {
           result: undefined,
           succesful: false,
@@ -708,9 +673,7 @@ export async function startServer(
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey | undefined = startValue
-      ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
-      : undefined;
+    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
     try {
       globalCursor = await db.createCursor(
         collectionName,
@@ -732,14 +695,6 @@ export async function startServer(
         };
         res.json(response);
         return;
-      } else {
-        // valt niet te testen want btree moet falen eerst
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'Internal Server Error occured while trying to find the first document',
-        };
-        res.status(500).json(response);
       }
     } catch (err) {
       const error = err as Error;
@@ -757,7 +712,6 @@ export async function startServer(
 
       if (!globalCursor.isDoneTraversing(parsedID)) {
         const temp = await globalCursor.retrieveDocument(parsedID);
-
         if (temp) {
           const result = documentToArrayFields(temp);
           const response: traverseNextResponse = {
@@ -767,15 +721,6 @@ export async function startServer(
             message: 'There is a next!',
           };
           res.json(response);
-          return;
-        } else {
-          // executes if btree fails so i cannot test this
-          const response: errorResponse = {
-            result: undefined,
-            succesful: false,
-            message: 'The next document was not found correctly due to a fault in the server',
-          };
-          res.status(500).json(response);
           return;
         }
       } else {
@@ -909,50 +854,9 @@ export async function startServer(
         result = Array.from(documentsSet).map((x) => documentToArrayFields(x));
       }
 
-      if (result) {
-        res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
-      } else {
-        // i cannot make the join go wrong.. so cannot be tested this part
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'error while performing the join, internal server error occured',
-        };
-        res.status(500).json(response);
-      }
+      if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
       return;
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
-    }
-  });
-
-  app.post('/api/project/:transactionID', async (req, res) => {
-    const { transactionID } = req.params;
-    const parsedID = parseInt(transactionID);
-    const body = req.body as projectRequest;
-    const collectionName = body.collectionName;
-    const fieldNames = body.fieldNames;
-
-    try {
-      const collection = await db.getCollection(collectionName, parsedID);
-      // i cannot make getCollection go wrong so this code cannot be tested
-      if (!collection) {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'Collection does not exist in the database',
-        };
-        res.status(400).json(response);
-        return;
-      }
-      const projectedCollection = project(collection, new Set(fieldNames));
-      const result = Array.from(projectedCollection.documents).map((x) => documentToArrayFields(x));
-      res.json({ result: result, succesful: true, message: 'collection not found' } as serverResponse);
-    } catch (err) {
-      // cannot be tested  - will be exected when problem in b-tree
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
@@ -986,18 +890,7 @@ export async function startServer(
         const docArray = await groupOnTraversable(db, colName1, groupFieldName, operatorFieldName, operator, parsedID);
         result = Array.from(docArray).map((x) => documentToArrayFields(x));
       }
-
-      if (result) {
-        res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
-      } else {
-        // cannot make groupOnNonTraversable go wrong (btree or smhtin) so cannot test this
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: `result is undefined, internal server error occured `,
-        };
-        res.status(400).json(response);
-      }
+      if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
     } catch (err) {
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };

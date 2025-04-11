@@ -28,7 +28,6 @@ import {
   type newCollectionResponse,
   type pageRequest,
   type pageResponse,
-  type projectRequest,
   type renameCollectionRequest,
   type renameCollectionResponse,
   type searchRequest,
@@ -120,6 +119,13 @@ describe.sequential('API Endpoints', () => {
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
 
+  it('get all the collections the transaction has access to', async () => {
+    const response = await fetch(`${baseUrl}/api/collection-access/${transactionID}`);
+    expect(response.status).toBe(200);
+    const result: collectionsNamesResponse = (await response.json()) as collectionsNamesResponse;
+    expect(result.result).toEqual(['Cities']);
+  });
+
   it('should insert citydoc1 into a collection', async () => {
     const collectionName = 'Cities';
 
@@ -151,13 +157,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     const collectionNames = (await response.json()) as collectionsNamesResponse;
     expect(collectionNames.result).toEqual(['Cities']);
-  });
-
-  it('give status 400 if collection does noet exits', async () => {
-    const response = await fetch(`${baseUrl}/api/collection/${transactionID}/foo`);
-    expect(response.status).toBe(400);
-    const message = (await response.json()) as newCollectionResponse;
-    expect(message.message).toBe('Collection "foo" does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
@@ -285,7 +284,7 @@ describe.sequential('API Endpoints', () => {
       collectionName: 'Cities',
     };
     // Act
-    const response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
+    let response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
@@ -299,6 +298,16 @@ describe.sequential('API Endpoints', () => {
     document.result.forEach((item) => {
       expect(cityDoc1).toContainEqual(item);
     });
+
+    response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        documentId: 'Doesnt exist',
+        collectionName: 'Cities',
+      }),
+    });
+    expect(response.status).toBe(400);
   });
 
   it('add a field', async () => {
@@ -608,20 +617,6 @@ describe.sequential('API Endpoints', () => {
     }
   });
 
-  it('project non-existing collection', async () => {
-    const requestBody: projectRequest = {
-      collectionName: 'baz',
-      fieldNames: ['bar', 'foo'],
-    };
-
-    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
   it('renaming a collection', async () => {
     const requestBody: renameCollectionRequest = {
       oldName: 'alphabetCollection',
@@ -638,28 +633,6 @@ describe.sequential('API Endpoints', () => {
     expect(serverResponse.result).toBe('newNameCollection');
     expect(serverResponse.message).toContain('newNameCollection');
     expect(serverResponse.message).toContain('alphabetCollection');
-  });
-
-  it('project collection', async () => {
-    const requestBody: projectRequest = {
-      collectionName: 'newNameCollection',
-      fieldNames: ['id', 'char'],
-    };
-
-    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-
-    expect(response.status).toBe(200);
-    const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesful);
-    for (const result of serverResponse.result!) {
-      for (const field of result) {
-        expect(field.name === 'id' || field.name === 'char');
-      }
-    }
   });
 
   // Join
@@ -1388,21 +1361,23 @@ describe.sequential('API Recovarble errors', () => {
     expect(serverResponse.message).toContain('was provided more than once in the');
   });
 
-  it('project undefined collection gives error', async () => {
-    const collectionName = '';
-    const requestBody: projectRequest = {
-      collectionName: collectionName,
-      fieldNames: ['bar', 'foo'],
-    };
+  it('bad commit request', async () => {
+    const response = await fetch(`${baseUrl}/api/commit/69`, {});
+    expect(response.status).toBe(500);
+  });
 
-    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
+  it('bad get doc request', async () => {
+    let response = await fetch(`${baseUrl}/api/collection/${transactionID}/doesnt_exist`);
+    expect(response.status).toBe(500);
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/get-doc`);
+    expect(response.status).toBe(201);
+    response = await fetch(`${baseUrl}/api/collection/69/get-doc`);
     expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toEqual(`Collection does not exist in the database`);
+  });
+
+  it('bad get collection access request', async () => {
+    const response = await fetch(`${baseUrl}/api/collection-access/69420`);
+    expect(response.status).toBe(400);
   });
 
   it('should give error for inserting into a non existing collection', async () => {
@@ -1565,7 +1540,7 @@ describe.sequential('API Endpoints Errors', () => {
       startValue: 5,
       collectionName: 'foo',
       fieldName: 'id',
-      sortOrder: true, // dit zal stijgend zijn
+      sortOrder: false, // dit zal dalend zijn
     };
 
     const response = await fetch(`${baseUrl}/api/traverse/start/${transactionID}`, {
@@ -1599,7 +1574,7 @@ describe.sequential('API Endpoints Errors', () => {
       collectionName1: 'foo',
       collectionName2: 'bar',
       fieldNames: ['department', 'dept'],
-      otherFieldNameMap: undefined,
+      otherFieldNameMap: new Map<string, string>([['department', 'dept']]),
     };
 
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
@@ -1729,6 +1704,55 @@ describe.sequential('API Endpoints Errors', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad sort request', async () => {
+    const requestBody: sortRequest = {
+      collectionName: 'doesnt exist',
+      fieldName: 'qdsfghq',
+      ascending: false,
+    };
+    const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad search request', async () => {
+    const requestBody: searchRequest = {
+      collectionName: '!doesnt exist',
+      query: 'qdfqdsf',
+    };
+    const response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad delete doc request', async () => {
+    const requestBody: deleteDocumentRequest = {
+      collectionName: '!doesnt exist',
+      documentId: 'qdfqdsf',
+    };
+    const response = await fetch(`${baseUrl}/api/delete-documents/${transactionID}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad start transaction request', async () => {
+    const response = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionNames: ['doesnt exist'] } as startTransactionRequest),
     });
     expect(response.status).toBe(400);
   });
