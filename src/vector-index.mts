@@ -258,6 +258,12 @@ export class Layer {
     }
     return dotProduct;
   }
+
+  /* c8 ignore start debug */
+  public async printLayer() {
+    await this.bucketList.printDiagram();
+  }
+  /* c8 ignore end */
 }
 
 export type DocumentLength = { documentPointer: VirtualAddress; documentLength: number };
@@ -314,8 +320,8 @@ export class HNSWIndex {
     documentLength: number,
   ): Promise<void> {
     const data = Buffer.allocUnsafe(16);
-    data.writeDoubleLE(documentPointer);
-    data.writeDoubleLE(documentLength);
+    data.writeDoubleLE(documentPointer, 0);
+    data.writeDoubleLE(documentLength, 8);
     const nodeData = { embeddingPointer: embeddingPointer, dataBytes: data } as NodeData;
     if (this.maxLayer === -1) {
       // no entryPoint yet, make this node the entrypoint and set layer to 0
@@ -354,7 +360,7 @@ export class HNSWIndex {
     let nodePointer = await this.layers[0].addNode(nodeData, neighborsPerLayer[0]);
     let dataBytes = Buffer.allocUnsafe(8);
     dataBytes.writeDoubleLE(nodePointer);
-    for (let lc = 0; lc <= Math.min(level, this.maxLayer); lc++) {
+    for (let lc = 1; lc <= Math.min(level, this.maxLayer); lc++) {
       const nodeData = { embeddingPointer: embeddingPointer, dataBytes: dataBytes } as NodeData;
       nodePointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
       dataBytes = Buffer.allocUnsafe(8);
@@ -477,4 +483,13 @@ export class HNSWIndex {
 
     return new HNSWIndex(file, address, maxLayer, layers, entryPoint);
   }
+
+  /* c8 ignore start debug */
+  public async printLayers() {
+    for (let i = 0; i < this.layers.length; i++) {
+      process.stdout.write(`Layer ${i}:\n`);
+      await this.layers[i].printLayer();
+    }
+  }
+  /* c8 ignore end */
 }

@@ -226,9 +226,11 @@ export class Database {
       undefined,
       collectionAddresses.linkedBucketListBytes,
     );
-    const index = await HNSWIndex.load(this.file, HNSWRoot);
-    await index.clear();
-    await this.file.free(HNSWRoot);
+    if (HNSWRoot !== 0) {
+      const index = await HNSWIndex.load(this.file, HNSWRoot);
+      await index.clear();
+      await this.file.free(HNSWRoot);
+    }
 
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -358,12 +360,13 @@ export class Database {
     }
     // Store document and update document b-tree
     const documentWithMetadata: DocumentWithMetadata = { document: document };
+    await this.addEmbedding(idValue, collectionName, documentWithMetadata); // modifies documentWithMetadata
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
     const documentBlockAddress = await this.file.alloc(maxLength);
     await this.file.write(documentBlockAddress, toWrite);
-    await this.addEmbedding(idValue, collectionName, documentWithMetadata, documentBlockAddress, toWrite.length);
+    await this.addToIndex(collectionName, documentWithMetadata, documentBlockAddress, toWrite.length);
 
     await documentBTree.insert(idValue, {
       virtualAddress: documentBlockAddress,
@@ -1341,8 +1344,6 @@ export class Database {
     documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
-    documentAddress: VirtualAddress,
-    documentLength: number,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
     if (document.embeddingAddress) {
@@ -1365,15 +1366,39 @@ export class Database {
     const embeddingAddress = await embeddingsBucketList.insert(embedding);
     document.embeddingAddress = embeddingAddress;
 
-    if (collectionAddresses.virtualAddress3 !== 0) {
-      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
-      await index.insert(embeddingAddress[0], documentAddress, documentLength);
-    }
-
     collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
     return document;
+  }
+
+  /**
+   * Should only be called after addEmbedding, adds to index if index exists.
+   *
+   * @param collectionName Name of collection
+   * @param document Document to add
+   * @param documentAddress Address of document
+   * @param documentLength Length of document
+   */
+  private async addToIndex(
+    collectionName: string,
+    document: DocumentWithMetadata,
+    documentAddress: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    if (!this.isCollectionSearchable(collectionName)) return;
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    if (collectionAddresses.virtualAddress3 !== 0) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      const embeddingAddress = document.embeddingAddress!;
+      await index.insert(embeddingAddress[0], documentAddress, documentLength);
+      await index.save();
+    }
   }
 
   /**
@@ -1474,6 +1499,13 @@ export class Database {
     return (await this.file.read(document.embeddingAddress[0], EMBEDDING_DIM * 4)) as Embedding;
   }
 
+  /**
+   * Searches with the index through the collection
+   *
+   * @param index The HNSWIndex
+   * @param queryEmb Embedding of the query
+   * @returns The top 5 results
+   */
   private async searchWithHNSWIndex(index: HNSWIndex, queryEmb: Embedding): Promise<Document[]> {
     const [documentLengths, _] = await index.getNearestNeighbors(queryEmb, 5, 20);
     const result = new Array<Document>(documentLengths.length);
@@ -1488,6 +1520,13 @@ export class Database {
     return result;
   }
 
+  /**
+   * Does a linear search through the whole collection
+   *
+   * @param collectionName Name of collection to search on
+   * @param queryEmb Embedding of query
+   * @returns Top 5 results
+   */
   private async searchLinear(collectionName: string, queryEmb: Embedding): Promise<Document[]> {
     const [documentBTreeRoot, _indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
@@ -1506,6 +1545,14 @@ export class Database {
     return matches.slice(0, Math.min(5, matches.length)).map((a) => a[1]);
   }
 
+  /**
+   * Searches with index is present, otherwise does linear search
+   *
+   * @param collectionName Name of collection
+   * @param query The search query
+   * @param transactionID
+   * @returns The top 5 collection
+   */
   public async search(collectionName: string, query: string, transactionID: number | undefined): Promise<Document[]> {
     await lockAcquire(this.methodLock);
     const collectionAddresses = await this.getCollectionsBTree().get(collectionName);
@@ -1524,6 +1571,33 @@ export class Database {
     }
     lockRelease(this.methodLock);
     return res;
+  }
+
+  /**
+   * Removes the index for the collection, if no index was present, does nothing.
+   *
+   * @param collectionName Name of the collection to remove the HNSWIndex for
+   * @param transactionID
+   */
+  public async deleteHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+    await lockAcquire(this.methodLock);
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    this.checkCollectionAccess(collectionName, transactionID);
+    if (collectionAddresses.virtualAddress3 === 0) {
+      return;
+    }
+    const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+    await index.clear();
+    await this.file.free(collectionAddresses.virtualAddress3);
+    collectionAddresses.virtualAddress3 = 0;
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+    lockRelease(this.methodLock);
   }
 
   /**

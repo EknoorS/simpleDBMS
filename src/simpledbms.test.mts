@@ -1218,6 +1218,36 @@ describe('Vector Database', () => {
 
     expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
   });
+  test('Can build a search index', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!collection1', transactionID);
+    for (let j = 0; j < 20; j++) {
+      const document = new Map<string, Value>();
+      document.set('id', j.toString());
+      await database.createDocument(document, '!collection1', transactionID);
+    }
+    await database.buildHNSWIndex('!collection1', transactionID);
+    const document = new Map<string, Value>();
+    document.set('id', 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ');
+    await database.createDocument(document, '!collection1', transactionID);
+
+    expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
+  });
+  test('Can remove a search index', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!collection1', transactionID);
+    for (let j = 0; j < 20; j++) {
+      const document = new Map<string, Value>();
+      document.set('id', j.toString());
+      await database.createDocument(document, '!collection1', transactionID);
+    }
+    await database.buildHNSWIndex('!collection1', transactionID);
+    await database.deleteHNSWIndex('!collection1', transactionID);
+  });
 });
 describe('Database: transactions + crash consistency', () => {
   test('transaction: acquire collections already in use', async () => {

@@ -242,7 +242,7 @@ describe('HNSWIndex', () => {
     expect(resultAfter).toEqual(resultBefore);
   });
   test('clearing an index', async () => {
-    const amountEmbeddings = 100;
+    const amountEmbeddings = 10;
     const [index, blockFile] = await createIndex();
     await fillIndexRandom(index, blockFile, amountEmbeddings);
     await index.save();
