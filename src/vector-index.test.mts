@@ -1,5 +1,5 @@
 // @author Rik Robben, Ilias Deschuyter
-// @date 2025-4-1
+// @date 2025-4-12
 
 import { describe, expect, test } from 'vitest';
 import { Layer, type NodeData, type Node, HNSWIndex } from './vector-index.mjs';
