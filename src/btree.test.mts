@@ -1,4 +1,4 @@
-// @author Petar Vitorac, Ward Van Nuffelen
+// @author Petar Vitorac
 // @date 2025-4-1
 
 import { describe, expect, test } from 'vitest';
