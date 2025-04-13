@@ -1539,7 +1539,7 @@ export class Database {
   }
 
   /**
-   * Searches with index is present, otherwise does linear search
+   * Searches with index if present, otherwise does linear search
    *
    * @param collectionName Name of collection
    * @param query The search query
