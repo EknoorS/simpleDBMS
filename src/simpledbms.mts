@@ -109,6 +109,8 @@ export const ADDRESS_COLLECTION_BTREE = 0;
 export const ADDRESS_LOG_BTREE = 8;
 export const ADDRESS_TRANSACTION_ID = 16;
 
+const NO_HNSW_INDEX = 0;
+
 export class Database {
   /** DATABASE FILE */
   private file: BlockFile;
@@ -173,10 +175,9 @@ export class Database {
     const collectionAddresses = {
       virtualAddress1: documentBTreeRoot,
       virtualAddress2: indexBTreeRoot,
-      virtualAddress3: 0, // start without search index
+      virtualAddress3: NO_HNSW_INDEX, // start without search index
       linkedBucketListBytes: embeddingsBucketList.toBytes(),
     };
-    // TODO: allocate embedding btree, and pointer to HSNW graph
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     // Logging + Permissions
@@ -219,7 +220,7 @@ export class Database {
       undefined,
       collectionAddresses.linkedBucketListBytes,
     );
-    if (HNSWRoot !== 0) {
+    if (HNSWRoot !== NO_HNSW_INDEX) {
       const index = await HNSWIndex.load(this.file, HNSWRoot);
       await index.clear();
       await this.file.free(HNSWRoot);
@@ -1386,7 +1387,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
-    if (collectionAddresses.virtualAddress3 !== 0) {
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
       const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
       const embeddingAddress = document.embeddingAddress!;
       await index.insert(embeddingAddress[0], documentAddress, documentLength);
@@ -1417,7 +1418,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
-    if (collectionAddresses.virtualAddress3 !== 0) {
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
       lockRelease(this.methodLock);
       throw new Error(`Updating on HNSW Index is not yet supported`);
     }
@@ -1452,7 +1453,6 @@ export class Database {
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<void> {
-    // TODO: update this
     if (!this.isCollectionSearchable(collectionName)) return;
     if (document.embeddingAddress === undefined) {
       lockRelease(this.methodLock);
@@ -1464,7 +1464,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
-    if (collectionAddresses.virtualAddress3 !== 0) {
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
       lockRelease(this.methodLock);
       throw new Error(`Updating on HNSW Index is not yet supported`);
     }
@@ -1556,7 +1556,7 @@ export class Database {
     this.checkCollectionAccess(collectionName, transactionID);
     const queryEmb = makeRawDBChunk(await embed1(query));
     let res;
-    if (collectionAddresses.virtualAddress3 !== 0) {
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
       const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
       res = await this.searchWithHNSWIndex(index, queryEmb);
     } else {
@@ -1581,13 +1581,13 @@ export class Database {
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
     this.checkCollectionAccess(collectionName, transactionID);
-    if (collectionAddresses.virtualAddress3 === 0) {
+    if (collectionAddresses.virtualAddress3 === NO_HNSW_INDEX) {
       return;
     }
     const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
     await index.clear();
     await this.file.free(collectionAddresses.virtualAddress3);
-    collectionAddresses.virtualAddress3 = 0;
+    collectionAddresses.virtualAddress3 = NO_HNSW_INDEX;
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
     lockRelease(this.methodLock);
@@ -1613,7 +1613,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
-    if (collectionAddresses.virtualAddress3 !== 0) {
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" already has a HNSW index`);
     }
