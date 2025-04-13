@@ -152,13 +152,6 @@ export class Database {
     return Database.openFromBlockfile(blockFile);
   }
   /* Collection-level methods */
-  private getCollectionsBTree(): BTree<string, TripleVirtualAddressLBL> {
-    return new BTree<string, TripleVirtualAddressLBL>(
-      new StringTripleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
-  }
   /**
    * Create empty collections in the database
    *
@@ -1676,6 +1669,13 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
     }
+  }
+  private getCollectionsBTree(): BTree<string, TripleVirtualAddressLBL> {
+    return new BTree<string, TripleVirtualAddressLBL>(
+      new StringTripleVALBLConfig(),
+      this.file,
+      ADDRESS_COLLECTION_BTREE,
+    );
   }
   /**
    * Write operation to log
