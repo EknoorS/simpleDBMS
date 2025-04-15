@@ -74,4 +74,3 @@ export function bitStringToBuffer(bitStr: string): Buffer {
 
   return Buffer.from(bytes);
 }
-

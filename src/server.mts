@@ -75,6 +75,7 @@ import type {
   pageResponse,
   sortedPageRequest,
 } from './servermodules/server-request-responses.mjs';
+import { getAvailableFlags } from './servermodules/login.mjs';
 //import { server } from 'typescript';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -1578,5 +1579,3 @@ async function getUsers(db: Database) {
     throw Error('Users collection has no users: Unpermitted request');
   }
 }
-
-
