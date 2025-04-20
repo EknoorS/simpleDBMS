@@ -2,7 +2,7 @@
 // @date: 2025-03-02
 
 import { it, expect, describe } from 'vitest';
-import { compressFlags, decompressFlags } from './accesscontrol.mjs';
+import { bitStringToBuffer, compressFlags, decompressFlags } from './accesscontrol.mjs';
 
 type TestPermissionSchema_2bit = {
   valid: boolean;
@@ -112,6 +112,13 @@ describe('test flag (de)compression', () => {
 
   it('Padding too small error', () => {
     expect(() => compressFlags(new Array<TestPermissionSchema_2bit>(flag_2bit_2), 0)).toThrowError();
+  });
+
+  it('Bit string to buffer', () => {
+    const str1 = '0110011011111111';
+    expect(bufferToBinaryString(bitStringToBuffer(str1))).toBe('01100110 11111111');
+    const str2 = '01100110111111';
+    expect(bufferToBinaryString(bitStringToBuffer(str2))).toBe('01100110 11111100');
   });
 });
 

@@ -15,7 +15,8 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
-import { USERCOLLECTIONNAME, type userAuth } from './servermodules/login.mjs';
+import { DEFAULTPERMSFIELDNAME, flagNameToIndex, USERCOLLECTIONNAME, type userAuth } from './servermodules/login.mjs';
+import { bitStringToBuffer, decompressFlags } from './accesscontrol.mjs';
 
 /**
  * Type for values of Field objects
@@ -83,7 +84,7 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  *
  * start
  * commit
- * CEC = createEmptyColleciton
+ * CEC = createEmptyCollection
  * DC = deleteCollection
  * RC = renameCollection
  * CD = createDocument
@@ -149,6 +150,7 @@ const FUNCTION_PERMISSIONS: Record<string, keyof CollectionPermissionSchema | 'a
 };
 
 export const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
+export const FLAGCOLLECTIONNAME = 'Flags';
 
 export class Database {
   /** DATABASE FILE */
@@ -202,6 +204,7 @@ export class Database {
     collectionName: string,
     transactionID: number | undefined,
     userAuth?: userAuth,
+    useDefaultPerms: boolean = false,
   ): Promise<void> {
     this.validateCollectionName(collectionName);
     await lockAcquire(this.methodLock);
@@ -222,8 +225,26 @@ export class Database {
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
     const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
+    if (transactionID !== TRANSACTION_ID_RESTORE && transactionID !== TRANSACTION_ID_USERMANAGEMENT) {
+      await this.addCollectionAccess(transactionID as number, FLAGCOLLECTIONNAME);
+    }
+
+    let standardCollectionPermissions = '';
+    if (useDefaultPerms) {
+      standardCollectionPermissions = (
+        (await this.getFieldPrivate(
+          FLAGCOLLECTIONNAME,
+          DEFAULTPERMSFIELDNAME,
+          DEFAULTPERMSFIELDNAME,
+          transactionID,
+        )) as Field
+      ).value as string;
+    }
     const collectionMetadata: CollectionMetadata = {
-      permissionFlags: new Array<CollectionPermissionSchema>({ valid: true, write: true, read: true }),
+      permissionFlags: decompressFlags<CollectionPermissionSchema>(
+        bitStringToBuffer(standardCollectionPermissions),
+        permissionSchemaKeys,
+      ),
     };
     const collectionAddresses = {
       metadata: collectionMetadata,
@@ -520,7 +541,7 @@ export class Database {
     }
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE) {
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
       lockRelease(this.methodLock);
       return;
     }
@@ -823,7 +844,7 @@ export class Database {
     await fieldBTree.insert({ value: newValue, id: documentID });
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE) {
+    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
       lockRelease(this.methodLock);
       return;
     }
@@ -1031,7 +1052,7 @@ export class Database {
   public async commit(transactionID: number | undefined): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
-    if (transactionID !== TRANSACTION_ID_RESTORE) {
+    if (transactionID !== TRANSACTION_ID_RESTORE && transactionID !== TRANSACTION_ID_USERMANAGEMENT) {
       const operation = { function: 'commit', arguments: [] as Arguments } as Operation;
       await this.writeToLog(transactionID!, operation);
     }
@@ -1202,6 +1223,27 @@ export class Database {
       return { name: fieldName, value: value } as Field;
     }
     lockRelease(this.methodLock);
+    return undefined;
+  }
+  async getFieldPrivate(
+    collectionName: string,
+    documentID: Value,
+    fieldName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Field | undefined> {
+    this.checkCollectionAccess(collectionName, transactionID);
+
+    const doc = await this.getDocumentPrivate(documentID, collectionName, userAuth);
+    /* c8 ignore next unreachable */
+    if (doc === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("Document with given name doesn't exist");
+    }
+    const value = doc.get(fieldName);
+    if (value !== undefined) {
+      return { name: fieldName, value: value } as Field;
+    }
     return undefined;
   }
   /**
@@ -1965,21 +2007,33 @@ export class Database {
 
   async setCollectionPermission(
     collectionName: string,
-    flag: number,
+    flagID: number | string,
     permission: keyof CollectionPermissionSchema,
-    bool: boolean,
+    activate: boolean,
   ) {
+    if (typeof flagID === 'string') {
+      flagID = await flagNameToIndex(this, flagID);
+    }
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (!collectionAddresses) {
       throw new Error('Collection with this name does not exist.');
     }
-    if (!(flag >= 0 && flag < MAX_FLAGS)) {
+    if (!(flagID >= 0 && flagID < MAX_FLAGS)) {
       throw new Error('Not a valid flag.');
     }
-    collectionAddresses.metadata.permissionFlags[flag][permission] = bool;
+    collectionAddresses.metadata.permissionFlags[flagID][permission] = activate;
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
+  }
+
+  async getCollectionPermissionsFlags(collectionName: string): Promise<CollectionPermissionSchema[]> {
+    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (!collectionAddresses) {
+      throw new Error('Collection with this name does not exist.');
+    }
+    return collectionAddresses.metadata.permissionFlags;
   }
 
   private checkPermission<T extends Record<string, boolean>>(

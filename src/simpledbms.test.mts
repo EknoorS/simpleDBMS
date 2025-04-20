@@ -29,7 +29,9 @@ const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
+
   const transactionID = await database.startTransaction(new Set());
+
   return { dbFile, database, transactionID };
 };
 
@@ -44,7 +46,9 @@ describe('Database: minimal requirements', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
+
     const transactionID = await database.startTransaction(new Set());
+
     await database.createEmptyCollection('name', transactionID);
     await database.createDocument(document, 'name', transactionID);
     const d = await database.getDatabase(transactionID);
@@ -151,9 +155,8 @@ describe('Database: minimal requirements', () => {
 });
 describe.sequential('Database: use cases', () => {
   test('start transaction', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
+    const setup = await setupDatabase();
+    const database = setup.database;
 
     const transactionID1 = await database.startTransaction(new Set());
     await database.commit(transactionID1);
@@ -174,6 +177,7 @@ describe.sequential('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
+
     const transactionID = await database.startTransaction(new Set());
     await database.createEmptyCollection('testCollection', transactionID);
     expect(await database.getCollectionNames()).toHaveLength(1);
@@ -189,19 +193,17 @@ describe.sequential('Database: use cases', () => {
     expect(await newDatabase.getCollectionNames()).toContain('testCollection');
   });
   test('create empty collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('add document to collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
@@ -210,10 +212,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('delete document from collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', true);
@@ -224,10 +225,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('create Cursor object of given traversable field in given collection', async () => {
-    const file = new MockFile();
-    await file.open();
-    const database = await Database.open(file);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     for (let i = 1; i < 10; i++) {
       const document = new Map<string, Value>() as Document;
@@ -398,10 +398,9 @@ describe.sequential('Database: use cases', () => {
     expect(await cursor8.retrieveDocument(transactionID)).toBeUndefined();
   });
   test('delete document from collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
@@ -439,10 +438,9 @@ describe.sequential('Database: use cases', () => {
   });
 
   test('delete collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
@@ -450,10 +448,9 @@ describe.sequential('Database: use cases', () => {
     expect(await database.getCollectionNames()).not.toContain('name');
   });
   test('rename collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
@@ -462,10 +459,9 @@ describe.sequential('Database: use cases', () => {
     expect(await database.getCollectionNames()).toContain('newName');
   });
   test('add field to given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -478,10 +474,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(3);
   });
   test('delete field of given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -496,10 +491,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
   });
   test('change field value of given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -512,10 +506,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getField('name', 1, 'population', transactionID))!.value).toEqual(3980);
   });
   test('rename fields in a given collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -528,10 +521,9 @@ describe.sequential('Database: use cases', () => {
     await expect(database.getField('name', 1, 'population', transactionID)).resolves.toBeUndefined();
   });
   test('get database', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -541,10 +533,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDatabase(transactionID)).size).toEqual(1);
   });
   test('get names of all collections', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -554,10 +545,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollectionNames()).size).toEqual(1);
   });
   test('get certain collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -568,10 +558,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('get certain document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -581,10 +570,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
   });
   test('get certain field', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -596,10 +584,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('visualize log', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    let transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    let transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     let document = new Map<string, Value>() as Document;
@@ -624,10 +611,9 @@ describe.sequential('Database: use cases', () => {
     //await database.visualizeLog();
   });
   test('create exclusive cursor', async () => {
-    const file = new MockFile();
-    await file.open();
-    const database = await Database.open(file);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     await database.createDocument(createDocument(createField('id', 1), createField('field', 1)), 'name', transactionID);
     await database.createDocument(createDocument(createField('id', 2), createField('field', 2)), 'name', transactionID);
