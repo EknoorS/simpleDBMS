@@ -91,6 +91,7 @@ export async function createUser(
     createField(AUTHFIELDNAME, compressUserFlags(auths)),
   );
   await db.createDocument(userDoc, USERCOLLECTIONNAME, transactionID);
+  await db.commit(transactionID);
   return 0;
 }
 
