@@ -666,3 +666,46 @@ button.secret {
 .flag-popup button:hover {
   background-color: #f0f0f0;
 }
+
+.profile-container {
+  padding: 2rem;
+  max-width: 600px;
+  margin: auto;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 0 10px rgba(0,0,0,0.05);
+  font-family: Arial, sans-serif;
+}
+
+.profile-container h2 {
+  text-align: center;
+  margin-bottom: 1.5rem;
+  color: #333;
+}
+
+.profile-section {
+  margin-bottom: 1rem;
+}
+
+.profile-section label {
+  font-weight: bold;
+  display: block;
+  color: #444;
+  margin-bottom: 0.3rem;
+}
+
+.profile-section span {
+  display: block;
+  color: #666;
+}
+
+.profile-list {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  color: #333;
+}
+
+.profile-empty {
+  color: #999;
+  font-style: italic;
+}

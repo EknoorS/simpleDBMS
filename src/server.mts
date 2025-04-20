@@ -17,7 +17,6 @@ import {
   type Document,
   type Collection,
   TRANSACTION_ID_USERMANAGEMENT,
-  getAvailableFlags,
   setUserFlag,
   createFlag,
   deleteFlag,
@@ -40,7 +39,7 @@ import {
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
 } from './servermodules/dataprocessing.mjs';
-import { createAuthRoutes, SECRET, getAuthsFromCookie } from './routes/auth.mjs';
+import { createAuthRoutes, SECRET, getAuthsFromCookie, isAuthenticated } from './routes/auth.mjs';
 import type {
   collectionsNamesResponse,
   errorResponse,
@@ -122,6 +121,7 @@ export async function startServer(
     if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
 
+  // makes possible to use user in the views (get the name if logged in or null if not logged in)
   const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
     const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
 
@@ -159,7 +159,13 @@ export async function startServer(
 
     next();
   };
-
+    app.use((req, res, next) => {
+      res.locals['isActiveMe'] = req.path === '/me';
+      res.locals['isActiveUserManagement'] = req.path === '/user-management';
+      res.locals['isActiveCollectionPermissions'] = req.path === '/collection-permissions';
+      res.locals['isActiveFlags'] = req.path === '/flags';
+      next();
+    });
   app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
@@ -961,8 +967,8 @@ export async function startServer(
 
   app.get('/user-management', async (_req, res) => {
     const users = await getUsers(db);
-    const availableFlags = getAvailableFlags(db);
-    console.log(availableFlags);
+    //const availableFlags = getAvailableFlags(db);
+    //console.log(availableFlags);
     res.render('user-management.hbs', {
       title: 'user management',
       users: users,
@@ -985,6 +991,14 @@ export async function startServer(
   app.get('/flags', (_req, res) => {
     res.render('flags.hbs');
   });
+
+    // Get user info
+    app.get('/me', isAuthenticated, async (_req, res) => {
+      res.render('profile', {
+        title: 'Profile',
+        flags: await getFlagsFromUser(db, res.locals['user'] ),
+      });
+    });
 
   app.post('/api/getPage/:transactionID', async (req, res) => {
     const { transactionID } = req.params;

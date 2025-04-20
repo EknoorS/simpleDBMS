@@ -3,24 +3,22 @@
   Voor een bepaalde collectie kan je zeggen wat een flag kan
 
 -->
-
 <ul class='nav nav-tabs'>
   <li class='nav-item'>
-    <a class='nav-link' aria-current='page' href='/me'>Profile</a>
+    <a class='nav-link {{#if isActiveMe}}active{{/if}}' href='/me'>Profile</a>
   </li>
 
   {{#if isAdmin}}
     <li class='nav-item'>
-      <a class='nav-link' href='/user-management' tabindex='-1' id='user-management-navbar-button'>User management</a>
+      <a class='nav-link {{#if isActiveUserManagement}}active{{/if}}' href='/user-management' id='user-management-navbar-button'>User management</a>
     </li>
     <li class='nav-item'>
-      <a class='nav-link' href='/collection-permissions' tabindex='-1'>Collection permissions</a>
+      <a class='nav-link {{#if isActiveCollectionPermissions}}active{{/if}}' href='/collection-permissions'>Collection permissions</a>
     </li>
     <li class='nav-item'>
-      <a class='nav-link' href='/flags' tabindex='-1'>Flags</a>
+      <a class='nav-link {{#if isActiveFlags}}active{{/if}}' href='/flags'>Flags</a>
     </li>
   {{/if}}
-
 </ul>
 
 {{{body}}}

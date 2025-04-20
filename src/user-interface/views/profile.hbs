@@ -1,3 +1,37 @@
 <!-- prettier-ignore -->
 {{> me}}
-Profile: TODO
+<div class="profile-container">
+  <h2>Profile</h2>
+
+  <div class="profile-section">
+    <label>Username:</label>
+    <span>{{user}}</span>
+  </div>
+
+  <div class="profile-section">
+    <label>Permissions:</label>
+    {{#if permissions.length}}
+      <ul class="profile-list">
+        {{#each permissions}}
+          <li>{{this}}</li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="profile-empty">No permissions assigned.</p>
+    {{/if}}
+  </div>
+
+  <div class="profile-section">
+    <label>Flags:</label>
+    {{#if flags.length}}
+      <ul class="profile-list">
+        {{#each flags}}
+          <li>{{this}}</li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="profile-empty">No flags.</p>
+    {{/if}}
+  </div>
+</div>
+

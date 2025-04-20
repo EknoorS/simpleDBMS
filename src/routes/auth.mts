@@ -81,10 +81,7 @@ export function createAuthRoutes(db: Database) {
     }
   });
 
-  // Get user info
-  router.get('/me', isAuthenticated, (_req, res) => {
-    res.render('profile.hbs', { title: 'Profile' });
-  });
+
 
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
