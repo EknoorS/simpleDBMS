@@ -15,7 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
-import { DEFAULTPERMSFIELDNAME, flagNameToIndex, USERCOLLECTIONNAME, type userAuth } from './servermodules/login.mjs';
+import { DEFAULTPERMSFIELDNAME, flagNameToIndex, type userAuth } from './servermodules/login.mjs';
 import { bitStringToBuffer, decompressFlags } from './accesscontrol.mjs';
 
 /**
@@ -147,6 +147,7 @@ const FUNCTION_PERMISSIONS: Record<string, keyof CollectionPermissionSchema | 'a
   getDocument: 'read',
   getField: 'read',
   getCollectionNames: 'read',
+  search: 'read',
 };
 
 export const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
@@ -1277,9 +1278,9 @@ export class Database {
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
-    if (!userAuth?.admin) {
-      result.delete(USERCOLLECTIONNAME); // Don't pass User collection if user is not an admin
-    }
+    // if (!userAuth?.admin) {
+    //   result.delete(USERCOLLECTIONNAME); // Don't pass User collection if user is not an admin
+    // }
     lockRelease(this.methodLock);
     return result;
   }
@@ -1378,7 +1379,7 @@ export class Database {
    * @param collectionName name of the Collection whereof Document BTree & index BTree root have to be returned
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
-  private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string): Promise<DoubleVirtualAddressLBL> {
+  async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string): Promise<DoubleVirtualAddressLBL> {
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
       new StringDoubleVALBLConfig(),
       this.file,
@@ -1645,7 +1646,12 @@ export class Database {
   }
 
   // TODO linear search for now
-  public async search(collectionName: string, query: string, transactionID: number | undefined): Promise<Document[]> {
+  public async search(
+    collectionName: string,
+    query: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Document[]> {
     await lockAcquire(this.methodLock);
     const names = await this.getCollectionNamesPrivate();
     if (!names.has(collectionName)) {
@@ -1655,6 +1661,11 @@ export class Database {
     this.checkCollectionAccess(collectionName, transactionID);
 
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(
+      userAuth,
+      FUNCTION_PERMISSIONS[this.getCollectionNames.name],
+      BTreeData.metadata.permissionFlags,
+    );
 
     const [documentBTreeRoot, _indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
 
@@ -2036,26 +2047,27 @@ export class Database {
     return collectionAddresses.metadata.permissionFlags;
   }
 
-  private checkPermission<T extends Record<string, boolean>>(
+  public checkPermission<T extends Record<string, boolean>>(
     userAuth: userAuth | undefined,
     permission: keyof T | 'admin',
     collectionFlags?: Array<T>,
+    holdingLock = true,
   ) {
     if (userAuth === undefined) {
       return;
     }
     if (permission === 'admin') {
       if (!userAuth.admin) {
-        lockRelease(this.methodLock);
+        if (holdingLock) lockRelease(this.methodLock);
         throw new Error('User does not have admin permissions.' + RECOVERABLE_ERROR_KEYWORD);
       }
     } else {
       if (collectionFlags === undefined) {
-        lockRelease(this.methodLock);
+        if (holdingLock) lockRelease(this.methodLock);
         throw new Error('Collection flags are needed to check collection-level permissions.');
       }
       if (!checkCollectionPermission(collectionFlags, userAuth.collectionFlags, permission)) {
-        lockRelease(this.methodLock);
+        if (holdingLock) lockRelease(this.methodLock);
         throw new Error(
           'User does not have ' +
             permission.toString() +

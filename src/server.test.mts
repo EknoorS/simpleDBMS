@@ -138,7 +138,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection-names`);
     expect(response.status).toBe(200);
     const collectionNames = (await response.json()) as collectionsNamesResponse;
-    expect(collectionNames.result).toEqual(['Cities']);
+    expect(collectionNames.result).toEqual(['Cities', 'Flags', 'Users']);
   });
 
   it('give status 400 if collection does not exits', async () => {
