@@ -733,6 +733,12 @@ export async function handleTransactionButtonInitialisation() {
   const commitButton = document.getElementById('floppy-disk-icon') as HTMLButtonElement;
   const addCollectionButton = document.getElementById('add-collection') as HTMLButtonElement;
   const showTransactionButton = document.getElementById('start-transaction-button') as HTMLButtonElement;
+
+  // wilt zeggen dat je gewoon niet op die pagina bent
+  if (!loadCollectionButton || !commitButton || !addCollectionButton || !showTransactionButton) {
+    return;
+  }
+
   if (retrieveTransactionID() === undefined) {
     loadCollectionButton.disabled = true;
     commitButton.disabled = true;

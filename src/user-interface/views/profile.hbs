@@ -5,20 +5,7 @@
 
   <div class="profile-section">
     <label>Username:</label>
-    <span>{{user}}</span>
-  </div>
-
-  <div class="profile-section">
-    <label>Permissions:</label>
-    {{#if permissions.length}}
-      <ul class="profile-list">
-        {{#each permissions}}
-          <li>{{this}}</li>
-        {{/each}}
-      </ul>
-    {{else}}
-      <p class="profile-empty">No permissions assigned.</p>
-    {{/if}}
+    <span>{{user.username}}</span>
   </div>
 
   <div class="profile-section">

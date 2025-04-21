@@ -2317,33 +2317,3 @@ export function checkCollectionPermission<T extends Record<string, boolean>>(
   }
   return false;
 }
-
-export function getAvailableFlags(db: Database): Promise<Array<string>> {
-  console.log(db);
-  throw Error('getAvailableFlags not implemented in server yet.');
-}
-
-export function getFlagsFromUser(db: Database, username: Value): Promise<Array<string>> {
-  console.log(db, username);
-  throw Error('getFlagsFromUser not implemented in server yet.');
-}
-
-export function makeAdmin(db: Database, userid: Value): Promise<void> {
-  console.log(db, userid);
-  throw Error('makeAdmin not implemented in server yet.');
-}
-
-export function setUserFlag(db: Database, userid: Value, flag: string, activate: boolean): Promise<void> {
-  console.log(db, userid, flag, activate);
-  throw Error('setUserFlag not implemented in server yet.');
-}
-
-export function createFlag(db: Database, flag: string): Promise<boolean> {
-  console.log(db, flag);
-  throw Error('createFlag not implemented in server yet.');
-}
-
-export function deleteFlag(db: Database, flag: string): Promise<void> {
-  console.log(db, flag);
-  throw Error('deleteFlag not implemented in server yet.');
-}

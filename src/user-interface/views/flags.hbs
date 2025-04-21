@@ -1,28 +1,65 @@
 <!-- prettier-ignore -->
 {{> me}}
 
-Flags: TODO
+<h1>Manage Flags</h1>
 
-<!-- 
-<ul class="list-group">
-  <li class="list-group-item">
-    <input class="form-check-input me-1" type="checkbox" value="" aria-label="...">
-    First checkbox
-  </li>
-  <li class="list-group-item">
-    <input class="form-check-input me-1" type="checkbox" value="" aria-label="...">
-    Second checkbox
-  </li>
-  <li class="list-group-item">
-    <input class="form-check-input me-1" type="checkbox" value="" aria-label="...">
-    Third checkbox
-  </li>
-  <li class="list-group-item">
-    <input class="form-check-input me-1" type="checkbox" value="" aria-label="...">
-    Fourth checkbox
-  </li>
-  <li class="list-group-item">
-    <input class="form-check-input me-1" type="checkbox" value="" aria-label="...">
-    Fifth checkbox
-  </li>
-</ul>
+<div class="new-flag-form">
+  <h2>Create New Flag</h2>
+  <form method="POST" action="/api/flags" id="create-flag-form">
+    <input
+      type="text"
+      id="flag-name"
+      name="flagName"
+      placeholder="Enter flag name"
+      required
+    />
+
+    <div class="collections-permissions">
+      {{#each collections}}
+        <div>
+          <label>{{this}}</label>
+          <input type="checkbox" name="read_{{this}}" /> Read
+          <input type="checkbox" name="write_{{this}}" /> Write
+        </div>
+      {{/each}}
+    </div>
+
+    <button type="submit">Create Flag</button>
+  </form>
+</div>
+
+<div class="flag-list" id="flag-list">
+
+  {{#each flags}}
+  <div id="flag-card" class="flag-card">
+
+    <div class="flag">
+      <div class="flag-header">
+        <div class="flag-name">{{this.name}}</div>
+        <form style="display: flex; gap: 10px">
+          <button class="delete-flag" id="delete-flag" type="submit" data-flag="{{this.name}}">Delete</button>
+          <button class="delete-flag edit-flag" type="button" data-flag="{{this.name}}">Edit</button>
+        </form>
+      </div>
+
+      <div class="permissions" id="permissions">
+        <div><strong>Collection</strong></div>
+        <div><strong>Read</strong></div>
+        <div><strong>Write</strong></div>
+        {{#each ../collections}}
+          <div>{{this}}</div>
+          <div>
+            {{#if (flagIncludesCollection ../this.permissions.read this)}}✔️{{else}}—{{/if}}
+          </div>
+          <div>
+            {{#if (flagIncludesCollection ../this.permissions.write this)}}✔️{{else}}—{{/if}}
+          </div>
+        {{/each}}
+      </div>
+    </div>
+  </div>
+
+
+  
+  {{/each}}
+</div>

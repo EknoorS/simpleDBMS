@@ -1,22 +1,23 @@
-<!-- This file is never directly rendered to the user but there is an extension under this header  
-        The files extending this file are profile.hbs or user-management.hbs
-  Voor een bepaalde collectie kan je zeggen wat een flag kan
-
--->
+<!-- prettier-ignore -->
 <ul class='nav nav-tabs'>
   <li class='nav-item'>
-    <a class='nav-link {{#if isActiveMe}}active{{/if}}' href='/me'>Profile</a>
+    <a class='nav-link {{ifCond isActiveMe "active"}}' href='/me'>Profile</a>
   </li>
 
   {{#if isAdmin}}
     <li class='nav-item'>
-      <a class='nav-link {{#if isActiveUserManagement}}active{{/if}}' href='/user-management' id='user-management-navbar-button'>User management</a>
+      <a
+        class='nav-link {{ifCond isActiveUserManagement "active"}}'
+        href='/user-management'
+        id='user-management-navbar-button'
+      >User management</a>
     </li>
     <li class='nav-item'>
-      <a class='nav-link {{#if isActiveCollectionPermissions}}active{{/if}}' href='/collection-permissions'>Collection permissions</a>
+      <a class='nav-link {{ifCond isActiveCollectionPermissions "active"}}' href='/collection-permissions'>Collection
+        permissions</a>
     </li>
     <li class='nav-item'>
-      <a class='nav-link {{#if isActiveFlags}}active{{/if}}' href='/flags'>Flags</a>
+      <a class='nav-link {{ifCond isActiveFlags "active"}} ' href='/flags'>Flags</a>
     </li>
   {{/if}}
 </ul>

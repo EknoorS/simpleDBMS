@@ -189,6 +189,7 @@ export async function getAvailableFlags(db: Database): Promise<Set<string>> {
 }
 
 export async function getFlagsFromUser(db: Database, username: Value): Promise<Set<string>> {
+  console.log(USERCOLLECTIONNAME, username, AUTHFIELDNAME, TRANSACTION_ID_USERMANAGEMENT);
   const userAuthBits = (await db.getField(
     USERCOLLECTIONNAME,
     username,

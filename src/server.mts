@@ -2,6 +2,7 @@
 // @date 2025-3-18
 
 import express from 'express';
+
 import { engine } from 'express-handlebars';
 import jwt from 'jsonwebtoken';
 import type { NextFunction, Request, Response } from 'express';
@@ -17,10 +18,6 @@ import {
   type Document,
   type Collection,
   TRANSACTION_ID_USERMANAGEMENT,
-  setUserFlag,
-  createFlag,
-  deleteFlag,
-  getFlagsFromUser,
   //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
@@ -79,7 +76,15 @@ import type {
   pageResponse,
   sortedPageRequest,
 } from './servermodules/server-request-responses.mjs';
-import { getAvailableFlags, setupAuthCollections } from './servermodules/login.mjs';
+import {
+  getAvailableFlags,
+  setupAuthCollections,
+  createFlag,
+  deleteFlag,
+  getFlagsFromUser,
+  setUserCollectionFlag,
+  type tokenPayload,
+} from './servermodules/login.mjs';
 //import { server } from 'typescript';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -159,13 +164,14 @@ export async function startServer(
 
     next();
   };
-    app.use((req, res, next) => {
-      res.locals['isActiveMe'] = req.path === '/me';
-      res.locals['isActiveUserManagement'] = req.path === '/user-management';
-      res.locals['isActiveCollectionPermissions'] = req.path === '/collection-permissions';
-      res.locals['isActiveFlags'] = req.path === '/flags';
-      next();
-    });
+
+  app.use((req, res, next) => {
+    res.locals['isActiveMe'] = req.path === '/me';
+    res.locals['isActiveUserManagement'] = req.path === '/user-management';
+    res.locals['isActiveCollectionPermissions'] = req.path === '/collection-permissions';
+    res.locals['isActiveFlags'] = req.path === '/flags';
+    next();
+  });
   app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
@@ -186,6 +192,16 @@ export async function startServer(
         eq: (a: unknown, b: unknown) => a === b, // Define the eq helper
         not: (value: unknown) => !value, // Ensure `not` helper is also defined
         and: (a: unknown, b: unknown) => a && b,
+        includes: function (item: string, list: string[]) {
+          return Array.isArray(list) && list.includes(item);
+        },
+        flagIncludesCollection: (array: string[], value: string) => Array.isArray(array) && array.includes(value),
+        onclickRemoveFlag: function (userId: string, flag: string) {
+          return `removeFlag('${userId}', '${flag}')`;
+        },
+        ifCond: (condition: unknown, trueValue: string, falseValue = ''): string => {
+          return condition ? trueValue : falseValue;
+        },
       },
       extname: '.hbs',
       layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
@@ -993,38 +1009,144 @@ export async function startServer(
 
   app.get('/user-management', async (_req, res) => {
     const users = await getUsers(db);
-    //const availableFlags = getAvailableFlags(db);
-    //console.log(availableFlags);
+    const availableFlags = await getAvailableFlags(db);
+    console.log(availableFlags);
     res.render('user-management.hbs', {
       title: 'user management',
       users: users,
-      availableFlags: ['test1', 'test2', 'test3', 'test4'],
+      availableFlags: Array.from(availableFlags),
     });
   });
 
-  app.post('/api/add-flag/:userid/:flag', () => {
-    throw Error('Not yet implemented');
+  app.post('/api/add-flag/:userid/:flag', (req, res) => {
+    const { userid, flag } = req.params;
+    setUserCollectionFlag(db, userid, flag, true, undefined)
+      .then(() => {
+        res.status(200).json({ message: `Flag ${flag} added to user ${userid}` });
+      })
+      .catch((err) => {
+        handleAPIError(res, err as Error);
+      });
   });
 
-  app.post('/api/remove-flag/:userid/:flag', () => {
-    throw Error('Not yet implemented');
+  app.post('/api/remove-flag/:userid/:flag', (req, res) => {
+    const { userid, flag } = req.params;
+    setUserCollectionFlag(db, userid, flag, false, undefined)
+      .then(() => {
+        res.status(200).json({ message: `Flag ${flag} removed from user ${userid}` });
+      })
+      .catch((err) => {
+        handleAPIError(res, err as Error);
+      });
   });
 
   app.get('/collection-permissions', (_req, res) => {
     res.render('collection-permissions.hbs');
   });
 
-  app.get('/flags', (_req, res) => {
-    res.render('flags.hbs');
+  // Render the flags page
+  app.get('/flags', async (_req, res) => {
+    const collections = Array.from(await db.getCollectionNames());
+    res.render('flags', {
+      flags: await buildFlagsStructure(db),
+      collections: collections,
+    });
   });
 
-    // Get user info
-    app.get('/me', isAuthenticated, async (_req, res) => {
-      res.render('profile', {
-        title: 'Profile',
-        flags: await getFlagsFromUser(db, res.locals['user'] ),
-      });
+  type FlagUpdateBody = {
+    flagName: string;
+    [key: string]: string;
+  };
+  app.post('/api/flags', express.urlencoded({ extended: true }), async (req, res) => {
+    const { flagName, ...permissions } = req.body as FlagUpdateBody;
+
+    try {
+      // Step 1: Create the flag and get its ID
+      const flagCreated = await createFlag(db, flagName); // implement this yourself
+      if (!flagCreated) {
+        res.status(400).send('Flag already exists');
+        return;
+      }
+
+      for (const key in permissions) {
+        if (key) {
+          if (key.startsWith('read_')) {
+            const collection = key.replace('read_', '');
+            await db.setCollectionPermission(collection, flagName, 'read', true);
+          }
+          if (key.startsWith('write_')) {
+            const collection = key.replace('write_', '');
+            await db.setCollectionPermission(collection, flagName, 'write', true);
+          }
+        }
+      }
+
+      // Step 3: Redirect to the flags page
+      console.log('Flag created:', flagName);
+      res.redirect('/flags');
+    } catch (err) {
+      console.error('Failed to create flag:', err);
+      res.status(500).send('Internal Server Error');
+    }
+  });
+
+  type CollectionPermissions = {
+    [collectionName: string]: {
+      read: boolean;
+      write: boolean;
+    };
+  };
+  // flag permissions edit route
+  app.post('/api/flags/:flagName', async (req, res) => {
+    const flagName = req.params.flagName;
+    const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
+
+    try {
+      for (const key in updatedPermissions) {
+        if (key) {
+          if (updatedPermissions[key].read) {
+            await db.setCollectionPermission(key, flagName, 'read', true);
+          } else {
+            await db.setCollectionPermission(key, flagName, 'read', false);
+          }
+          if (updatedPermissions[key].write) {
+            await db.setCollectionPermission(key, flagName, 'write', true);
+          } else {
+            await db.setCollectionPermission(key, flagName, 'write', false);
+          }
+        }
+      }
+
+      res.status(200).json({ message: 'Permissions updated successfully' });
+    } catch (err) {
+      res.status(500).json({ message: err });
+    }
+  });
+
+  // api route to delete a flag
+  app.post('/api/delete-flag/:flag', async (req, res) => {
+    const { flag } = req.params;
+    console.log('deleting flag: ' + flag);
+    console.log(await getAvailableFlags(db));
+    console.log(flag);
+    try {
+      await deleteFlag(db, flag);
+
+      console.log('deleted flag: ' + flag);
+      res.status(200).json({ message: `Flag ${flag} deleted` });
+    } catch (error) {
+      const err = error as Error;
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Get user info
+  app.get('/me', isAuthenticated, async (_req, res) => {
+    res.render('profile', {
+      title: 'Profile',
+      flags: Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username)),
     });
+  });
 
   app.post('/api/getPage/:transactionID', async (req, res) => {
     const { transactionID } = req.params;
@@ -1294,7 +1416,7 @@ export async function startServer(
       res.status(400).json({ error: 'flag is not available or valid' });
       return;
     }
-    setUserFlag(db, req.params.userid, req.params.flag, true)
+    setUserCollectionFlag(db, req.params.userid, req.params.flag, true, undefined)
       .then(() => {
         res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
       })
@@ -1312,7 +1434,7 @@ export async function startServer(
       res.status(400).json({ error: 'flag is not available/valid' });
       return;
     }
-    setUserFlag(db, req.params.userid, req.params.flag, false)
+    setUserCollectionFlag(db, req.params.userid, req.params.flag, false, undefined)
       .then(() => {
         res.json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
       })
@@ -1687,7 +1809,7 @@ function documentToArrayFields(document: Document): Array<Field> {
 
 type userinfo = {
   username: Value;
-  flags: Array<string>;
+  flags: Set<string>;
 };
 
 // TODO : Echte flags van user displayen
@@ -1698,7 +1820,7 @@ async function getUsers(db: Database) {
     const usersDocuments = usersCollection.documents;
     for (const document of usersDocuments) {
       const username = document.get('id') as Value;
-      const userinfo: userinfo = { username: username, flags: new Array<string>() };
+      const userinfo: userinfo = { username: username, flags: new Set<string>() };
       userinfo.flags = await getFlagsFromUser(db, username as string);
       users[username as string] = userinfo;
     }
@@ -1706,4 +1828,39 @@ async function getUsers(db: Database) {
   } else {
     throw Error('Users collection has no users: Unpermitted request');
   }
+}
+
+interface FlagEntry {
+  name: string;
+  permissions: {
+    read: string[];
+    write: string[];
+  };
+}
+
+async function buildFlagsStructure(db: Database): Promise<FlagEntry[]> {
+  const flagSet = await getAvailableFlags(db); // Set<string>
+  const flagList = Array.from(flagSet); // Use array for indexing
+  const collections = await db.getCollectionNames();
+
+  // Initialize each flag with empty read/write arrays
+  const flagsStructure: FlagEntry[] = flagList.map((flag) => ({
+    name: flag,
+    permissions: {
+      read: [],
+      write: [],
+    },
+  }));
+
+  for (const collectionName of collections) {
+    const permissions = await db.getCollectionPermissionsFlags(collectionName); // Array<CollectionPermissionSchema>
+
+    permissions.forEach((perm, index) => {
+      if (!flagList[index]) return; // skip if no corresponding flag
+      if (perm.read) flagsStructure[index].permissions.read.push(collectionName);
+      if (perm.write) flagsStructure[index].permissions.write.push(collectionName);
+    });
+  }
+
+  return flagsStructure;
 }
