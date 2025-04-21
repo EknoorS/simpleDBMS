@@ -192,8 +192,8 @@ export async function startServer(
         eq: (a: unknown, b: unknown) => a === b, // Define the eq helper
         not: (value: unknown) => !value, // Ensure `not` helper is also defined
         and: (a: unknown, b: unknown) => a && b,
-        includes: function (item: string, list: string[]) {
-          return Array.isArray(list) && list.includes(item);
+        includes: function (item: string, list: Set<string>) {
+          return list && list.has(item);
         },
         flagIncludesCollection: (array: string[], value: string) => Array.isArray(array) && array.includes(value),
         onclickRemoveFlag: function (userId: string, flag: string) {
@@ -1010,7 +1010,7 @@ export async function startServer(
   app.get('/user-management', async (_req, res) => {
     const users = await getUsers(db);
     const availableFlags = await getAvailableFlags(db);
-    console.log(availableFlags);
+    console.log(users);
     res.render('user-management.hbs', {
       title: 'user management',
       users: users,
@@ -1018,8 +1018,17 @@ export async function startServer(
     });
   });
 
-  app.post('/api/add-flag/:userid/:flag', (req, res) => {
+  // BUG Adding lukt niet??
+  app.post('/api/add-flag/:userid/:flag', async (req, res) => {
     const { userid, flag } = req.params;
+    console.log('adding flag: ' + flag);
+    console.log('to user: ' + userid);
+    // Check if the flag already exists
+    if (!(await getAvailableFlags(db)).has(flag)) {
+      console.log('Flag does not exist');
+      res.status(400).json({ message: `Flag ${flag} does not exist` });
+      return;
+    }
     setUserCollectionFlag(db, userid, flag, true, undefined)
       .then(() => {
         res.status(200).json({ message: `Flag ${flag} added to user ${userid}` });
@@ -1030,6 +1039,7 @@ export async function startServer(
   });
 
   app.post('/api/remove-flag/:userid/:flag', (req, res) => {
+    console.log('removing flag');
     const { userid, flag } = req.params;
     setUserCollectionFlag(db, userid, flag, false, undefined)
       .then(() => {

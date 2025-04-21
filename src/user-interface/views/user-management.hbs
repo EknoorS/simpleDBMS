@@ -2,7 +2,8 @@
 
 <div class="user-list">
   {{#each users}}
-    <div class="user" data-user-id="{{this.username}}">
+    <div class="user" id="user-{{this.username}}" data-user-id="{{this.username}}">
+
       <h3>{{this.username}}</h3>
       <div class="flags">
         {{#each this.flags}}
@@ -12,13 +13,19 @@
         </span>
         {{/each}}
       </div>
-      <button class="add-flag-toggle" data-user-id="{{username}}">+</button>
-      <div class="flag-popup" style="display: none;">
+      <button class="add-flag" id="add-flag-plus-button" data-user-id="{{username}}">+</button>
+      <div class="flag-popup" id="flag-popup" style="display: none;">
         {{#each ../availableFlags}}
-          {{#unless (includes this ../flags)}}
-          <button class="add-flag" id="addFlagButton"data-user-id="{{../username}}" data-flag="{{this}}">{{this}}</button>
-          {{/unless}}
+
+          {{#if (includes this ../flags)}}
+          <span style="color: rgb(213, 213, 213)">Flag {{this}} has already been assigned</span>
+          {{else}}
+          <button id="addFlagButton" data-user-id="{{../username}}" data-flag="{{this}}">{{this}}</button>
+          {{/if}}
+
+         
         {{/each}}
+        
       </div>
     </div>
   {{/each}}

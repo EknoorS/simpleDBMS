@@ -219,51 +219,60 @@ async function main() {
     })();
   });
 
-  addEventListenerIfExists('addFlagButton', 'click', (event) => {
-    const target = event.target;
-    if (target === null || !(target instanceof HTMLElement)) {
-      console.error('Target is not an HTMLElement');
-      return;
-    }
-    const userId = target.dataset['userId'];
-    const flag = target.dataset['flag'];
-
-    void (async () => {
-      const res = await fetch(`/api/add-flag/${userId}/${flag}`, {
-        method: 'POST',
-      });
-
-      if (res.ok) {
-        location.reload(); // Refresh UI
-      } else {
-        alert('Failed to add flag');
+  document.querySelectorAll('#add-flag-plus-button').forEach((button) => {
+    button.addEventListener('click', () => {
+      const userId = (button as HTMLElement).dataset['userId'];
+      const userDiv = document.getElementById(`user-${userId}`);
+      if (!userDiv) {
+        console.error(`User div not found for user ID: ${userId}`);
+        return;
       }
+      const popup = userDiv.querySelector('#flag-popup');
+      if (!popup) {
+        console.error(`Popup not found for user ID: ${userId}`);
+        return;
+      }
+      // Toggle the display of the popup
+      (popup as HTMLElement).style.display = (popup as HTMLElement).style.display === 'block' ? 'none' : 'block';
+    });
+  });
+
+  document.querySelectorAll('#addFlagButton').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('Adding flag');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const flag = (button as HTMLElement).dataset['flag'];
+          const response = await fetch(`/api/add-flag/${userId}/${flag}`, { method: 'POST' });
+          if (response.ok) {
+            alert('Flag added successfully');
+            location.reload();
+          } else {
+            alert('Failed to add flag');
+          }
+        })();
+      });
     })();
   });
-  addEventListenerIfExists('removeFlagButton', 'click', (event) => {
-    const target = event.target;
-    if (target === null || !(target instanceof HTMLElement)) {
-      console.error('Target is not an HTMLElement');
-      return;
-    }
-    if (target.classList.contains('remove-flag')) {
-      const userId = target.dataset['userId'];
-      const flag = target.dataset['flag'];
 
-      void (async () => {
-        const res = await fetch(`/api/remove-flag/${userId}/${flag}`, {
-          method: 'POST',
-        });
-
-        if (res.ok) {
-          if (target.parentElement) {
-            target.parentElement.remove(); // Remove <span class="flag">
+  document.querySelectorAll('#removeFlagButton').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('Removing flag');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const flag = (button as HTMLElement).dataset['flag'];
+          const response = await fetch(`/api/remove-flag/${userId}/${flag}`, { method: 'POST' });
+          if (response.ok) {
+            alert('Flag removed successfully');
+            location.reload();
+          } else {
+            alert('Failed to remove flag');
           }
-        } else {
-          alert('Failed to remove flag');
-        }
-      })();
-    }
+        })();
+      });
+    })();
   });
 
   addEventListenerIfExists('debug', 'mousedown', () => {
