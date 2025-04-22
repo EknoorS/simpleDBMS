@@ -326,7 +326,7 @@ async function main() {
     openPopup();
   });
 
-  // Delete flag via fetch
+  // Delete flag via fetch 
 
   document.querySelectorAll('#delete-flag').forEach((button) => {
     void (() => {
