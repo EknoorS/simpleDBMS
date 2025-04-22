@@ -1362,7 +1362,7 @@ describe.sequential('API Recovarble errors', () => {
   });
 
   it('bad commit request', async () => {
-    const response = await fetch(`${baseUrl}/api/commit/69`, {});
+    const response = await fetch(`${baseUrl}/api/commit/-5`, {});
     expect(response.status).toBe(500);
   });
 
@@ -1377,6 +1377,19 @@ describe.sequential('API Recovarble errors', () => {
 
   it('bad get collection access request', async () => {
     const response = await fetch(`${baseUrl}/api/collection-access/69420`);
+    expect(response.status).toBe(400);
+  });
+
+  it('bad search request', async () => {
+    const requestBody: searchRequest = {
+      collectionName: '!thiscollectionnamedoesntexist',
+      query: 'qdfqdsf',
+    };
+    const response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
     expect(response.status).toBe(400);
   });
 
@@ -1685,19 +1698,6 @@ describe.sequential('API Endpoints Errors', () => {
       amount: -4,
     };
     const response = await fetch(`${baseUrl}/api/getSortedPage/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('bad search request', async () => {
-    const requestBody: searchRequest = {
-      collectionName: '!thiscollectionnamedoesntexist',
-      query: 'qdfqdsf',
-    };
-    const response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
