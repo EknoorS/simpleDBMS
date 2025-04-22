@@ -23,7 +23,11 @@
         {{#if (and currentPath (not (eq currentPath '/')))}} <a href='/'>home</a>{{/if}}
         {{#if user}}
           {{#if (not (eq currentPath '/me'))}}
-            <a href='/me' style='margin-left: 10px;'>profile</a>
+            {{#if (not (eq currentPath '/flags'))}}
+              {{#if (not (eq currentPath '/user-management'))}}
+                <a href='/me' style='margin-left: 10px;'>management center</a>
+              {{/if}}
+            {{/if}}
           {{/if}}
         {{/if}}
       </div>

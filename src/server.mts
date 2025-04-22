@@ -1013,7 +1013,7 @@ export async function startServer(
     const availableFlags = await getAvailableFlags(db);
     console.log(users);
     res.render('user-management.hbs', {
-      title: 'user management',
+      title: 'User Management',
       users: users,
       availableFlags: Array.from(availableFlags),
     });
@@ -1090,6 +1090,7 @@ export async function startServer(
     res.render('flags', {
       flags: await buildFlagsStructure(db),
       collections: collections,
+      title: 'Flags',
     });
   });
 

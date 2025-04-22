@@ -500,23 +500,22 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, tran
 export function populateAddCollection(transactionID: number | undefined): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  popupBody.innerHTML = '';
-  const collectionNameDiv = document.createElement('div');
-  collectionNameDiv.classList.add('collection-name');
-  const labelName = document.createElement('label');
-  labelName.textContent = 'Name:';
-  labelName.setAttribute('for', 'collection-name-input-box');
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.placeholder = 'enter collection name';
-  nameInput.setAttribute('id', 'collection-name-input-box');
-  collectionNameDiv.appendChild(labelName);
-  collectionNameDiv.appendChild(nameInput);
-  popupBody.appendChild(collectionNameDiv);
 
-  const makeCollectionButton = document.createElement('button');
-  makeCollectionButton.classList.add('popup-button');
-  makeCollectionButton.textContent = 'Make Collection';
+  popupBody.innerHTML = `
+    <div class="collection-name">
+      <label for="collection-name-input-box">Name:</label>
+      <input
+        type="text"
+        placeholder="enter collection name"
+        id="collection-name-input-box"
+      />
+    </div>
+    <button class="popup-button" id="make-collection-button">Make Collection</button>
+  `;
+
+  const nameInput = document.getElementById('collection-name-input-box') as HTMLInputElement;
+  const makeCollectionButton = document.getElementById('make-collection-button') as HTMLButtonElement;
+
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
       const colName = nameInput.value;
@@ -532,7 +531,6 @@ export function populateAddCollection(transactionID: number | undefined): void {
       }
     })();
   });
-  popupBody.appendChild(makeCollectionButton);
 }
 
 /**
