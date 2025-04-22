@@ -1555,7 +1555,7 @@ export class Database {
     const collectionAddresses = await this.getCollectionsBTree().get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
-      return [];
+      throw new Error(`Collection name ${collectionName} does not exist (recoverable)`);
     }
     this.checkCollectionAccess(collectionName, transactionID);
     const queryEmb = makeRawDBChunk(await embed1(query));
