@@ -1947,6 +1947,65 @@ describe('Database: transactions + crash consistency', () => {
     expect((await database.getField('discarded', 1, 'new', restored))!.value).toBe(1);
     expect(await database.getField('discarded', 1, 'next', restored)).toBeUndefined();
   });
+  test('restore: buildHNSWIndex', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!index', setup);
+    for (let i = 0; i++; i < 100) {
+      const doc = new Map<string, Value>([
+        ['id', i],
+        ['test', i.toString()],
+      ]) as Document;
+      await database.createDocument(doc, '!index', setup);
+    }
+    await database.commit(setup);
+
+    const discardedTransaction = await database.startTransaction(new Set(['!index']));
+    await database.buildHNSWIndex('!index', discardedTransaction);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+  });
+  test('restore: buildHNSWIndex', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!index', setup);
+    for (let i = 0; i++; i < 100) {
+      const doc = new Map<string, Value>([
+        ['id', i],
+        ['test', i.toString()],
+      ]) as Document;
+      await database.createDocument(doc, '!index', setup);
+    }
+    await database.buildHNSWIndex('!index', setup);
+    await database.commit(setup);
+
+    const discardedTransaction = await database.startTransaction(new Set(['!index']));
+    await database.deleteHNSWIndex('!index', discardedTransaction);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+  });
 });
 
 // This to skip lines:

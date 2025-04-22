@@ -1595,6 +1595,10 @@ export class Database {
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'DI', arguments: args };
     await this.writeToLog(transactionID!, operation);
@@ -1645,6 +1649,10 @@ export class Database {
     collectionAddresses.virtualAddress3 = indexAddress;
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'BI', arguments: args };
     await this.writeToLog(transactionID!, operation);
