@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov
-// @date: 2025-3-21
+// @date: 2025-4-22
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -7,7 +7,7 @@ import {
   StringVAConfig,
   DocumentBTreeConfig,
   FieldBTreeConfig,
-  StringDoubleVALBLConfig,
+  StringTripleVALBLConfig,
   LogBTreeConfig,
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
@@ -15,6 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import { HNSWIndex, Layer } from './vector-index.mjs';
 
 /**
  * Type for values of Field objects
@@ -48,9 +49,10 @@ export type DocumentWithMetadata = {
 /**
  * Type for concatenated VA
  */
-export type DoubleVirtualAddressLBL = {
+export type TripleVirtualAddressLBL = {
   virtualAddress1: VirtualAddress;
   virtualAddress2: VirtualAddress;
+  virtualAddress3: VirtualAddress;
   linkedBucketListBytes: ByteString;
 };
 
@@ -65,7 +67,7 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  *
  * start
  * commit
- * CEC = createEmptyColleciton
+ * CEC = createEmptyCollection
  * DC = deleteCollection
  * RC = renameCollection
  * CD = createDocument
@@ -87,6 +89,8 @@ const abbreviationToUndoFunction: Map<string, string> = new Map([
   ['DF', 'addField'],
   ['CFV', 'changeFieldValue'],
   ['RTF', 'renameTraversableFields'],
+  ['BI', 'deleteHNSWIndex'],
+  ['DI', 'buildHNSWIndex'],
 ]);
 type Arguments = (
   | { type: 0; value: Value | Field }
@@ -106,6 +110,8 @@ export const VIRTUAL_ADDRESS_LENGTH = 8;
 export const ADDRESS_COLLECTION_BTREE = 0;
 export const ADDRESS_LOG_BTREE = 8;
 export const ADDRESS_TRANSACTION_ID = 16;
+
+const NO_HNSW_INDEX = 0;
 
 export class Database {
   /** DATABASE FILE */
@@ -164,20 +170,16 @@ export class Database {
       throw new Error(`Collection "${collectionName}" already exists`);
     }
 
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
     const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
     const collectionAddresses = {
       virtualAddress1: documentBTreeRoot,
       virtualAddress2: indexBTreeRoot,
+      virtualAddress3: NO_HNSW_INDEX, // start without search index
       linkedBucketListBytes: embeddingsBucketList.toBytes(),
     };
-    // TODO: allocate embedding btree, and pointer to HSNW graph
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     // Logging + Permissions
@@ -206,11 +208,7 @@ export class Database {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     let collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
@@ -218,11 +216,18 @@ export class Database {
     }
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
     const indexBTreeRoot = collectionAddresses.virtualAddress2;
+    const HNSWRoot = collectionAddresses.virtualAddress3;
     let embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
       undefined,
       collectionAddresses.linkedBucketListBytes,
     );
+    if (HNSWRoot !== NO_HNSW_INDEX) {
+      const index = await HNSWIndex.load(this.file, HNSWRoot);
+      await index.clear();
+      await this.file.free(HNSWRoot);
+    }
+
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
       this.file,
@@ -286,11 +291,7 @@ export class Database {
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
     }
 
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
     if (!collectionAddresses) {
       lockRelease(this.methodLock);
@@ -355,12 +356,13 @@ export class Database {
     }
     // Store document and update document b-tree
     const documentWithMetadata: DocumentWithMetadata = { document: document };
-    await this.addEmbedding(idValue, collectionName, documentWithMetadata);
+    await this.addEmbedding(idValue, collectionName, documentWithMetadata); // modifies documentWithMetadata
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
     const documentBlockAddress = await this.file.alloc(maxLength);
     await this.file.write(documentBlockAddress, toWrite);
+    await this.addToIndex(collectionName, documentWithMetadata, documentBlockAddress, toWrite.length);
 
     await documentBTree.insert(idValue, {
       virtualAddress: documentBlockAddress,
@@ -953,11 +955,7 @@ export class Database {
     for (const name of collectionNames) this.checkCollectionAccess(name, transactionID);
 
     const result = new Map<string, Set<Document>>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       const collectionName = collectionKeyValue[0];
@@ -1103,11 +1101,7 @@ export class Database {
     await lockAcquire(this.methodLock);
 
     const result = new Set<string>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
@@ -1119,11 +1113,7 @@ export class Database {
   }
   private async getCollectionNamesPrivate(): Promise<Set<string>> {
     const result = new Set<string>();
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
       result.add(collectionKeyValue[0]);
@@ -1144,11 +1134,7 @@ export class Database {
     await lockAcquire(this.methodLock); // ??? Q: Should this method be locked ???
 
     let result = ``;
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     result += `Collection BTree\n`;
     result += await collectionsBTree.visualize();
     let collectionKeyValue = await collectionsBTree.next();
@@ -1213,11 +1199,7 @@ export class Database {
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(
-      new StringDoubleVALBLConfig(),
-      this.file,
-      ADDRESS_COLLECTION_BTREE,
-    );
+    const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
@@ -1232,7 +1214,7 @@ export class Database {
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
   private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
-    const collectionsBTree = new BTree(new StringDoubleVALBLConfig(), this.file, ADDRESS_COLLECTION_BTREE);
+    const collectionsBTree = new BTree(new StringTripleVALBLConfig(), this.file, ADDRESS_COLLECTION_BTREE);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       return undefined;
@@ -1293,6 +1275,8 @@ export class Database {
     // Load document
     const document = await this.addressToDocument(serializedDocument);
     if (removeEmbedding) await this.removeEmbedding(documentID, collectionName, document);
+    // TO DO: delete this embedding from the index
+
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentID);
     return document;
@@ -1354,16 +1338,22 @@ export class Database {
    * @param collectionName Collection of document to add embedding for
    * @param document document to add embedding to (it will get mutated)
    */
-  public async addEmbedding(
+  private async addEmbedding(
     documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
-    if (document.embeddingAddress) throw new Error(`Document ${collectionName}/${documentID} already embedded`);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    if (document.embeddingAddress) {
+      lockRelease(this.methodLock);
+      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+    }
+    const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
-    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
       undefined,
@@ -1371,8 +1361,8 @@ export class Database {
     );
 
     const embedding = makeRawDBChunk(await embed1(JSON.stringify([...document.document])));
-    const address = await embeddingsBucketList.insert(embedding);
-    document.embeddingAddress = address;
+    const embeddingAddress = await embeddingsBucketList.insert(embedding);
+    document.embeddingAddress = embeddingAddress;
 
     collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
     await collectionsBTree.remove(collectionName);
@@ -1381,22 +1371,61 @@ export class Database {
   }
 
   /**
+   * Should only be called after addEmbedding, adds to index if index exists.
+   *
+   * @param collectionName Name of collection
+   * @param document Document to add
+   * @param documentAddress Address of document
+   * @param documentLength Length of document
+   */
+  private async addToIndex(
+    collectionName: string,
+    document: DocumentWithMetadata,
+    documentAddress: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    if (!this.isCollectionSearchable(collectionName)) return;
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      const embeddingAddress = document.embeddingAddress!;
+      await index.insert(embeddingAddress[0], documentAddress, documentLength);
+      await index.save();
+    }
+  }
+
+  /**
    * Changes embedding of document, if document is too large adds multiple embeddings
+   * (this function doesn't work with search index for big changes)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
    */
-  public async updateEmbedding(
+  private async updateEmbedding(
     documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
-    if (document.embeddingAddress === undefined)
-      throw new Error(`Document ${collectionName}/${documentID} not embedded`);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    if (document.embeddingAddress === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+    }
+    const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
-    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+      lockRelease(this.methodLock);
+      throw new Error(`Updating on HNSW Index is not yet supported`);
+    }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
       undefined,
@@ -1417,22 +1446,32 @@ export class Database {
 
   /**
    * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
+   * (this function doesn't work with search index)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
    * @param embedding The embedding
    */
-  public async removeEmbedding(
+  private async removeEmbedding(
     documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
   ): Promise<void> {
     if (!this.isCollectionSearchable(collectionName)) return;
-    if (document.embeddingAddress === undefined)
-      throw new Error(`Document ${collectionName}/${documentID} not embedded`);
-    const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
+    if (document.embeddingAddress === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+    }
+    const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
-    if (collectionAddresses === undefined) throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+      lockRelease(this.methodLock);
+      throw new Error(`Updating on HNSW Index is not yet supported`);
+    }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
       undefined,
@@ -1452,51 +1491,172 @@ export class Database {
    * @param documentID Id of document to get embedding for
    * @param collectionName Collection of document
    */
-  public async getEmbedding(document: DocumentWithMetadata): Promise<Embedding | undefined> {
+  private async getEmbedding(document: DocumentWithMetadata): Promise<Embedding | undefined> {
     if (document.embeddingAddress === undefined) return undefined;
     return (await this.file.read(document.embeddingAddress[0], EMBEDDING_DIM * 4)) as Embedding;
   }
 
   /**
-   * @param embedding1 First embedding
-   * @param embedding2 Second embedding
-   * @returns Cosine similarity
+   * Searches with the index through the collection
+   *
+   * @param index The HNSWIndex
+   * @param queryEmb Embedding of the query
+   * @returns The top 5 results
    */
-  public calculateCosineSimilarity(embedding1: Embedding, embedding2: Embedding): number {
-    let cosine = 0;
-    for (let i = 0; i < EMBEDDING_DIM; i++) {
-      cosine += embedding1.readFloatLE(i * 4) * embedding2.readFloatLE(i * 4);
+  private async searchWithHNSWIndex(index: HNSWIndex, queryEmb: Embedding): Promise<Document[]> {
+    const [documentLengths, _] = await index.getNearestNeighbors(queryEmb, 5, 20);
+    const result = new Array<Document>(documentLengths.length);
+    for (let i = 0; i < documentLengths.length; i++) {
+      const serializedDocument = {
+        virtualAddress: documentLengths[i].documentPointer,
+        length: documentLengths[i].documentLength,
+        maxLength: -1, // unused
+      };
+      result[i] = (await this.addressToDocument(serializedDocument)).document;
     }
-    return cosine;
+    return result;
   }
 
-  // TODO linear search for now
-  public async search(collectionName: string, query: string, transactionID: number | undefined): Promise<Document[]> {
-    await lockAcquire(this.methodLock);
-    const names = await this.getCollectionNamesPrivate();
-    if (!names.has(collectionName)) {
-      lockRelease(this.methodLock);
-      throw new Error(`Collection name ${collectionName} does not exist (recoverable)`);
-    }
-    this.checkCollectionAccess(collectionName, transactionID);
-
+  /**
+   * Does a linear search through the whole collection
+   *
+   * @param collectionName Name of collection to search on
+   * @param queryEmb Embedding of query
+   * @returns Top 5 results
+   */
+  private async searchLinear(collectionName: string, queryEmb: Embedding): Promise<Document[]> {
     const [documentBTreeRoot, _indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
-    const queryEmb = makeRawDBChunk(await embed1(query));
     let res = await documentsBTree.next();
     const matches: [number, Document][] = [];
     while (res !== undefined) {
       const document = await this.addressToDocument(res[1]);
       const emb = await this.getEmbedding(document);
       if (emb !== undefined) {
-        const score = this.calculateCosineSimilarity(emb, queryEmb);
+        const score = Layer.calculateCosineSimilarity(emb, queryEmb);
         matches.push([score, document.document]);
       }
       res = await documentsBTree.next(res[0], res[2]);
     }
-    lockRelease(this.methodLock);
     matches.sort((a, b) => b[0] - a[0]);
     return matches.slice(0, Math.min(5, matches.length)).map((a) => a[1]);
+  }
+
+  /**
+   * Searches with index if present, otherwise does linear search
+   *
+   * @param collectionName Name of collection
+   * @param query The search query
+   * @param transactionID
+   * @returns The top 5 collection
+   */
+  public async search(collectionName: string, query: string, transactionID: number | undefined): Promise<Document[]> {
+    await lockAcquire(this.methodLock);
+    const collectionAddresses = await this.getCollectionsBTree().get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection name ${collectionName} does not exist (recoverable)`);
+    }
+    this.checkCollectionAccess(collectionName, transactionID);
+    const queryEmb = makeRawDBChunk(await embed1(query));
+    let res;
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      res = await this.searchWithHNSWIndex(index, queryEmb);
+    } else {
+      res = await this.searchLinear(collectionName, queryEmb);
+    }
+    lockRelease(this.methodLock);
+    return res;
+  }
+
+  /**
+   * Removes the index for the collection, if no index was present, does nothing.
+   *
+   * @param collectionName Name of the collection to remove the HNSWIndex for
+   * @param transactionID
+   */
+  public async deleteHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+    await lockAcquire(this.methodLock);
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    this.checkCollectionAccess(collectionName, transactionID);
+    if (collectionAddresses.virtualAddress3 === NO_HNSW_INDEX) {
+      return;
+    }
+    const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+    await index.clear();
+    await this.file.free(collectionAddresses.virtualAddress3);
+    collectionAddresses.virtualAddress3 = NO_HNSW_INDEX;
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [{ type: 0, value: collectionName }];
+    const operation: Operation = { function: 'DI', arguments: args };
+    await this.writeToLog(transactionID!, operation);
+    lockRelease(this.methodLock);
+  }
+
+  /**
+   * This will go through every document in the collection, and add the embedding to the search index.
+   *
+   * @param collectionName Name of the collection to build an index for
+   * @param transactionID Transaction ID
+   */
+  public async buildHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+    await lockAcquire(this.methodLock);
+    this.checkCollectionAccess(collectionName, transactionID);
+
+    if (!this.isCollectionSearchable(collectionName)) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection "${collectionName}" isn't searchable`);
+    }
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+    }
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection with name "${collectionName}" already has a HNSW index`);
+    }
+    const indexAddress = await this.file.alloc(HNSWIndex.lengthInBytes);
+    const index = HNSWIndex.create(this.file, indexAddress);
+
+    // we will loop through the whole BTree
+    const documentBTree = (await this.getDocumentBTree(collectionName))!;
+    let document = await documentBTree.next(); // we assume every document is embedded
+    while (document !== undefined) {
+      // suboptimal, we have to read whole document here
+      const [id, address, hint] = document;
+      const documentWithMetadata = await this.addressToDocument(address);
+      const embeddingAddress = documentWithMetadata.embeddingAddress!;
+      await index.insert(embeddingAddress[0], address.virtualAddress, address.length);
+      document = await documentBTree.next(id, hint);
+    }
+    await index.save();
+
+    await collectionsBTree.remove(collectionName);
+    collectionAddresses.virtualAddress3 = indexAddress;
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+
+    if (transactionID === TRANSACTION_ID_RESTORE) {
+      lockRelease(this.methodLock);
+      return;
+    }
+    const args: Arguments = [{ type: 0, value: collectionName }];
+    const operation: Operation = { function: 'BI', arguments: args };
+    await this.writeToLog(transactionID!, operation);
+    lockRelease(this.methodLock);
   }
 
   /* Locking + logging functions */
@@ -1529,6 +1689,13 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
     }
+  }
+  private getCollectionsBTree(): BTree<string, TripleVirtualAddressLBL> {
+    return new BTree<string, TripleVirtualAddressLBL>(
+      new StringTripleVALBLConfig(),
+      this.file,
+      ADDRESS_COLLECTION_BTREE,
+    );
   }
   /**
    * Write operation to log
