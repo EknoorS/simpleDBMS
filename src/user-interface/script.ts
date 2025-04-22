@@ -199,6 +199,7 @@ async function main() {
     void (async () => {
       state.mode = 'default';
       const colName = getSelectedCollectionName();
+      if (colName === '') return;
       activateCollection(colName);
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();

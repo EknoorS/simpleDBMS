@@ -18,7 +18,7 @@ describe('embed1', () => {
     const e = await embed1('apple');
     expect(e.length).toBe(DEFAULT_EMBEDDING_DIM);
   });
-});
+}, 10000);
 
 describe('embed', () => {
   it('is the same as running embed1 multiple times', async () => {
@@ -28,7 +28,7 @@ describe('embed', () => {
     expect(ee[0]).toEqual(e1);
     expect(ee[1]).toEqual(e2);
   });
-});
+}, 10000);
 
 describe('makeRawDBChunk', () => {
   it('only changes the data type and flattens', async () => {
