@@ -1,15 +1,7 @@
 // @author Mats Vanhamel, Ward Van Nuffelen, Arnaud Vauterin
 // @date 2025-3-18
 
-import {
-  type Document,
-  type Collection,
-  type Field,
-  type Value,
-  Database,
-  type FieldBTreeKey,
-  Cursor,
-} from './simpledbms.mjs';
+import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 /**
  * Projects collection onto new collection with documents containing only the desired fields
@@ -123,8 +115,8 @@ export async function sortTraversablePaginated(
   startValue: Value,
   startId: Value,
   amount: number,
+  inclusive: boolean,
   transactionID: number | undefined,
-  inclusive: boolean = true,
 ): Promise<Array<Document>> {
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
@@ -169,8 +161,8 @@ export async function paginate(
   sortOrder: boolean,
   startId: Value,
   amount: number,
+  inclusive: boolean,
   transactionID: number | undefined,
-  inclusive: boolean = true,
 ): Promise<Array<Document>> {
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
@@ -311,8 +303,8 @@ export async function filterTraversablePaginated(
   startIdPage: Value,
   startValuePage: Value,
   amount: number,
+  inclusive: boolean,
   transactionID: number | undefined,
-  inclusive: boolean = true,
 ): Promise<Array<Document>> {
   if (sortOrder) {
     if (compareValues(startValue, startValuePage) > 0) {
@@ -542,183 +534,91 @@ export async function joinOnTraversablesPaginated(
   amount: number,
   inclusive: boolean,
   sortOrder: boolean,
-  transactionID: number | undefined,
   otherFieldNameMap: Map<string, string>,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
-  let btreeKey1: FieldBTreeKey;
-  let btreeKey2: FieldBTreeKey;
-  if (sortOrder) {
-    btreeKey1 = { value: startValue1, id: startId1 };
-    btreeKey2 = { value: startValue2, id: false };
-  } else {
-    btreeKey1 = { value: startValue1, id: startId1 };
-    btreeKey2 = { value: startValue2, id: '\uFFFF' };
-  }
-
-  let cursor1: Cursor;
-  let cursor2: Cursor;
-
-  if (sortOrder) {
-    cursor1 = await db.createCursor(
-      collectionName1,
-      travFieldName1,
-      btreeKey1,
-      undefined,
-      sortOrder,
-      undefined,
-      true,
-      transactionID,
-    );
-    cursor2 = await db.createCursor(
-      collectionName2,
-      travFieldName2,
-      btreeKey2,
-      undefined,
-      sortOrder,
-      undefined,
-      inclusive,
-      transactionID,
-    );
-  } else {
-    cursor1 = await db.createCursor(
-      collectionName1,
-      travFieldName1,
-      btreeKey1,
-      undefined,
-      sortOrder,
-      undefined,
-      true,
-      transactionID,
-    );
-    cursor2 = await db.createCursor(
-      collectionName2,
-      travFieldName2,
-      btreeKey2,
-      undefined,
-      sortOrder,
-      undefined,
-      inclusive,
-      transactionID,
-    );
-  }
+  const btreeKey1 = { value: startValue1, id: startId1 };
+  let btreeKey2 = { value: startValue2, id: startId2 };
   const allFieldNameMap: Map<string, string> = new Map();
-
   allFieldNameMap.set(travFieldName2, travFieldName1);
+
+  const cursor1 = await db.createCursor(
+    collectionName1,
+    travFieldName1,
+    btreeKey1,
+    undefined,
+    sortOrder,
+    undefined,
+    true,
+    transactionID,
+  );
 
   const output = new Array<Document>();
 
   let currentDoc1: Document | undefined = await cursor1.retrieveDocument(transactionID);
-  let currentDoc2: Document | undefined = await cursor2.retrieveDocument(transactionID);
-  if (currentDoc1 === undefined || currentDoc2 === undefined) {
-    return [];
-  }
+  if (currentDoc1 === undefined) return [];
   let currentValue1: Value = getValueOfField(currentDoc1, travFieldName1) as Value;
-  let currentValue2: Value = getValueOfField(currentDoc2, travFieldName2) as Value;
 
   let amntDocsJoined = 0;
-  while (
-    !(cursor1.isDoneTraversing(transactionID) || cursor2.isDoneTraversing(transactionID)) &&
-    amntDocsJoined < amount
-  ) {
-    let compare: number;
-    if (sortOrder) {
-      compare = compareValues(currentValue1, currentValue2);
-    } else {
-      compare = compareValues(currentValue2, currentValue1);
-    }
-    if (compare < 0) {
-      // First value is smaller, advance first cursor
-      await cursor1.advanceCursor(transactionID);
-      currentDoc1 = await cursor1.retrieveDocument(transactionID);
-      if (currentDoc1 !== undefined) {
-        currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
-      }
-    } else if (compare > 0) {
-      // Second value is smaller, advance second cursor
-      await cursor2.advanceCursor(transactionID);
-      currentDoc2 = await cursor2.retrieveDocument(transactionID);
-      if (currentDoc2 !== undefined) {
-        currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
-      }
-    } else {
-      let amntDocsJoined1 = 0;
-      let amntDocsJoined2 = 0;
-      const compValue = currentValue1;
-      const equalDocuments1 = new Array<Document>();
-      const equalDocuments2 = new Array<Document>();
+  while (!cursor1.isDoneTraversing(transactionID) && amntDocsJoined < amount) {
+    const cursor2 = await db.createCursor(
+      collectionName2,
+      travFieldName2,
+      btreeKey2,
+      undefined,
+      sortOrder,
+      undefined,
+      inclusive,
+      transactionID,
+    );
 
-      while (currentValue1 === compValue && !cursor1.isDoneTraversing(transactionID) && amntDocsJoined1 <= amount) {
-        amntDocsJoined1++;
-        equalDocuments1.push(currentDoc1!);
+    while (!cursor2.isDoneTraversing(transactionID) && amntDocsJoined < amount) {
+      const currentDoc2: Document | undefined = await cursor2.retrieveDocument(transactionID);
+      /* c8 ignore next*/
+      if (currentDoc2 === undefined) return []; // never happens (we just checked if cursor2 is done traversing)
+      const currentValue2: Value = getValueOfField(currentDoc2, travFieldName2) as Value;
+      let compare: number;
+      if (sortOrder) {
+        compare = compareValues(currentValue1, currentValue2);
+      } else {
+        compare = compareValues(currentValue2, currentValue1);
+      }
+      if (compare > 0) await cursor2.advanceCursor(transactionID);
+      else if (compare < 0) {
         await cursor1.advanceCursor(transactionID);
-        currentDoc1 = await cursor1.retrieveDocument(transactionID);
-        if (currentDoc1 !== undefined) {
-          currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
-        }
-      }
-
-      while (currentValue2 === compValue && !cursor2.isDoneTraversing(transactionID) && amntDocsJoined2 < amount) {
-        amntDocsJoined2++;
-        equalDocuments2.push(currentDoc2!);
-        await cursor2.advanceCursor(transactionID);
-        currentDoc2 = await cursor2.retrieveDocument(transactionID);
-        if (currentDoc2 !== undefined) {
-          currentValue2 = getValueOfField(currentDoc2, travFieldName2) as Value;
-        }
-      }
-
-      for (const doc1 of equalDocuments1) {
-        const id1 = doc1.get('id');
-        if (amntDocsJoined >= amount) break;
-        for (const doc2 of equalDocuments2) {
-          if (amntDocsJoined >= amount) break;
-          const id2 = doc2.get('id');
-          if (
-            sortOrder &&
-            id1 !== undefined &&
-            id2 !== undefined &&
-            compareValues(id2, startId2) < 0 &&
-            compareValues(id1, startId1) === 0
-          )
-            continue;
-          else if (
-            !sortOrder &&
-            id1 !== undefined &&
-            id2 !== undefined &&
-            compareValues(id2, startId2) > 0 &&
-            compareValues(id1, startId1) === 0
-          )
-            continue;
-          else if (
-            id1 !== undefined &&
-            id2 !== undefined &&
-            !inclusive &&
-            compareValues(id2, startId2) === 0 &&
-            compareValues(id1, startId1) === 0
-          )
-            continue;
-          if (documentValuesMatching(doc2, doc1, otherFieldNameMap)) {
-            const temp: Document = new Map<string, Value>();
-            const value = doc1.get(travFieldName1);
-            if (id1 !== undefined && id2 !== undefined && value !== undefined) {
-              temp.set('id1', id1);
-              temp.set('id2', id2);
-              if (travFieldName1 !== 'id' && travFieldName2 !== 'id') temp.set(`${travFieldName1}_`, value);
-            }
-            for (const nameValuePair of doc1) {
-              if (nameValuePair[0] === 'id' || nameValuePair[0] === travFieldName1) continue;
-              temp.set(`${nameValuePair[0]}1`, nameValuePair[1]);
-            }
-            for (const nameValuePair of doc2) {
-              if (nameValuePair[0] === 'id' || nameValuePair[0] === travFieldName2) continue;
-              temp.set(`${nameValuePair[0]}2`, nameValuePair[1]);
-            }
-            output.push(temp);
-            amntDocsJoined++;
+        break;
+      } else {
+        if (documentValuesMatching(currentDoc2, currentDoc1, otherFieldNameMap)) {
+          const id1 = currentDoc1.get('id');
+          const id2 = currentDoc2.get('id');
+          const temp: Document = new Map<string, Value>();
+          const value = currentDoc1.get(travFieldName1);
+          if (id1 !== undefined && id2 !== undefined && value !== undefined) {
+            temp.set('id1', id1);
+            temp.set('id2', id2);
+            if (travFieldName1 !== 'id' && travFieldName2 !== 'id') temp.set(`${travFieldName1}_`, value);
           }
+          for (const nameValuePair of currentDoc1) {
+            if (nameValuePair[0] === 'id' || nameValuePair[0] === travFieldName1) continue;
+            temp.set(`${nameValuePair[0]}1`, nameValuePair[1]);
+          }
+          for (const nameValuePair of currentDoc2) {
+            if (nameValuePair[0] === 'id' || nameValuePair[0] === travFieldName2) continue;
+            temp.set(`${nameValuePair[0]}2`, nameValuePair[1]);
+          }
+          output.push(temp);
+          amntDocsJoined++;
         }
+        await cursor2.advanceCursor(transactionID);
       }
     }
+    if (cursor2.isDoneTraversing(transactionID)) await cursor1.advanceCursor(transactionID);
+    currentDoc1 = await cursor1.retrieveDocument(transactionID);
+    if (currentDoc1 === undefined) {
+      break;
+    }
+    currentValue1 = getValueOfField(currentDoc1, travFieldName1) as Value;
+    btreeKey2 = { value: currentValue1, id: sortOrder ? false : `\uFFFF` };
   }
   return output;
 }

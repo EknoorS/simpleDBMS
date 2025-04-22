@@ -477,6 +477,7 @@ export function getLastDocIdAndValue(fieldName?: string): [Value | undefined, Va
 export async function spamDocuments(): Promise<void> {
   const transactionID = retrieveTransactionID();
   const colName = getActiveCollectionName();
+  if (colName === '') return;
   const documents = await fetchPage(colName, false, 1, true, true, transactionID);
   if (documents && documents.length < 1) {
     let id = 'aaa';

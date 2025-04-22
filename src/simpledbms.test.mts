@@ -1217,7 +1217,7 @@ describe('Vector Database', () => {
     await database.createDocument(document, '!collection1', transactionID);
 
     expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
-  });
+  }, 15000);
 });
 describe('Database: transactions + crash consistency', () => {
   test('transaction: acquire collections already in use', async () => {

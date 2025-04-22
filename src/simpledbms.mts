@@ -1476,7 +1476,7 @@ export class Database {
     const names = await this.getCollectionNamesPrivate();
     if (!names.has(collectionName)) {
       lockRelease(this.methodLock);
-      return [];
+      throw new Error(`Collection name ${collectionName} does not exist (recoverable)`);
     }
     this.checkCollectionAccess(collectionName, transactionID);
 
