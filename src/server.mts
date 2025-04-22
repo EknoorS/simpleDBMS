@@ -343,9 +343,7 @@ export async function startServer(
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -360,6 +358,25 @@ export async function startServer(
   app.get('/api/collection/:transactionID/:collectionName', async (req, res) => {
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
+
+    if (!(await db.getCollectionNames()).has(collectionName)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: `Collection "${collectionName}" does not exist`,
+      };
+      res.status(400).json(response);
+      return;
+    }
+    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: `No access to collection "${collectionName}"`,
+      };
+      res.status(400).json(response);
+      return;
+    }
 
     try {
       const userAuths = getAuthsFromCookie(req);
@@ -680,13 +697,6 @@ export async function startServer(
         };
         res.status(200).json(response);
         return;
-      } else {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: `An internal server error occured whilst finding your documemt in the collection ${collectionName}`,
-        };
-        res.status(400).json(response);
       }
     } catch (err) {
       // treedt op als docID of collectionName invalid is.
@@ -706,7 +716,9 @@ export async function startServer(
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
+    const btreeKey: FieldBTreeKey | undefined = startValue
+      ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
+      : undefined;
     try {
       const userAuths = getAuthsFromCookie(req);
       globalCursor = await db.createCursor(
@@ -785,10 +797,7 @@ export async function startServer(
       result = (await db.search(collectionName, query, parsedID)).map(documentToArrayFields);
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
