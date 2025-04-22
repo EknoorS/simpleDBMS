@@ -275,6 +275,42 @@ async function main() {
     })();
   });
 
+  document.querySelectorAll('#makeAdminButon').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('Making admin');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const response = await fetch(`/api/make-admin/${userId}`, { method: 'POST' });
+          if (response.ok) {
+            alert('User made admin successfully');
+            location.reload();
+          } else {
+            alert('Failed to make user admin');
+          }
+        })();
+      });
+    })();
+  });
+
+  document.querySelectorAll('#removeAdminButon').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('removing admin');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const response = await fetch(`/api/remove-admin/${userId}`, { method: 'POST' });
+          if (response.ok) {
+            alert('removed admin successfully');
+            location.reload();
+          } else {
+            alert('Failed to remove user as admin');
+          }
+        })();
+      });
+    })();
+  });
+
   addEventListenerIfExists('debug', 'mousedown', () => {
     populatePopupHeader('Debug');
     const popupBody = document.getElementById('popup-body') as HTMLDivElement;

@@ -166,6 +166,7 @@ export async function setUserCollectionFlag(
   if (!(flagID >= 0 && flagID < MAX_FLAGS)) {
     throw new Error('Invalid flag.');
   }
+
   const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID))?.value as string;
   const oldvalDecod = decompressUserFlags(oldval);
   oldvalDecod.collectionFlags[flagID] = activate;

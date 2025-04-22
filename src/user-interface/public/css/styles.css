@@ -301,8 +301,8 @@ h3 {
   padding: 2px;
   width: 20px;
   height: 20px;
-  background-color: #e0e0e0;
-  border: 1px solid #ccc;
+  background: transparent;
+  border: none;
   cursor: pointer;
   justify-self: end;
 }
@@ -602,21 +602,30 @@ h3 {
   gap: 5px;
 }
 .remove-flag {
-  background: red;
+  background: transparent;
   color: white;
   border: none;
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 50%;
+}
+
+.make-admin {
+  background: #28a745;
+  color: white;
+  border: none;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
 }
 .add-flag {
   background: green;
   color: white;
   border: none;
   padding: 5px 10px;
-  border-radius: 5px;
+  border-radius: 100%;
   cursor: pointer;
   margin-top: 10px;
+  width: auto;
 }
 .flag-popup {
   display: none;

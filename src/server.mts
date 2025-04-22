@@ -84,8 +84,9 @@ import {
   getFlagsFromUser,
   setUserCollectionFlag,
   type tokenPayload,
+  setUserAdmin,
+  decompressUserFlags,
 } from './servermodules/login.mjs';
-//import { server } from 'typescript';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -1029,7 +1030,7 @@ export async function startServer(
       res.status(400).json({ message: `Flag ${flag} does not exist` });
       return;
     }
-    setUserCollectionFlag(db, userid, flag, true, undefined)
+    setUserCollectionFlag(db, userid, flag, true, TRANSACTION_ID_USERMANAGEMENT)
       .then(() => {
         res.status(200).json({ message: `Flag ${flag} added to user ${userid}` });
       })
@@ -1038,10 +1039,39 @@ export async function startServer(
       });
   });
 
+  // Make user admin
+  app.post('/api/make-admin/:userid', isAdmin, async (req, res) => {
+    const { userid } = req.params;
+    console.log('making user admin: ' + userid);
+    if (res.locals['isAdmin']) {
+      try {
+        await setUserAdmin(db, userid, true, TRANSACTION_ID_USERMANAGEMENT);
+        res.status(200).json({ message: `User ${userid} is now an admin` });
+      } catch (err) {
+        handleAPIError(res, err as Error);
+        return;
+      }
+    } else res.status(403).json({ message: 'You are not authorized to perform this action' });
+  });
+
+  app.post('/api/remove-admin/:userid', isAdmin, async (req, res) => {
+    const { userid } = req.params;
+    console.log('removing user admin: ' + userid);
+    if (res.locals['isAdmin']) {
+      try {
+        await setUserAdmin(db, userid, false, TRANSACTION_ID_USERMANAGEMENT);
+        res.status(200).json({ message: `User ${userid} is now an admin` });
+      } catch (err) {
+        handleAPIError(res, err as Error);
+        return;
+      }
+    } else res.status(403).json({ message: 'You are not authorized to perform this action' });
+  });
+
   app.post('/api/remove-flag/:userid/:flag', (req, res) => {
     console.log('removing flag');
     const { userid, flag } = req.params;
-    setUserCollectionFlag(db, userid, flag, false, undefined)
+    setUserCollectionFlag(db, userid, flag, false, TRANSACTION_ID_USERMANAGEMENT)
       .then(() => {
         res.status(200).json({ message: `Flag ${flag} removed from user ${userid}` });
       })
@@ -1819,6 +1849,7 @@ function documentToArrayFields(document: Document): Array<Field> {
 
 type userinfo = {
   username: Value;
+  isAdmin: boolean;
   flags: Set<string>;
 };
 
@@ -1830,7 +1861,8 @@ async function getUsers(db: Database) {
     const usersDocuments = usersCollection.documents;
     for (const document of usersDocuments) {
       const username = document.get('id') as Value;
-      const userinfo: userinfo = { username: username, flags: new Set<string>() };
+      const isAdmin = decompressUserFlags(document.get('auths') as string).admin;
+      const userinfo: userinfo = { username: username, isAdmin: isAdmin, flags: new Set<string>() };
       userinfo.flags = await getFlagsFromUser(db, username as string);
       users[username as string] = userinfo;
     }
