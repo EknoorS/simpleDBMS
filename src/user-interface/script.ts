@@ -66,8 +66,7 @@ export const joinArgs: { collectionName1: string; collectionName2: string; field
 async function main() {
   storeTransactionID(undefined);
 
-  const commitButton = document.getElementById('floppy-disk-icon') as HTMLInputElement;
-  commitButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
         await showTransactionPopup();
@@ -89,8 +88,7 @@ async function main() {
     })();
   });
 
-  const fieldButton = document.getElementById('lock-in') as HTMLInputElement;
-  fieldButton.addEventListener('mousedown', () => {
+  addEventListenerIfExists('lock-in', 'mousedown', () => {
     if (!document.getElementById('next-button')) {
       void (async () => {
         if (retrieveTransactionID() === undefined) {
@@ -221,8 +219,99 @@ async function main() {
     })();
   });
 
-  const debugButton = document.getElementById('debug') as HTMLButtonElement;
-  debugButton.addEventListener('mousedown', () => {
+  document.querySelectorAll('#add-flag-plus-button').forEach((button) => {
+    button.addEventListener('click', () => {
+      const userId = (button as HTMLElement).dataset['userId'];
+      const userDiv = document.getElementById(`user-${userId}`);
+      if (!userDiv) {
+        console.error(`User div not found for user ID: ${userId}`);
+        return;
+      }
+      const popup = userDiv.querySelector('#flag-popup');
+      if (!popup) {
+        console.error(`Popup not found for user ID: ${userId}`);
+        return;
+      }
+      // Toggle the display of the popup
+      (popup as HTMLElement).style.display = (popup as HTMLElement).style.display === 'block' ? 'none' : 'block';
+    });
+  });
+
+  document.querySelectorAll('#addFlagButton').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('Adding flag');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const flag = (button as HTMLElement).dataset['flag'];
+          const response = await fetch(`/api/add-flag/${userId}/${flag}`, { method: 'POST' });
+          if (response.ok) {
+            alert('Flag added successfully');
+            location.reload();
+          } else {
+            alert('Failed to add flag');
+          }
+        })();
+      });
+    })();
+  });
+
+  document.querySelectorAll('#removeFlagButton').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('Removing flag');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const flag = (button as HTMLElement).dataset['flag'];
+          const response = await fetch(`/api/remove-flag/${userId}/${flag}`, { method: 'POST' });
+          if (response.ok) {
+            alert('Flag removed successfully');
+            location.reload();
+          } else {
+            alert('Failed to remove flag');
+          }
+        })();
+      });
+    })();
+  });
+
+  document.querySelectorAll('#makeAdminButon').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('Making admin');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const response = await fetch(`/api/make-admin/${userId}`, { method: 'POST' });
+          if (response.ok) {
+            alert('User made admin successfully');
+            location.reload();
+          } else {
+            alert('Failed to make user admin');
+          }
+        })();
+      });
+    })();
+  });
+
+  document.querySelectorAll('#removeAdminButon').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          alert('removing admin');
+          const userId = (button as HTMLElement).dataset['userId'];
+          const response = await fetch(`/api/remove-admin/${userId}`, { method: 'POST' });
+          if (response.ok) {
+            alert('removed admin successfully');
+            location.reload();
+          } else {
+            alert('Failed to remove user as admin');
+          }
+        })();
+      });
+    })();
+  });
+
+  addEventListenerIfExists('debug', 'mousedown', () => {
     populatePopupHeader('Debug');
     const popupBody = document.getElementById('popup-body') as HTMLDivElement;
     popupBody.innerHTML = '';
@@ -235,6 +324,123 @@ async function main() {
     });
     popupBody.appendChild(spamDocumentsButton);
     openPopup();
+  });
+
+  // Delete flag via fetch
+
+  document.querySelectorAll('#delete-flag').forEach((button) => {
+    void (() => {
+      button.addEventListener('click', () => {
+        void (async () => {
+          //code
+          const flag = (button as HTMLElement).dataset['flag'];
+          const res = await fetch(`/api/delete-flag/${flag}`, {
+            method: 'POST',
+          });
+          console.log(res);
+
+          if (res.ok) {
+            window.location.reload(); // Refresh UI
+            alert(`Flag "${flag}" deleted successfully.`);
+          } else {
+            alert('Failed to delete flag.');
+          }
+        })();
+      });
+    })();
+  });
+
+  addEventListenerIfExists('flag-list', 'click', (event) => {
+    const target = event.target as HTMLElement;
+
+    if (target.classList.contains('edit-flag')) {
+      const flagName = target.dataset['flag']; // flag name
+      const flagCard = target.closest('.flag-card');
+      if (!flagCard) {
+        console.error('Flag card not found');
+        return;
+      }
+      const permissionsDiv = flagCard.querySelector('#permissions');
+
+      // Get collection names from the permission table
+      if (!permissionsDiv) {
+        console.error('Permissions div not found');
+        return;
+      }
+
+      // Get all the collection names
+      const rows = Array.from(permissionsDiv.querySelectorAll('div:nth-child(3n+1)'))
+        .slice(1) // Skip header
+        .map((div) => (div.textContent ? div.textContent.trim() : '')); // get the text content of the divs
+
+      // Clear existing permission display
+      permissionsDiv.innerHTML = `
+        
+          <form class="new-flag-form" id="edit-flag-form">
+            <div class="permissions">
+              <div><strong>Collection</strong></div>
+            </div>
+            <div class="collections-permissions">
+              ${rows
+                .map(
+                  (collection) => `
+            <div>
+              <label>${collection}</label>
+              <input type="checkbox" name="read_${collection}" /> Read
+              <input type="checkbox" name="write_${collection}" /> Write
+            </div>
+          `,
+                )
+                .join('')}
+            </div>
+            <div class="flag-card-footer">
+              <button type="submit" class="btn" id="edit-flag-form-button">Save Changes</button>
+            </div>
+          </form>
+        `;
+      addEventListenerIfExists('edit-flag-form-button', 'click', (e) => {
+        void (async () => {
+          e.preventDefault();
+          const form = document.getElementById('edit-flag-form') as HTMLFormElement;
+
+          const formData = new FormData(form);
+          const updatedPermissions: Record<string, { read: boolean; write: boolean }> = {};
+
+          rows.forEach((collection) => {
+            updatedPermissions[collection] = {
+              read: formData.has(`read_${collection}`),
+              write: formData.has(`write_${collection}`),
+            };
+          });
+
+          try {
+            if (!flagName) {
+              console.error('Flag name is undefined');
+              return;
+            }
+            const response = await fetch(`/api/flags/${flagName}`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(updatedPermissions),
+            });
+
+            if (response.ok) {
+              // Refresh or show a success message
+              location.reload();
+              alert('Flag updated successfully.');
+            } else {
+              const error = (await response.json()) as Error;
+              alert('Failed to update flag: ' + error.message);
+            }
+          } catch (err) {
+            const error = err as Error;
+            alert('Error while updating flag: ' + error.message);
+          }
+        })();
+      });
+    }
   });
 }
 

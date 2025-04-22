@@ -964,8 +964,8 @@ export function populateAddDocument(transactionID: number | undefined): void {
 }
 
 /**
- * This function updates the documents the fields when a user clicks on
- * one of the collections.
+ * This function updates the documents and the fields when a user clicks on
+ * the load button for one of the collections. It also disables the load button
  *
  * @param element this is the button of the collection
  * which was clicked
@@ -979,6 +979,9 @@ export function handleCollectionClick(
 ): void {
   populateFields(fields);
   updateView(documents, transactionID);
+
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.disabled = true;
 }
 
 /**

@@ -109,9 +109,8 @@ describe('flag functions', () => {
   it('user flag management', async () => {
     await createUser(db, 'testadmin', '123', transactionID);
     await createUser(db, 'testuser', '123', transactionID);
-    let flagBitmap = (
-      (await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field
-    ).value as string;
+    let flagBitmap = ((await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field)
+      .value as string;
     expect(flagBitmap).toBe('1' + '0'.repeat(MAX_FLAGS - 1));
     let adminColls = await getFlagsFromUser(db, 'testadmin', transactionID);
     let userColls = await getFlagsFromUser(db, 'testuser', transactionID);
@@ -122,9 +121,8 @@ describe('flag functions', () => {
     expect(availableFlags).toEqual(new Set<string>(['admin']));
 
     await createFlag(db, 'flag1', transactionID);
-    flagBitmap = (
-      (await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field
-    ).value as string;
+    flagBitmap = ((await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field)
+      .value as string;
     expect(flagBitmap).toBe('11' + '0'.repeat(MAX_FLAGS - 2));
 
     availableFlags = await getAvailableFlags(db, transactionID);

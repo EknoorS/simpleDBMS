@@ -100,7 +100,12 @@ export async function createUser(
  * Check if user login is valid
  * @returns status code: 0: success, -1: username not in DB, -2: wrong password, -3: user collection undefined
  */
-export async function validLogin(db: Database, username: string, password: string, transactionID: number | undefined): Promise<number> {
+export async function validLogin(
+  db: Database,
+  username: string,
+  password: string,
+  transactionID: number | undefined,
+): Promise<number> {
   const userColl = await db.getCollection(USERCOLLECTIONNAME, transactionID);
   if (userColl === undefined) {
     return -3;
@@ -162,6 +167,7 @@ export async function setUserCollectionFlag(
   if (!(flagID >= 0 && flagID < MAX_FLAGS)) {
     throw new Error('Invalid flag.');
   }
+
   const oldval = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID))?.value as string;
   const oldvalDecod = decompressUserFlags(oldval);
   oldvalDecod.collectionFlags[flagID] = activate;
@@ -181,7 +187,11 @@ export async function getAvailableFlags(db: Database, transactionID: number | un
   return flags;
 }
 
-export async function getFlagsFromUser(db: Database, username: Value, transactionID: number | undefined): Promise<Set<string>> {
+export async function getFlagsFromUser(
+  db: Database,
+  username: Value,
+  transactionID: number | undefined,
+): Promise<Set<string>> {
   const userAuthBits = (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID)) as Field;
   const userAuths = decompressUserFlags(userAuthBits.value as string);
   const result = new Set<string>();
@@ -246,32 +256,25 @@ export async function setDefaultCollectionPermission(
   flagID: number | string,
   permission: keyof CollectionPermissionSchema,
   activate: boolean,
-  transactionID: number | undefined
+  transactionID: number | undefined,
 ) {
   if (typeof flagID === 'string') {
     flagID = await flagNameToIndex(db, flagID, transactionID);
   }
   const defaultPerms: string = (
-    (await db.getField(
-      FLAGCOLLECTIONNAME,
-      DEFAULTPERMSFIELDNAME,
-      DEFAULTPERMSFIELDNAME,
-      transactionID,
-    )) as Field
+    (await db.getField(FLAGCOLLECTIONNAME, DEFAULTPERMSFIELDNAME, DEFAULTPERMSFIELDNAME, transactionID)) as Field
   ).value as string;
 
   const bitIndex = flagID * permissionSchemaKeys.length + permissionSchemaKeys.indexOf(permission);
   const newPerms = defaultPerms.substring(0, bitIndex) + (activate ? '1' : '0') + defaultPerms.substring(bitIndex + 1);
-  await db.changeFieldValue(
-    FLAGCOLLECTIONNAME,
-    DEFAULTPERMSFIELDNAME,
-    DEFAULTPERMSFIELDNAME,
-    newPerms,
-    transactionID,
-  );
+  await db.changeFieldValue(FLAGCOLLECTIONNAME, DEFAULTPERMSFIELDNAME, DEFAULTPERMSFIELDNAME, newPerms, transactionID);
 }
 
-export async function flagNameToIndex(db: Database, flagName: string, transactionID: number | undefined): Promise<number> {
+export async function flagNameToIndex(
+  db: Database,
+  flagName: string,
+  transactionID: number | undefined,
+): Promise<number> {
   const flagColl = await db.getCollection(FLAGCOLLECTIONNAME, transactionID);
   if (flagColl === undefined) {
     throw new Error('Flag collection does not exist');

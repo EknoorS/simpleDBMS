@@ -27,6 +27,9 @@ export type loginRequest = {
   password: string;
   transactionID: string;
 };
+export type registerRequest = loginRequest & {
+  verifiedPassword: string;
+};
 export type loginResponse = response;
 export const SECRET: string = 'secret';
 
@@ -38,7 +41,7 @@ export function createAuthRoutes(db: Database) {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
     const { username, password } = req.body as loginRequest;
     const status = await validLogin(db, username, password, transactionID);
-    
+
     if (status === 0) {
       await signuserin_and_redirect(db, username, res, transactionID);
     } else if (status === -1 || status === -3) {
@@ -54,7 +57,12 @@ export function createAuthRoutes(db: Database) {
   // Sign up user
   router.post('/register', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
-    const { username, password } = req.body as loginRequest;
+    const { username, password, verifiedPassword } = req.body as registerRequest;
+    if (password !== verifiedPassword) {
+      res.render('register', { title: 'Register Page', error: 'passwords do not match' });
+      await db.commit(transactionID);
+      return;
+    }
     const status = await createUser(db, username, password, transactionID);
     if (status === 0) {
       await signuserin_and_redirect(db, username, res, transactionID);
@@ -79,11 +87,6 @@ export function createAuthRoutes(db: Database) {
     }
   });
 
-  // Get user info
-  router.get('/me', isAuthenticated, (_req, res) => {
-    res.render('profile.hbs', { title: 'Profile' });
-  });
-
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
     res.clearCookie('token');
@@ -93,11 +96,15 @@ export function createAuthRoutes(db: Database) {
   return router;
 }
 
-async function signuserin_and_redirect(db: Database, username: string, res: Response, transactionID: number | undefined) {
-  const userAuth: string = (
-    (await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID)) as Field
-  ).value as string;
-  
+async function signuserin_and_redirect(
+  db: Database,
+  username: string,
+  res: Response,
+  transactionID: number | undefined,
+) {
+  const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID)) as Field)
+    .value as string;
+
   const unsignedToken = { username: username, userAuth: userAuth } as tokenPayload;
   const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
   res.cookie('token', token, { httpOnly: true, secure: true, sameSite: 'strict' });

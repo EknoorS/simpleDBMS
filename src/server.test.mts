@@ -1,4 +1,4 @@
-// // @author Eknoor Singh, Ward Van Nuffelen
+// // @author Eknoor Singh, Mats Van Hamel, Vladislav Morozov, Arnaud Vauterin, Ward Van Nuffelen
 // // @date 2025-3-13
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
@@ -1144,6 +1144,37 @@ describe.sequential('API Endpoints', () => {
     expect(serverResponse.succesful);
     expect(serverResponse.result?.length).toBe(2); // Finds both cities
   });
+  /*
+  it('add flags', async () => {
+    let response = await fetch(`${baseUrl}/api/add-flag/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(response.ok).toBe(false);
+
+
+    const requestBody = {
+      username: 'eknoor',
+      password: 'eknoor',
+    };
+
+    response = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.ok).toBe(true);
+    expect(response.status).toBe(200);
+
+    response = await fetch(`${baseUrl}/api/create-flag/flag1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    expect(response.ok).toBe(true);
+    expect(response.status).toBe(200);
+    
+  }); */
 });
 
 describe.sequential('API Recovarble errors', () => {
