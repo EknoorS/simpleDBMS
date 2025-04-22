@@ -879,12 +879,12 @@ export class Database {
   public async createCursor(
     collectionName: string,
     fieldName: string,
-    transactionID?: number,
-    startValue?: FieldBTreeKey,
-    endValue?: FieldBTreeKey,
-    traversingOrder: boolean = true,
-    hint?: number,
-    inclusive: boolean = true,
+    startValue: FieldBTreeKey | undefined,
+    endValue: FieldBTreeKey | undefined,
+    traversingOrder: boolean | undefined,
+    hint: number | undefined,
+    inclusive: boolean | undefined,
+    transactionID: number | undefined,
   ): Promise<Cursor> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -899,20 +899,38 @@ export class Database {
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined && fieldName === 'id') {
       lockRelease(this.methodLock);
-      return new Cursor(collectionName, null, this, hint, traversingOrder, startValue, endValue, inclusive);
+      return new Cursor(
+        collectionName,
+        null,
+        this,
+        hint,
+        traversingOrder === undefined ? true : traversingOrder,
+        startValue,
+        endValue,
+        inclusive,
+      );
     } else if (fieldBTreeRoot === undefined) {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     lockRelease(this.methodLock);
-    return new Cursor(collectionName, fieldBTree, this, hint, traversingOrder, startValue, endValue, inclusive);
+    return new Cursor(
+      collectionName,
+      fieldBTree,
+      this,
+      hint,
+      traversingOrder === undefined ? true : traversingOrder,
+      startValue,
+      endValue,
+      inclusive,
+    );
   }
   /* Commiting */
   /**
    * Commit the changes made
    */
-  public async commit(transactionID?: number): Promise<void> {
+  public async commit(transactionID: number | undefined): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     if (transactionID !== TRANSACTION_ID_RESTORE) {
@@ -929,7 +947,7 @@ export class Database {
    *
    * @returns a set of collections
    */
-  public async getDatabase(transactionID?: number): Promise<Map<string, Set<Document>>> {
+  public async getDatabase(transactionID: number | undefined): Promise<Map<string, Set<Document>>> {
     await lockAcquire(this.methodLock);
     const collectionNames = await this.getCollectionNamesPrivate();
     for (const name of collectionNames) this.checkCollectionAccess(name, transactionID);
@@ -964,7 +982,10 @@ export class Database {
    * @param collectionName name of the collection
    * @returns the collection with the given name, or undefined of it doesn't exist
    */
-  public async getCollection(collectionName: string, transactionID?: number): Promise<Collection | undefined> {
+  public async getCollection(
+    collectionName: string,
+    transactionID: number | undefined,
+  ): Promise<Collection | undefined> {
     await lockAcquire(this.methodLock);
     const names = await this.getCollectionNamesPrivate();
     if (!names.has(collectionName)) {
@@ -999,7 +1020,7 @@ export class Database {
   public async getDocument(
     documentID: Value,
     collectionName: string,
-    transactionID?: number,
+    transactionID: number | undefined,
   ): Promise<Document | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -1043,7 +1064,7 @@ export class Database {
     collectionName: string,
     documentID: Value,
     fieldName: string,
-    transactionID?: number,
+    transactionID: number | undefined,
   ): Promise<Field | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -1118,7 +1139,7 @@ export class Database {
    * @returns a set of collection names
    */
   /* c8 ignore start */
-  public async visualizeBTrees(transactionID?: number): Promise<string> {
+  public async visualizeBTrees(transactionID: number | undefined): Promise<string> {
     this.checkTransaction(transactionID);
     await lockAcquire(this.methodLock); // ??? Q: Should this method be locked ???
 
@@ -1455,7 +1476,7 @@ export class Database {
     const names = await this.getCollectionNamesPrivate();
     if (!names.has(collectionName)) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection name '${collectionName}' does not exist`);
+      throw new Error(`Collection name ${collectionName} does not exist`);
     }
     this.checkCollectionAccess(collectionName, transactionID);
 
@@ -1498,7 +1519,7 @@ export class Database {
    * Throws an error if the given transaction ID is wrong OR if it is outdated OR if there is no transaction active
    * @param transactionID the ID that will be checked
    */
-  checkTransaction(transactionID?: number): void {
+  checkTransaction(transactionID: number | undefined): void {
     if (transactionID === undefined) {
       lockRelease(this.methodLock);
       throw new Error('Transaction ID cannot be undefined (recoverable)');
@@ -1718,7 +1739,7 @@ export class Database {
    * @param transactionID ID of the transaction that creates a new collection
    * @param operation the operation performed
    */
-  private checkCollectionAccess(collectionName: string, transactionID?: number): void {
+  private checkCollectionAccess(collectionName: string, transactionID: number | undefined): void {
     if (transactionID === TRANSACTION_ID_RESTORE) return;
 
     this.checkTransaction(transactionID);
@@ -1859,7 +1880,7 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns undefined if the Cursor is done traversing, otherwise returns the Document containing the value of the current node to where the Cursor points
    */
-  public async retrieveDocument(transactionID?: number): Promise<Document | undefined> {
+  public async retrieveDocument(transactionID: number | undefined): Promise<Document | undefined> {
     this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
     // make function "getDataAtAddress"
@@ -1888,7 +1909,7 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns true if has a next value, returns false if traversing has ended
    */
-  public async advanceCursor(transactionID?: number): Promise<[boolean, number | undefined]> {
+  public async advanceCursor(transactionID: number | undefined): Promise<[boolean, number | undefined]> {
     this.database.checkTransaction(transactionID);
     await lockAcquire(this.database.methodLock);
     if (!this.btree) {
@@ -2010,7 +2031,7 @@ export class Cursor {
    * @param transactionID the ID of the transaction calling this method
    * @returns true if the Cursor is done traversing, false if not
    */
-  public isDoneTraversing(transactionID?: number): boolean {
+  public isDoneTraversing(transactionID: number | undefined): boolean {
     this.database.checkTransaction(transactionID);
     return this.isDone;
   }

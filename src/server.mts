@@ -678,12 +678,12 @@ export async function startServer(
       globalCursor = await db.createCursor(
         collectionName,
         fieldName,
-        parsedID,
         btreeKey,
         undefined,
         sortOrder,
         undefined,
         true,
+        parsedID,
       );
       const document = await globalCursor.retrieveDocument(parsedID);
       if (document) {
@@ -909,7 +909,7 @@ export async function startServer(
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
     try {
-      const result = await paginate(db, colName, sortOrder, startId, amount, parsedID, inclusive);
+      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID);
       if (result.length < 1) {
         const response: pageResponse = {
           result: undefined,
@@ -971,8 +971,8 @@ export async function startServer(
         startValue,
         startId,
         amount,
-        parsedID,
         inclusive,
+        parsedID,
       );
       if (result[0] === undefined) {
         const response: pageResponse = {
@@ -1030,8 +1030,8 @@ export async function startServer(
         startIdPage,
         startValuePage,
         amount,
-        parsedID,
         inclusive,
+        parsedID,
       );
       if (result[0] === undefined) {
         const response: pageResponse = {
@@ -1094,6 +1094,7 @@ export async function startServer(
         amount,
         inclusive,
         sortOrder,
+        new Map<string, string>(),
         parsedID,
       );
       if (documents.length < 1) {

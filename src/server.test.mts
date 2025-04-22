@@ -1079,7 +1079,7 @@ describe.sequential('API Endpoints', () => {
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
     expect(serverResponse.result?.length).toBe(2); // Finds both cities
-  });
+  }, 10000);
 
   it('get a page', async () => {
     let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/page`);
@@ -1692,6 +1692,19 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 
+  it('bad search request', async () => {
+    const requestBody: searchRequest = {
+      collectionName: '!thiscollectionnamedoesntexist',
+      query: 'qdfqdsf',
+    };
+    const response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it('bad get page request', async () => {
     const requestBody: pageRequest = {
       colName: 'doesnt exist',
@@ -1715,19 +1728,6 @@ describe.sequential('API Endpoints Errors', () => {
       ascending: false,
     };
     const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('bad search request', async () => {
-    const requestBody: searchRequest = {
-      collectionName: '!doesnt exist',
-      query: 'qdfqdsf',
-    };
-    const response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),

@@ -36,7 +36,7 @@ export async function sortNonTraversable(
   collectionName: string,
   fieldName: string,
   sortOrder: boolean,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
@@ -66,19 +66,19 @@ export async function sortTraversable(
   collectionName: string,
   fieldName: string,
   sortOrder: boolean,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
   // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
   const cursor = await db.createCursor(
     collectionName,
     fieldName,
-    transactionID,
     btreeKey,
     undefined,
     sortOrder,
     undefined,
     true,
+    transactionID,
   );
   const sortedCollection: Array<Document> = new Array<Document>();
 
@@ -115,8 +115,8 @@ export async function sortTraversablePaginated(
   startValue: Value,
   startId: Value,
   amount: number,
-  transactionID?: number,
-  inclusive: boolean = true,
+  inclusive: boolean,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
@@ -125,12 +125,12 @@ export async function sortTraversablePaginated(
   const cursor = await db.createCursor(
     collectionName,
     fieldName,
-    transactionID,
     btreeKey,
     undefined,
     sortOrder,
     undefined,
     inclusive,
+    transactionID,
   );
   const sortedCollection: Array<Document> = new Array<Document>();
   let index = 0;
@@ -161,8 +161,8 @@ export async function paginate(
   sortOrder: boolean,
   startId: Value,
   amount: number,
-  transactionID?: number,
-  inclusive: boolean = true,
+  inclusive: boolean,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
@@ -171,12 +171,12 @@ export async function paginate(
   const cursor = await db.createCursor(
     collectionName,
     'id',
-    transactionID,
     btreeKey,
     undefined,
     sortOrder,
     undefined,
     inclusive,
+    transactionID,
   );
   const page = new Array<Document>();
   let index = 0;
@@ -204,7 +204,7 @@ export async function filterNonTraversable(
   fieldName: string,
   startValue: Value,
   endValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
@@ -243,7 +243,7 @@ export async function filterTraversable(
   fieldName: string,
   startValue: Value,
   endValue: Value,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
@@ -253,12 +253,12 @@ export async function filterTraversable(
   const cursor = await db.createCursor(
     collectionName,
     fieldName,
-    transactionID,
     btreeKey,
     undefined,
     true,
     undefined,
     true,
+    transactionID,
   );
   const filteredCollection: Array<Document> = new Array<Document>();
 
@@ -303,8 +303,8 @@ export async function filterTraversablePaginated(
   startIdPage: Value,
   startValuePage: Value,
   amount: number,
-  transactionID?: number,
-  inclusive: boolean = true,
+  inclusive: boolean,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   if (sortOrder) {
     if (compareValues(startValue, startValuePage) > 0) {
@@ -327,12 +327,12 @@ export async function filterTraversablePaginated(
   const cursor = await db.createCursor(
     collectionName,
     fieldName,
-    transactionID,
     btreeKey,
     btreeKeyEnd,
     sortOrder,
     undefined,
     inclusive,
+    transactionID,
   );
   const filteredCollection: Array<Document> = new Array<Document>();
   let index = 0;
@@ -363,7 +363,7 @@ export async function joinOnNonTraversables(
   collectionName1: string,
   collectionName2: string,
   fieldNames: Map<string, string>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Collection> {
   const joinedCollection: Collection = {
     name: collectionName1 + ' join ' + collectionName2,
@@ -410,28 +410,28 @@ export async function joinOnTraversables(
   travFieldName1: string,
   travFieldName2: string,
   otherFieldNameMap: Map<string, string>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Collection> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
   const cursor1 = await db.createCursor(
     collectionName1,
     travFieldName1,
-    transactionID,
     btreeKey,
     undefined,
     true,
     undefined,
     true,
+    transactionID,
   );
   const cursor2 = await db.createCursor(
     collectionName2,
     travFieldName2,
-    transactionID,
     btreeKey,
     undefined,
     true,
     undefined,
     true,
+    transactionID,
   );
   const allFieldNameMap: Map<string, string> = new Map(otherFieldNameMap);
   allFieldNameMap.set(travFieldName2, travFieldName1);
@@ -534,8 +534,8 @@ export async function joinOnTraversablesPaginated(
   amount: number,
   inclusive: boolean,
   sortOrder: boolean,
-  transactionID?: number,
-  otherFieldNameMap: Map<string, string> = new Map<string, string>(),
+  otherFieldNameMap: Map<string, string>,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey1 = { value: startValue1, id: startId1 };
   let btreeKey2 = { value: startValue2, id: startId2 };
@@ -545,12 +545,12 @@ export async function joinOnTraversablesPaginated(
   const cursor1 = await db.createCursor(
     collectionName1,
     travFieldName1,
-    transactionID,
     btreeKey1,
     undefined,
     sortOrder,
     undefined,
     true,
+    transactionID,
   );
 
   const output = new Array<Document>();
@@ -564,12 +564,12 @@ export async function joinOnTraversablesPaginated(
     const cursor2 = await db.createCursor(
       collectionName2,
       travFieldName2,
-      transactionID,
       btreeKey2,
       undefined,
       sortOrder,
       undefined,
       inclusive,
+      transactionID,
     );
 
     while (!cursor2.isDoneTraversing(transactionID) && amntDocsJoined < amount) {
@@ -643,18 +643,18 @@ export async function groupOnTraversable(
   groupFieldName: string,
   operateFieldName: string,
   operation: Operation,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const btreeKey: FieldBTreeKey = { value: false, id: false };
   const cursor = await db.createCursor(
     collectionName,
     groupFieldName,
-    transactionID,
     btreeKey,
     undefined,
     true,
     undefined,
     true,
+    transactionID,
   );
   const groupedCollection: Array<Document> = new Array<Document>();
 
@@ -743,7 +743,7 @@ export async function groupOnNonTraversable(
   groupFieldName: string,
   operateFieldName: string,
   operation: Operation,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Array<Document>> {
   const groupMap: Map<Value, number> = new Map<Value, number>();
   const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
@@ -882,7 +882,7 @@ function documentContainsFieldName(doc: Document, fieldName: string): boolean {
 export async function getCollectionFieldNames(
   db: Database,
   collectionName: string,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Set<string>> {
   const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const fieldNames = new Set<string>();
@@ -902,7 +902,7 @@ export async function getJoinFieldNames(
   targetCollectionName: string,
   sourceCollectionName: string,
   fieldNames: Map<string, string>,
-  transactionID?: number,
+  transactionID: number | undefined,
 ): Promise<Set<string>> {
   const targetFieldNames = await getCollectionFieldNames(db, targetCollectionName, transactionID);
   const sourceFieldNames = await getCollectionFieldNames(db, sourceCollectionName, transactionID);
