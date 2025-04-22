@@ -6,7 +6,7 @@ import {
   DocumentBTreeConfig,
   FieldBTreeConfig,
   StringVAConfig,
-  StringDoubleVALBLConfig,
+  StringTripleVALBLConfig,
   LogBTreeConfig,
 } from './btreeconfigs.mjs';
 import {
@@ -14,7 +14,7 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type CollectionPermissionSchema,
   type VirtualAddressAndLength,
-  type DoubleVirtualAddressLBL,
+  type TripleVirtualAddressLBL,
 } from './simpledbms.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { BLOCK_SIZE, type VirtualAddress } from './freeblockfile.mjs';
@@ -200,7 +200,7 @@ describe('DocumentBTreeConfig', () => {
 });
 
 describe('StringTripleVAConfig', () => {
-  const btreeConfig = new StringDoubleVALBLConfig();
+  const btreeConfig = new StringTripleVALBLConfig();
 
   it('should compare keys in reverse lexicographical order', () => {
     expect(btreeConfig.compareKeys('b', 'a')).toBeGreaterThan(0);
@@ -218,11 +218,11 @@ describe('StringTripleVAConfig', () => {
     expect(length).toBe(key.length + 1); // +1 for the null byte
   });
 
-  it('should serialize and deserialize a value (DoubleVirtualAddressLBL) correctly', () => {
+  it('should serialize and deserialize a value (TripleVirtualAddressLBL) correctly', () => {
     const flag_3bit_1: CollectionPermissionSchema = { valid: true, write: true, read: false };
     const flag_3bit_2: CollectionPermissionSchema = { valid: true, write: false, read: true };
     const flag_3bit_invalid: CollectionPermissionSchema = { valid: false, write: false, read: false };
-    const value: DoubleVirtualAddressLBL = {
+    const value: TripleVirtualAddressLBL = {
       metadata: {
         permissionFlags: new Array<CollectionPermissionSchema>(
           flag_3bit_1,
@@ -237,6 +237,7 @@ describe('StringTripleVAConfig', () => {
       },
       virtualAddress1: 12345678,
       virtualAddress2: 87654321,
+      virtualAddress3: 87654321,
       linkedBucketListBytes: Buffer.alloc(LinkedBucketList.lengthInBytes, 0x12),
     };
     const bytes = btreeConfig.valueToBytes(value) as Buffer;
@@ -259,7 +260,7 @@ describe('StringTripleVAConfig', () => {
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
     expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
-    expect(length).toBe(16 + LinkedBucketList.lengthInBytes + FLAGS_BYTES);
+    expect(length).toBe(24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES);
   });
 });
 describe('LogBTreeConfig', () => {

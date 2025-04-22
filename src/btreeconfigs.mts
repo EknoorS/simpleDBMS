@@ -12,7 +12,7 @@ import {
   FLAGS_BYTES,
   permissionSchemaKeys,
   type CollectionPermissionSchema,
-  type DoubleVirtualAddressLBL,
+  type TripleVirtualAddressLBL,
   type VirtualAddressAndLength,
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
@@ -250,7 +250,7 @@ export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAnd
   }
 }
 
-export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtualAddressLBL> {
+export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtualAddressLBL> {
   compareKeys(key1: string, key2: string): number {
     return key1.localeCompare(key2);
   }
@@ -261,11 +261,12 @@ export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtua
     const bufferNull = Buffer.from([0x00]);
     return Buffer.concat([keyBuffer, bufferNull]);
   }
-  valueToBytes(value: DoubleVirtualAddressLBL): ByteString {
+  valueToBytes(value: TripleVirtualAddressLBL): ByteString {
     return Buffer.concat([
       compressFlags(value.metadata.permissionFlags, FLAGS_BYTES),
       pointerToBytes(value.virtualAddress1) as Buffer,
       pointerToBytes(value.virtualAddress2) as Buffer,
+      pointerToBytes(value.virtualAddress3) as Buffer,
       value.linkedBucketListBytes as Buffer,
     ]);
   }
@@ -273,17 +274,24 @@ export class StringDoubleVALBLConfig implements BTreeConfig<string, DoubleVirtua
     const nullByteIndex = startBuffer.indexOf(0x00);
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
-  bytesToValue(startBuffer: ByteString): [DoubleVirtualAddressLBL, number] {
+  bytesToValue(startBuffer: ByteString): [TripleVirtualAddressLBL, number] {
     const flags = decompressFlags<CollectionPermissionSchema>(
       startBuffer.subarray(0, FLAGS_BYTES) as Buffer,
       permissionSchemaKeys,
     );
     const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
     const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
-    const va3 = startBuffer.subarray(FLAGS_BYTES + 16, FLAGS_BYTES + 16 + LinkedBucketList.lengthInBytes);
+    const va3 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 26, FLAGS_BYTES + 24));
+    const va4 = startBuffer.subarray(FLAGS_BYTES + 24, FLAGS_BYTES + 24 + LinkedBucketList.lengthInBytes);
     return [
-      { metadata: { permissionFlags: flags }, virtualAddress1: va1, virtualAddress2: va2, linkedBucketListBytes: va3 },
-      16 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
+      {
+        metadata: { permissionFlags: flags },
+        virtualAddress1: va1,
+        virtualAddress2: va2,
+        virtualAddress3: va3,
+        linkedBucketListBytes: va4,
+      },
+      24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
     ];
   }
 }

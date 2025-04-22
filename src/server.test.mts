@@ -335,7 +335,6 @@ describe.sequential('API Endpoints', () => {
         collectionName: 'Cities',
       }),
     });
-    console.log('XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
     expect(response.status).toBe(400);
   });
 
