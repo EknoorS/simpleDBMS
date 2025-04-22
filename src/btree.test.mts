@@ -238,9 +238,10 @@ describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('
     result = await btree.prev();
     let firstHint = -2;
     while (result) {
-      let [k, _, h] = result;
-      if (firstHint != -1 && h != firstHint) {
-        if (firstHint == -2) firstHint = h;
+      const [k, _, h0] = result;
+      let h = h0; // eslint yay
+      if (firstHint !== -1 && h !== firstHint) {
+        if (firstHint === -2) firstHint = h;
         else {
           h = firstHint;
           firstHint = -1;

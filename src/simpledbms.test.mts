@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2025-3-21
+// @date 2025-4-12
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
@@ -1217,6 +1217,36 @@ describe('Vector Database', () => {
     await database.createDocument(document, '!collection1', transactionID);
 
     expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
+  }, 15000);
+  test('Can build a search index', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!collection1', transactionID);
+    for (let j = 0; j < 20; j++) {
+      const document = new Map<string, Value>();
+      document.set('id', j.toString());
+      await database.createDocument(document, '!collection1', transactionID);
+    }
+    await database.buildHNSWIndex('!collection1', transactionID);
+    const document = new Map<string, Value>();
+    document.set('id', 'ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ');
+    await database.createDocument(document, '!collection1', transactionID);
+
+    expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
+  });
+  test('Can remove a search index', async () => {
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!collection1', transactionID);
+    for (let j = 0; j < 20; j++) {
+      const document = new Map<string, Value>();
+      document.set('id', j.toString());
+      await database.createDocument(document, '!collection1', transactionID);
+    }
+    await database.buildHNSWIndex('!collection1', transactionID);
+    await database.deleteHNSWIndex('!collection1', transactionID);
   });
 });
 describe('Database: transactions + crash consistency', () => {
@@ -1916,6 +1946,65 @@ describe('Database: transactions + crash consistency', () => {
     expect(await database.getField('discarded', 1, 'new', restored)).toBeDefined();
     expect((await database.getField('discarded', 1, 'new', restored))!.value).toBe(1);
     expect(await database.getField('discarded', 1, 'next', restored)).toBeUndefined();
+  });
+  test('restore: buildHNSWIndex', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!index', setup);
+    for (let i = 0; i++; i < 100) {
+      const doc = new Map<string, Value>([
+        ['id', i],
+        ['test', i.toString()],
+      ]) as Document;
+      await database.createDocument(doc, '!index', setup);
+    }
+    await database.commit(setup);
+
+    const discardedTransaction = await database.startTransaction(new Set(['!index']));
+    await database.buildHNSWIndex('!index', discardedTransaction);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
+  });
+  test('restore: buildHNSWIndex', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    let blockFile = await PageTableFile.open(dbFile);
+    let database = await Database.openFromBlockfile(blockFile);
+
+    const setup = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!index', setup);
+    for (let i = 0; i++; i < 100) {
+      const doc = new Map<string, Value>([
+        ['id', i],
+        ['test', i.toString()],
+      ]) as Document;
+      await database.createDocument(doc, '!index', setup);
+    }
+    await database.buildHNSWIndex('!index', setup);
+    await database.commit(setup);
+
+    const discardedTransaction = await database.startTransaction(new Set(['!index']));
+    await database.deleteHNSWIndex('!index', discardedTransaction);
+
+    const commitedTransaction = await database.startTransaction(new Set());
+    await database.commit(commitedTransaction);
+
+    dbFile.crash();
+    await expect(database.commit(discardedTransaction)).rejects.toThrow();
+    await dbFile.open();
+    blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
+    database = await Database.openFromBlockfile(blockFile);
   });
 });
 

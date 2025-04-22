@@ -33,7 +33,9 @@
   },
   "dependencies": {
     "express": "4.21.2",
+    "heap-js": "2.6.0",
     "node-fetch": "3.3.2",
-    "ollama": "0.5.13"
+    "ollama": "0.5.13",
+    "save": "2.9.0"
   }
 }
