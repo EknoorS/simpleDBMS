@@ -281,7 +281,7 @@ export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtua
     );
     const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
     const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
-    const va3 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 26, FLAGS_BYTES + 24));
+    const va3 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 16, FLAGS_BYTES + 24));
     const va4 = startBuffer.subarray(FLAGS_BYTES + 24, FLAGS_BYTES + 24 + LinkedBucketList.lengthInBytes);
     return [
       {
