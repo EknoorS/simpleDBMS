@@ -16,7 +16,6 @@ import {
   type Value,
   type Document,
   type Collection,
-  TRANSACTION_ID_USERMANAGEMENT,
   //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
@@ -35,7 +34,7 @@ import {
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
 } from './servermodules/dataprocessing.mjs';
-import { createAuthRoutes, SECRET, getAuthsFromCookie } from './routes/auth.mjs';
+import { createAuthRoutes, SECRET, getAuthsFromCookie } from './routes/auth-route.mjs';
 import type {
   collectionsNamesResponse,
   errorResponse,
@@ -75,7 +74,7 @@ import type {
   pageResponse,
   sortedPageRequest,
 } from './servermodules/server-request-responses.mjs';
-import { getAvailableFlags, setupAuthCollections } from './servermodules/login.mjs';
+import { getAvailableFlags, setupAuthCollections } from './servermodules/auth.mjs';
 //import { server } from 'typescript';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -187,9 +186,7 @@ export async function startServer(
   const db: Database = await Database.open(databaseFile);
 
   if ((await db.getCollectionNames()).size === 0) {
-    const setupTransactionID = await db.startTransaction(new Set([]));
-    await setupAuthCollections(db, setupTransactionID);
-    await db.commit(setupTransactionID);
+    await setupAuthCollections(db);
   }
 
   app.use(createAuthRoutes(db));

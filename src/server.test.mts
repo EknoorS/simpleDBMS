@@ -41,7 +41,7 @@ import { MockFile } from './file.mjs';
 import { type Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
-import type { tokenPayload } from './routes/auth.mjs';
+import type { tokenPayload } from './routes/auth-route.mjs';
 
 const SECRET = 'secret';
 const unsignedToken = { username: 'admin', userAuth: '111111111' } as tokenPayload;

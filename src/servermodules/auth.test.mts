@@ -2,7 +2,7 @@
 // @date 2025-03-21
 
 import { it, expect, describe, beforeEach } from 'vitest';
-import { Database, FLAGCOLLECTIONNAME, MAX_FLAGS, TRANSACTION_ID_USERMANAGEMENT, type Field } from '../simpledbms.mjs';
+import { Database, FLAGCOLLECTIONNAME, MAX_FLAGS, type Field } from '../simpledbms.mjs';
 import { MockFile } from '../file.mjs';
 import {
   AUTHFIELDNAME,
@@ -21,7 +21,7 @@ import {
   USERCOLLECTIONNAME,
   validLogin,
   type userAuth,
-} from './login.mjs';
+} from './auth.mjs';
 
 const setupDatabase = async () => {
   const dbFile = new MockFile();
@@ -29,9 +29,7 @@ const setupDatabase = async () => {
 
   const database = await Database.open(dbFile);
 
-  const setupTransactionID = await database.startTransaction(new Set([]));
-  await setupAuthCollections(database, setupTransactionID);
-  await database.commit(setupTransactionID);
+  await setupAuthCollections(database);
 
   const transactionID = await database.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
   return { dbFile, database, transactionID };
@@ -112,30 +110,30 @@ describe('flag functions', () => {
     await createUser(db, 'testadmin', '123', transactionID);
     await createUser(db, 'testuser', '123', transactionID);
     let flagBitmap = (
-      (await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, TRANSACTION_ID_USERMANAGEMENT)) as Field
+      (await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field
     ).value as string;
     expect(flagBitmap).toBe('1' + '0'.repeat(MAX_FLAGS - 1));
-    let adminColls = await getFlagsFromUser(db, 'testadmin');
-    let userColls = await getFlagsFromUser(db, 'testuser');
+    let adminColls = await getFlagsFromUser(db, 'testadmin', transactionID);
+    let userColls = await getFlagsFromUser(db, 'testuser', transactionID);
     expect(adminColls).toEqual(new Set<string>(['admin']));
     expect(userColls).toHaveLength(0);
 
-    let availableFlags = await getAvailableFlags(db);
+    let availableFlags = await getAvailableFlags(db, transactionID);
     expect(availableFlags).toEqual(new Set<string>(['admin']));
 
-    await createFlag(db, 'flag1');
+    await createFlag(db, 'flag1', transactionID);
     flagBitmap = (
-      (await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, TRANSACTION_ID_USERMANAGEMENT)) as Field
+      (await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field
     ).value as string;
     expect(flagBitmap).toBe('11' + '0'.repeat(MAX_FLAGS - 2));
 
-    availableFlags = await getAvailableFlags(db);
+    availableFlags = await getAvailableFlags(db, transactionID);
     expect(availableFlags).toEqual(new Set<string>(['admin', 'flag1']));
 
     await setUserCollectionFlag(db, 'testuser', 'flag1', true, transactionID);
 
-    adminColls = await getFlagsFromUser(db, 'testadmin');
-    userColls = await getFlagsFromUser(db, 'testuser');
+    adminColls = await getFlagsFromUser(db, 'testadmin', transactionID);
+    userColls = await getFlagsFromUser(db, 'testuser', transactionID);
     expect(adminColls).toEqual(new Set<string>(['admin']));
     expect(userColls).toEqual(new Set<string>(['flag1']));
 
@@ -151,10 +149,10 @@ describe('flag functions', () => {
         !collFlags[1].write,
     ).toBeTruthy();
 
-    await db.setCollectionPermission('test', 'flag1', 'read', true);
+    await db.setCollectionPermission('test', 'flag1', 'read', true, transactionID);
     collFlags = await db.getCollectionPermissionsFlags('test');
     expect(collFlags[1].read).toBeTruthy();
-    await setDefaultCollectionPermission(db, 'flag1', 'write', true);
+    await setDefaultCollectionPermission(db, 'flag1', 'write', true, transactionID);
 
     await db.createEmptyCollection('test2', transactionID, undefined, true);
     const collFlags2 = await db.getCollectionPermissionsFlags('test2');
@@ -167,8 +165,8 @@ describe('flag functions', () => {
         collFlags2[1].write,
     ).toBeTruthy();
 
-    await deleteFlag(db, 'flag1');
-    userColls = await getFlagsFromUser(db, 'testuser');
+    await deleteFlag(db, 'flag1', transactionID);
+    userColls = await getFlagsFromUser(db, 'testuser', transactionID);
     expect(userColls).toEqual(new Set<string>([]));
 
     collFlags = await db.getCollectionPermissionsFlags('test');
