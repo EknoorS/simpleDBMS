@@ -71,7 +71,9 @@ describe.sequential('API Endpoints', () => {
     transactionID = ((await transaction.json()) as startTransactionResponse).result!;
   });
   afterAll(async () => {
-    await fetch(`${baseUrl}/api/commit/${transactionID}`);
+    await fetch(`${baseUrl}/api/commit/${transactionID}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     close();
     await finishP;
   });
@@ -325,7 +327,6 @@ describe.sequential('API Endpoints', () => {
     document.result.forEach((item) => {
       expect(cityDoc1).toContainEqual(item);
     });
-
     response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
@@ -334,6 +335,7 @@ describe.sequential('API Endpoints', () => {
         collectionName: 'Cities',
       }),
     });
+    console.log('XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX');
     expect(response.status).toBe(400);
   });
 

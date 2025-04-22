@@ -697,10 +697,17 @@ export async function startServer(
         };
         res.status(200).json(response);
         return;
+      } else {
+        // treed op als btreeKEY undefined terug geeft (kan niet getest worden want ik kan dit niet simuleren)
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `Document with ID ${documentId} does not exist`,
+        };
+        res.status(400).json(response);
       }
     } catch (err) {
       // treedt op als docID of collectionName invalid is.
-
       handleAPIError(res, err as Error);
     }
   });
