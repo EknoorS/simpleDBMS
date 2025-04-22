@@ -25,6 +25,8 @@ export function makeRawDBChunk(emb: Embedding768n): Embedding {
   }
   return ans as Embedding;
 }
+
+/* c8 ignore next 9 requires ollama */
 async function embedoll(input: string[]): Promise<Embedding768n[]> {
   const response = await ollama.embed({ model: MODEL, input: input });
   return response.embeddings as Embedding768n[];
@@ -64,11 +66,13 @@ async function embed1fall(input: string): Promise<Embedding768n> {
 
 let ollamaRunning = false;
 
+/* c8 ignore next 3 requires ollama */
 export function assertOllama(): void | never {
   if (!ollamaRunning) throw new Error('Requires Ollama');
 }
 
 try {
+  /* c8 ignore start error without ollama */
   const ls = await ollama.list();
   const modelInstalled =
     ls.models.filter((model) => (model as unknown as { model: string }).model.includes(MODEL)).length > 0;
@@ -99,8 +103,10 @@ try {
     /* END FROM */
   }
   ollamaRunning = true;
+  /* c8 ignore end  */
 } catch (error) {
   if (error instanceof Error && error.cause instanceof Error && error.cause.message?.includes('ECONNREFUSED')) {
+    /* c8 ignore next 4 */
     if (process.env['NODE_ENV'] !== 'test') {
       console.error(error);
       console.error('\n\nOllama server not found! Using fallback');
