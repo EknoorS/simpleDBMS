@@ -89,6 +89,8 @@ const abbreviationToUndoFunction: Map<string, string> = new Map([
   ['DF', 'addField'],
   ['CFV', 'changeFieldValue'],
   ['RTF', 'renameTraversableFields'],
+  ['BI', 'deleteHNSWIndex'],
+  ['DI', 'buildHNSWIndex'],
 ]);
 type Arguments = (
   | { type: 0; value: Value | Field }
@@ -1273,6 +1275,8 @@ export class Database {
     // Load document
     const document = await this.addressToDocument(serializedDocument);
     if (removeEmbedding) await this.removeEmbedding(documentID, collectionName, document);
+    // TO DO: delete this embedding from the index
+
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentID);
     return document;
@@ -1590,6 +1594,10 @@ export class Database {
     collectionAddresses.virtualAddress3 = NO_HNSW_INDEX;
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
+
+    const args: Arguments = [{ type: 0, value: collectionName }];
+    const operation: Operation = { function: 'DI', arguments: args };
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
 
@@ -1636,6 +1644,10 @@ export class Database {
     await collectionsBTree.remove(collectionName);
     collectionAddresses.virtualAddress3 = indexAddress;
     await collectionsBTree.insert(collectionName, collectionAddresses);
+
+    const args: Arguments = [{ type: 0, value: collectionName }];
+    const operation: Operation = { function: 'BI', arguments: args };
+    await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
 
