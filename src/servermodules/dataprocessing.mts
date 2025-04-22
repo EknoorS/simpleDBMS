@@ -11,7 +11,7 @@ import {
   Cursor,
   type CollectionPermissionSchema,
 } from '../simpledbms.mjs';
-import type { userAuth } from './login.mjs';
+import type { userAuth } from './auth.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
 
 const DATA_PROCESSING_PERMISSION: keyof CollectionPermissionSchema = 'read';

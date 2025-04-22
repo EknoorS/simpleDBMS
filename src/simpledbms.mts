@@ -15,7 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
-import { DEFAULTPERMSFIELDNAME, flagNameToIndex, type userAuth } from './servermodules/login.mjs';
+import { DEFAULTPERMSFIELDNAME, flagNameToIndex, type userAuth } from './servermodules/auth.mjs';
 import { bitStringToBuffer, decompressFlags } from './accesscontrol.mjs';
 
 /**
@@ -116,7 +116,6 @@ type Operation = { function: string; arguments: Arguments };
 type ArgumentValue = Value | Collection | Document | Field;
 type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
-export const TRANSACTION_ID_USERMANAGEMENT = -2;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
@@ -226,7 +225,7 @@ export class Database {
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
     const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
-    if (transactionID !== TRANSACTION_ID_RESTORE && transactionID !== TRANSACTION_ID_USERMANAGEMENT) {
+    if (transactionID !== TRANSACTION_ID_RESTORE) {
       await this.addCollectionAccess(transactionID as number, FLAGCOLLECTIONNAME);
     }
 
@@ -257,7 +256,7 @@ export class Database {
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
+    if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
       return;
     }
@@ -479,7 +478,7 @@ export class Database {
     }
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
+    if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
       return;
     }
@@ -542,7 +541,7 @@ export class Database {
     }
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
+    if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
       return;
     }
@@ -845,7 +844,7 @@ export class Database {
     await fieldBTree.insert({ value: newValue, id: documentID });
 
     // Logging + Permissions
-    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) {
+    if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
       return;
     }
@@ -1053,7 +1052,7 @@ export class Database {
   public async commit(transactionID: number | undefined): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
-    if (transactionID !== TRANSACTION_ID_RESTORE && transactionID !== TRANSACTION_ID_USERMANAGEMENT) {
+    if (transactionID !== TRANSACTION_ID_RESTORE) {
       const operation = { function: 'commit', arguments: [] as Arguments } as Operation;
       await this.writeToLog(transactionID!, operation);
     }
@@ -1712,7 +1711,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error('Transaction ID cannot be undefined' + RECOVERABLE_ERROR_KEYWORD);
     }
-    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) return; // Transaction ID reserved for restoring the database
+    if (transactionID === TRANSACTION_ID_RESTORE) return; // Transaction ID reserved for restoring the database
     if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid` + RECOVERABLE_ERROR_KEYWORD);
@@ -1928,7 +1927,7 @@ export class Database {
    * @param operation the operation performed
    */
   private checkCollectionAccess(collectionName: string, transactionID: number | undefined): void {
-    if (transactionID === TRANSACTION_ID_RESTORE || transactionID === TRANSACTION_ID_USERMANAGEMENT) return;
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
 
     this.checkTransaction(transactionID);
     const names = this.collectionAccess.get(transactionID!);
@@ -2021,9 +2020,10 @@ export class Database {
     flagID: number | string,
     permission: keyof CollectionPermissionSchema,
     activate: boolean,
+    transactionID: number | undefined,
   ) {
     if (typeof flagID === 'string') {
-      flagID = await flagNameToIndex(this, flagID);
+      flagID = await flagNameToIndex(this, flagID, transactionID);
     }
     const collectionsBTree = new BTree<string, DoubleVirtualAddressLBL>(new StringDoubleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
@@ -2047,7 +2047,7 @@ export class Database {
     return collectionAddresses.metadata.permissionFlags;
   }
 
-  public checkPermission<T extends Record<string, boolean>>(
+  checkPermission<T extends Record<string, boolean>>(
     userAuth: userAuth | undefined,
     permission: keyof T | 'admin',
     collectionFlags?: Array<T>,

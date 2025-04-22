@@ -1955,29 +1955,33 @@ describe('Database: restrict user access', () => {
     ).rejects.toThrowError();
     expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(1);
 
-    await db.setCollectionPermission('collection1', 1, 'valid', true);
-    await db.setCollectionPermission('collection1', 1, 'write', true);
+    await db.setCollectionPermission('collection1', 1, 'valid', true, transactionID);
+    await db.setCollectionPermission('collection1', 1, 'write', true, transactionID);
     await expect(
       db.addField('collection1', 1, createField('field1', 2), transactionID, userAuth),
     ).resolves.not.toThrow();
     expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(2);
 
-    await db.setCollectionPermission('collection1', 1, 'valid', false);
+    await db.setCollectionPermission('collection1', 1, 'valid', false, transactionID);
     await expect(
       db.addField('collection1', 1, createField('field2', 2), transactionID, userAuth),
     ).rejects.toThrowError();
     expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(2);
 
-    await db.setCollectionPermission('collection1', 1, 'valid', true);
-    await db.setCollectionPermission('collection1', 1, 'write', false);
+    await db.setCollectionPermission('collection1', 1, 'valid', true, transactionID);
+    await db.setCollectionPermission('collection1', 1, 'write', false, transactionID);
     await expect(
       db.addField('collection1', 1, createField('field2', 2), transactionID, userAuth),
     ).rejects.toThrowError();
     expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(2);
 
-    await expect(db.setCollectionPermission('non-existant-collection', 1, 'valid', true)).rejects.toThrowError();
-    await expect(db.setCollectionPermission('collection1', MAX_FLAGS, 'valid', true)).rejects.toThrowError();
-    await expect(db.setCollectionPermission('collection1', -1, 'valid', true)).rejects.toThrowError();
+    await expect(
+      db.setCollectionPermission('non-existant-collection', 1, 'valid', true, transactionID),
+    ).rejects.toThrowError();
+    await expect(
+      db.setCollectionPermission('collection1', MAX_FLAGS, 'valid', true, transactionID),
+    ).rejects.toThrowError();
+    await expect(db.setCollectionPermission('collection1', -1, 'valid', true, transactionID)).rejects.toThrowError();
   });
   test('Check permissions for all simpleDBMS functions', async () => {
     const userFlagsFalse = new Array<boolean>(MAX_FLAGS).fill(false);
@@ -1989,9 +1993,9 @@ describe('Database: restrict user access', () => {
     await expect(db.createEmptyCollection('coll', transactionID, uncertifiedUser)).rejects.toThrowError();
     await expect(db.createEmptyCollection('coll', transactionID, certifiedUser)).resolves.not.toThrowError();
 
-    await db.setCollectionPermission('coll', 0, 'valid', true);
-    await db.setCollectionPermission('coll', 0, 'read', true);
-    await db.setCollectionPermission('coll', 0, 'write', true);
+    await db.setCollectionPermission('coll', 0, 'valid', true, transactionID);
+    await db.setCollectionPermission('coll', 0, 'read', true, transactionID);
+    await db.setCollectionPermission('coll', 0, 'write', true, transactionID);
 
     await expect(db.renameCollection('coll', 'Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
     await expect(db.renameCollection('coll', 'Coll', transactionID, certifiedUser)).resolves.not.toThrowError();
