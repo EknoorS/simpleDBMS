@@ -206,7 +206,7 @@ export class Database {
    * @param pathToJSONL The path to the documents in JSONL format on disk
    * @param collectionName The name of the to be created collection
    */
-  public async createCollectionBulkInsert(
+  public async createCollectionBulk(
     pathToJSONL: string,
     collectionName: string,
     transactionID?: number,
