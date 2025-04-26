@@ -200,6 +200,21 @@ export class Database {
     for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
   /**
+   * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
+   * The fields of the documents are not traversable
+   *
+   * @param pathToJSONL The path to the documents in JSONL format on disk
+   * @param collectionName The name of the to be created collection
+   */
+  public async createCollectionBulkInsert(
+    pathToJSONL: string,
+    collectionName: string,
+    transactionID?: number,
+  ): Promise<void> {
+    await this.createEmptyCollection(collectionName, transactionID);
+    // Somehow do this shit in parallel
+  }
+  /**
    * Delete a collection
    *
    * @param collectionName collection with this name has to exist
