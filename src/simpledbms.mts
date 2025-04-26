@@ -206,7 +206,9 @@ export class Database {
    * /!\ The JSONL file MUST be in the following format:
    *      -> Every line is one document in JSON format
    *      -> Every document contains the field "id"
-   *      -> The lines are ordened on id
+   *      -> The lines are ordered on id
+   *      -> Fields and their values conform to the constraints regarding their length
+   *      -> Every document has a unique id
    *
    * @param pathToJSONL The path to the documents in JSONL format on disk
    * @param collectionName The name of the to be created collection
@@ -217,7 +219,13 @@ export class Database {
     transactionID?: number,
   ): Promise<void> {
     await this.createEmptyCollection(collectionName, transactionID);
-    // Somehow do this shit in parallel
+    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+      new DocumentBTreeConfig(),
+      this.file,
+      documentBTreeRoot,
+    );
+    const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
   }
   /**
    * Delete a collection
