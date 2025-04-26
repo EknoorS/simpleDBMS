@@ -204,6 +204,7 @@ export class Database {
    *
    * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
    * The fields of the documents are NOT traversable
+   * The fields of the documents ARE searchable
    *
    * /!\ The JSONL file MUST be in the following format:
    *      -> Every line is one document in JSON format
@@ -224,8 +225,11 @@ export class Database {
       documentBTreeRoot,
     );
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
-    // Store document and update document b-tree
-    // Handle traversable fields
+    // Make every non-id fields name start with an underscore
+    // Add the embedding to every document
+    // Store documents
+    // Bulk insert id_value -> pointer in document btree
+    // Bulk insert id_value in field (id) btree
   }
   /**
    * Delete a collection
