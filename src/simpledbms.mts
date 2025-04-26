@@ -225,6 +225,9 @@ export class Database {
       documentBTreeRoot,
     );
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
+    const fieldBTreeAddress = await this.file.alloc();
+    await indexBTree.insert('id', fieldBTreeAddress);
+    const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
     // Make every non-id fields name start with an underscore
     // Add the embedding to every document
     // Store documents
