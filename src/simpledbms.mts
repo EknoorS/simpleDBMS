@@ -201,7 +201,12 @@ export class Database {
   }
   /**
    * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
-   * The fields of the documents are not traversable
+   * The fields of the documents are NOT traversable
+   *
+   * /!\ The JSONL file MUST be in the following format:
+   *      -> Every line is one document in JSON format
+   *      -> Every document contains the field "id"
+   *      -> The lines are ordened on id
    *
    * @param pathToJSONL The path to the documents in JSONL format on disk
    * @param collectionName The name of the to be created collection
