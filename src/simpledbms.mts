@@ -200,6 +200,8 @@ export class Database {
     for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
   /**
+   * /!\ This function is intended to be called only in very specific circumstances, only call this function if you know what you are doing
+   *
    * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
    * The fields of the documents are NOT traversable
    *
@@ -222,6 +224,8 @@ export class Database {
       documentBTreeRoot,
     );
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
+    // Store document and update document b-tree
+    // Handle traversable fields
   }
   /**
    * Delete a collection
