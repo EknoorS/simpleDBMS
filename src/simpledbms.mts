@@ -213,12 +213,8 @@ export class Database {
    * @param pathToJSONL The path to the documents in JSONL format on disk
    * @param collectionName The name of the to be created collection
    */
-  public async createCollectionBulk(
-    pathToJSONL: string,
-    collectionName: string,
-    transactionID?: number,
-  ): Promise<void> {
-    await this.createEmptyCollection(collectionName, transactionID);
+  public async createCollectionBulk(pathToJSONL: string, collectionName: string): Promise<void> {
+    await this.createEmptyCollection(collectionName, undefined);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
