@@ -1117,13 +1117,8 @@ export async function startServer(
     const { flagName, ...permissions } = req.body as FlagUpdateBody;
 
     try {
-      // Step 1: Create the flag and get its ID
-      const flagCreated = await createFlag(db, flagName, transactionID); // implement this yourself
-      if (!flagCreated) {
-        res.status(400).send('Flag already exists');
-        await db.commit(transactionID);
-        return;
-      }
+      // Create flag
+      await createFlag(db, flagName, transactionID);
 
       for (const key in permissions) {
         if (key) {
@@ -1138,7 +1133,7 @@ export async function startServer(
         }
       }
 
-      // Step 3: Redirect to the flags page
+      // Redirect to the flags page
       console.log('Flag created:', flagName);
       res.redirect('/flags');
     } catch (err) {

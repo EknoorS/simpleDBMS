@@ -15,8 +15,7 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
-import { DEFAULTPERMSFIELDNAME, flagNameToIndex, type userAuth } from './servermodules/auth.mjs';
-import { bitStringToBuffer, decompressFlags } from './accesscontrol.mjs';
+import { bitStringToBuffer, decompressFlags, DEFAULTPERMSFIELDNAME, flagNameToIndex, type userAuth } from './servermodules/auth.mjs';
 
 /**
  * Type for values of Field objects

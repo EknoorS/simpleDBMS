@@ -16,8 +16,9 @@ import {
   type VirtualAddressAndLength,
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
-import { compressFlags, decompressFlags } from './accesscontrol.mjs';
+
 import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { compressFlags, decompressFlags } from './servermodules/auth.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
