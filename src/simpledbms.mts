@@ -203,7 +203,7 @@ export class Database {
    * /!\ This function is intended to be called only in very specific circumstances, only call this function if you know what you are doing
    *
    * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
-   * The fields of the documents are NOT traversable
+   * The fields of the documents are NOT traversable      /!\ THIS IS NOT POSSIBLE?? /!\
    * The fields of the documents ARE searchable
    *
    * /!\ The JSONL file MUST be in the following format:
@@ -228,7 +228,7 @@ export class Database {
     const fieldBTreeAddress = await this.file.alloc();
     await indexBTree.insert('id', fieldBTreeAddress);
     const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-    // Make every non-id fields name start with an underscore
+    // Make every non-id fields name start with an underscore     /!\ instead exclamation + every field has field btree??
     // Add the embedding to every document
     // Store documents
     // Bulk insert id_value -> pointer in document btree
