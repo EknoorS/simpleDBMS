@@ -226,7 +226,7 @@ export async function startServer(
   }
   const db: Database = await Database.open(databaseFile);
 
-  if ((await db.getCollectionNames()).size === 0) {
+  if (!(await db.userOrFlagCollectionsExist())) {
     await setupAuthCollections(db);
   }
 
@@ -379,6 +379,8 @@ export async function startServer(
       await db.createEmptyCollection(collectionName, parsedID, userAuths, true);
       // Get the updated list of collection names asynchronously
       const collectionNames = await db.getCollectionAccess(parsedID);
+      collectionNames.delete(FLAGCOLLECTIONNAME); // Remove the flag collection name from the set
+      collectionNames.delete(USERCOLLECTIONNAME);
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),

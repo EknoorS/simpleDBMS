@@ -1,7 +1,6 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov, Mats Vanhamel
 // @date: 2025-4-22
 
-
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
 import {
@@ -16,7 +15,14 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
-import { bitStringToBuffer, decompressFlags, DEFAULTPERMSFIELDNAME, flagNameToIndex, type userAuth } from './servermodules/auth.mjs';
+import {
+  bitStringToBuffer,
+  decompressFlags,
+  DEFAULTPERMSFIELDNAME,
+  flagNameToIndex,
+  USERCOLLECTIONNAME,
+  type userAuth,
+} from './servermodules/auth.mjs';
 import { HNSWIndex, Layer } from './vector-index.mjs';
 
 /**
@@ -1267,16 +1273,34 @@ export class Database {
     const collectionsBTree = this.getCollectionsBTree();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
-      result.add(collectionKeyValue[0]);
+      if (collectionKeyValue[0] !== USERCOLLECTIONNAME && collectionKeyValue[0] !== FLAGCOLLECTIONNAME)
+        result.add(collectionKeyValue[0]);
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
-    // if (!userAuth?.admin) {
-    //   result.delete(USERCOLLECTIONNAME); // Don't pass User collection if user is not an admin
-    // }
     lockRelease(this.methodLock);
     return result;
   }
+  /**
+   * Function to use when the server is started to set up the database with User collection or Flag collection if they dont exist yet
+   * @returns true if the collections USERCOLLECTIONNAME and FLAGCOLLECTIONNAME exist
+   */
+  public async userOrFlagCollectionsExist(): Promise<boolean> {
+    await lockAcquire(this.methodLock);
+    const collectionsBTree = this.getCollectionsBTree();
+    let collectionKeyValue = await collectionsBTree.next();
+    while (collectionKeyValue !== undefined) {
+      if (collectionKeyValue[0] === USERCOLLECTIONNAME || collectionKeyValue[0] === FLAGCOLLECTIONNAME) {
+        lockRelease(this.methodLock);
+        return true;
+      }
+      const hint = collectionKeyValue[2];
+      collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
+    }
+    lockRelease(this.methodLock);
+    return false;
+  }
+
   private async getCollectionNamesPrivate(): Promise<Set<string>> {
     const result = new Set<string>();
     const collectionsBTree = this.getCollectionsBTree();
@@ -1382,8 +1406,11 @@ export class Database {
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
 
-  private async getDocumentBTree(collectionName: string,permission?: keyof CollectionPermissionSchema | 'admin',
-    userAuth?: userAuth,): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
+  private async getDocumentBTree(
+    collectionName: string,
+    permission?: keyof CollectionPermissionSchema | 'admin',
+    userAuth?: userAuth,
+  ): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
     const collectionsBTree = new BTree(new StringTripleVALBLConfig(), this.file, ADDRESS_COLLECTION_BTREE);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (permission !== undefined) {
@@ -1723,7 +1750,12 @@ export class Database {
    * @param transactionID
    * @returns The top 5 collection
    */
-  public async search(collectionName: string, query: string, transactionID: number | undefined, userAuth?: userAuth): Promise<Document[]> {
+  public async search(
+    collectionName: string,
+    query: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Document[]> {
     await lockAcquire(this.methodLock);
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     this.checkPermission(
@@ -2116,7 +2148,9 @@ export class Database {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     lockRelease(this.methodLock);
-    return this.collectionAccess.get(transactionID)!;
+    const tmp = this.collectionAccess.get(transactionID);
+
+    return tmp as Set<string>;
   }
   private async loadTransactionID(): Promise<void> {
     const buf = await this.file.read(ADDRESS_TRANSACTION_ID, 8);

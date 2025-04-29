@@ -1,7 +1,14 @@
 // @author Mats Vanhamel, Ward Van Nuffelen, Arnaud Vauterin
 // @date 2025-3-18
 
-import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey, type CollectionPermissionSchema,
+import {
+  type Document,
+  type Collection,
+  type Field,
+  type Value,
+  Database,
+  type FieldBTreeKey,
+  type CollectionPermissionSchema,
 } from '../simpledbms.mjs';
 import type { userAuth } from './auth.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
@@ -573,7 +580,6 @@ export async function joinOnTraversablesPaginated(
   otherFieldNameMap: Map<string, string>,
   transactionID: number | undefined,
   userAuth?: userAuth,
-  
 ): Promise<Array<Document>> {
   const BTreeData1 = await db.getDocumentBTreeRootAndIndexBTreeRoot(collectionName1);
   const BTreeData2 = await db.getDocumentBTreeRootAndIndexBTreeRoot(collectionName2);

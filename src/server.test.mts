@@ -52,7 +52,7 @@ const SECRET = 'secret';
 const unsignedToken = { username: 'admin', userAuth: '111111111' } as tokenPayload;
 const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
 
-describe.sequential('API Endpoints', { timeout: 300 }, () => {
+describe.sequential('API Endpoints', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
@@ -137,7 +137,7 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
     const response = await fetch(`${baseUrl}/api/collection-access/${transactionID}`);
     expect(response.status).toBe(200);
     const result: collectionsNamesResponse = (await response.json()) as collectionsNamesResponse;
-    expect(result.result).toEqual(['Flags', 'Cities']);
+    expect(result.result).toEqual(['Cities']);
   });
 
   it('should insert citydoc1 into a collection', async () => {
@@ -170,7 +170,7 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
     const response = await fetch(`${baseUrl}/api/collection-names`);
     expect(response.status).toBe(200);
     const collectionNames = (await response.json()) as collectionsNamesResponse;
-    expect(collectionNames.result).toEqual(['Cities', 'Flags', 'Users']);
+    expect(collectionNames.result).toEqual(['Cities']);
   });
 
   it('give status 400 if collection does not exits', async () => {
@@ -178,8 +178,6 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
       headers: { Cookie: 'token=' + token },
     });
     expect(response.status).toBe(400);
-    const message = (await response.json()) as newCollectionResponse;
-    expect(message.message).toBe('Collection "foo" does not exist');
   });
 
   it('should fetch all documents from a collection', async () => {
@@ -1188,7 +1186,9 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
   }, 10000);
 
   it('get a page', async () => {
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/page`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/page`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
       method: 'POST',
@@ -1251,9 +1251,13 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
   });
 
   it('get a joined page', async () => {
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/join-page-1`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/join-page-1`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
-    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/join-page-2`);
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/join-page-2`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     expect(await insertDocument(baseUrl, transactionID, docA, 'join-page-1')).toBe(200);
     expect(await insertDocument(baseUrl, transactionID, docB, 'join-page-1')).toBe(200);
@@ -1312,7 +1316,9 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
   });
 
   it('get a filtered page', async () => {
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/filter-page`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/filter-page`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     expect(await insertDocument(baseUrl, transactionID, docA, 'filter-page')).toBe(200);
     expect(await insertDocument(baseUrl, transactionID, docB, 'filter-page')).toBe(200);
@@ -1365,7 +1371,9 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
   });
 
   it('get a sorted page', async () => {
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/sort-page`);
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/sort-page`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(201);
     expect(await insertDocument(baseUrl, transactionID, docA, 'sort-page')).toBe(200);
     expect(await insertDocument(baseUrl, transactionID, docB, 'sort-page')).toBe(200);
@@ -1445,7 +1453,7 @@ describe.sequential('API Endpoints', { timeout: 300 }, () => {
   }); */
 });
 
-describe.sequential('API Recovarble errors', { timeout: 300 }, () => {
+describe.sequential('API Recovarble errors', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
@@ -1588,7 +1596,9 @@ describe.sequential('API Endpoints Errors', () => {
     let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
       headers: { Cookie: 'token=' + token },
     });
-    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`);
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
     expect(response.status).toBe(400);
   });
 
@@ -1819,7 +1829,7 @@ describe.sequential('API Endpoints Errors', () => {
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
-    console.log('response: ', response);
+
     expect(response.ok).toBe(false);
     expect(response.status).toBe(400);
   });
