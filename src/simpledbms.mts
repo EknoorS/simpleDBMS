@@ -218,6 +218,7 @@ export class Database {
    * @param collectionName The name of the to be created collection
    */
   async createCollectionBulk(pathToJSONL: string, collectionName: string): Promise<void> {
+    // Create new collection
     await this.createEmptyCollection(collectionName, TRANSACTION_ID_1TB_TEST);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
@@ -229,29 +230,50 @@ export class Database {
     const fieldBTreeAddress = await this.file.alloc();
     await indexBTree.insert('id', fieldBTreeAddress);
     const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-    // Add the embedding to every document (TO DO, maybe)
+    // Read JSONL in stream
     const fileStream = fs.createReadStream(pathToJSONL, { encoding: 'utf8' });
     const rl = readline.createInterface({
       input: fileStream,
       crlfDelay: Infinity,
     });
-    let documentBtreeByteString: ByteString;
-    let fieldBtreeByteString: ByteString;
+    let documentBTreeBuffer = Buffer.alloc(0);
+    let fieldBTreeBuffer = Buffer.alloc(0);
     for await (const line of rl) {
       try {
         const obj = JSON.parse(line) as { id: string; _text: string };
-        const toWrite = Buffer.from(line) as ByteString;
+        // Write documents
+        const document = {
+          document: new Map([
+            ['id', obj.id],
+            ['_text', obj._text],
+          ]),
+        };
+        const serializedDocument = this.documentToJSON(document);
+        const toWrite = Buffer.from(serializedDocument) as ByteString;
         const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
         const documentBlockAddress = await this.file.alloc(maxLength);
         await this.file.write(documentBlockAddress, toWrite);
-
-        const documentBtreeBytes = new DocumentBTreeConfig().keyToBytes(obj.id);
+        // Fill buffers
+        documentBTreeBuffer = Buffer.concat([
+          documentBTreeBuffer,
+          new DocumentBTreeConfig().keyToBytes(obj.id) as Buffer,
+          new DocumentBTreeConfig().valueToBytes({
+            virtualAddress: documentBlockAddress,
+            length: toWrite.length,
+            maxLength: maxLength,
+          }) as Buffer,
+        ]);
+        fieldBTreeBuffer = Buffer.concat([
+          fieldBTreeBuffer,
+          new FieldBTreeConfig().keyToBytes({ value: obj.id, id: obj.id }) as Buffer,
+        ]);
       } catch {
         throw new Error('Parsing error');
       }
     }
-    await documentBTree.bulkInsert(documentBtreeByteString);
-    await fieldBTree.bulkInsert(fieldBtreeByteString);
+    // Bulk insert into BTree's
+    await documentBTree.bulkInsert(documentBTreeBuffer as ByteString);
+    await fieldBTree.bulkInsert(fieldBTreeBuffer as ByteString);
   }
   /**
    * Delete a collection
