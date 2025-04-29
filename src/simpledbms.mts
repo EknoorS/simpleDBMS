@@ -16,6 +16,8 @@ import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
 import { HNSWIndex, Layer } from './vector-index.mjs';
+import * as fs from 'fs';
+import * as readline from 'node:readline';
 
 /**
  * Type for values of Field objects
@@ -203,7 +205,7 @@ export class Database {
   /**
    * /!\ This function is intended to be called only in very specific circumstances, only call this function if you know what you are doing
    *
-   * Creates a new, searchable (TO DO) collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
+   * Creates a new, searchable (TO DO, maybe) collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
    * The "text" field of the document is NOT traversable
    *
    * /!\ The JSONL file MUST be in the following format:
@@ -212,10 +214,10 @@ export class Database {
    *      -> The lines are ordered on their unique id
    *      -> Fields and their values conform to the constraints regarding their length
    *
-   * @param pathToJSONL The path to the documents in JSONL format on disk
+   * @param pathToJSONL Path to the JSONL file on disk
    * @param collectionName The name of the to be created collection
    */
-  public async createCollectionBulk(pathToJSONL: string, collectionName: string): Promise<void> {
+  async createCollectionBulk(pathToJSONL: string, collectionName: string): Promise<void> {
     await this.createEmptyCollection(collectionName, TRANSACTION_ID_1TB_TEST);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
@@ -227,7 +229,20 @@ export class Database {
     const fieldBTreeAddress = await this.file.alloc();
     await indexBTree.insert('id', fieldBTreeAddress);
     const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-    // Add the embedding to every document (TO DO)
+    // Add the embedding to every document (TO DO, maybe)
+    const fileStream = fs.createReadStream(pathToJSONL, { encoding: 'utf8' });
+    const rl = readline.createInterface({
+      input: fileStream,
+      crlfDelay: Infinity,
+    });
+    for await (const line of rl) {
+      try {
+        const obj = JSON.parse(line) as { id: string; _text: string };
+        // Handle obj here
+      } catch {
+        throw new Error('Parsing error');
+      }
+    }
     // Store documents
     // Bulk insert id_value -> pointer in document btree
     // Bulk insert id_value in field (id) btree
