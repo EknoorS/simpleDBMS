@@ -208,7 +208,7 @@ export class Database {
    * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
    * The "text" field of the document is NOT traversable
    *
-   * /!\ The JSONL file MUST be in the following format (See xml_to_jsonl.py in the project):
+   * /!\ The JSONL file MUST be in the following format (See xml_to_jsonl.py, sample.xml and pages.jsonl in the project):
    *      -> Every line is one document in JSON format
    *      -> Every line contains only the fields "id" and "_text"
    *      -> The lines are ordered on their unique id
