@@ -235,21 +235,23 @@ export class Database {
       input: fileStream,
       crlfDelay: Infinity,
     });
+    let documentBtreeByteString: ByteString;
+    let fieldBtreeByteString: ByteString;
     for await (const line of rl) {
       try {
+        const obj = JSON.parse(line) as { id: string; _text: string };
         const toWrite = Buffer.from(line) as ByteString;
         const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
         const documentBlockAddress = await this.file.alloc(maxLength);
         await this.file.write(documentBlockAddress, toWrite);
-        //Store documentBlockAddress pointers for documentTree bulk insert
-        const obj = JSON.parse(line) as { id: string; _text: string };
-        // Handle obj here
+
+        const documentBtreeBytes = new DocumentBTreeConfig().keyToBytes(obj.id);
       } catch {
         throw new Error('Parsing error');
       }
     }
-    // Bulk insert id_value -> pointer in document btree
-    // Bulk insert id_value in field (id) btree
+    await documentBTree.bulkInsert(documentBtreeByteString);
+    await fieldBTree.bulkInsert(fieldBtreeByteString);
   }
   /**
    * Delete a collection
