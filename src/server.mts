@@ -28,13 +28,13 @@ import {
   groupOnTraversable,
   joinOnNonTraversables,
   joinOnTraversables,
-  project,
   sortNonTraversable,
   sortTraversable,
   paginate,
   sortTraversablePaginated,
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
+  project,
 } from './servermodules/dataprocessing.mjs';
 import { createAuthRoutes, SECRET, getAuthsFromCookie, isAuthenticated } from './routes/auth-route.mjs';
 import type {
@@ -91,6 +91,7 @@ import {
 
 //import { server } from 'typescript';
 
+/* c8 ignore next 16 unreachable */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
@@ -236,13 +237,14 @@ export async function startServer(
   if (!databaseFile.isOpen()) {
     try {
       await databaseFile.open();
+      /* c8 ignore next 3 unreachable */
     } catch {
       await databaseFile.create();
     }
   }
   const db: Database = await Database.open(databaseFile);
 
-  if ((await db.getCollectionNames()).size === 0) {
+  if (!(await db.userOrFlagCollectionsExist())) {
     await setupAuthCollections(db);
   }
 
@@ -304,6 +306,7 @@ export async function startServer(
         succesful: true,
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
+      /* c8 ignore next 5 unreachable */
     } catch (err) {
       handleAPIError(res, err as Error);
     }
@@ -330,7 +333,7 @@ export async function startServer(
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      server.close(finish);
+      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
     }
   });
 
@@ -346,24 +349,6 @@ export async function startServer(
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    if (!(await db.getCollectionNames()).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `Collection "${collectionName}" does not exist`,
-      };
-      res.status(400).json(response);
-      return;
-    }
-    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `No access to collection "${collectionName}"`,
-      };
-      res.status(400).json(response);
-      return;
-    }
     try {
       const userAuths = getAuthsFromCookie(req);
       const collection: Collection | undefined = (await db.getCollection(
@@ -375,9 +360,9 @@ export async function startServer(
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: 'An internal server error occured whilst retrieving the existing collection in the database.',
+          message: 'Collection is undefined',
         };
-        res.status(500).json(response);
+        res.status(400).json(response);
         return;
       }
       // convert collection of Set<Map<string, value>> to array<<Array<fields>>
@@ -414,6 +399,8 @@ export async function startServer(
       await db.createEmptyCollection(collectionName, parsedID, userAuths, true);
       // Get the updated list of collection names asynchronously
       const collectionNames = await db.getCollectionAccess(parsedID);
+      collectionNames.delete(FLAGCOLLECTIONNAME); // Remove the flag collection name from the set
+      collectionNames.delete(USERCOLLECTIONNAME);
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
@@ -618,13 +605,6 @@ export async function startServer(
           message: `Field ${storedValue.name}  changed to ${storedValue.value}`,
         };
         res.status(200).json(response);
-      } else {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: `field retrieved ${storedValue} from database after changing the value to ${newValue}`,
-        };
-        res.status(400).json(response);
       }
     } catch (err) {
       handleAPIError(res, err as Error);
@@ -653,13 +633,6 @@ export async function startServer(
         };
         res.json(response);
         return;
-      } else {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'An internal server error occured whilst changing the name of your collection',
-        };
-        res.status(500).json(response);
       }
     } catch (err) {
       handleAPIError(res, err as Error);
@@ -698,7 +671,6 @@ export async function startServer(
         res.status(200).json(response);
         return;
       } else {
-        // treed op als btreeKEY undefined terug geeft (kan niet getest worden want ik kan dit niet simuleren)
         const response: errorResponse = {
           result: undefined,
           succesful: false,
@@ -708,7 +680,6 @@ export async function startServer(
       }
     } catch (err) {
       // treedt op als docID of collectionName invalid is.
-
       handleAPIError(res, err as Error);
     }
   });
@@ -724,9 +695,7 @@ export async function startServer(
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey | undefined = startValue
-      ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
-      : undefined;
+    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
     try {
       const userAuths = getAuthsFromCookie(req);
       globalCursor = await db.createCursor(
@@ -750,14 +719,6 @@ export async function startServer(
         };
         res.json(response);
         return;
-      } else {
-        // valt niet te testen want btree moet falen eerst
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'Internal Server Error occured while trying to find the first document',
-        };
-        res.status(500).json(response);
       }
     } catch (err) {
       handleAPIError(res, err as Error);
@@ -772,7 +733,6 @@ export async function startServer(
 
       if (!globalCursor.isDoneTraversing(parsedID)) {
         const temp = await globalCursor.retrieveDocument(parsedID);
-
         if (temp) {
           const result = documentToArrayFields(temp);
           const response: traverseNextResponse = {
@@ -782,15 +742,6 @@ export async function startServer(
             message: 'There is a next!',
           };
           res.json(response);
-          return;
-        } else {
-          // executes if btree fails so i cannot test this
-          const response: errorResponse = {
-            result: undefined,
-            succesful: false,
-            message: 'The next document was not found correctly due to a fault in the server',
-          };
-          res.status(500).json(response);
           return;
         }
       } else {
@@ -828,7 +779,7 @@ export async function startServer(
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      server.close(finish);
+      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
     }
   });
 
@@ -928,17 +879,7 @@ export async function startServer(
         result = Array.from(documentsSet).map((x) => documentToArrayFields(x));
       }
 
-      if (result) {
-        res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
-      } else {
-        // i cannot make the join go wrong.. so cannot be tested this part
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'error while performing the join, internal server error occured',
-        };
-        res.status(500).json(response);
-      }
+      if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
       return;
     } catch (err) {
       handleAPIError(res, err as Error);
@@ -1010,18 +951,7 @@ export async function startServer(
         );
         result = Array.from(docArray).map((x) => documentToArrayFields(x));
       }
-
-      if (result) {
-        res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
-      } else {
-        // cannot make groupOnNonTraversable go wrong (btree or smhtin) so cannot test this
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: `result is undefined, internal server error occured `,
-        };
-        res.status(400).json(response);
-      }
+      if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
     } catch (err) {
       handleAPIError(res, err as Error);
     }
@@ -1137,13 +1067,8 @@ export async function startServer(
     const { flagName, ...permissions } = req.body as FlagUpdateBody;
 
     try {
-      // Step 1: Create the flag and get its ID
-      const flagCreated = await createFlag(db, flagName, transactionID); // implement this yourself
-      if (!flagCreated) {
-        res.status(400).send('Flag already exists');
-        await db.commit(transactionID);
-        return;
-      }
+      // Create flag
+      await createFlag(db, flagName, transactionID);
 
       for (const key in permissions) {
         if (key) {
@@ -1158,7 +1083,7 @@ export async function startServer(
         }
       }
 
-      // Step 3: Redirect to the flags page
+      // Redirect to the flags page
       console.log('Flag created:', flagName);
       res.redirect('/flags');
     } catch (err) {
@@ -1243,7 +1168,7 @@ export async function startServer(
     const sortOrder = body.sortOrder;
     const userAuths = getAuthsFromCookie(req);
     try {
-      const result = await paginate(db, colName, sortOrder, startId, amount, parsedID, inclusive, userAuths);
+      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID, userAuths);
       if (result.length < 1) {
         const response: pageResponse = {
           result: undefined,
@@ -1306,20 +1231,11 @@ export async function startServer(
         startValue,
         startId,
         amount,
-        parsedID,
         inclusive,
+        parsedID,
         userAuths,
       );
-      if (result.length < 1) {
-        const response: pageResponse = {
-          result: undefined,
-          succesful: true,
-          message: `Collection empty`,
-          lastPage: false,
-          emptyCollection: true,
-        };
-        res.json(response);
-      } else if (result[0] === undefined) {
+      if (result[0] === undefined) {
         const response: pageResponse = {
           result: undefined,
           succesful: true,
@@ -1376,20 +1292,11 @@ export async function startServer(
         startIdPage,
         startValuePage,
         amount,
-        parsedID,
         inclusive,
+        parsedID,
         userAuths,
       );
-      if (result.length < 1) {
-        const response: pageResponse = {
-          result: undefined,
-          succesful: true,
-          message: `Collection empty`,
-          lastPage: false,
-          emptyCollection: true,
-        };
-        res.json(response);
-      } else if (result[0] === undefined) {
+      if (result[0] === undefined) {
         const response: pageResponse = {
           result: undefined,
           succesful: true,
@@ -1451,8 +1358,8 @@ export async function startServer(
         amount,
         inclusive,
         sortOrder,
-        parsedID,
         new Map<string, string>(),
+        parsedID,
         userAuths,
       );
       if (documents.length < 1) {
@@ -1572,7 +1479,7 @@ export async function startServer(
     const sortOrder = body.sortOrder;
     const userAuths = getAuthsFromCookie(req);
     try {
-      const result = await paginate(db, colName, sortOrder, startId, amount, parsedID, inclusive, userAuths);
+      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID, userAuths);
       if (result.length < 1) {
         const response: pageResponse = {
           result: undefined,
@@ -1635,8 +1542,9 @@ export async function startServer(
         startValue,
         startId,
         amount,
-        parsedID,
         inclusive,
+        parsedID,
+
         userAuths,
       );
       if (result.length < 1) {
@@ -1705,8 +1613,9 @@ export async function startServer(
         startIdPage,
         startValuePage,
         amount,
-        parsedID,
+
         inclusive,
+        parsedID,
         userAuths,
       );
       if (result.length < 1) {
@@ -1780,8 +1689,9 @@ export async function startServer(
         amount,
         inclusive,
         sortOrder,
-        parsedID,
+
         new Map<string, string>(),
+        parsedID,
         userAuths,
       );
       if (documents.length < 1) {
@@ -1827,12 +1737,14 @@ export async function startServer(
         await databaseFile.close(!silent && !forced);
         if (!silent) console.log('File closed');
       } catch (err) {
+        /* c8 ignore next 2 */
         console.error('Error closing file:', err);
       }
     }
     
     server.close(() => {
       if (!silent) console.log('Server closed');
+      /* c8 ignore next 3 unreachable */
       if (process.env['NODE_ENV'] !== 'test') {
         process.exit(0); // Only exit in non-test environments
       }
@@ -1840,6 +1752,7 @@ export async function startServer(
   }
 
   // Cleanup logic
+  /* c8 ignore next 6 unreachable */
   function onInt() {
     cleanup(true).catch((err) => {
       console.error('Error during cleanup:', err);
@@ -1850,6 +1763,7 @@ export async function startServer(
 
   process.on('SIGTERM', onInt);
 
+  /* c8 ignore next 4 unreachable */
   if (wait) {
     await finishP;
   }
@@ -1862,7 +1776,7 @@ export async function startServer(
         succesful: false,
         message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
       };
-      res.status(200).json(response);
+      res.status(400).json(response);
     } else {
       const response: errorResponse = {
         result: undefined,

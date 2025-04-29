@@ -21,13 +21,14 @@ export const USERCOLLECTIONNAME = 'Users';
 export const AUTHFIELDNAME = 'auths';
 export const BITMAPFIELDNAME = 'bitmap';
 export const DEFAULTPERMSFIELDNAME = 'default_collection_permissions';
-const HASHEDPWNAME = 'password-hash';
+export const FLAG_NAME = 'flag_name';
+export const HASHEDPWNAME = 'password-hash';
 const MAX_FLAGS = 8; // Temporary fix because import from simpledbms failed
 const DEFAULTAUTHCONFIG: userAuth = { admin: false, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(false) };
 const ADMINAUTHCONFIG: userAuth = { admin: true, collectionFlags: new Array<boolean>(MAX_FLAGS).fill(false) };
 ADMINAUTHCONFIG.collectionFlags[0] = true;
 
-// Helper function
+// Helper function to create fields and documents
 const createField = (name: string, value: Value): Field => ({ name, value }) as Field;
 const createDocument = (...fields: Field[]): Document => {
   const result = new Map<string, Value>();
@@ -35,6 +36,11 @@ const createDocument = (...fields: Field[]): Document => {
   return result;
 };
 
+/**
+ * Creates the empty USERCOLLECTIONNAME and FLAGCOLLECTIONNAME collections in the database.
+ * Creates a standard admin flag with read/write permissions for all collections.
+ * @param db Database instance
+ */
 export async function setupAuthCollections(db: Database) {
   const transactionID = await db.startTransaction(new Set([]));
   await db.createEmptyCollection(USERCOLLECTIONNAME, transactionID, undefined, false);
@@ -65,8 +71,14 @@ export async function setupAuthCollections(db: Database) {
 
 /**
  * Add new user to database collection USERCOLLECTIONNAME. User entry contains username, hashed password, and admin/read/write priviliges
- * By default a user only has read priviliges, however if there are not yet any users, the user becomes an Admin by default
+ * The first user is made an admin according to ADMINAUTHCONFIG, all other users are made according to DEFAULTAUTHCONFIG or the provided authConfig
  * @returns status code: 0: success, -1: username already exists
+ * @param db Database instance
+ * @param username Username of the new user
+ * @param password Password of the new user
+ * @param transactionID Transaction ID of the current transaction
+ * @param authConfig Optional userAuth object to set custom permissions for the user, if not set, DEFAULTAUTHCONFIG is used if the user is not the first user
+ * otherwise ADMINAUTHCONFIG is used
  */
 export async function createUser(
   db: Database,
@@ -99,6 +111,10 @@ export async function createUser(
 /**
  * Check if user login is valid
  * @returns status code: 0: success, -1: username not in DB, -2: wrong password, -3: user collection undefined
+ * @param db Database instance
+ * @param username Username of the user
+ * @param password Password of the user
+ * @param transactionID Transaction ID of the current transaction
  */
 export async function validLogin(
   db: Database,
@@ -127,20 +143,13 @@ export async function validLogin(
   }
 }
 
-export function compressUserFlags(auths: userAuth): string {
-  return (auths.admin ? '1' : '0') + auths.collectionFlags.map(Number).join('');
-}
-
-export function decompressUserFlags(auths: string): userAuth {
-  return {
-    admin: auths.substring(0, 1) === '1' ? true : false,
-    collectionFlags: auths
-      .substring(1)
-      .split('')
-      .map((char) => char === '1'),
-  };
-}
-
+/**
+ * Set user admin status
+ * @param db Database instance
+ * @param username Username of the user
+ * @param activate true to make the user an admin, false to remove admin status
+ * @param transactionID Transaction ID of the current transaction
+ */
 export async function setUserAdmin(
   db: Database,
   username: string,
@@ -154,6 +163,14 @@ export async function setUserAdmin(
   await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval, transactionID);
 }
 
+/**
+ * Give or take away a collection flag from a user
+ * @param db Database instance
+ * @param username Username of the user
+ * @param flagID ID or string name of the flag which is to be set
+ * @param activate true to set the flag, false to unset the flag
+ * @param transactionID Transaction ID of the current transaction
+ */
 export async function setUserCollectionFlag(
   db: Database,
   username: string,
@@ -175,8 +192,12 @@ export async function setUserCollectionFlag(
   await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval, transactionID);
 }
 
-const FLAG_NAME = 'flag_name';
-
+/**
+ * Get the set of all available flags in the database
+ * @param db Database instance
+ * @param transactionID Transaction ID of the current transaction
+ * @returns A set of the string names of all available flags in the database
+ */
 export async function getAvailableFlags(db: Database, transactionID: number | undefined): Promise<Set<string>> {
   const flagColl: Collection = (await db.getCollection(FLAGCOLLECTIONNAME, transactionID)) as Collection;
   const flags: Set<string> = new Set<string>();
@@ -187,6 +208,13 @@ export async function getAvailableFlags(db: Database, transactionID: number | un
   return flags;
 }
 
+/**
+ * Get the set of all flags for a user
+ * @param db Database instance
+ * @param username Username of the user
+ * @param transactionID Transaction ID of the current transaction
+ * @returns A set of the string names of all activated flags for the user
+ */
 export async function getFlagsFromUser(
   db: Database,
   username: Value,
@@ -206,10 +234,19 @@ export async function getFlagsFromUser(
   return result;
 }
 
-export async function createFlag(db: Database, flagName: string, transactionID: number | undefined): Promise<boolean> {
-  const flagColl = (await db.getCollection(FLAGCOLLECTIONNAME, transactionID)) as Collection;
-  if (flagColl.documents.size > MAX_FLAGS) {
-    return false;
+/**
+ * Create a new flag in the database
+ * @param db Database instance
+ * @param flagName Name of the flag to be created
+ * @param transactionID Transaction ID of the current transaction
+ */
+export async function createFlag(db: Database, flagName: string, transactionID: number | undefined) {
+  const flagNames = await getAvailableFlags(db, transactionID);
+  if (flagNames.has(flagName)) {
+    throw new Error('Flag with that name already exists');
+  }
+  if (flagNames.size >= MAX_FLAGS) {
+    throw new Error('Flag limit exceeded');
   }
   const flagBitmap = ((await db.getField(FLAGCOLLECTIONNAME, BITMAPFIELDNAME, BITMAPFIELDNAME, transactionID)) as Field)
     .value as string;
@@ -226,9 +263,14 @@ export async function createFlag(db: Database, flagName: string, transactionID: 
     await db.setCollectionPermission(coll, flagIndex, 'valid', true, transactionID);
   }
   await setDefaultCollectionPermission(db, flagIndex, 'valid', true, transactionID);
-  return true;
 }
 
+/**
+ * Delete a flag from the database
+ * @param db Database instance
+ * @param flagName Name of the flag to be deleted
+ * @param transactionID Transaction ID of the current transaction
+ */
 export async function deleteFlag(db: Database, flagName: string, transactionID: number | undefined): Promise<void> {
   const flagIndex = await flagNameToIndex(db, flagName, transactionID);
   await db.deleteDocument(flagIndex, FLAGCOLLECTIONNAME, transactionID);
@@ -251,6 +293,14 @@ export async function deleteFlag(db: Database, flagName: string, transactionID: 
   await setDefaultCollectionPermission(db, flagIndex, 'valid', false, transactionID);
 }
 
+/**
+ * Set the default permissions for a flag for a newly created collection in the database
+ * @param db Database instance
+ * @param flagID ID or string name of the flag to set default permissions for
+ * @param permission The permission to set (read, write, valid)
+ * @param activate true to set the permission, false to unset the permission
+ * @param transactionID Transaction ID of the current transaction
+ */
 export async function setDefaultCollectionPermission(
   db: Database,
   flagID: number | string,
@@ -270,15 +320,19 @@ export async function setDefaultCollectionPermission(
   await db.changeFieldValue(FLAGCOLLECTIONNAME, DEFAULTPERMSFIELDNAME, DEFAULTPERMSFIELDNAME, newPerms, transactionID);
 }
 
+/**
+ * Convert string name of a flag to its index in the database
+ * @param db Database instance
+ * @param flagName String name of the flag to convert
+ * @param transactionID Transaction ID of the current transaction
+ * @returns The index of the flag in the database
+ */
 export async function flagNameToIndex(
   db: Database,
   flagName: string,
   transactionID: number | undefined,
 ): Promise<number> {
-  const flagColl = await db.getCollection(FLAGCOLLECTIONNAME, transactionID);
-  if (flagColl === undefined) {
-    throw new Error('Flag collection does not exist');
-  }
+  const flagColl = (await db.getCollection(FLAGCOLLECTIONNAME, transactionID)) as Collection;
   let flagIndex = undefined;
   for (const doc of flagColl.documents) {
     if (doc.get(FLAG_NAME) === flagName) {
@@ -287,4 +341,107 @@ export async function flagNameToIndex(
   }
   if (flagIndex === undefined) throw new Error('Flag with that name does not exist');
   return flagIndex as number;
+}
+
+/**
+ * Compresses the userAuth object into a string representation for storage in the database.
+ * The first character indicates if the user is an admin (1) or not (0).
+ * The rest of the string is a binary representation of the collectionFlags array.
+ * Each boolean in the array is represented as a 1 (true) or 0 (false).
+ * Eg. { admin: true, collectionFlags: [true, false, true] } -> '1101'
+ * @param auths userAuth object to be compressed
+ * @returns compressed string representation of the userAuth object
+ */
+export function compressUserFlags(auths: userAuth): string {
+  return (auths.admin ? '1' : '0') + auths.collectionFlags.map(Number).join('');
+}
+
+/**
+ * Decompresses a compressed auth string into a userAuth object.
+ * Eg. { admin: true, collectionFlags: [true, false, true] } -> '1101'
+ * @param auths compressed string representation of the userAuth object
+ * @returns decompressed userAuth object
+ */
+export function decompressUserFlags(auths: string): userAuth {
+  return {
+    admin: auths.substring(0, 1) === '1' ? true : false,
+    collectionFlags: auths
+      .substring(1)
+      .split('')
+      .map((char) => char === '1'),
+  };
+}
+
+export function compressFlags(flags: Array<Record<string, boolean>>, size_pad?: number): Buffer {
+  let cnt = 0;
+  let byte = 0;
+  const byteArray: number[] = [];
+
+  for (const flag of flags) {
+    for (const [_perm, bool] of Object.entries(flag)) {
+      if (cnt === 8) {
+        byteArray.push(byte);
+        cnt = 0;
+        byte = 0;
+      }
+      byte |= (bool ? 1 : 0) << (7 - cnt);
+      cnt++;
+    }
+  }
+  byteArray.push(byte);
+  if (size_pad !== undefined) {
+    if (size_pad < byteArray.length) {
+      throw new Error("Can't pad flag buffer to less bytes than needed for flags");
+    }
+    const padByte = 0;
+    while (size_pad > byteArray.length) {
+      byteArray.push(padByte);
+    }
+  }
+  return Buffer.from(byteArray);
+}
+
+export function decompressFlags<T extends Record<string, boolean>>(buf: Buffer, keys: Array<keyof T>): Array<T> {
+  const res: Array<T> = new Array<T>();
+
+  let flag_index = 0;
+  let bitcount = 0;
+
+  let buf_index = 0;
+  let byte = buf.at(buf_index);
+
+  let flag: Partial<Record<keyof T, boolean>> = {};
+  while (buf_index < buf.length) {
+    if (bitcount === 8) {
+      buf_index++;
+      byte = buf.at(buf_index);
+      bitcount = 0;
+    }
+    if (flag_index === keys.length) {
+      res.push(flag as T);
+      flag = {};
+      flag_index = 0;
+    } else {
+      const bitmask = 1 << (7 - bitcount);
+      flag[keys.at(flag_index) as keyof T] = (byte as number) & bitmask ? true : false;
+      bitcount++;
+      flag_index++;
+    }
+  }
+
+  return res;
+}
+
+export function bitStringToBuffer(bitStr: string): Buffer {
+  const padded = bitStr.padEnd(Math.ceil(bitStr.length / 8) * 8, '0');
+  const byteCount = padded.length / 8;
+
+  const bytes = new Uint8Array(byteCount);
+
+  for (let i = 0; i < byteCount; i++) {
+    const byteStr = padded.slice(i * 8, (i + 1) * 8);
+    bytes[i] = parseInt(byteStr, 2);
+  }
+
+  return Buffer.from(bytes);
 }

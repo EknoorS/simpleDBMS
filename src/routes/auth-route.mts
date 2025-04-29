@@ -72,21 +72,6 @@ export function createAuthRoutes(db: Database) {
     await db.commit(transactionID);
   });
 
-  // Get post info -> unused i think (Eknoor)
-  router.post('/me', (req, res) => {
-    const token = (req.cookies as cookie).token;
-    if (!token) {
-      res.render('error', { 'error-message': 'Unauthorized' });
-      return;
-    }
-    try {
-      const decoded = jwt.verify(token, SECRET);
-      res.json(decoded as tokenPayload);
-    } catch {
-      res.render('error', { 'error-message': 'Invalid Token' });
-    }
-  });
-
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
     res.clearCookie('token');
@@ -111,10 +96,11 @@ async function signuserin_and_redirect(
   res.redirect('/');
 }
 
+// Retrieve user authorization information from cookie in the form of a userAUth object
 export function getAuthsFromCookie(req: Request): userAuth | undefined {
   const token = (req.cookies as cookie).token;
   if (!token) {
-    throw new Error('Session token invalid');
+    throw new Error('Session token invalid {recoverable}');
   }
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;
