@@ -3,6 +3,7 @@
 
 import net from 'net';
 import assert from 'node:assert';
+import type { Database, Log } from './simpledbms.mjs';
 
 enum Role {
   Follower,
@@ -22,7 +23,7 @@ interface AppendEntry {
   prefixLogIndex: number;
   prefixLogTerm: number;
   commitIndex: number;
-  suffixLog: LogEntry[];
+  suffixLog: ReplicationEntry[];
 }
 
 interface AppendEntryReply {
@@ -58,11 +59,13 @@ class NetworkNode {
     this.address = { ip: ip, port: port };
   }
 
-  registerRequestHandler(requestHandler: (data: Buffer) => Buffer) {
+  registerRequestHandler(requestHandler: (data: Buffer) => Promise<Buffer>) {
     const server = net.createServer((socket) => {
       socket.on('data', (data) => {
-        console.log(JSON.parse(data.toString()));
-        socket.write(requestHandler(data));
+        (async () => {
+          console.log(JSON.parse(data.toString()));
+          socket.write(await requestHandler(data));
+        })().catch(console.error);
       });
     });
 
@@ -86,28 +89,30 @@ class NetworkNode {
   }
 }
 
-interface LogEntry {
+interface ReplicationEntry {
   term: number;
-  command: string;
+  command: Log;
 }
 
 class ReplicationNode {
+  db: Database;
   self: NetworkNode;
   role: Role = Role.Follower;
   term: number = 0;
   votedFor?: Address;
   votesReceived: number = 0;
   peers: NetworkNode[];
-  log: LogEntry[] = []; // TODO: integrate with SimpleDBMS
+  log: ReplicationEntry[] = []; // TODO: integrate with SimpleDBMS
   sentIndex: number[] = []; // logs sent to each peer (defaults to all)
   ackIndex: number[] = []; // only those explicitely acked
   electionTimeout?: NodeJS.Timeout;
   heartbeatInterval?: NodeJS.Timeout;
   lastCommitIndex: number = -1;
 
-  constructor(self: NetworkNode, peers: NetworkNode[]) {
+  constructor(self: NetworkNode, peers: NetworkNode[], db: Database) {
     // TODO: read state from filesystem
 
+    this.db = db;
     this.self = self;
     this.peers = peers;
     this.resetElectionTimer();
@@ -134,7 +139,7 @@ class ReplicationNode {
 
   execute(command: string) {
     assert(this.role === Role.Leader); // TODO: forward to leader if not leader
-    this.log.push({ term: this.term, command: command });
+    this.log.push({ term: this.term, command: JSON.parse(command) as Log });
     // this.appendEntry();
   }
 
@@ -165,10 +170,10 @@ class ReplicationNode {
     this.requestVote();
   }
 
-  requestHandler(data: Buffer): Buffer {
+  async requestHandler(data: Buffer): Promise<Buffer> {
     const request: Request = JSON.parse(data.toString()) as Request;
     const result: Reply =
-      request.type === 'AppendEntry' ? this.processAppendEntry(request) : this.processRequestVote(request);
+      request.type === 'AppendEntry' ? await this.processAppendEntry(request) : this.processRequestVote(request);
     return Buffer.from(JSON.stringify(result));
   }
 
@@ -221,7 +226,7 @@ class ReplicationNode {
     return { type: 'RequestVoteReply', term: request.term, voteGranted: false };
   }
 
-  processAppendEntry(request: AppendEntry): AppendEntryReply {
+  async processAppendEntry(request: AppendEntry): Promise<AppendEntryReply> {
     if (request.term < this.term)
       return {
         type: 'AppendEntryReply',
@@ -263,7 +268,12 @@ class ReplicationNode {
 
     // log is consistent
     this.lastCommitIndex = request.commitIndex;
-    this.log = this.log.slice(0, request.prefixLogIndex + 1).concat(request.suffixLog);
+
+    await this.db.rollback(request.prefixLogIndex);
+    await this.db.executeRedo(request.suffixLog.map((entry) => entry.command));
+    // todo: write term on disk
+
+    //this.log = this.log.slice(0, request.prefixLogIndex + 1).concat(request.suffixLog);
 
     this.clearHeartbeatInterval();
     this.resetElectionTimer();

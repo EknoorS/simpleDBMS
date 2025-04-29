@@ -1,5 +1,5 @@
-// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov
-// @date: 2025-3-21
+// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov, Petar Vitorac
+// @date: 2025-04-29
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -89,14 +89,14 @@ const abbreviationToUndoFunction: Map<string, string> = new Map([
   ['CFV', 'changeFieldValue'],
   ['RTF', 'renameTraversableFields'],
 ]);
-type Arguments = (
+export type Arguments = (
   | { type: 0; value: Value | Field }
   | { type: 1; value: { name: string; documents: [string, Value][][] } }
   | { type: 2; value: [string, Value][] }
 )[];
-type Operation = { function: string; redoArguments: Arguments; undoArguments: Arguments };
-type ArgumentValue = Value | Collection | Document | Field;
-type Log = Operation[];
+export type Operation = { function: string; redoArguments: Arguments; undoArguments: Arguments };
+export type ArgumentValue = Value | Collection | Document | Field;
+export type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
@@ -107,7 +107,14 @@ export const VIRTUAL_ADDRESS_LENGTH = 8;
 export const ADDRESS_COLLECTION_BTREE = 0;
 export const ADDRESS_LOG_BTREE = 8;
 export const ADDRESS_TRANSACTION_ID = 16;
-export const ADDRESS_REPLICATION_LOG = 24; // first 8 bytes are length, followed by 8 bytes per entry mapping to transactionID
+export const ADDRESS_REPLICATION_INFO = 24;
+
+// At ADDRESS_REPLICATION_INFO, the following is stored at the given offsets:
+export const OFFSET_REPLICATION_LOG_SIZE = 0;
+export const OFFSET_REPLICATION_LOG_ADDRESS = 8;
+export const OFFSET_SENT_INDEX_ADDRESS = 16;
+export const OFFSET_ACK_INDEX_ADDRESS = 24;
+export const OFFSET_REPLICATION_TERMS_ADDRESS = 32; // for each replication log entry, what is the term
 
 export class Database {
   /** DATABASE FILE */
@@ -1868,61 +1875,121 @@ export class Database {
    * Execute the redo log and write it to our transactions.
    * Gets called when a follower receives a log from the leader.
    */
-  async executeRedo(redoLog: string) {
-    await lockAcquire(this.startTransactionLock);
+  async executeRedo(redoLogs: Log[]) {
+    for (const log of redoLogs) {
+      await lockAcquire(this.startTransactionLock);
 
-    // execute it
-    const log = JSON.parse(redoLog) as Log;
-    for (const operation of log) {
-      const functionName = operation.function;
-      const functionArgs: ArgumentValue[] = [];
-      for (const arg of operation.redoArguments) {
-        if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
-        if (arg.type === 1) {
-          const documents: Set<Document> = new Set();
-          for (const docArray of arg.value.documents) documents.add(new Map<string, Value>(docArray));
-          functionArgs.push({ name: arg.value.name, documents: documents } as Collection);
+      // execute it
+      for (const operation of log) {
+        const functionName = operation.function;
+        const functionArgs: ArgumentValue[] = [];
+        for (const arg of operation.redoArguments) {
+          if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
+          if (arg.type === 1) {
+            const documents: Set<Document> = new Set();
+            for (const docArray of arg.value.documents) documents.add(new Map<string, Value>(docArray));
+            functionArgs.push({ name: arg.value.name, documents: documents } as Collection);
+          }
+          if (arg.type === 2) {
+            const result = new Map<string, Value>(arg.value) as Document;
+            functionArgs.push(result);
+          }
         }
-        if (arg.type === 2) {
-          const result = new Map<string, Value>(arg.value) as Document;
-          functionArgs.push(result);
-        }
+        functionArgs.push(TRANSACTION_ID_RESTORE);
+
+        await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
+          ...functionArgs,
+        );
       }
-      functionArgs.push(TRANSACTION_ID_RESTORE);
 
-      await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
-        ...functionArgs,
-      );
+      // write it to the log while incrementing transaction ids
+      const transactionID = await this.startTransaction(new Set<string>());
+      assert(transactionID !== undefined);
+      for (const operation of log) {
+        await this.writeToLog(transactionID, operation);
+      }
+
+      await this.file.commit();
+
+      lockRelease(this.startTransactionLock);
+
+      // write it to the replication log
+      await this.appendToReplicationLog(transactionID);
     }
+  }
+  /**
+   * Rollback everything after the given replication index
+   */
+  async rollback(replicationIndex: number) {
+    await lockAcquire(this.startTransactionLock);
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const logLength = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, 8)).readInt32LE();
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    for (let i = 0; i < logLength - replicationIndex - 1; i++) {
+      const transactionID = await this.popFromReplicationLog();
+      const btreeValue = await logBTree.get(transactionID);
+      assert(btreeValue !== undefined);
+      const operations: Log = await this.loadLog(transactionID, btreeValue.pointer);
+      let operation: Operation | undefined = operations.pop();
+      while (operation !== undefined) {
+        if (operation.function === 'start') break;
+        const functionName = abbreviationToUndoFunction.get(operation.function)!;
+        const functionArgs: ArgumentValue[] = [];
+        const logArgs = operation.undoArguments;
+        for (const arg of logArgs) {
+          if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
+          if (arg.type === 1) {
+            const documents: Set<Document> = new Set();
+            for (const docArray of arg.value.documents) documents.add(new Map<string, Value>(docArray));
+            functionArgs.push({ name: arg.value.name, documents: documents } as Collection);
+          }
+          if (arg.type === 2) {
+            const result = new Map<string, Value>(arg.value) as Document;
+            functionArgs.push(result);
+          }
+        }
+        functionArgs.push(TRANSACTION_ID_RESTORE); // Transaction ID reserved for restoring the database
 
+        await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
+          ...functionArgs,
+        );
+        operation = operations.pop();
+      }
+    }
     lockRelease(this.startTransactionLock);
-
-    // write it to the log while incrementing transaction ids
-    const transactionID = await this.startTransaction(new Set<string>());
-    assert(transactionID !== undefined);
-    for (const operation of log) {
-      await this.writeToLog(transactionID, operation);
-    }
-
-    // write it to the replication log
-    await this.appendToReplicationLog(transactionID);
   }
 
   /**
    * Append to replication log
    */
   async appendToReplicationLog(transactionID: number) {
-    // get the log length
-    const logLength = await this.file.read(ADDRESS_REPLICATION_LOG, 8);
-    // write log length + 1
-    const newLogLength = logLength.readInt32LE() + 1;
+    await lockAcquire(this.startTransactionLock);
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const logLength = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, 8)).readInt32LE();
     const valueBytes = Buffer.alloc(8);
-    valueBytes.writeInt32LE(newLogLength);
-    await this.file.write(ADDRESS_REPLICATION_LOG, valueBytes);
-    // write the log
+    valueBytes.writeInt32LE(logLength + 1);
+    await this.file.write(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, valueBytes);
     const logEntry = Buffer.alloc(8);
     logEntry.writeInt32LE(transactionID);
-    await this.file.write(ADDRESS_REPLICATION_LOG + newLogLength * 8, logEntry);
+    const logAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS)).readInt32LE();
+    await this.file.write(logAddress + logLength * 8, logEntry);
+    await this.file.commit();
+    lockRelease(this.startTransactionLock);
+  }
+  /**
+   * Pop the last element from the replication log
+   */
+  async popFromReplicationLog(): Promise<number> {
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const logLength = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, 8)).readInt32LE();
+    assert(logLength > 0);
+    const logAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS)).readInt32LE();
+    const logBuffer = await this.file.read(logAddress + (logLength - 1) * 8, 8);
+    const transactionID = logBuffer.readInt32LE();
+    const valueBytes = Buffer.alloc(8);
+    valueBytes.writeInt32LE(logLength - 1);
+    await this.file.write(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, valueBytes);
+    return transactionID;
   }
 }
 
