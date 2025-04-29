@@ -1327,7 +1327,7 @@ export class Database {
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
       /* c8 ignore next */
-      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.` + RECOVERABLE_ERROR_KEYWORD);
     }
     return collectionAddresses;
   }
