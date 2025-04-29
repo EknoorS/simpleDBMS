@@ -313,7 +313,7 @@ export async function startServer(
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
     }
   });
 
@@ -758,7 +758,7 @@ export async function startServer(
       const error = err as Error;
       const response: errorResponse = { result: undefined, succesful: false, message: error.message };
       res.status(400).json(response);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
     }
   });
 
