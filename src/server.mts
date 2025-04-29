@@ -131,42 +131,26 @@ export async function startServer(
     if (!silent) console.log(`Server running on http://localhost:${port}`);
   });
 
-  const authenticateUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const token: string | undefined = req.cookies?.['token'] as string;
-    
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, SECRET);
-        console.log("running authentication");
-        const users = await getUsers(db);
-        for (const [id, _userinfo] of Object.entries(users)) {
-          if (id === (decoded as tokenPayload).username) {
-            res.locals['user'] = decoded;
-            return next(); 
+  // makes possible to use user in the views (get the name if logged in or null if not logged in)
+  const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
+    const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
 
-          }
-        }
-  
-        // If no matching user found after loop:
-        res.locals['user'] = null;
-        res.clearCookie('token');
-        console.log("Coockie cleared after for loop")
-  
-      } catch (err) {
-
-        res.locals['user'] = null;
-        res.clearCookie('token');
-        console.log("Coockie cleared in catch")
-        console.log(err)
-      }
-    } else {
-      res.locals['user'] = null;
-      console.log("No token detected")
+    if (!token) {
+      res.locals['user'] = null; // No user authenticated
+      return next();
     }
-  
-    return next();
+
+    try {
+      const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
+
+      res.locals['user'] = decoded; // Make user available in Handlebars
+    } catch (err) {
+      console.log(err);
+      res.locals['user'] = null; // Invalid token
+    }
+
+    next();
   };
-  
 
   const isAdmin = (req: Request, res: Response, next: NextFunction): void => {
     try {
@@ -179,7 +163,7 @@ export async function startServer(
         res.locals['isAdmin'] = false;
       }
     } catch (err) {
-      console.log(err)
+      console.log(err);
       res.locals['isAdmin'] = false;
     }
 
@@ -256,10 +240,9 @@ export async function startServer(
    * Render the index.html file when on the root page of the webapplication
    *
    */
-  app.get('/',(_req, res) => {
+  app.get('/', (_req, res) => {
     // Check if the user is authenticated
     res.render('homepage', { title: 'Documents Viewer' });
-
   });
 
   /** start transaction
@@ -970,7 +953,6 @@ export async function startServer(
     await db.commit(transactionID);
   });
 
-
   app.post('/api/add-flag/:userid/:flag', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const { userid, flag } = req.params;
@@ -1444,7 +1426,7 @@ export async function startServer(
     await db.commit(transactionID);
   });
 
-  app.post('/api/create-flag/:flagName', async (req, res) => {
+  app.post('/api/create-flag/:flagName?', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     if (!req.params.flagName) {
       res.status(400).json({ error: 'Missing flag name' });
@@ -1722,7 +1704,6 @@ export async function startServer(
     }
   });
 
-  
   // close the server closing server logic
   // Cleanup logic
   let cleanedUp = false;
@@ -1741,7 +1722,7 @@ export async function startServer(
         console.error('Error closing file:', err);
       }
     }
-    
+
     server.close(() => {
       if (!silent) console.log('Server closed');
       /* c8 ignore next 3 unreachable */
@@ -1809,7 +1790,7 @@ type userinfo = {
 };
 
 // TODO : Echte flags van user displayen
-async function getUsers(db: Database) : Promise<{ [id: string]: userinfo }> {
+async function getUsers(db: Database): Promise<{ [id: string]: userinfo }> {
   const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
   const usersCollection: Collection = (await db.getCollection('Users', transactionID)) as Collection;
   const users: { [id: string]: userinfo } = {};

@@ -1157,12 +1157,14 @@ describe.sequential('API Endpoints', () => {
       headers: { Cookie: 'token=' + token },
     });
     expect(response.status).toBe(201);
+
     response = await fetch(`${baseUrl}/api/insert/${transactionID}/!Cities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify({ fields: cityDoc1 }),
     });
     expect(response.status).toBe(200);
+    
     response = await fetch(`${baseUrl}/api/insert/${transactionID}/!Cities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
@@ -1420,37 +1422,9 @@ describe.sequential('API Endpoints', () => {
     expect(result.message).toBe('Last page');
     expect(result.result).toBeUndefined();
   });
-  /*
-  it('add flags', async () => {
-    let response = await fetch(`${baseUrl}/api/add-flag/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-    });
-    expect(response.ok).toBe(false);
 
 
-    const requestBody = {
-      username: 'eknoor',
-      password: 'eknoor',
-    };
 
-    response = await fetch(`${baseUrl}/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.ok).toBe(true);
-    expect(response.status).toBe(200);
-
-    response = await fetch(`${baseUrl}/api/create-flag/flag1`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-
-    expect(response.ok).toBe(true);
-    expect(response.status).toBe(200);
-    
-  }); */
 });
 
 describe.sequential('API Recovarble errors', () => {
