@@ -202,16 +202,14 @@ export class Database {
   /**
    * /!\ This function is intended to be called only in very specific circumstances, only call this function if you know what you are doing
    *
-   * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
-   * The fields of the documents are NOT traversable      /!\ THIS IS NOT POSSIBLE?? /!\
-   * The fields of the documents ARE searchable
+   * Creates a new, searchable (TO DO) collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
+   * The fields of the documents are NOT traversable
    *
    * /!\ The JSONL file MUST be in the following format:
    *      -> Every line is one document in JSON format
-   *      -> Every document contains the field "id"
-   *      -> The lines are ordered on id
+   *      -> Every line contains the fields "id" and "_text"
+   *      -> The lines are ordered on their unique id
    *      -> Fields and their values conform to the constraints regarding their length
-   *      -> Every document has a unique id
    *
    * @param pathToJSONL The path to the documents in JSONL format on disk
    * @param collectionName The name of the to be created collection
