@@ -195,7 +195,7 @@ async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amoun
     const embedding = generateNormalizedEmbedding();
     embeddings.push(embedding);
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-    await index.insert(embeddingAddress + i * embeddingLength, 0, 0);
+    await index.insert(embeddingAddress + i * embeddingLength);
   }
 }
 

@@ -7,7 +7,7 @@ import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { bytesToEmbedding, EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 import { Heap } from 'heap-js';
 
-// node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
+// node type is just a pointer to where the node is stored, as [NodeData, bucketAddress, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
 
 // dataPointer is either pointer to lower layer, or pointer to document data
@@ -17,7 +17,7 @@ export type NodeData = { embeddingPointer: VirtualAddress; dataBytes: ByteString
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
 export class Layer {
-  public static lengthInBytes = LinkedBucketList.lengthInBytes;
+  public static lengthInBytes = LinkedBucketList.lengthInBytes * 2;
 
   private static edgeSize = 8;
   private static embeddingPointerOffset = 0;
@@ -29,15 +29,22 @@ export class Layer {
   private dataSize: number;
   private totalDataSize: number;
 
+  private tombstones: LinkedBucketList;
+
   public static create(
     file: BlockFile,
     address: VirtualAddress | undefined,
     maxEdges: number,
     dataSize: number,
   ): Layer {
-    const elementSizeinBytes = 8 + dataSize + Layer.edgeSize * maxEdges;
+    const elementSizeinBytes = 8 + dataSize + 8 + Layer.edgeSize * maxEdges;
     const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes, 32); // TODO how many?
-    return new Layer(file, bucketList, maxEdges, dataSize);
+    let tombstonesAddress = address;
+    if (address !== undefined) {
+      tombstonesAddress = address + LinkedBucketList.lengthInBytes;
+    }
+    const tombstones = LinkedBucketList.create(file, tombstonesAddress, 8, 32); // TODO how many?
+    return new Layer(file, bucketList, maxEdges, dataSize, tombstones);
   }
 
   public static async load(
@@ -48,8 +55,15 @@ export class Layer {
     startInBuffer = 0,
   ): Promise<Layer> {
     const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
-    const maxEdges = Math.round((bucketList.getElementSize() - (8 + dataSize)) / Layer.edgeSize);
-    return new Layer(file, bucketList, maxEdges, dataSize);
+    const maxEdges = Math.round((bucketList.getElementSize() - (8 + dataSize + 8)) / Layer.edgeSize);
+    let tombstonesAddress = address;
+    let startInBufferTombstone = startInBuffer + LinkedBucketList.lengthInBytes;
+    if (address !== undefined) {
+      tombstonesAddress = address + LinkedBucketList.lengthInBytes;
+      startInBufferTombstone = 0;
+    }
+    const tombstones = await LinkedBucketList.fromBytes(file, tombstonesAddress, buf, startInBufferTombstone);
+    return new Layer(file, bucketList, maxEdges, dataSize, tombstones);
   }
 
   public save(): Promise<void> {
@@ -142,7 +156,10 @@ export class Layer {
     for (let i = 0; i < neighbors.length; i++) {
       nodeAsBytes.writeDoubleLE(neighbors[i], this.totalDataSize + i * Layer.edgeSize);
     }
-    const [node, _] = await this.bucketList.insert(nodeAsBytes);
+    const [node, bucketAddress] = await this.bucketList.insert(nodeAsBytes);
+    const bucketAddressBuffer = Buffer.alloc(8);
+    bucketAddressBuffer.writeDoubleLE(bucketAddress);
+    await this.file.write(node + this.totalDataSize - 8, bucketAddressBuffer);
 
     for (const neighbor of neighbors) {
       const neighborsToKeep = await this.selectNeighborsNode(neighbor, this.maxEdges - 1);
@@ -156,13 +173,33 @@ export class Layer {
     return node;
   }
 
-  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number, dataSize: number) {
+  /**
+   * Marks the node for deletion, doesn't free the space yet, it will be added as a tombstone and skipped on search and deleted on
+   * the next reconfigure.
+   *
+   * @param node The node to delete
+   */
+  public async deleteNode(node: Node): Promise<NodeData> {
+    const buf = Buffer.allocUnsafe(8);
+    buf.writeDoubleLE(node);
+    await this.tombstones.insert(buf);
+    return (await this.getNodeInfo(node))[0];
+  }
+
+  private constructor(
+    file: BlockFile,
+    bucketList: LinkedBucketList,
+    maxEdges: number,
+    dataSize: number,
+    tombstones: LinkedBucketList,
+  ) {
     this.file = file;
     this.bucketList = bucketList;
     this.maxEdges = maxEdges;
     this.dataSize = dataSize;
-    this.totalDataSize = dataSize + 8;
+    this.totalDataSize = dataSize + 16; // embeddingPointer and bucketAddress
     this.nodeSize = this.totalDataSize + Layer.edgeSize * maxEdges;
+    this.tombstones = tombstones;
   }
 
   public async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
@@ -194,8 +231,6 @@ export class Layer {
    * @returns approx. of k nearest nodes to queryVector in layer
    */
   public async searchLayer(queryVector: Embedding, enterPoints: Node[], k: number): Promise<Node[]> {
-    // Maybe better to make some of these arrays
-
     // type for node and similarity to query vector
     type NodeSim = { node: Node; similarity: number };
 
@@ -259,6 +294,16 @@ export class Layer {
     return dotProduct;
   }
 
+  /**
+   * Overrides data bytes of the node
+   *
+   * @param node Node to update data for
+   * @param newData The bytestring with the new data assiociated with the node
+   */
+  public updateNodeData(node: Node, newData: ByteString): Promise<void> {
+    return this.file.write(node + Layer.dataOffset, newData, 0, this.dataSize);
+  }
+
   /* c8 ignore start debug */
   public async printLayer() {
     await this.bucketList.printDiagram();
@@ -316,18 +361,20 @@ export class HNSWIndex {
    */
   async insert(
     embeddingPointer: VirtualAddress,
-    documentPointer: VirtualAddress,
-    documentLength: number,
-  ): Promise<void> {
-    const data = Buffer.allocUnsafe(16);
-    data.writeDoubleLE(documentPointer, 0);
-    data.writeDoubleLE(documentLength, 8);
+    documentPointer?: VirtualAddress,
+    documentLength?: number,
+  ): Promise<{ addressInIndex: VirtualAddress; layerNumber: number; bottomAddressInIndex: VirtualAddress }> {
+    const data = Buffer.alloc(16);
+    if (documentPointer !== undefined && documentLength !== undefined) {
+      data.writeDoubleLE(documentPointer, 0);
+      data.writeDoubleLE(documentLength, 8);
+    }
     const nodeData = { embeddingPointer: embeddingPointer, dataBytes: data } as NodeData;
     if (this.maxLayer === -1) {
       // no entryPoint yet, make this node the entrypoint and set layer to 0
       this.entryPoint = await this.layers[0].addNode(nodeData, new Array<Node>());
       this.maxLayer = 0;
-      return;
+      return { addressInIndex: this.entryPoint, layerNumber: this.maxLayer, bottomAddressInIndex: this.entryPoint };
     }
     let entryPoints = [this.entryPoint];
     const embedding = await this.layers[0].getEmbedding(embeddingPointer);
@@ -358,8 +405,10 @@ export class HNSWIndex {
     }
     // Insertion is bottom up
     let nodePointer = await this.layers[0].addNode(nodeData, neighborsPerLayer[0]);
+    const bottomAddressInIndex = nodePointer;
     let dataBytes = Buffer.allocUnsafe(8);
     dataBytes.writeDoubleLE(nodePointer);
+    let layerNumber = level;
     for (let lc = 1; lc <= Math.min(level, this.maxLayer); lc++) {
       const nodeData = { embeddingPointer: embeddingPointer, dataBytes: dataBytes } as NodeData;
       nodePointer = await this.layers[lc].addNode(nodeData, neighborsPerLayer[lc]);
@@ -369,9 +418,40 @@ export class HNSWIndex {
     if (level > this.maxLayer && this.maxLayer < HNSWIndex.maxAmountLayers) {
       // Set as new entry point
       this.maxLayer++;
+      layerNumber = this.maxLayer;
       const nodeData = { embeddingPointer: embeddingPointer, dataBytes: dataBytes } as NodeData;
-      this.entryPoint = await this.layers[this.maxLayer].addNode(nodeData, new Array<Node>());
+      nodePointer = await this.layers[this.maxLayer].addNode(nodeData, new Array<Node>());
+      this.entryPoint = nodePointer;
     }
+    return { addressInIndex: nodePointer, layerNumber: layerNumber, bottomAddressInIndex: bottomAddressInIndex };
+  }
+
+  /**
+   * Tombstones the document from the index, this will get deleted on the next reconfigure
+   *
+   * @param address Address of the document in index, this is the node of that document in the highest layer where it is present
+   * @param layerNumber The layer of the address
+   */
+  async delete(address: Node, layerNumber: number): Promise<void> {
+    for (let layer = layerNumber; layer >= 0; layer--) {
+      const nodeInfo = await this.layers[layer].deleteNode(address);
+      address = nodeInfo.dataBytes.readDoubleLE(0);
+    }
+  }
+
+  addDocumentLength(node: VirtualAddress, documentPointer: VirtualAddress, documentLength: number): Promise<void> {
+    const data = Buffer.allocUnsafe(16);
+    data.writeDoubleLE(documentPointer, 0);
+    data.writeDoubleLE(documentLength, 8);
+    return this.layers[0].updateNodeData(node, data);
+  }
+
+  async getLowestNode(node: VirtualAddress, layerNumber: number): Promise<Node> {
+    for (let layer = layerNumber; layer >= 1; layer--) {
+      const nodeInfo = await this.layers[layer].getNodeInfo(node);
+      node = nodeInfo[0].dataBytes.readDoubleLE(0);
+    }
+    return node;
   }
 
   ////

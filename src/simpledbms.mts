@@ -45,6 +45,7 @@ export type Document = Map<string, Value>;
 export type DocumentWithMetadata = {
   document: Document;
   embeddingAddress?: [embeddingAddress: VirtualAddress, bucketAddress: VirtualAddress];
+  indexAddress?: [node: VirtualAddress, layer: number];
 };
 /**
  * Type for concatenated VA
@@ -357,12 +358,13 @@ export class Database {
     // Store document and update document b-tree
     const documentWithMetadata: DocumentWithMetadata = { document: document };
     await this.addEmbedding(idValue, collectionName, documentWithMetadata); // modifies documentWithMetadata
+    const indexData = await this.addToIndex(collectionName, documentWithMetadata); // modifies documentWithMetadata
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
     const documentBlockAddress = await this.file.alloc(maxLength);
     await this.file.write(documentBlockAddress, toWrite);
-    await this.addToIndex(collectionName, documentWithMetadata, documentBlockAddress, toWrite.length);
+    await this.addDocumentPointerIndex(indexData, documentBlockAddress, toWrite.length);
 
     await documentBTree.insert(idValue, {
       virtualAddress: documentBlockAddress,
@@ -519,6 +521,7 @@ export class Database {
       });
     }
     await this.file.write(newAddress, toWrite);
+    await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
 
     // Find/Create Field BTree
     if (this.isFieldNonTraversable(field.name)) {
@@ -612,6 +615,7 @@ export class Database {
         });
       }
       await this.file.write(newAddress, toWrite);
+      await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
     } else {
       lockRelease(this.methodLock);
       throw new Error(
@@ -715,6 +719,7 @@ export class Database {
         });
       }
       await this.file.write(newAddress, toWrite);
+      await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
     } else {
       lockRelease(this.methodLock);
       throw new Error(
@@ -844,6 +849,7 @@ export class Database {
           });
         }
         await this.file.write(newAddress, toWrite);
+        await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
       } /* c8 ignore next 4 unreachable*/ else {
         lockRelease(this.methodLock);
         throw new Error(
@@ -1381,22 +1387,61 @@ export class Database {
   private async addToIndex(
     collectionName: string,
     document: DocumentWithMetadata,
-    documentAddress: VirtualAddress,
-    documentLength: number,
-  ): Promise<void> {
+  ): Promise<{ index: HNSWIndex; bottomAddressInIndex: VirtualAddress } | undefined> {
+    const index = await this.getCollectionIndex(collectionName);
+    if (index === undefined) {
+      return;
+    }
+    const embeddingAddress = document.embeddingAddress!;
+    const res = await index.insert(embeddingAddress[0]);
+    document.indexAddress = [res.addressInIndex, res.layerNumber];
+    await index.save();
+    return { index: index, bottomAddressInIndex: res.bottomAddressInIndex };
+  }
+
+  private async getCollectionIndex(collectionName: string): Promise<HNSWIndex | undefined> {
     if (!this.isCollectionSearchable(collectionName)) return;
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
-      lockRelease(this.methodLock);
-      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+      return;
     }
-    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
-      const embeddingAddress = document.embeddingAddress!;
-      await index.insert(embeddingAddress[0], documentAddress, documentLength);
-      await index.save();
+    if (collectionAddresses.virtualAddress3 === NO_HNSW_INDEX) {
+      return;
     }
+    return HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+  }
+
+  private async updateDocumentIndex(
+    collectionName: string,
+    documentWithMetadata: DocumentWithMetadata,
+    documentAddress: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    const index = await this.getCollectionIndex(collectionName);
+    if (index === undefined) {
+      return;
+    }
+    const bottomAddressInIndex = await index.getLowestNode(
+      documentWithMetadata.indexAddress![0],
+      documentWithMetadata.indexAddress![1],
+    );
+    return this.addDocumentPointerIndex(
+      { index: index, bottomAddressInIndex: bottomAddressInIndex },
+      documentAddress,
+      documentLength,
+    );
+  }
+
+  private async addDocumentPointerIndex(
+    indexData: { index: HNSWIndex; bottomAddressInIndex: VirtualAddress } | undefined,
+    documentAddress: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    if (indexData === undefined) {
+      return;
+    }
+    await indexData.index.addDocumentLength(indexData.bottomAddressInIndex, documentAddress, documentLength);
   }
 
   /**
@@ -1605,6 +1650,41 @@ export class Database {
     lockRelease(this.methodLock);
   }
 
+  private async addDocumentToIndex(
+    documentsBTree: BTree<Value, VirtualAddressAndLength>,
+    documentID: Value,
+    collectionName: string,
+    address: VirtualAddressAndLength,
+    index: HNSWIndex,
+  ): Promise<void> {
+    const documentWithMetadata = await this.addressToDocument(address);
+    const indexData = await index.insert(documentWithMetadata.embeddingAddress![0]);
+    documentWithMetadata.indexAddress = [indexData.addressInIndex, indexData.layerNumber];
+    const serializedDocument = this.documentToJSON(documentWithMetadata);
+    const toWrite = Buffer.from(serializedDocument) as ByteString;
+    let newAddress = address.virtualAddress;
+    if (toWrite.length !== address.length) {
+      let newMaxLength = address.maxLength;
+      if (Math.ceil(toWrite.length / BLOCK_SIZE) !== address.maxLength / BLOCK_SIZE) {
+        newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+        // following line already removes in btree
+        await this.deleteDocumentFromAddress(documentsBTree, documentID, collectionName, address, false);
+        newAddress = await this.file.alloc(newMaxLength);
+      } else await documentsBTree.remove(documentID);
+      await documentsBTree.insert(documentID, {
+        virtualAddress: newAddress,
+        length: toWrite.length,
+        maxLength: newMaxLength,
+      });
+    }
+    await this.file.write(newAddress, toWrite);
+    await this.addDocumentPointerIndex(
+      { bottomAddressInIndex: indexData.bottomAddressInIndex, index: index },
+      newAddress,
+      toWrite.length,
+    );
+  }
+
   /**
    * This will go through every document in the collection, and add the embedding to the search index.
    *
@@ -1638,9 +1718,7 @@ export class Database {
     while (document !== undefined) {
       // suboptimal, we have to read whole document here
       const [id, address, hint] = document;
-      const documentWithMetadata = await this.addressToDocument(address);
-      const embeddingAddress = documentWithMetadata.embeddingAddress!;
-      await index.insert(embeddingAddress[0], address.virtualAddress, address.length);
+      this.addDocumentToIndex(documentBTree, id, collectionName, address, index);
       document = await documentBTree.next(id, hint);
     }
     await index.save();
