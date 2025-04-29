@@ -101,6 +101,7 @@ type Operation = { function: string; arguments: Arguments };
 type ArgumentValue = Value | Collection | Document | Field;
 type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
+const TRANSACTION_ID_1TB_TEST = -2;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
@@ -203,7 +204,7 @@ export class Database {
    * /!\ This function is intended to be called only in very specific circumstances, only call this function if you know what you are doing
    *
    * Creates a new, searchable (TO DO) collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
-   * The fields of the documents are NOT traversable
+   * The "text" field of the document is NOT traversable
    *
    * /!\ The JSONL file MUST be in the following format:
    *      -> Every line is one document in JSON format
@@ -215,7 +216,7 @@ export class Database {
    * @param collectionName The name of the to be created collection
    */
   public async createCollectionBulk(pathToJSONL: string, collectionName: string): Promise<void> {
-    await this.createEmptyCollection(collectionName, undefined);
+    await this.createEmptyCollection(collectionName, TRANSACTION_ID_1TB_TEST);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -226,8 +227,7 @@ export class Database {
     const fieldBTreeAddress = await this.file.alloc();
     await indexBTree.insert('id', fieldBTreeAddress);
     const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
-    // Make every non-id fields name start with an underscore     /!\ instead exclamation + every field has field btree??
-    // Add the embedding to every document
+    // Add the embedding to every document (TO DO)
     // Store documents
     // Bulk insert id_value -> pointer in document btree
     // Bulk insert id_value in field (id) btree
@@ -1717,7 +1717,8 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error('Transaction ID cannot be undefined (recoverable)');
     }
-    if (transactionID === -1) return; // Transaction ID reserved for restoring the database
+    if (transactionID === TRANSACTION_ID_RESTORE) return; // Transaction ID reserved for restoring the database
+    if (transactionID === TRANSACTION_ID_1TB_TEST) return; // Transaction ID reserved for 1TB test
     if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
