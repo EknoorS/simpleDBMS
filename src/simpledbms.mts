@@ -205,14 +205,13 @@ export class Database {
   /**
    * /!\ This function is intended to be called only in very specific circumstances, only call this function if you know what you are doing
    *
-   * Creates a new, searchable (TO DO, maybe) collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
+   * Creates a new collection with a very large amount of documents (stored on disk in JSONL format) using bulk inserts
    * The "text" field of the document is NOT traversable
    *
-   * /!\ The JSONL file MUST be in the following format:
+   * /!\ The JSONL file MUST be in the following format (See xml_to_jsonl.py in the project):
    *      -> Every line is one document in JSON format
-   *      -> Every line contains the fields "id" and "_text"
+   *      -> Every line contains only the fields "id" and "_text"
    *      -> The lines are ordered on their unique id
-   *      -> Fields and their values conform to the constraints regarding their length
    *
    * @param pathToJSONL Path to the JSONL file on disk
    * @param collectionName The name of the to be created collection
@@ -248,6 +247,7 @@ export class Database {
             ['_text', obj._text],
           ]),
         };
+        await this.addEmbedding(obj.id, collectionName, document);
         const serializedDocument = this.documentToJSON(document);
         const toWrite = Buffer.from(serializedDocument) as ByteString;
         const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;

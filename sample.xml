@@ -46,4 +46,23 @@
     </revision>
   </page>
 
+  <page>
+    <title>Pear</title>
+    <ns>0</ns>
+    <id>18978715</id>
+    <revision>
+      <id>567890125</id>
+      <timestamp>2025-04-27T11:22:34Z</timestamp>
+      <contributor>
+        <username>AnotherUser</username>
+        <id>54321</id>
+      </contributor>
+      <comment>Added page</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">A pear is narrow at the stalk, wider at the fruit...</text>
+      <sha1>1234567890abcdef...</sha1>
+    </revision>
+  </page>
+
 </mediawiki>
