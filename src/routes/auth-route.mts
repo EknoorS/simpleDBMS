@@ -100,7 +100,7 @@ async function signuserin_and_redirect(
 export function getAuthsFromCookie(req: Request): userAuth | undefined {
   const token = (req.cookies as cookie).token;
   if (!token) {
-    throw new Error('Session token invalid');
+    throw new Error('Session token invalid {recoverable}');
   }
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;
