@@ -1,4 +1,4 @@
-// // @author Eknoor Singh, Mats Van Hamel, Vladislav Morozov, Arnaud Vauterin, Ward Van Nuffelen
+// // @author Eknoor Singh, Mats Vanhamel, Vladislav Morozov, Arnaud Vauterin, Ward Van Nuffelen
 // // @date 2025-3-13
 
 import { describe, it, expect, afterAll, afterEach, beforeAll } from 'vitest';
@@ -15,20 +15,25 @@ import {
   type deleteFieldRequest,
   type deleteFieldResponse,
   type errorResponse,
+  type filteredPageRequest,
   type filterRequest,
   type getDocumentRequest,
   type getDocumentResponse,
   type groupRequest,
   type insertResponse,
+  type joinPageRequest,
   type joinRequest,
   type mutateFieldRequest,
   type mutateFieldResponse,
   type newCollectionResponse,
+  type pageRequest,
+  type pageResponse,
   type projectRequest,
   type renameCollectionRequest,
   type renameCollectionResponse,
   type searchRequest,
   type serverResponse,
+  type sortedPageRequest,
   type sortRequest,
   type startTransactionRequest,
   type startTransactionResponse,
@@ -73,6 +78,39 @@ describe.sequential('API Endpoints', () => {
   });
   const baseUrl = 'http://localhost:3000';
 
+  const cityDoc1: Array<Field> = [
+    { name: 'id', value: 'Paris' },
+    { name: 'Population', value: 1000000 },
+    { name: 'Is_capital', value: true },
+  ];
+
+  const cityDoc2: Array<Field> = [
+    { name: 'id', value: 'New-York' },
+    { name: 'Population', value: 1896187 },
+    { name: 'Is_capital', value: false },
+    { name: 'Park', value: 'Central Park' },
+  ];
+
+  const docA: Array<Field> = [
+    { name: 'id', value: 'a' },
+    { name: 'field', value: 1 },
+  ];
+
+  const docB: Array<Field> = [
+    { name: 'id', value: 'b' },
+    { name: 'field', value: 2 },
+  ];
+
+  const docC: Array<Field> = [
+    { name: 'id', value: 'c' },
+    { name: 'field', value: 3 },
+  ];
+
+  const docD: Array<Field> = [
+    { name: 'id', value: 'd' },
+    { name: 'field', value: 4 },
+  ];
+
   it('should serve the homepage', async () => {
     const response = await fetch(`${baseUrl}/`);
     expect(response.status).toBe(200);
@@ -95,11 +133,12 @@ describe.sequential('API Endpoints', () => {
     expect(updatedCollectionNames.result).toContain(collectionName);
   });
 
-  const cityDoc1: Array<Field> = [
-    { name: 'id', value: 'Paris' },
-    { name: 'Population', value: 1000000 },
-    { name: 'Is_capital', value: true },
-  ];
+  it('get all the collections the transaction has access to', async () => {
+    const response = await fetch(`${baseUrl}/api/collection-access/${transactionID}`);
+    expect(response.status).toBe(200);
+    const result: collectionsNamesResponse = (await response.json()) as collectionsNamesResponse;
+    expect(result.result).toEqual(['Cities']);
+  });
 
   it('should insert citydoc1 into a collection', async () => {
     const collectionName = 'Cities';
@@ -113,13 +152,6 @@ describe.sequential('API Endpoints', () => {
     const insertedDocument: insertResponse = (await response.json()) as insertResponse;
     expect(insertedDocument.result).toEqual(expect.arrayContaining(cityDoc1));
   });
-
-  const cityDoc2: Array<Field> = [
-    { name: 'id', value: 'New-York' },
-    { name: 'Population', value: 1896187 },
-    { name: 'Is_capital', value: false },
-    { name: 'Park', value: 'Central Park' },
-  ];
 
   it('should insert citydoc2 into a collection', async () => {
     const collectionName = 'Cities';
@@ -280,7 +312,7 @@ describe.sequential('API Endpoints', () => {
       collectionName: 'Cities',
     };
     // Act
-    const response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
+    let response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
@@ -294,6 +326,16 @@ describe.sequential('API Endpoints', () => {
     document.result.forEach((item) => {
       expect(cityDoc1).toContainEqual(item);
     });
+
+    response = await fetch(`${baseUrl}/api/get-document/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        documentId: 'Doesnt exist',
+        collectionName: 'Cities',
+      }),
+    });
+    expect(response.status).toBe(400);
   });
 
   it('add a field', async () => {
@@ -1143,6 +1185,232 @@ describe.sequential('API Endpoints', () => {
     const serverResponse: serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.succesful);
     expect(serverResponse.result?.length).toBe(2); // Finds both cities
+  }, 10000);
+
+  it('get a page', async () => {
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/page`);
+    expect(response.status).toBe(201);
+    response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'page',
+        startId: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: true,
+      } as pageRequest),
+    });
+    expect(response.status).toBe(200);
+    let result: pageResponse;
+    result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeTruthy();
+    expect(result.lastPage).toBeFalsy();
+    expect(result.message).toBe('Collection empty');
+    expect(result.result).toBeUndefined();
+    expect(await insertDocument(baseUrl, transactionID, docA, 'page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docB, 'page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docC, 'page')).toBe(200);
+    response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'page',
+        startId: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: true,
+      } as pageRequest),
+    });
+    expect(response.status).toBe(200);
+    result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeFalsy();
+    expect(result.message).toBe('Page retrieved');
+    expect(result.result).toHaveLength(3);
+    response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'page',
+        startId: 'c',
+        amount: 3,
+        inclusive: false,
+        sortOrder: true,
+      } as pageRequest),
+    });
+    expect(response.status).toBe(200);
+    result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeTruthy();
+    expect(result.message).toBe('Last page');
+    expect(result.result).toBeUndefined();
+  });
+
+  it('get a joined page', async () => {
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/join-page-1`);
+    expect(response.status).toBe(201);
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/join-page-2`);
+    expect(response.status).toBe(201);
+    expect(await insertDocument(baseUrl, transactionID, docA, 'join-page-1')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docB, 'join-page-1')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docA, 'join-page-2')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docB, 'join-page-2')).toBe(200);
+    response = await fetch(`${baseUrl}/api/getJoinedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        collectionName1: 'join-page-1',
+        collectionName2: 'join-page-2',
+        travFieldName1: 'field',
+        travFieldName2: 'field',
+        startId1: false,
+        startValue1: false,
+        startId2: false,
+        startValue2: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: true,
+        otherFieldNameMap: new Map<string, string>(),
+      } as joinPageRequest),
+    });
+    expect(response.status).toBe(200);
+    let result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeFalsy();
+    expect(result.message).toBe('Page retrieved');
+    expect(result.result).toHaveLength(2);
+    response = await fetch(`${baseUrl}/api/getJoinedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        collectionName1: 'join-page-1',
+        collectionName2: 'join-page-2',
+        travFieldName1: 'field',
+        travFieldName2: 'field',
+        startId1: 'b',
+        startValue1: 2,
+        startId2: 'b',
+        startValue2: 2,
+        amount: 3,
+        inclusive: false,
+        sortOrder: true,
+        otherFieldNameMap: new Map<string, string>(),
+      } as joinPageRequest),
+    });
+    expect(response.status).toBe(200);
+    result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeTruthy();
+    expect(result.message).toBe('Last page');
+    expect(result.result).toBeUndefined();
+  });
+
+  it('get a filtered page', async () => {
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/filter-page`);
+    expect(response.status).toBe(201);
+    expect(await insertDocument(baseUrl, transactionID, docA, 'filter-page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docB, 'filter-page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docC, 'filter-page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docD, 'filter-page')).toBe(200);
+    response = await fetch(`${baseUrl}/api/getFilteredPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'filter-page',
+        fieldName: 'field',
+        startIdPage: false,
+        startValuePage: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: true,
+        endValue: 2,
+        startValue: false,
+      } as filteredPageRequest),
+    });
+    expect(response.status).toBe(200);
+    let result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeFalsy();
+    expect(result.message).toBe('Page retrieved');
+    expect(result.result).toHaveLength(2);
+    response = await fetch(`${baseUrl}/api/getFilteredPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'filter-page',
+        fieldName: 'field',
+        startIdPage: false,
+        startValuePage: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: true,
+        endValue: false,
+        startValue: false,
+      } as filteredPageRequest),
+    });
+    expect(response.status).toBe(200);
+    result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeTruthy();
+    expect(result.message).toBe('Last page');
+    expect(result.result).toBeUndefined();
+  });
+
+  it('get a sorted page', async () => {
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/sort-page`);
+    expect(response.status).toBe(201);
+    expect(await insertDocument(baseUrl, transactionID, docA, 'sort-page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docB, 'sort-page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docC, 'sort-page')).toBe(200);
+    expect(await insertDocument(baseUrl, transactionID, docD, 'sort-page')).toBe(200);
+    response = await fetch(`${baseUrl}/api/getSortedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'filter-page',
+        fieldName: 'field',
+        startId: false,
+        startValue: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: true,
+      } as sortedPageRequest),
+    });
+    expect(response.status).toBe(200);
+    let result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeFalsy();
+    expect(result.message).toBe('Page retrieved');
+    expect(result.result).toHaveLength(3);
+    response = await fetch(`${baseUrl}/api/getSortedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        colName: 'filter-page',
+        fieldName: 'field',
+        startId: false,
+        startValue: false,
+        amount: 3,
+        inclusive: true,
+        sortOrder: false,
+      } as sortedPageRequest),
+    });
+    expect(response.status).toBe(200);
+    result = (await response.json()) as pageResponse;
+    expect(result.succesful).toBeTruthy();
+    expect(result.emptyCollection).toBeFalsy();
+    expect(result.lastPage).toBeTruthy();
+    expect(result.message).toBe('Last page');
+    expect(result.result).toBeUndefined();
   });
   /*
   it('add flags', async () => {
@@ -1230,21 +1498,36 @@ describe.sequential('API Recovarble errors', () => {
     expect(serverResponse.message).toContain('was provided more than once in the');
   });
 
-  it('project undefined collection gives error', async () => {
-    const collectionName = '';
-    const requestBody: projectRequest = {
-      collectionName: collectionName,
-      fieldNames: ['bar', 'foo'],
-    };
+  it('bad commit request', async () => {
+    const response = await fetch(`${baseUrl}/api/commit/-5`, {});
+    expect(response.status).toBe(500);
+  });
 
-    const response = await fetch(`${baseUrl}/api/project/${transactionID}`, {
+  it('bad get doc request', async () => {
+    let response = await fetch(`${baseUrl}/api/collection/${transactionID}/doesnt_exist`);
+    expect(response.status).toBe(500);
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/get-doc`);
+    expect(response.status).toBe(201);
+    response = await fetch(`${baseUrl}/api/collection/69/get-doc`);
+    expect(response.status).toBe(400);
+  });
+
+  it('bad get collection access request', async () => {
+    const response = await fetch(`${baseUrl}/api/collection-access/69420`);
+    expect(response.status).toBe(400);
+  });
+
+  it('bad search request', async () => {
+    const requestBody: searchRequest = {
+      collectionName: '!thiscollectionnamedoesntexist',
+      query: 'qdfqdsf',
+    };
+    const response = await fetch(`${baseUrl}/api/search/${transactionID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
     expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toEqual(`Collection does not exist in the database`);
   });
 
   it('should give error for inserting into a non existing collection', async () => {
@@ -1414,7 +1697,7 @@ describe.sequential('API Endpoints Errors', () => {
       startValue: 5,
       collectionName: 'foo',
       fieldName: 'id',
-      sortOrder: true, // dit zal stijgend zijn
+      sortOrder: false, // dit zal dalend zijn
     };
 
     const response = await fetch(`${baseUrl}/api/traverse/start/${transactionID}`, {
@@ -1448,7 +1731,7 @@ describe.sequential('API Endpoints Errors', () => {
       collectionName1: 'foo',
       collectionName2: 'bar',
       fieldNames: ['department', 'dept'],
-      otherFieldNameMap: undefined,
+      otherFieldNameMap: new Map<string, string>([['department', 'dept']]),
     };
 
     const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
@@ -1504,6 +1787,119 @@ describe.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
   });
+
+  it('bad join page request', async () => {
+    const requestBody: joinPageRequest = {
+      collectionName1: 'doesnt exist',
+      collectionName2: 'doesnt exist as well',
+      travFieldName1: 'qdfqdsfqsdf',
+      travFieldName2: 'qdfqsdfqsf',
+      startId1: 'qsdf',
+      startId2: 'qdfqdf',
+      startValue1: 'qdfqdsf',
+      startValue2: 'qdfqd',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+      otherFieldNameMap: new Map<string, string>(),
+    };
+    const response = await fetch(`${baseUrl}/api/getJoinedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad filter page request', async () => {
+    const requestBody: filteredPageRequest = {
+      colName: 'doesnt exist',
+      fieldName: 'edfq',
+      startIdPage: 'qsdf',
+      startValuePage: 'qdfqdf',
+      startValue: 'qdfqdsf',
+      endValue: 'qdfqd',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+    };
+    const response = await fetch(`${baseUrl}/api/getFilteredPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad sort page request', async () => {
+    const requestBody: sortedPageRequest = {
+      colName: 'doesnt exist',
+      fieldName: 'edfq',
+      startValue: 'qdfqdsf',
+      startId: 'qdsfghq',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+    };
+    const response = await fetch(`${baseUrl}/api/getSortedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad get page request', async () => {
+    const requestBody: pageRequest = {
+      colName: 'doesnt exist',
+      startId: 'qdsfghq',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+    };
+    const response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad sort request', async () => {
+    const requestBody: sortRequest = {
+      collectionName: 'doesnt exist',
+      fieldName: 'qdsfghq',
+      ascending: false,
+    };
+    const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad delete doc request', async () => {
+    const requestBody: deleteDocumentRequest = {
+      collectionName: '!doesnt exist',
+      documentId: 'qdfqdsf',
+    };
+    const response = await fetch(`${baseUrl}/api/delete-documents/${transactionID}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad start transaction request', async () => {
+    const response = await fetch(`${baseUrl}/api/start-transaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collectionNames: ['doesnt exist'] } as startTransactionRequest),
+    });
+    expect(response.status).toBe(400);
+  });
 });
 
 describe.sequential('start and stop server', () => {
@@ -1554,3 +1950,19 @@ describe.sequential('commit', () => {
     expect(message.succesful).toBe(true);
   });
 });
+
+async function insertDocument(
+  baseUrl: string,
+  transactionID: number,
+  document: Field[],
+  collectionName: string,
+): Promise<number> {
+  const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fields: document,
+    }),
+  });
+  return response.status;
+}
