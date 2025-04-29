@@ -237,13 +237,17 @@ export class Database {
     });
     for await (const line of rl) {
       try {
+        const toWrite = Buffer.from(line) as ByteString;
+        const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+        const documentBlockAddress = await this.file.alloc(maxLength);
+        await this.file.write(documentBlockAddress, toWrite);
+        //Store documentBlockAddress pointers for documentTree bulk insert
         const obj = JSON.parse(line) as { id: string; _text: string };
         // Handle obj here
       } catch {
         throw new Error('Parsing error');
       }
     }
-    // Store documents
     // Bulk insert id_value -> pointer in document btree
     // Bulk insert id_value in field (id) btree
   }
