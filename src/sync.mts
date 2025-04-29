@@ -52,7 +52,7 @@ type Request = AppendEntry | RequestVote;
 
 type Reply = AppendEntryReply | RequestVoteReply;
 
-class NetworkNode {
+export class NetworkNode {
   address: Address;
 
   constructor(ip: string, port: number) {
@@ -89,19 +89,18 @@ class NetworkNode {
   }
 }
 
-interface ReplicationEntry {
+export interface ReplicationEntry {
   term: number;
   command: Log;
 }
 
-class ReplicationNode {
+export class ReplicationNode {
   db: Database;
   self: NetworkNode;
   role: Role = Role.Follower;
   votedFor?: Address;
   votesReceived: number = 0;
   peers: NetworkNode[];
-  log: ReplicationEntry[] = []; // TODO: integrate with SimpleDBMS
   sentIndex: number[] = []; // logs sent to each peer (defaults to all)
   ackIndex: number[] = []; // only those explicitely acked
   electionTimeout?: NodeJS.Timeout;
@@ -116,7 +115,7 @@ class ReplicationNode {
     this.peers = peers;
     this.resetElectionTimer();
     this.self.registerRequestHandler((data) => this.requestHandler(data));
-    this.sentIndex = Array<number>(peers.length).fill(this.log.length - 1);
+    this.sentIndex = Array<number>(peers.length).fill(-1);
     this.ackIndex = Array<number>(peers.length).fill(-1);
   }
 
@@ -132,12 +131,8 @@ class ReplicationNode {
     return (await this.db.getReplicationLogLength()) - 1;
   }
 
-  getLogTerm(index: number) {
-    return this.log[index]?.term || -1;
-  }
-
   async getLastLogTerm() {
-    return this.getLogTerm(await this.getLastLogIndex());
+    return this.db.getLogTerm(await this.getLastLogIndex());
   }
 
   getPeerIndex(address: Address) {
@@ -206,7 +201,7 @@ class ReplicationNode {
   async appendEntry() {
     for (const peer of this.peers) {
       const prefixLogIndex = this.sentIndex[this.peers.indexOf(peer)];
-      const prefixLogTerm = this.getLogTerm(prefixLogIndex);
+      const prefixLogTerm = await this.db.getLogTerm(prefixLogIndex);
 
       const request: AppendEntry = {
         type: 'AppendEntry',
@@ -215,7 +210,7 @@ class ReplicationNode {
         prefixLogIndex: prefixLogIndex,
         prefixLogTerm: prefixLogTerm,
         commitIndex: this.lastCommitIndex,
-        suffixLog: this.log.slice(prefixLogIndex + 1),
+        suffixLog: await this.db.getSuffixLog(prefixLogIndex + 1),
       };
       peer.sendData(Buffer.from(JSON.stringify(request)), (data, from) => {
         (async () => {
@@ -265,10 +260,10 @@ class ReplicationNode {
       };
     }
 
-    if (this.getLogTerm(request.prefixLogIndex) !== request.prefixLogTerm) {
+    if ((await this.db.getLogTerm(request.prefixLogIndex)) !== request.prefixLogTerm) {
       let conflictIndex = request.prefixLogIndex;
-      const conflictTerm = this.getLogTerm(conflictIndex);
-      while (conflictIndex >= 0 && this.getLogTerm(conflictIndex) === conflictTerm) {
+      const conflictTerm = await this.db.getLogTerm(conflictIndex);
+      while (conflictIndex >= 0 && (await this.db.getLogTerm(conflictIndex)) === conflictTerm) {
         conflictIndex--;
       }
       conflictIndex++;
@@ -332,7 +327,7 @@ class ReplicationNode {
       console.log(this.ackIndex);
       console.log(this.sentIndex);
 
-      // check what can be committed (todo: commit logic)
+      // check what can be committed
       this.lastCommitIndex = Math.max(
         this.lastCommitIndex,
         [...this.ackIndex].sort((a, b) => a - b)[Math.floor(this.peers.length / 2)],
@@ -355,24 +350,3 @@ class ReplicationNode {
     await this.appendEntry();
   }
 }
-
-const networkNodes = [
-  new NetworkNode('127.0.0.1', 3535),
-  new NetworkNode('127.0.0.1', 3536),
-  new NetworkNode('127.0.0.1', 3537),
-];
-
-const networkMe = networkNodes[parseInt(process.argv[2])];
-
-const replicationNode = new ReplicationNode(
-  networkMe,
-  networkNodes.filter((node) => node.address.port !== networkMe.address.port),
-);
-
-const server = net.createServer((socket) => {
-  socket.on('data', (data) => {
-    replicationNode.execute(data.toString());
-  });
-});
-
-server.listen(networkMe.address.port + 1000);

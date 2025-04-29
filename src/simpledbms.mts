@@ -16,6 +16,7 @@ import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
 import assert from 'node:assert';
+import type { ReplicationEntry } from './sync.mjs';
 
 /**
  * Type for values of Field objects
@@ -112,10 +113,8 @@ export const ADDRESS_REPLICATION_INFO = 24;
 // At ADDRESS_REPLICATION_INFO, the following is stored at the given offsets:
 export const OFFSET_REPLICATION_LOG_SIZE = 0;
 export const OFFSET_REPLICATION_LOG_ADDRESS = 8;
-export const OFFSET_SENT_INDEX_ADDRESS = 16;
-export const OFFSET_ACK_INDEX_ADDRESS = 24;
-export const OFFSET_REPLICATION_TERMS_ADDRESS = 32; // for each replication log entry, what is the term
-export const OFFSET_CURRENT_TERM = 40;
+export const OFFSET_REPLICATION_TERMS_ADDRESS = 16; // for each replication log entry, what is the term
+export const OFFSET_CURRENT_TERM = 24;
 
 export class Database {
   /** DATABASE FILE */
@@ -147,6 +146,23 @@ export class Database {
     await result.loadCollectionAccess();
     await result.loadTransactionID();
     await result.restore();
+    // initialize replication info if not already done
+    const replicationInfo = (await blockFile.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    if (replicationInfo === 0) {
+      const replicationInfoBuffer = Buffer.alloc(8);
+      const replicationInfo = await blockFile.alloc();
+      replicationInfoBuffer.writeInt32LE(replicationInfo);
+      await blockFile.write(ADDRESS_REPLICATION_INFO, replicationInfoBuffer);
+
+      const replicationLogAddress = Buffer.alloc(8);
+      replicationLogAddress.writeInt32LE(await blockFile.alloc());
+      await blockFile.write(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS, replicationLogAddress);
+
+      const replicationTermsAddress = Buffer.alloc(8);
+      replicationTermsAddress.writeInt32LE(await blockFile.alloc());
+      await blockFile.write(replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS, replicationTermsAddress);
+    }
+    await blockFile.commit();
     return result;
   }
   /**
@@ -1628,8 +1644,7 @@ export class Database {
     });
   }
   /**
-   * Clear transaction from log
-   * @param onlyCommited tells wether the committed or uncommitted transactions should be cleared
+   * Clear uncommitted transaction from log
    */
   private async clearLog(): Promise<void> {
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
@@ -1638,7 +1653,7 @@ export class Database {
       const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
       const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
       const log = JSON.parse(sector) as Log;
-      if (log.length > 0 && log.pop()!.function === 'replicated') {
+      if (log.length > 0 && log.pop()!.function === 'commit') {
         btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
         continue;
       }
@@ -1978,9 +1993,7 @@ export class Database {
     const term = await this.getCurrentTerm();
     const termBytes = Buffer.alloc(8);
     termBytes.writeInt32LE(term);
-    const termsAddress = (
-      await this.file.read(ADDRESS_REPLICATION_INFO + OFFSET_REPLICATION_TERMS_ADDRESS)
-    ).readInt32LE();
+    const termsAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS)).readInt32LE();
     await this.file.write(termsAddress + logLength * 8, termBytes);
     await this.file.commit();
     lockRelease(this.startTransactionLock);
@@ -2004,7 +2017,8 @@ export class Database {
    * Get the current term
    */
   async getCurrentTerm(): Promise<number> {
-    const term = (await this.file.read(ADDRESS_REPLICATION_INFO + OFFSET_CURRENT_TERM, 8)).readInt32LE();
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const term = (await this.file.read(replicationInfo + OFFSET_CURRENT_TERM, 8)).readInt32LE();
     return term;
   }
   /**
@@ -2014,7 +2028,8 @@ export class Database {
     await lockAcquire(this.startTransactionLock);
     const termBytes = Buffer.alloc(8);
     termBytes.writeInt32LE(term);
-    await this.file.write(ADDRESS_REPLICATION_INFO + OFFSET_CURRENT_TERM, termBytes);
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    await this.file.write(replicationInfo + OFFSET_CURRENT_TERM, termBytes);
     await this.file.commit();
     lockRelease(this.startTransactionLock);
   }
@@ -2023,6 +2038,33 @@ export class Database {
     const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
     const logLength = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, 8)).readInt32LE();
     return logLength;
+  }
+
+  async getSuffixLog(startIndex: number): Promise<ReplicationEntry[]> {
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const logLength = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, 8)).readInt32LE();
+    const logAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS)).readInt32LE();
+    const termsAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS)).readInt32LE();
+    const result: ReplicationEntry[] = [];
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    for (let i = startIndex; i < logLength; i++) {
+      const logBuffer = await this.file.read(logAddress + i * 8, 8);
+      const transactionID = logBuffer.readInt32LE();
+      const termBuffer = await this.file.read(termsAddress + i * 8, 8);
+      const term = termBuffer.readInt32LE();
+      const btreeValue = await logBTree.get(transactionID);
+      assert(btreeValue !== undefined);
+      const operations: Log = await this.loadLog(transactionID, btreeValue.pointer);
+      result.push({ term: term, command: operations });
+    }
+    return result;
+  }
+
+  async getLogTerm(index: number): Promise<number> {
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const termsAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS)).readInt32LE();
+    const termBuffer = await this.file.read(termsAddress + index * 8, 8);
+    return termBuffer.readInt32LE();
   }
 }
 

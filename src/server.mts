@@ -30,6 +30,7 @@ import {
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
 } from './servermodules.mjs';
+import { NetworkNode, ReplicationNode } from './sync.mjs';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -37,8 +38,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const tempFilePath = path.join(__dirname, 'database.db');
   const realFile = new RealFile(tempFilePath);
 
+  const httpPort = parseInt(process.argv[2]) || 3000;
+  const replicationPort = parseInt(process.argv[3]) || 3001;
+
+  const currentHost = new NetworkNode('localhost', replicationPort);
+
+  const replicationHosts: Array<NetworkNode> = [];
+  for (let i = 4; i < process.argv.length; i += 2) {
+    const host = process.argv[i];
+    const port = parseInt(process.argv[i + 1]);
+    replicationHosts.push(new NetworkNode(host, port));
+  }
+
   while (true) {
-    const promise = await startServer(realFile).catch((error) => {
+    const promise = await startServer(realFile, httpPort, currentHost, replicationHosts).catch((error) => {
       console.log('Error running the server ', error);
     });
 
@@ -198,13 +211,16 @@ export type pageResponse = response & { result: Field[][] | undefined; lastPage:
 
 export async function startServer(
   databaseFile: File,
+  httpPort: number,
+  currentHost: NetworkNode,
+  replicationHosts: Array<NetworkNode> = [],
   wait = true,
   silent = false,
 ): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
-  const port = 3000;
+  const port = httpPort;
   app.use(express.json({ limit: '50mb' }));
 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -229,6 +245,8 @@ export async function startServer(
     }
   }
   const db: Database = await Database.open(databaseFile);
+
+  if (replicationHosts.length > 0) new ReplicationNode(currentHost, replicationHosts, db);
 
   /**
    *  GET REQUEST DONE
