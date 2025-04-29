@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.10/"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.mediawiki.org/xml/export-0.10/
+                               http://www.mediawiki.org/xml/export-0.10.xsd"
+           version="0.10" xml:lang="en">
+
+  <!-- first page -->
+  <page>
+    <title>Apple</title>
+    <ns>0</ns>
+    <id>18978713</id>
+    <revision>
+      <id>567890123</id>
+      <timestamp>2025-04-28T12:34:56Z</timestamp>
+      <contributor>
+        <username>ExampleUser</username>
+        <id>12345</id>
+      </contributor>
+      <minor />
+      <comment>Fixed typo</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">The apple is the pomaceous fruit of the apple tree…</text>
+      <sha1>abcdef1234567890...</sha1>
+    </revision>
+  </page>
+
+  <!-- second page -->
+  <page>
+    <title>Banana</title>
+    <ns>0</ns>
+    <id>18978714</id>
+    <revision>
+      <id>567890124</id>
+      <timestamp>2025-04-27T11:22:33Z</timestamp>
+      <contributor>
+        <username>AnotherUser</username>
+        <id>54321</id>
+      </contributor>
+      <comment>Added nutrition info</comment>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">A banana is an elongated, edible fruit…</text>
+      <sha1>123456abcdef7890...</sha1>
+    </revision>
+  </page>
+
+</mediawiki>
