@@ -137,7 +137,7 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/api/collection-access/${transactionID}`);
     expect(response.status).toBe(200);
     const result: collectionsNamesResponse = (await response.json()) as collectionsNamesResponse;
-    expect(result.result).toEqual(['Cities']);
+    expect(result.result).toEqual(['Cities', 'Flags']);
   });
 
   it('should insert citydoc1 into a collection', async () => {
@@ -1443,7 +1443,7 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     
   }); */
-});
+}, {timeout: 300});
 
 describe.sequential('API Recovarble errors', () => {
   let close: () => void, finishP: Promise<void>;
@@ -1500,7 +1500,7 @@ describe.sequential('API Recovarble errors', () => {
 
   it('bad commit request', async () => {
     const response = await fetch(`${baseUrl}/api/commit/-5`, {});
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
   });
 
   it('bad get doc request', async () => {
@@ -1808,6 +1808,8 @@ describe.sequential('API Endpoints Errors', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
     });
+    console.log('response: ', response);
+    expect(response.ok).toBe(false);
     expect(response.status).toBe(400);
   });
 

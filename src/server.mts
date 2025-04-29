@@ -340,9 +340,9 @@ export async function startServer(
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: 'An internal server error occured whilst retrieving the existing collection in the database.',
+          message: 'Collection is undefined',
         };
-        res.status(500).json(response);
+        res.status(400).json(response);
         return;
       }
       // convert collection of Set<Map<string, value>> to array<<Array<fields>>
@@ -658,7 +658,6 @@ export async function startServer(
       }
     } catch (err) {
       // treedt op als docID of collectionName invalid is.
-
       handleAPIError(res, err as Error);
     }
   });
