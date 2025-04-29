@@ -16,7 +16,7 @@
     "prettier-check": "prettier --check src/",
     "prettier-fix": "prettier --write src/",
     "trivialdbms.test": "tsx src/trivialdbms.test.mts",
-    "server": "npm run build && cd src/ && npx tsx server.mts"
+    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts"
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",
@@ -33,7 +33,9 @@
   },
   "dependencies": {
     "express": "4.21.2",
+    "heap-js": "2.6.0",
     "node-fetch": "3.3.2",
-    "ollama": "0.5.13"
+    "ollama": "0.5.13",
+    "save": "2.9.0"
   }
 }

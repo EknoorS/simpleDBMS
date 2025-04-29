@@ -50,6 +50,10 @@ export class LinkedBucketList {
     this.bucketSize = this.bucketContentLength + this.bucketOverheadLength;
     return this;
   }
+
+  public getElementSize() {
+    return this.elementSize;
+  }
   /**
    * Creates a new bucketList in the BlockFile. Call `save` to write it or, if you didn't use an address, `toBytes`.
    */
@@ -216,7 +220,7 @@ export class LinkedBucketList {
   public async clear(): Promise<void> {
     let next = this.firstBucketAddress;
     while (next !== 0) {
-      const buf = await this.fbf.read(next + this.bucketNextOffset, 8);
+      const buf = await this.fbf.read(next + this.bucketContentLength + this.bucketNextOffset, 8);
       await this.fbf.free(next, this.bucketSize);
       next = buf.readDoubleLE();
     }

@@ -1,15 +1,15 @@
 // @author Petar Vitorac
-// @date 2024-12-11
+// @date 2025-4-1
 
 import { describe, expect, test } from 'vitest';
-import { OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
+import { BPlusTree, MockBTree, OptimallyFilledBPlusTree, TwoThreeBTree, type BTreeConfig } from './btree.mjs';
 import { BLOCK_SIZE, PageTableFile } from './freeblockfile.mjs';
 import type { ByteString } from './bytestring.mjs';
 import { MockFile } from './file.mjs';
 import assert from 'node:assert';
 import { randomBytes } from 'node:crypto';
 
-describe.each([OptimallyFilledBPlusTree])('BTree', (Tree) => {
+describe.each([MockBTree, TwoThreeBTree, BPlusTree, OptimallyFilledBPlusTree])('BTree', (Tree) => {
   test('works with default config for number keys', async () => {
     const realFile = new MockFile();
     await realFile.open();
@@ -156,63 +156,6 @@ describe.each([OptimallyFilledBPlusTree])('BTree', (Tree) => {
     await btree.free();
   });
 
-  test('works for bulk insert', async () => {
-    const realFile = new MockFile();
-    await realFile.open();
-    const file = await PageTableFile.open(realFile);
-    const btreeLocation = await file.alloc(BLOCK_SIZE);
-    const btree = new Tree(
-      new (class implements BTreeConfig<number, string> {
-        compareKeys(key1: number, key2: number): number {
-          assert(key1 !== undefined && key2 !== undefined);
-          return key1 - key2;
-        }
-
-        keyToBytes(key: number): ByteString {
-          assert(key !== undefined);
-          const b = Buffer.allocUnsafe(8);
-          b.writeDoubleLE(key);
-          return b as ByteString;
-        }
-
-        valueToBytes(value: string): ByteString {
-          assert(value !== undefined);
-          return Buffer.from(value + '\u0000') as ByteString;
-        }
-
-        bytesToKey(startBuffer: ByteString): [number, number] {
-          assert(startBuffer !== undefined);
-          return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
-        }
-
-        bytesToValue(startBuffer: ByteString): [string, number] {
-          assert(startBuffer !== undefined);
-          const nullByteIndex = startBuffer.indexOf(0);
-          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
-        }
-      })(),
-      file,
-      btreeLocation,
-    );
-
-    const buffer = Buffer.alloc(10 * BLOCK_SIZE);
-    for (let i = 0; i < 640; i++) {
-      buffer.writeDoubleLE(i, i * 64);
-      buffer.write('x'.repeat(55), i * 64 + 8, 'ascii');
-    }
-    await btree.bulkInsert(buffer);
-
-    // iterate over all elements
-    let result = await btree.next();
-    for (let i = 0; i < 640; i++) {
-      const [k, v, h] = result!;
-      expect(k).toEqual(i);
-      expect(v).toEqual('x'.repeat(55));
-      result = await btree.next(k, h);
-    }
-    expect(result).toBeUndefined();
-  });
-
   test('works on randomly generated large example', async () => {
     const realFile = new MockFile();
     await realFile.open();
@@ -283,6 +226,27 @@ describe.each([OptimallyFilledBPlusTree])('BTree', (Tree) => {
     result = await btree.prev();
     while (result) {
       const [k, _, h] = result;
+      readFromBtree.push(k);
+      result = await btree.prev(k, h);
+    }
+
+    // expect result to match
+    expect(readFromBtree).toEqual(uniqueKeys.sort((a, b) => b.localeCompare(a)));
+
+    // iterate in reverse order over all elements and jump forward between blocks once
+    readFromBtree.splice(0, readFromBtree.length);
+    result = await btree.prev();
+    let firstHint = -2;
+    while (result) {
+      const [k, _, h0] = result;
+      let h = h0; // eslint yay
+      if (firstHint !== -1 && h !== firstHint) {
+        if (firstHint === -2) firstHint = h;
+        else {
+          h = firstHint;
+          firstHint = -1;
+        }
+      }
       readFromBtree.push(k);
       result = await btree.prev(k, h);
     }
@@ -492,5 +456,145 @@ describe('TwoThreeBTree', () => {
 1000
 ▔▔▔▔▔▔▔▔▔▔`;
     expect((await btree.visualize()).trim()).toEqual(expected5.trim()); // illustrates completely emptying tree
+  });
+});
+
+describe('OptimallyFilledBPlusTree', () => {
+  const testBTConfig: BTreeConfig<number, string> = new (class implements BTreeConfig<number, string> {
+    compareKeys(key1: number, key2: number): number {
+      assert(key1 !== undefined && key2 !== undefined);
+      return key1 - key2;
+    }
+
+    keyToBytes(key: number): ByteString {
+      assert(key !== undefined);
+      const b = Buffer.allocUnsafe(8);
+      b.writeDoubleLE(key);
+      return b as ByteString;
+    }
+
+    valueToBytes(value: string): ByteString {
+      assert(value !== undefined);
+      return Buffer.from(value + '\u0000') as ByteString;
+    }
+
+    bytesToKey(startBuffer: ByteString): [number, number] {
+      assert(startBuffer !== undefined);
+      return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
+    }
+
+    bytesToValue(startBuffer: ByteString): [string, number] {
+      assert(startBuffer !== undefined);
+      const nullByteIndex = startBuffer.indexOf(0);
+      return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+    }
+  })();
+  test('works for bulk insert', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+    const btree = new OptimallyFilledBPlusTree(testBTConfig, file, btreeLocation);
+
+    const buffer = Buffer.alloc(10 * BLOCK_SIZE);
+    for (let i = 0; i < 640; i++) {
+      buffer.writeDoubleLE(i, i * 64);
+      buffer.write('x'.repeat(55), i * 64 + 8, 'ascii');
+    }
+    await btree.bulkInsert(buffer);
+
+    // iterate over all elements
+    let result = await btree.next();
+    for (let i = 0; i < 640; i++) {
+      const [k, v, h] = result!;
+      expect(k).toEqual(i);
+      expect(v).toEqual('x'.repeat(55));
+      result = await btree.next(k, h);
+    }
+    expect(result).toBeUndefined();
+  });
+  test('bulk insert edge case: if everything fits in 1 node', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+    const btree = new OptimallyFilledBPlusTree(testBTConfig, file, btreeLocation);
+    const N = 10;
+
+    const buffer = Buffer.alloc(((10 * BLOCK_SIZE) / 640) * N);
+    for (let i = 0; i < N; i++) {
+      buffer.writeDoubleLE(i, i * 64);
+      buffer.write('x'.repeat(55), i * 64 + 8, 'ascii');
+    }
+    await btree.bulkInsert(buffer);
+
+    // iterate over all elements
+    let result = await btree.next();
+    for (let i = 0; i < N; i++) {
+      const [k, v, h] = result!;
+      expect(k).toEqual(i);
+      expect(v).toEqual('x'.repeat(55));
+      result = await btree.next(k, h);
+    }
+    expect(result).toBeUndefined();
+  });
+  test('bulk insert edge case: more than 2 internal nodes', async () => {
+    const realFile = new MockFile();
+    await realFile.open();
+    const file = await PageTableFile.open(realFile);
+    const btreeLocation = await file.alloc(BLOCK_SIZE);
+    const btree = new OptimallyFilledBPlusTree(
+      new (class implements BTreeConfig<string, number> {
+        compareKeys(key1: string, key2: string): number {
+          assert(key1 !== undefined && key2 !== undefined);
+          return key1.localeCompare(key2);
+        }
+
+        keyToBytes(key: string): ByteString {
+          assert(key !== undefined);
+          return Buffer.from(key + '\u0000') as ByteString;
+        }
+
+        valueToBytes(value: number): ByteString {
+          assert(value !== undefined);
+          const b = Buffer.allocUnsafe(8);
+          b.writeDoubleLE(value);
+          return b as ByteString;
+        }
+
+        bytesToKey(startBuffer: ByteString): [string, number] {
+          assert(startBuffer !== undefined);
+          const nullByteIndex = startBuffer.indexOf(0);
+          return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
+        }
+
+        bytesToValue(startBuffer: ByteString): [number, number] {
+          assert(startBuffer !== undefined);
+          return [startBuffer.subarray(0, 8).readDoubleLE(), 8];
+        }
+      })(),
+      file,
+      btreeLocation,
+    );
+    const N = 128;
+
+    const longString = 'x'.repeat(511 - 8 - 8);
+
+    const buffer = Buffer.alloc(512 * N);
+    for (let i = 0; i < N; i++) {
+      buffer.write(longString, i * 512, 'ascii');
+      buffer.write((i + 0x10000000).toString(16), i * 512 + longString.length, 'ascii');
+      buffer.writeDoubleLE(i, i * 512 + 512 - 8);
+    }
+    await btree.bulkInsert(buffer);
+
+    // iterate over all elements
+    let result = await btree.next();
+    for (let i = 0; i < N; i++) {
+      const [k, v, h] = result!;
+      expect(v).toEqual(i);
+      result = await btree.next(k, h);
+    }
+    expect(result).toBeUndefined();
   });
 });
