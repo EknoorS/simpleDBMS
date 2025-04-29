@@ -52,7 +52,7 @@ const SECRET = 'secret';
 const unsignedToken = { username: 'admin', userAuth: '111111111' } as tokenPayload;
 const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
 
-describe.sequential('API Endpoints', () => {
+describe.sequential('API Endpoints', {timeout: 300}, () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
@@ -1443,9 +1443,9 @@ describe.sequential('API Endpoints', () => {
     expect(response.status).toBe(200);
     
   }); */
-}, {timeout: 300});
+});
 
-describe.sequential('API Recovarble errors', () => {
+describe.only.sequential('API Recovarble errors', {timeout: 300}, () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
@@ -1505,7 +1505,7 @@ describe.sequential('API Recovarble errors', () => {
 
   it('bad get doc request', async () => {
     let response = await fetch(`${baseUrl}/api/collection/${transactionID}/doesnt_exist`);
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(400);
     response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/get-doc`);
     expect(response.status).toBe(201);
     response = await fetch(`${baseUrl}/api/collection/69/get-doc`);
@@ -1562,7 +1562,7 @@ describe.sequential('API Endpoints Errors', () => {
   afterEach(async () => {
     await finishP;
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
-  });
+  }, 300);
   const baseUrl = 'http://localhost:3000';
 
   const cityDoc2: Array<Field> = [

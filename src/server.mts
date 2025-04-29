@@ -1750,7 +1750,7 @@ export async function startServer(
         succesful: false,
         message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
       };
-      res.status(200).json(response);
+      res.status(400).json(response);
     } else {
       const response: errorResponse = {
         result: undefined,
