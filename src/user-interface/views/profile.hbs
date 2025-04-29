@@ -9,6 +9,16 @@
   </div>
 
   <div class="profile-section">
+    {{#if isAdmin}} 
+    <label>role: </label>
+    <p>Admin</p>
+    {{else}}
+    <label>role: </label>
+    <p>User</p>
+    {{/if}}
+  </div>
+
+  <div class="profile-section">
     <label>Flags:</label>
     {{#if flags.length}}
       <ul class="profile-list">
@@ -20,5 +30,7 @@
       <p class="profile-empty">No flags.</p>
     {{/if}}
   </div>
+
+
 </div>
 
