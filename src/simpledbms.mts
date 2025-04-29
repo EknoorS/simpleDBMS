@@ -115,6 +115,7 @@ export const OFFSET_REPLICATION_LOG_ADDRESS = 8;
 export const OFFSET_SENT_INDEX_ADDRESS = 16;
 export const OFFSET_ACK_INDEX_ADDRESS = 24;
 export const OFFSET_REPLICATION_TERMS_ADDRESS = 32; // for each replication log entry, what is the term
+export const OFFSET_CURRENT_TERM = 40;
 
 export class Database {
   /** DATABASE FILE */
@@ -986,6 +987,7 @@ export class Database {
     }
     await this.file.commit();
     lockRelease(this.methodLock);
+    await this.appendToReplicationLog(transactionID!);
     return;
   }
   /* Getters */
@@ -1973,6 +1975,13 @@ export class Database {
     logEntry.writeInt32LE(transactionID);
     const logAddress = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS)).readInt32LE();
     await this.file.write(logAddress + logLength * 8, logEntry);
+    const term = await this.getCurrentTerm();
+    const termBytes = Buffer.alloc(8);
+    termBytes.writeInt32LE(term);
+    const termsAddress = (
+      await this.file.read(ADDRESS_REPLICATION_INFO + OFFSET_REPLICATION_TERMS_ADDRESS)
+    ).readInt32LE();
+    await this.file.write(termsAddress + logLength * 8, termBytes);
     await this.file.commit();
     lockRelease(this.startTransactionLock);
   }
@@ -1990,6 +1999,30 @@ export class Database {
     valueBytes.writeInt32LE(logLength - 1);
     await this.file.write(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, valueBytes);
     return transactionID;
+  }
+  /**
+   * Get the current term
+   */
+  async getCurrentTerm(): Promise<number> {
+    const term = (await this.file.read(ADDRESS_REPLICATION_INFO + OFFSET_CURRENT_TERM, 8)).readInt32LE();
+    return term;
+  }
+  /**
+   * Set the term
+   */
+  async setTerm(term: number) {
+    await lockAcquire(this.startTransactionLock);
+    const termBytes = Buffer.alloc(8);
+    termBytes.writeInt32LE(term);
+    await this.file.write(ADDRESS_REPLICATION_INFO + OFFSET_CURRENT_TERM, termBytes);
+    await this.file.commit();
+    lockRelease(this.startTransactionLock);
+  }
+
+  async getReplicationLogLength() {
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    const logLength = (await this.file.read(replicationInfo + OFFSET_REPLICATION_LOG_SIZE, 8)).readInt32LE();
+    return logLength;
   }
 }
 
