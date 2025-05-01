@@ -55,7 +55,7 @@ async function fillLayer(
  * Generates a random normalized embedding buffer.
  * @returns {Embedding} A buffer of length 4 * EMBEDDING_DIM representing a normalized vector.
  */
-function generateNormalizedEmbedding(): Embedding {
+export function generateNormalizedEmbedding(): Embedding {
   const embedding = Buffer.alloc(4 * EMBEDDING_DIM) as Embedding;
   const values = new Float32Array(EMBEDDING_DIM);
   for (let i = 0; i < EMBEDDING_DIM; i++) {
@@ -187,7 +187,7 @@ async function createIndex(): Promise<[HNSWIndex, PageTableFile]> {
   return [HNSWIndex.create(blockFile, 0), blockFile];
 }
 
-async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amount: number) {
+export async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amount: number) {
   const embeddings = new Array<Embedding>();
   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amount);
   const embeddingLength = EMBEDDING_DIM * 4;
