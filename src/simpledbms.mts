@@ -1679,7 +1679,7 @@ export class Database {
     }
     await this.file.write(newAddress, toWrite);
     await this.addDocumentPointerIndex(
-      { bottomAddressInIndex: indexData.bottomAddressInIndex, index: index },
+      { index: index, bottomAddressInIndex: indexData.bottomAddressInIndex },
       newAddress,
       toWrite.length,
     );
@@ -1718,7 +1718,7 @@ export class Database {
     while (document !== undefined) {
       // suboptimal, we have to read whole document here
       const [id, address, hint] = document;
-      this.addDocumentToIndex(documentBTree, id, collectionName, address, index);
+      await this.addDocumentToIndex(documentBTree, id, collectionName, address, index);
       document = await documentBTree.next(id, hint);
     }
     await index.save();

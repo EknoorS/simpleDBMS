@@ -70,7 +70,8 @@ export class Layer {
     return this.bucketList.save();
   }
 
-  public clear(): Promise<void> {
+  public async clear(): Promise<void> {
+    await this.tombstones.clear();
     return this.bucketList.clear();
   }
 
@@ -304,6 +305,24 @@ export class Layer {
     return this.file.write(node + Layer.dataOffset, newData, 0, this.dataSize);
   }
 
+  private async getTombstones(): Promise<Set<Node>> {
+    const res = new Set<Node>();
+    for await (const lbl of this.tombstones) {
+      const bytes = await this.file.read(lbl[0], 8);
+      res.add(bytes.readDoubleLE());
+    }
+    return res;
+  }
+
+  public async *[Symbol.asyncIterator](): AsyncIterator<Node, void, Node | undefined> {
+    const tombstones = await this.getTombstones();
+    for await (const lbl of this.bucketList) {
+      if (!(lbl[0] in tombstones)) {
+        yield lbl[0];
+      }
+    }
+  }
+
   /* c8 ignore start debug */
   public async printLayer() {
     await this.bucketList.printDiagram();
@@ -433,6 +452,21 @@ export class HNSWIndex {
    * @param layerNumber The layer of the address
    */
   async delete(address: Node, layerNumber: number): Promise<void> {
+    if (address === this.entryPoint) {
+      let done = false;
+      for (let layer = layerNumber; layer >= 0; layer--) {
+        for await (const node of this.layers[layer]) {
+          this.entryPoint = node;
+          done = true;
+          break;
+        }
+        if (done) {
+          break;
+        }
+        this.maxLayer--;
+        await this.layers[layer].clear();
+      }
+    }
     for (let layer = layerNumber; layer >= 0; layer--) {
       const nodeInfo = await this.layers[layer].deleteNode(address);
       address = nodeInfo.dataBytes.readDoubleLE(0);
