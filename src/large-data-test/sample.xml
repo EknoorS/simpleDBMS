@@ -21,7 +21,7 @@
       <comment>Fixed typo</comment>
       <model>wikitext</model>
       <format>text/x-wiki</format>
-      <text xml:space="preserve">The apple is the pomaceous fruit of the apple tree…</text>
+      <text xml:space="preserve">The apple is the pomaceous fruit of the apple tree… </text>
       <sha1>abcdef1234567890...</sha1>
     </revision>
   </page>
