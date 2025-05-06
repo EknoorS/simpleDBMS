@@ -5,10 +5,11 @@ import { describe, bench } from 'vitest';
 import { fillIndexRandom, generateNormalizedEmbedding } from '../vector-index.test.mjs';
 import { HNSWIndex } from '../vector-index.mjs';
 import { EMBEDDING_DIM, embeddingToBytes, type Embedding } from '../ollama-api.mjs';
-import { PageTableFile } from '../freeblockfile.mjs';
+import { PageTableFile, type VirtualAddress } from '../freeblockfile.mjs';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import { RealFile } from '../file.mjs';
+import { unlink } from 'node:fs/promises';
 
 //[100, 300, 1000, 3000, 10000, 30000, 100000]
 describe.each([100, 300, 1000])(`Searchng HNSWIndex`, (amountEmbeddings) => {
@@ -64,15 +65,15 @@ describe.each([100])(`Building HNSWIndex`, (amountEmbeddings) => {
   let index: HNSWIndex;
   let blockFile: PageTableFile;
   let realFile: RealFile;
+  let embeddingAddress: VirtualAddress;
+  let embeddingLength: number;
+  let filePath: string;
   const embeddings = new Array<Embedding>(amountEmbeddings);
   bench(
     `n=${amountEmbeddings}`,
     async () => {
       index = HNSWIndex.create(blockFile, 0);
-      const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
-      const embeddingLength = EMBEDDING_DIM * 4;
       for (let i = 0; i < amountEmbeddings; i++) {
-        await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
         await index.insert(embeddingAddress + i * embeddingLength, 0, 0);
       }
     },
@@ -80,18 +81,21 @@ describe.each([100])(`Building HNSWIndex`, (amountEmbeddings) => {
       setup: async () => {
         const __filename = fileURLToPath(import.meta.url);
         const __dirname = path.dirname(__filename);
-        const tempFilePath = path.join(__dirname, `index-build-${amountEmbeddings}.db`);
-        realFile = new RealFile(tempFilePath);
+        filePath = path.join(__dirname, `index-build-${amountEmbeddings}.db`);
+        realFile = new RealFile(filePath);
         await realFile.create();
         blockFile = await PageTableFile.open(realFile);
 
-        //generate the embeddings
+        //generate and write the embeddings
+        embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
+        embeddingLength = EMBEDDING_DIM * 4;
         for (let i = 0; i < amountEmbeddings; i++) {
           embeddings[i] = generateNormalizedEmbedding();
+          await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
         }
       },
       teardown: async () => {
-        await blockFile.commit();
+        await unlink(filePath);
       },
     },
   );
