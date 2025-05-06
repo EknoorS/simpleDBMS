@@ -2,8 +2,7 @@
 // @date 2025-05-06
 
 import assert from 'assert';
-import { MockFile } from './file.mjs';
-import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
+import { BLOCK_SIZE, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 
 export class PersistentArray {
   private dataAddress: number = 0;
@@ -23,7 +22,7 @@ export class PersistentArray {
       this.allocated = (await this.file.read(dataAddress + 4, 4)).readInt32LE();
       return;
     }
-
+    console.log('making new array');
     const newDataAddress = await this.file.alloc();
     this.dataAddress = newDataAddress;
     const buffDataAddress = Buffer.alloc(4);
@@ -62,7 +61,7 @@ export class PersistentArray {
         oldData.writeInt32LE(await this.get(i), i * 4);
       }
       await this.file.write(newDataAddress + 8, oldData);
-
+      console.log(`freeing ${this.dataAddress} ${this.allocated * BLOCK_SIZE}`);
       await this.file.free(this.dataAddress, this.allocated * BLOCK_SIZE);
 
       this.allocated = newAllocated;

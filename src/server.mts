@@ -35,16 +35,16 @@ import { NetworkNode, ReplicationNode } from './sync.mjs';
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
-  const tempFilePath = path.join(__dirname, 'database.db');
+  const tempFilePath = path.join(__dirname, process.argv[2] || 'database.db');
   const realFile = new RealFile(tempFilePath);
 
-  const httpPort = parseInt(process.argv[2]) || 3000;
-  const replicationPort = parseInt(process.argv[3]) || 3001;
+  const httpPort = parseInt(process.argv[3]) || 3000;
+  const replicationPort = parseInt(process.argv[4]) || 3001;
 
   const currentHost = new NetworkNode('localhost', replicationPort);
 
   const replicationHosts: Array<NetworkNode> = [];
-  for (let i = 4; i < process.argv.length; i += 2) {
+  for (let i = 5; i < process.argv.length; i += 2) {
     const host = process.argv[i];
     const port = parseInt(process.argv[i + 1]);
     replicationHosts.push(new NetworkNode(host, port));
@@ -245,7 +245,10 @@ export async function startServer(
       await databaseFile.create();
     }
   }
+  console.log('1');
+
   const db: Database = await Database.open(databaseFile);
+  console.log('2');
 
   if (replicationHosts.length > 0) new ReplicationNode(currentHost, replicationHosts, db);
 

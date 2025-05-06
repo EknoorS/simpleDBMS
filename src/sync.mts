@@ -1,5 +1,7 @@
 // @author Petar Vitorac
-// @date 2025-04-20
+// @date 2025-05-06
+
+// TODO: seems to be double connection
 
 import net from 'net';
 import assert from 'node:assert';
@@ -60,6 +62,8 @@ export class NetworkNode {
   }
 
   registerRequestHandler(requestHandler: (data: Buffer) => Promise<Buffer>) {
+    console.log('listening on ' + this.address.ip + ':' + this.address.port);
+
     const server = net.createServer((socket) => {
       socket.on('data', (data) => {
         (async () => {
@@ -108,8 +112,7 @@ export class ReplicationNode {
   lastCommitIndex: number = -1;
 
   constructor(self: NetworkNode, peers: NetworkNode[], db: Database) {
-    // TODO: read state from filesystem
-
+    console.log('constructing');
     this.db = db;
     this.self = self;
     this.peers = peers;
@@ -120,19 +123,19 @@ export class ReplicationNode {
   }
 
   async getTerm() {
-    return this.db.getCurrentTerm();
+    return await this.db.getCurrentTerm();
   }
 
   async setTerm(term: number) {
-    return this.db.setTerm(term);
+    return await this.db.setTerm(term);
   }
 
-  async getLastLogIndex() {
-    return (await this.db.getReplicationLogLength()) - 1;
+  getLastLogIndex() {
+    return this.db.getReplicationLogLength() - 1;
   }
 
   async getLastLogTerm() {
-    return this.db.getLogTerm(await this.getLastLogIndex());
+    return await this.db.getLogTerm(this.getLastLogIndex());
   }
 
   getPeerIndex(address: Address) {
@@ -154,6 +157,7 @@ export class ReplicationNode {
   }
 
   setHeartbeatInterval() {
+    this.clearHeartbeatInterval();
     this.heartbeatInterval = setInterval(() => {
       (async () => this.sendHeartbeat())().catch(console.error);
     }, 1000);
@@ -177,6 +181,7 @@ export class ReplicationNode {
     const request: Request = JSON.parse(data.toString()) as Request;
     const result: Reply =
       request.type === 'AppendEntry' ? await this.processAppendEntry(request) : await this.processRequestVote(request);
+    console.log('reply: ' + JSON.stringify(result));
     return Buffer.from(JSON.stringify(result));
   }
 
@@ -185,7 +190,7 @@ export class ReplicationNode {
       type: 'RequestVote',
       term: await this.getTerm(),
       candidate: this.self.address,
-      lastLogIndex: await this.getLastLogIndex(),
+      lastLogIndex: this.getLastLogIndex(),
       lastLogTerm: await this.getLastLogTerm(),
     };
 
@@ -201,7 +206,7 @@ export class ReplicationNode {
   async appendEntry() {
     for (const peer of this.peers) {
       const prefixLogIndex = this.sentIndex[this.peers.indexOf(peer)];
-      const prefixLogTerm = await this.db.getLogTerm(prefixLogIndex);
+      const prefixLogTerm = prefixLogIndex === -1 ? -1 : await this.db.getLogTerm(prefixLogIndex);
 
       const request: AppendEntry = {
         type: 'AppendEntry',
@@ -224,7 +229,7 @@ export class ReplicationNode {
     const termOk = request.term > (await this.getTerm());
     const logOk =
       request.lastLogTerm > (await this.getLastLogTerm()) ||
-      (request.lastLogTerm === (await this.getLastLogTerm()) && request.lastLogIndex >= (await this.getLastLogIndex()));
+      (request.lastLogTerm === (await this.getLastLogTerm()) && request.lastLogIndex >= this.getLastLogIndex());
 
     if (termOk && logOk) {
       await this.setTerm(request.term);
@@ -238,6 +243,7 @@ export class ReplicationNode {
   }
 
   async processAppendEntry(request: AppendEntry): Promise<AppendEntryReply> {
+    console.log('processing append entry');
     if (request.term < (await this.getTerm()))
       return {
         type: 'AppendEntryReply',
@@ -250,17 +256,29 @@ export class ReplicationNode {
     await this.setTerm(request.term);
     this.role = Role.Follower;
 
-    if ((await this.getLastLogIndex()) < request.prefixLogIndex) {
+    this.clearHeartbeatInterval();
+    this.resetElectionTimer();
+
+    if (this.getLastLogIndex() < request.prefixLogIndex) {
+      console.log('missing some');
+      console.log(this.getLastLogIndex());
+      console.log(request.prefixLogIndex);
       return {
         type: 'AppendEntryReply',
         term: await this.getTerm(),
         success: false,
-        ackIndex: await this.getLastLogIndex(),
-        conflictIndex: (await this.getLastLogIndex()) + 1,
+        ackIndex: this.getLastLogIndex(),
+        conflictIndex: this.getLastLogIndex() + 1,
       };
     }
 
-    if ((await this.db.getLogTerm(request.prefixLogIndex)) !== request.prefixLogTerm) {
+    if (
+      (request.prefixLogIndex === -1 ? -1 : await this.db.getLogTerm(request.prefixLogIndex)) !== request.prefixLogTerm
+    ) {
+      console.log('conflict');
+      console.log(request.prefixLogIndex);
+      console.log(await this.db.getLogTerm(request.prefixLogIndex));
+      console.log(request.prefixLogTerm);
       let conflictIndex = request.prefixLogIndex;
       const conflictTerm = await this.db.getLogTerm(conflictIndex);
       while (conflictIndex >= 0 && (await this.db.getLogTerm(conflictIndex)) === conflictTerm) {
@@ -279,21 +297,18 @@ export class ReplicationNode {
 
     // log is consistent
     this.lastCommitIndex = request.commitIndex;
-
+    console.log('about to rollback');
     await this.db.rollback(request.prefixLogIndex);
-    await this.db.executeRedo(request.suffixLog.map((entry) => entry.command));
-    // todo: write term on disk
-
+    console.log('about to redo');
+    await this.db.executeRedo(request.suffixLog);
+    console.log('redoed');
     //this.log = this.log.slice(0, request.prefixLogIndex + 1).concat(request.suffixLog);
-
-    this.clearHeartbeatInterval();
-    this.resetElectionTimer();
 
     return {
       type: 'AppendEntryReply',
       term: await this.getTerm(),
       success: true,
-      ackIndex: await this.getLastLogIndex(),
+      ackIndex: this.getLastLogIndex(),
       conflictIndex: -1,
     };
   }
@@ -339,7 +354,7 @@ export class ReplicationNode {
 
   async becomeLeader() {
     this.role = Role.Leader;
-    this.sentIndex = Array<number>(this.peers.length).fill(await this.getLastLogIndex());
+    this.sentIndex = Array<number>(this.peers.length).fill(this.getLastLogIndex());
     this.ackIndex = Array<number>(this.peers.length).fill(-1);
     this.clearElectionTimer();
     await this.sendHeartbeat();
