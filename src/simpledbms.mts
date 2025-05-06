@@ -170,23 +170,33 @@ export class Database {
    */
   public static async openFromBlockfile(blockFile: BlockFile): Promise<Database> {
     const result = new Database(blockFile);
-    await result.loadCollectionAccess();
-    await result.loadTransactionID();
-    await result.restore();
+
     // initialize replication info if not already done
-    const replicationInfo = (await blockFile.read(ADDRESS_REPLICATION_INFO, 8)).readInt32LE();
+    let replicationInfo = (await blockFile.read(ADDRESS_REPLICATION_INFO, 4)).readInt32LE();
     if (replicationInfo === 0) {
-      const replicationInfoBuffer = Buffer.alloc(8);
-      const replicationInfo = await blockFile.alloc();
+      console.log('no replication info');
+      const replicationInfoBuffer = Buffer.alloc(4);
+      replicationInfo = await blockFile.alloc();
       replicationInfoBuffer.writeInt32LE(replicationInfo);
       await blockFile.write(ADDRESS_REPLICATION_INFO, replicationInfoBuffer);
     }
+    console.log(replicationInfo);
+    console.log(await blockFile.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS, 4));
     result.replicationLog = new PersistentArray(blockFile, replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS);
     await result.replicationLog.init();
     result.replicationTerms = new PersistentArray(blockFile, replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS);
     await result.replicationTerms.init();
 
     await blockFile.commit();
+
+    console.log(await blockFile.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS, 4));
+
+    await result.loadCollectionAccess();
+    await result.loadTransactionID();
+    await result.restore();
+
+    await blockFile.commit();
+
     return result;
   }
   /**
@@ -1025,6 +1035,7 @@ export class Database {
       await this.writeToLog(transactionID!, operation);
     }
     await this.appendToReplicationLog(transactionID!, await this.getCurrentTerm());
+    this.collectionAccess.delete(transactionID!);
     await this.file.commit();
     lockRelease(this.methodLock);
     return;
@@ -2124,6 +2135,11 @@ export class Database {
       }
       // write it to the replication log
       await this.appendToReplicationLog(transactionID, entry.term);
+
+      // release the transaction ID access
+      this.collectionAccess.delete(transactionID);
+
+      // commit
       await this.file.commit();
 
       lockRelease(this.startTransactionLock);
