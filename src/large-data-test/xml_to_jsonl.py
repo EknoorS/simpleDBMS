@@ -27,8 +27,8 @@ class PageHandler(xml.sax.ContentHandler):
     def characters(self, content):
         self.buf.append(content)
 
-with open("src/large-data-test/simplewiki-latest-pages-articles.xml","r",encoding="utf8") as fh, \
-     open("src/large-data-test/simplewiki.jsonl","w",encoding="utf8") as out:
+with open("src/large-data-test/sample.xml","r",encoding="utf8") as fh, \
+     open("src/large-data-test/sample.jsonl","w",encoding="utf8") as out:
     parser = xml.sax.make_parser()
     parser.setContentHandler(PageHandler(out))
     parser.parse(fh)
