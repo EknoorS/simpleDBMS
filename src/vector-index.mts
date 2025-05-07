@@ -13,70 +13,71 @@ export type Node = VirtualAddress;
 // dataPointer is either pointer to lower layer, or pointer to document data
 export type NodeData = { embeddingPointer: VirtualAddress; dataBytes: ByteString };
 
+// Amount of Nearest Neighbors returned for graph construction, then M of these are used for the neighbors of the node
+const efConstruction = 100;
+
 /**
  * Graph of fixed node size and max amount of edges per node, nodes and edges are virtual addresses
  */
 export class Layer {
-  public static lengthInBytes = LinkedBucketList.lengthInBytes * 2;
+  public static lengthInBytes = LinkedBucketList.lengthInBytes * 2 + 8;
 
   private static edgeSize = 8;
   private static embeddingPointerOffset = 0;
   private static dataOffset = 8;
+
+  private static bucketListOffset = 0;
+  private static tombstonesOffset = LinkedBucketList.lengthInBytes;
+  private static amountNodesOffset = 2 * LinkedBucketList.lengthInBytes;
+
   private file: BlockFile;
   private bucketList: LinkedBucketList;
   private maxEdges: number;
+  private minEdges: number; // initialized to maxEdges / 2
   private nodeSize: number;
   private dataSize: number;
   private totalDataSize: number;
 
-  private tombstones: LinkedBucketList;
+  private tombstonesBucketList: LinkedBucketList;
+  public tombstones: Set<Node>;
+  public amountNodes;
 
-  public static create(
-    file: BlockFile,
-    address: VirtualAddress | undefined,
-    maxEdges: number,
-    dataSize: number,
-  ): Layer {
+  public static create(file: BlockFile, maxEdges: number, dataSize: number): Layer {
     const elementSizeinBytes = 8 + dataSize + 8 + Layer.edgeSize * maxEdges;
-    const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes, 32); // TODO how many?
-    let tombstonesAddress = address;
-    if (address !== undefined) {
-      tombstonesAddress = address + LinkedBucketList.lengthInBytes;
-    }
-    const tombstones = LinkedBucketList.create(file, tombstonesAddress, 8, 32); // TODO how many?
-    return new Layer(file, bucketList, maxEdges, dataSize, tombstones);
+    const bucketList = LinkedBucketList.create(file, undefined, elementSizeinBytes, 32); // TODO how many?
+    const tombstonesBucketList = LinkedBucketList.create(file, undefined, 8, 32); // TODO how many?
+    return new Layer(file, bucketList, maxEdges, dataSize, tombstonesBucketList);
   }
 
-  public static async load(
-    file: BlockFile,
-    address: VirtualAddress | undefined,
-    dataSize: number,
-    buf?: ByteString,
-    startInBuffer = 0,
-  ): Promise<Layer> {
-    const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
+  public static async fromBytes(file: BlockFile, dataSize: number, buf: ByteString, startInBuffer = 0): Promise<Layer> {
+    const bucketList = await LinkedBucketList.fromBytes(file, undefined, buf, startInBuffer + Layer.bucketListOffset);
     const maxEdges = Math.round((bucketList.getElementSize() - (8 + dataSize + 8)) / Layer.edgeSize);
-    let tombstonesAddress = address;
-    let startInBufferTombstone = startInBuffer + LinkedBucketList.lengthInBytes;
-    if (address !== undefined) {
-      tombstonesAddress = address + LinkedBucketList.lengthInBytes;
-      startInBufferTombstone = 0;
+    const tombstonesBucketList = await LinkedBucketList.fromBytes(
+      file,
+      undefined,
+      buf,
+      startInBuffer + Layer.tombstonesOffset,
+    );
+    const amountNodes = buf.readDoubleLE(Layer.amountNodesOffset);
+    const tombstones = new Set<Node>();
+    for await (const lbl of tombstonesBucketList) {
+      const bytes = await file.read(lbl[0], 8); // could be more efficient
+      tombstones.add(bytes.readDoubleLE());
     }
-    const tombstones = await LinkedBucketList.fromBytes(file, tombstonesAddress, buf, startInBufferTombstone);
-    return new Layer(file, bucketList, maxEdges, dataSize, tombstones);
-  }
-
-  public save(): Promise<void> {
-    return this.bucketList.save();
+    return new Layer(file, bucketList, maxEdges, dataSize, tombstonesBucketList, amountNodes, tombstones);
   }
 
   public async clear(): Promise<void> {
-    await this.tombstones.clear();
+    await this.tombstonesBucketList.clear();
     return this.bucketList.clear();
   }
 
   public toBytes(): ByteString {
-    return this.bucketList.toBytes();
+    const res = Buffer.allocUnsafe(Layer.lengthInBytes);
+    this.bucketList.toBytes().copy(res, Layer.bucketListOffset);
+    this.tombstonesBucketList.toBytes().copy(res, Layer.tombstonesOffset);
+    res.writeDoubleLE(this.amountNodes, Layer.amountNodesOffset);
+    return res;
   }
 
   /**
@@ -164,13 +165,14 @@ export class Layer {
 
     for (const neighbor of neighbors) {
       const neighborsToKeep = await this.selectNeighborsNode(neighbor, this.maxEdges - 1);
-      const newEdges = Buffer.alloc((neighborsToKeep.length + 1) * 8);
+      const newEdges = Buffer.alloc(this.maxEdges * 8);
       for (let i = 0; i < neighborsToKeep.length; i++) {
         newEdges.writeDoubleLE(neighborsToKeep[i], i * 8);
       }
       newEdges.writeDoubleLE(node, neighborsToKeep.length * 8);
       await this.file.write(neighbor + this.totalDataSize, newEdges); // overwrite old edges with closest neighbors and this one
     }
+    this.amountNodes++;
     return node;
   }
 
@@ -183,7 +185,12 @@ export class Layer {
   public async deleteNode(node: Node): Promise<NodeData> {
     const buf = Buffer.allocUnsafe(8);
     buf.writeDoubleLE(node);
-    await this.tombstones.insert(buf);
+    await this.tombstonesBucketList.insert(buf);
+    this.amountNodes--;
+    this.tombstones.add(node);
+    if (this.checkReconfigure()) {
+      await this.reconfigure();
+    }
     return (await this.getNodeInfo(node))[0];
   }
 
@@ -192,14 +199,19 @@ export class Layer {
     bucketList: LinkedBucketList,
     maxEdges: number,
     dataSize: number,
-    tombstones: LinkedBucketList,
+    tombstonesBucketList: LinkedBucketList,
+    amountNodes = 0,
+    tombstones = new Set<Node>(),
   ) {
     this.file = file;
     this.bucketList = bucketList;
     this.maxEdges = maxEdges;
+    this.minEdges = Math.floor(maxEdges / 2);
     this.dataSize = dataSize;
     this.totalDataSize = dataSize + 16; // embeddingPointer and bucketAddress
     this.nodeSize = this.totalDataSize + Layer.edgeSize * maxEdges;
+    this.tombstonesBucketList = tombstonesBucketList;
+    this.amountNodes = amountNodes;
     this.tombstones = tombstones;
   }
 
@@ -208,9 +220,12 @@ export class Layer {
     return bytesToEmbedding(embeddingBytes);
   }
 
-  public async getNodeInfo(node: Node): Promise<[nodeData: NodeData, neighbors: Node[]]> {
+  public async getNodeInfo(
+    node: Node,
+  ): Promise<[nodeData: NodeData, neighbors: Node[], hasTombstonedNeighbor: boolean]> {
     const nodeBytes = await this.file.read(node, this.nodeSize);
     const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
+    let hasTombstonedNeighbor = false;
     const nodeData = {
       embeddingPointer: embeddingPointer,
       dataBytes: nodeBytes.subarray(Layer.dataOffset, Layer.dataOffset + this.dataSize),
@@ -219,10 +234,14 @@ export class Layer {
     for (let i = 0; i < this.maxEdges; i++) {
       const neighbor = nodeBytes.readDoubleLE(this.totalDataSize + i * Layer.edgeSize);
       if (neighbor !== 0) {
-        neighbors.push(neighbor);
+        if (this.tombstones.has(neighbor)) {
+          hasTombstonedNeighbor = true;
+        } else {
+          neighbors.push(neighbor);
+        }
       }
     }
-    return [nodeData, neighbors];
+    return [nodeData, neighbors, hasTombstonedNeighbor];
   }
 
   /**
@@ -305,22 +324,75 @@ export class Layer {
     return this.file.write(node + Layer.dataOffset, newData, 0, this.dataSize);
   }
 
-  private async getTombstones(): Promise<Set<Node>> {
-    const res = new Set<Node>();
-    for await (const lbl of this.tombstones) {
-      const bytes = await this.file.read(lbl[0], 8);
-      res.add(bytes.readDoubleLE());
-    }
-    return res;
-  }
-
   public async *[Symbol.asyncIterator](): AsyncIterator<Node, void, Node | undefined> {
-    const tombstones = await this.getTombstones();
     for await (const lbl of this.bucketList) {
-      if (!(lbl[0] in tombstones)) {
+      if (!this.tombstones.has(lbl[0])) {
         yield lbl[0];
       }
     }
+  }
+
+  /**
+   * Check if a reconfigure is recommended (if more then 20% of nodes are tombstoned, or if tombstone size is bigger then 2000, because then Layer initialization will become slow)
+   */
+  public checkReconfigure(): boolean {
+    return this.tombstones.size > this.amountNodes * 0.2 || this.tombstones.size > 2000;
+  }
+
+  /**
+   * Traverse whole collection if a node has too few neighbors then reconnect it by finding neighbors from 2nd, 3th etc. neighbors until enough are found and then select with selectNeighbors, free the tombstoned nodes from the list and empty tombstones
+   * (This function expects corresponding nodes in upper layers to be tombstoned as well, otherwise you get undefined behaviour.)
+   */
+  public async reconfigure(): Promise<void> {
+    console.log('reconfigure called');
+    for await (const node of this) {
+      // const info = await this.getNodeInfo(node);
+      // const neighbors = info[1];
+      // const hasTombstonedNeighbor = info[2];
+      // if (neighbors.length < this.minEdges) {
+      //   let oldCandidates = new Set(neighbors);
+      //   const candidates = new Set(oldCandidates);
+      //   // too few neighbors, should reconfigure
+      //   while (true) {
+      //     const lengthBefore = oldCandidates.size;
+      //     for (const oldCandidate of oldCandidates) {
+      //       for (const newCandidate of await this.getNeighbors(oldCandidate)) {
+      //         candidates.add(newCandidate);
+      //       }
+      //       if (candidates.size > efConstruction) {
+      //         break;
+      //       }
+      //     }
+      //     if (candidates.size > efConstruction || candidates.size === lengthBefore) {
+      //       break;
+      //     }
+      //     oldCandidates = new Set(candidates);
+      //   }
+      //   const newNeighbors = await this.selectNeighbors(
+      //     await this.getEmbedding(node),
+      //     new Array<Node>(...candidates),
+      //     this.maxEdges, // we assume we always want max amount of neighbors
+      //   );
+      //   const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
+      //   for (let i = 0; i < newNeighbors.length; i++) {
+      //     toWrite.writeDoubleLE(newNeighbors[i], i * Layer.edgeSize);
+      //   }
+      //   await this.file.write(node + this.totalDataSize, toWrite); // overwrite the old neighbors with the new ones
+      // } else if (hasTombstonedNeighbor) {
+      //   const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
+      //   for (let i = 0; i < neighbors.length; i++) {
+      //     toWrite.writeDoubleLE(neighbors[i], i * Layer.edgeSize);
+      //   }
+      //   await this.file.write(node + this.totalDataSize, toWrite); // overwrite the tombstoned neighbors
+      // }
+    }
+
+    // for (const tombstone of this.tombstones) {
+    //   // const bucketAddressTombstone = (await this.file.read(tombstone + this.totalDataSize - 8, 8)).readDoubleLE(0);
+    //   // await this.bucketList.remove([tombstone, bucketAddressTombstone]);
+    // }
+    // await this.tombstonesBucketList.clear();
+    // this.tombstones.clear();
   }
 
   /* c8 ignore start debug */
@@ -347,8 +419,6 @@ export class HNSWIndex {
   private static M0 = 2 * this.M;
   // Determines chance of being inserted into certain layer: l = ⌊-ln(unif(0..1))∙mL⌋, thus P(l>=K) = exp(-K/mL)
   private static mL = 1 / Math.log(this.M);
-  // Amount of Nearest Neighbors returned for graph construction, then M of these are used for the neighbors of the node
-  private static efConstruction = 100;
 
   // Max about 10^12 elements
   private static maxAmountLayers = 12;
@@ -409,7 +479,7 @@ export class HNSWIndex {
     const neighborsPerLayer = new Array<Array<Node>>();
     // Search has to be top down
     for (let lc = Math.min(level, this.maxLayer); lc >= 0; lc--) {
-      const nearestNeighbors = await this.layers[lc].searchLayer(embedding, entryPoints, HNSWIndex.efConstruction);
+      const nearestNeighbors = await this.layers[lc].searchLayer(embedding, entryPoints, efConstruction);
       entryPoints = new Array<Node>();
       for (const neighbor of nearestNeighbors) {
         entryPoints.push((await this.layers[lc].getNodeInfo(neighbor))[0].dataBytes.readDoubleLE(0));
@@ -452,7 +522,14 @@ export class HNSWIndex {
    * @param layerNumber The layer of the address
    */
   async delete(address: Node, layerNumber: number): Promise<void> {
-    if (address === this.entryPoint) {
+    const oldAddress = address;
+    for (let layer = layerNumber; layer >= 0; layer--) {
+      const nodeInfo = await this.layers[layer].deleteNode(address);
+      address = nodeInfo.dataBytes.readDoubleLE(0);
+    }
+
+    // assign new entryPoint if entryPoint is deleted
+    if (oldAddress === this.entryPoint) {
       let done = false;
       for (let layer = layerNumber; layer >= 0; layer--) {
         for await (const node of this.layers[layer]) {
@@ -466,10 +543,6 @@ export class HNSWIndex {
         this.maxLayer--;
         await this.layers[layer].clear();
       }
-    }
-    for (let layer = layerNumber; layer >= 0; layer--) {
-      const nodeInfo = await this.layers[layer].deleteNode(address);
-      address = nodeInfo.dataBytes.readDoubleLE(0);
     }
   }
 
@@ -488,8 +561,6 @@ export class HNSWIndex {
     return node;
   }
 
-  ////
-
   /**
    * @param queryVector vector to find the approx. nearest neighbor vectors of
    * @param k amount of vectors to return
@@ -503,6 +574,10 @@ export class HNSWIndex {
   ): Promise<[documents: DocumentLength[], distance: number[]]> {
     if (ef < k) {
       throw new Error('The intermediate count must be at least as high as k.');
+    }
+    if (this.maxLayer === -1) {
+      // no entryPoint
+      return [[], []];
     }
     let currentNearest = new Array<Node>();
     let entryPoints = [this.entryPoint];
@@ -569,9 +644,9 @@ export class HNSWIndex {
    */
   public static create(file: BlockFile, address: VirtualAddress): HNSWIndex {
     const layers = new Array<Layer>(this.maxAmountLayers);
-    layers[0] = Layer.create(file, address + this.layersOffset, this.M0, 16);
+    layers[0] = Layer.create(file, this.M0, 16);
     for (let i = 1; i < this.maxAmountLayers; i++) {
-      layers[i] = Layer.create(file, address + this.layersOffset + i * Layer.lengthInBytes, this.M, 8);
+      layers[i] = Layer.create(file, this.M, 8);
     }
     const index = new HNSWIndex(file, address, -1, layers, 0);
     return index;
@@ -590,9 +665,9 @@ export class HNSWIndex {
 
     const layers = new Array<Layer>(this.maxAmountLayers);
 
-    layers[0] = await Layer.load(file, undefined, 16, zeroBlock, this.layersOffset);
+    layers[0] = await Layer.fromBytes(file, 16, zeroBlock, this.layersOffset);
     for (let i = 1; i < this.maxAmountLayers; i++) {
-      layers[i] = await Layer.load(file, undefined, 8, zeroBlock, this.layersOffset + i * Layer.lengthInBytes);
+      layers[i] = await Layer.fromBytes(file, 8, zeroBlock, this.layersOffset + i * Layer.lengthInBytes);
     }
 
     return new HNSWIndex(file, address, maxLayer, layers, entryPoint);

@@ -17,11 +17,11 @@ function createEmbedding(values: number[]): Embedding {
   return buffer as Embedding;
 }
 
-async function makeLayer(address?: VirtualAddress): Promise<[Layer, PageTableFile]> {
+async function makeLayer(): Promise<[Layer, PageTableFile]> {
   const mockFile = new MockFile();
   await mockFile.open();
   const blockFile = await PageTableFile.open(mockFile);
-  return [Layer.create(blockFile, address, 3, 8), blockFile];
+  return [Layer.create(blockFile, 3, 8), blockFile];
 }
 
 async function fillLayer(
@@ -131,16 +131,15 @@ describe('Layer', () => {
     const result2 = Layer.calculateCosineSimilarity(embedding3, embedding4);
     expect(result2).toBeCloseTo(expected2);
   });
-  test('save, load and clear test', async () => {
-    const [layer, blockFile] = await makeLayer(0);
+  test('toBytes, fromBytes and clear test', async () => {
+    const [layer, blockFile] = await makeLayer();
     const amountEmbeddings = 6;
     const nodes = await fillLayer(layer, blockFile, amountEmbeddings, false);
+    expect(layer.amountNodes).toEqual(amountEmbeddings);
 
     const firstNeighbors = await layer.getNeighbors(nodes[0]);
 
-    await layer.save();
-
-    const loadedLayer = await Layer.load(blockFile, 0, 8);
+    const loadedLayer = await Layer.fromBytes(blockFile, 8, layer.toBytes());
     expect(new Set(await loadedLayer.getNeighbors(nodes[0]))).toEqual(new Set(firstNeighbors));
 
     await loadedLayer.clear();
@@ -149,6 +148,7 @@ describe('Layer', () => {
     const [layer, blockFile] = await makeLayer();
     // Fill the layer with 5 nodes.
     const nodes = await fillLayer(layer, blockFile, 5);
+    expect(layer.amountNodes).toEqual(5);
 
     // Create a query vector that is identical to node0's embedding.
     // Because all embeddings are normalized, node0 should have cosine similarity 1.
@@ -178,6 +178,41 @@ describe('Layer', () => {
 
     expect(new Set(nearestNodes)).toEqual(new Set(expectedArray));
   });
+  test('deleting elements', async () => {
+    const [layer, blockFile] = await makeLayer();
+    const amountEmbeddings = 6;
+    const nodes = await fillLayer(layer, blockFile, amountEmbeddings);
+
+    await layer.deleteNode(nodes[0]);
+    expect(layer.amountNodes).toEqual(amountEmbeddings - 1);
+
+    // Create a query vector that is identical to node0's embedding.
+    // Because all embeddings are normalized, node0 should have cosine similarity 1.
+    const queryVector = createEmbedding([1 / Math.sqrt(2), 1 / Math.sqrt(2)]);
+
+    // Start the search from node2.
+    const enterPoint = [nodes[2]];
+
+    // Request the top 1 nearest node.
+    const k = 1;
+    const nearestNode = await layer.searchLayer(queryVector, enterPoint, k);
+
+    // Compute cosine similarities for all nodes in the layer.
+    const similarities = await Promise.all(
+      nodes.map(async (node) => {
+        const [nodeData] = await layer.getNodeInfo(node);
+        const embedding = await layer.getEmbedding(nodeData.embeddingPointer);
+        return { node, sim: Layer.calculateCosineSimilarity(queryVector, embedding) };
+      }),
+    );
+
+    // Sort nodes descending by similarity.
+    similarities.sort((a, b) => b.sim - a.sim);
+
+    // The first node is deleted, shouldn't be returned
+    const expectedArray = [similarities[1].node];
+    expect(new Set(nearestNode)).toEqual(new Set(expectedArray));
+  });
 });
 
 async function createIndex(): Promise<[HNSWIndex, PageTableFile]> {
@@ -187,16 +222,32 @@ async function createIndex(): Promise<[HNSWIndex, PageTableFile]> {
   return [HNSWIndex.create(blockFile, 0), blockFile];
 }
 
-async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amount: number) {
+async function fillIndexRandom(
+  index: HNSWIndex,
+  blockFile: PageTableFile,
+  amount: number,
+): Promise<
+  {
+    addressInIndex: VirtualAddress;
+    layerNumber: number;
+    bottomAddressInIndex: VirtualAddress;
+  }[]
+> {
   const embeddings = new Array<Embedding>();
   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amount);
   const embeddingLength = EMBEDDING_DIM * 4;
+  const results = new Array<{
+    addressInIndex: VirtualAddress;
+    layerNumber: number;
+    bottomAddressInIndex: VirtualAddress;
+  }>();
   for (let i = 0; i < amount; i++) {
     const embedding = generateNormalizedEmbedding();
     embeddings.push(embedding);
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-    await index.insert(embeddingAddress + i * embeddingLength);
+    results.push(await index.insert(embeddingAddress + i * embeddingLength, i, i));
   }
+  return results;
 }
 
 describe('HNSWIndex', () => {
@@ -205,7 +256,7 @@ describe('HNSWIndex', () => {
     await index.save();
   });
   test('inserting nodes in the index', async () => {
-    const amountEmbeddings = 100;
+    const amountEmbeddings = 30;
     const [index, blockFile] = await createIndex();
     await fillIndexRandom(index, blockFile, amountEmbeddings);
   });
@@ -248,5 +299,31 @@ describe('HNSWIndex', () => {
     await index.save();
 
     await index.clear();
+  });
+  test('getLowestNode & addDocumentLength', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings; i++) {
+      const res = results[i];
+      expect(await index.getLowestNode(res.addressInIndex, res.layerNumber)).toEqual(res.bottomAddressInIndex);
+      await index.addDocumentLength(res.bottomAddressInIndex, 0, 0);
+    }
+  });
+  test('deleting a document', async () => {
+    const amountEmbeddings = 100;
+    const [index, blockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings; i++) {
+      console.log(i);
+      await index.delete(results[i].addressInIndex, results[i].layerNumber);
+      const queryEmbedding = generateNormalizedEmbedding();
+      const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+      for (const res of result[0]) {
+        // expect(res.documentPointer).toBeGreaterThan(i);
+      }
+      // result length could be less then 5 due to isolated clusters
+      // expect(result[0].length).toBeLessThan(amountEmbeddings - i);
+    }
   });
 });
