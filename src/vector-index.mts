@@ -68,6 +68,9 @@ export class Layer {
   }
 
   public async clear(): Promise<void> {
+    console.log('clear called');
+    this.tombstones.clear();
+    this.amountNodes = 0;
     await this.tombstonesBucketList.clear();
     return this.bucketList.clear();
   }
@@ -427,7 +430,7 @@ export class HNSWIndex {
   private static mL = 1 / Math.log(this.M);
 
   // Max about 10^12 elements
-  private static maxAmountLayers = 12;
+  private static maxAmountLayers = 1;
 
   private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
@@ -436,7 +439,7 @@ export class HNSWIndex {
   private address: number;
   private file: BlockFile;
   private entryPoint: Node;
-  private layers: Layer[];
+  public layers: Layer[];
 
   public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
 
@@ -510,7 +513,7 @@ export class HNSWIndex {
       dataBytes = Buffer.allocUnsafe(8);
       dataBytes.writeDoubleLE(nodePointer);
     }
-    if (level > this.maxLayer && this.maxLayer < HNSWIndex.maxAmountLayers) {
+    if (level > this.maxLayer && level < HNSWIndex.maxAmountLayers) {
       // Set as new entry point
       this.maxLayer++;
       layerNumber = this.maxLayer;
