@@ -345,54 +345,60 @@ export class Layer {
    */
   public async reconfigure(): Promise<void> {
     console.log('reconfigure called');
+    console.log('iteration 1');
     for await (const node of this) {
-      // const info = await this.getNodeInfo(node);
-      // const neighbors = info[1];
-      // const hasTombstonedNeighbor = info[2];
-      // if (neighbors.length < this.minEdges) {
-      //   let oldCandidates = new Set(neighbors);
-      //   const candidates = new Set(oldCandidates);
-      //   // too few neighbors, should reconfigure
-      //   while (true) {
-      //     const lengthBefore = oldCandidates.size;
-      //     for (const oldCandidate of oldCandidates) {
-      //       for (const newCandidate of await this.getNeighbors(oldCandidate)) {
-      //         candidates.add(newCandidate);
-      //       }
-      //       if (candidates.size > efConstruction) {
-      //         break;
-      //       }
-      //     }
-      //     if (candidates.size > efConstruction || candidates.size === lengthBefore) {
-      //       break;
-      //     }
-      //     oldCandidates = new Set(candidates);
-      //   }
-      //   const newNeighbors = await this.selectNeighbors(
-      //     await this.getEmbedding(node),
-      //     new Array<Node>(...candidates),
-      //     this.maxEdges, // we assume we always want max amount of neighbors
-      //   );
-      //   const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
-      //   for (let i = 0; i < newNeighbors.length; i++) {
-      //     toWrite.writeDoubleLE(newNeighbors[i], i * Layer.edgeSize);
-      //   }
-      //   await this.file.write(node + this.totalDataSize, toWrite); // overwrite the old neighbors with the new ones
-      // } else if (hasTombstonedNeighbor) {
-      //   const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
-      //   for (let i = 0; i < neighbors.length; i++) {
-      //     toWrite.writeDoubleLE(neighbors[i], i * Layer.edgeSize);
-      //   }
-      //   await this.file.write(node + this.totalDataSize, toWrite); // overwrite the tombstoned neighbors
-      // }
+      console.log(node);
+    }
+    console.log('iteration 2');
+    for await (const node of this) {
+      console.log(node);
+      const info = await this.getNodeInfo(node);
+      const neighbors = info[1];
+      const hasTombstonedNeighbor = info[2];
+      if (neighbors.length < this.minEdges) {
+        let oldCandidates = new Set(neighbors);
+        const candidates = new Set(oldCandidates);
+        // too few neighbors, should reconfigure
+        while (true) {
+          const lengthBefore = oldCandidates.size;
+          for (const oldCandidate of oldCandidates) {
+            for (const newCandidate of await this.getNeighbors(oldCandidate)) {
+              candidates.add(newCandidate);
+            }
+            if (candidates.size > efConstruction) {
+              break;
+            }
+          }
+          if (candidates.size > efConstruction || candidates.size === lengthBefore) {
+            break;
+          }
+          oldCandidates = new Set(candidates);
+        }
+        const newNeighbors = await this.selectNeighbors(
+          await this.getEmbedding(node),
+          new Array<Node>(...candidates),
+          this.maxEdges, // we assume we always want max amount of neighbors
+        );
+        const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
+        for (let i = 0; i < newNeighbors.length; i++) {
+          toWrite.writeDoubleLE(newNeighbors[i], i * Layer.edgeSize);
+        }
+        await this.file.write(node + this.totalDataSize, toWrite); // overwrite the old neighbors with the new ones
+      } else if (hasTombstonedNeighbor) {
+        const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
+        for (let i = 0; i < neighbors.length; i++) {
+          toWrite.writeDoubleLE(neighbors[i], i * Layer.edgeSize);
+        }
+        await this.file.write(node + this.totalDataSize, toWrite); // overwrite the tombstoned neighbors
+      }
     }
 
-    // for (const tombstone of this.tombstones) {
-    //   // const bucketAddressTombstone = (await this.file.read(tombstone + this.totalDataSize - 8, 8)).readDoubleLE(0);
-    //   // await this.bucketList.remove([tombstone, bucketAddressTombstone]);
-    // }
-    // await this.tombstonesBucketList.clear();
-    // this.tombstones.clear();
+    for (const tombstone of this.tombstones) {
+      const bucketAddressTombstone = (await this.file.read(tombstone + this.totalDataSize - 8, 8)).readDoubleLE(0);
+      await this.bucketList.remove([tombstone, bucketAddressTombstone]);
+    }
+    await this.tombstonesBucketList.clear();
+    this.tombstones.clear();
   }
 
   /* c8 ignore start debug */

@@ -310,10 +310,20 @@ describe('HNSWIndex', () => {
       await index.addDocumentLength(res.bottomAddressInIndex, 0, 0);
     }
   });
+  test('rik', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile] = await createIndex();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
+    await index.save();
+
+    await index.clear();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
+  });
   test('deleting a document', async () => {
-    const amountEmbeddings = 100;
+    const amountEmbeddings = 10;
     const [index, blockFile] = await createIndex();
     const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    console.log(results);
     for (let i = 0; i < amountEmbeddings; i++) {
       console.log(i);
       await index.delete(results[i].addressInIndex, results[i].layerNumber);

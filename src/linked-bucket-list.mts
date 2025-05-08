@@ -239,7 +239,7 @@ export class LinkedBucketList implements AsyncIterable<LBLSlot, void, LBLSlot> {
       }
       next = buf.readDoubleLE(this.bucketNextOffset);
     }
-    this.firstBucketAddress = 0;
+    // this.firstBucketAddress = 0;
   }
 
   /* c8 ignore start debug */
