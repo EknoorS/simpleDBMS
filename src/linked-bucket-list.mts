@@ -227,6 +227,7 @@ export class LinkedBucketList implements AsyncIterable<LBLSlot, void, LBLSlot> {
       next = buf.readDoubleLE();
     }
     this.firstBucketAddress = 0;
+    this.firstUnfullBucket = 0;
   }
 
   public async *[Symbol.asyncIterator](): AsyncIterator<LBLSlot, void, LBLSlot | undefined> {
@@ -239,7 +240,6 @@ export class LinkedBucketList implements AsyncIterable<LBLSlot, void, LBLSlot> {
       }
       next = buf.readDoubleLE(this.bucketNextOffset);
     }
-    // this.firstBucketAddress = 0;
   }
 
   /* c8 ignore start debug */

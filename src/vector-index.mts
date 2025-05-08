@@ -68,7 +68,6 @@ export class Layer {
   }
 
   public async clear(): Promise<void> {
-    console.log('clear called');
     this.tombstones.clear();
     this.amountNodes = 0;
     await this.tombstonesBucketList.clear();
@@ -191,10 +190,11 @@ export class Layer {
     await this.tombstonesBucketList.insert(buf);
     this.amountNodes--;
     this.tombstones.add(node);
+    const nodeData = (await this.getNodeInfo(node))[0];
     if (this.checkReconfigure()) {
       await this.reconfigure();
     }
-    return (await this.getNodeInfo(node))[0];
+    return nodeData;
   }
 
   private constructor(
@@ -347,14 +347,7 @@ export class Layer {
    * (This function expects corresponding nodes in upper layers to be tombstoned as well, otherwise you get undefined behaviour.)
    */
   public async reconfigure(): Promise<void> {
-    console.log('reconfigure called');
-    console.log('iteration 1');
     for await (const node of this) {
-      console.log(node);
-    }
-    console.log('iteration 2');
-    for await (const node of this) {
-      console.log(node);
       const info = await this.getNodeInfo(node);
       const neighbors = info[1];
       const hasTombstonedNeighbor = info[2];
@@ -377,9 +370,11 @@ export class Layer {
           }
           oldCandidates = new Set(candidates);
         }
+        const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
+        candidates.delete(node);
         const newNeighbors = await this.selectNeighbors(
-          await this.getEmbedding(node),
-          new Array<Node>(...candidates),
+          embedding,
+          Array.from(candidates.values()),
           this.maxEdges, // we assume we always want max amount of neighbors
         );
         const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
@@ -430,7 +425,7 @@ export class HNSWIndex {
   private static mL = 1 / Math.log(this.M);
 
   // Max about 10^12 elements
-  private static maxAmountLayers = 1;
+  private static maxAmountLayers = 12;
 
   private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
@@ -521,7 +516,11 @@ export class HNSWIndex {
       nodePointer = await this.layers[this.maxLayer].addNode(nodeData, new Array<Node>());
       this.entryPoint = nodePointer;
     }
-    return { addressInIndex: nodePointer, layerNumber: layerNumber, bottomAddressInIndex: bottomAddressInIndex };
+    return {
+      addressInIndex: nodePointer,
+      layerNumber: Math.min(layerNumber, this.maxLayer),
+      bottomAddressInIndex: bottomAddressInIndex,
+    };
   }
 
   /**
