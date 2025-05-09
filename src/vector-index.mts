@@ -524,12 +524,12 @@ export class HNSWIndex {
   }
 
   /**
-   * Tombstones the document from the index, this will get deleted on the next reconfigure
+   * Tombstones the document from the index, this will get removed on the next reconfigure
    *
    * @param address Address of the document in index, this is the node of that document in the highest layer where it is present
    * @param layerNumber The layer of the address
    */
-  async delete(address: Node, layerNumber: number): Promise<void> {
+  async remove(address: Node, layerNumber: number): Promise<void> {
     const oldAddress = address;
     for (let layer = layerNumber; layer >= 0; layer--) {
       const nodeInfo = await this.layers[layer].deleteNode(address);

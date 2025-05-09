@@ -12,7 +12,7 @@ import {
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
+import { bytesToEmbedding, embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
 import { HNSWIndex, Layer } from './vector-index.mjs';
@@ -358,6 +358,9 @@ export class Database {
     // Store document and update document b-tree
     const documentWithMetadata: DocumentWithMetadata = { document: document };
     await this.addEmbedding(idValue, collectionName, documentWithMetadata); // modifies documentWithMetadata
+    console.log(documentWithMetadata.embeddingAddress![0]);
+    const emb = bytesToEmbedding(await this.file.read(documentWithMetadata.embeddingAddress![0], EMBEDDING_DIM * 4));
+    console.log(Layer.calculateCosineSimilarity(emb, emb));
     const indexData = await this.addToIndex(collectionName, documentWithMetadata); // modifies documentWithMetadata
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
@@ -502,7 +505,7 @@ export class Database {
     }
 
     document.set(field.name, field.value);
-    await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+    await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     let newAddress = documentAddressInFile.virtualAddress;
@@ -590,7 +593,7 @@ export class Database {
       const value = document.get(fieldName);
       field = { name: fieldName, value: value! };
       document.delete(fieldName);
-      await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+      await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
@@ -694,7 +697,7 @@ export class Database {
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
       document.set(fieldName, newValue);
-      await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+      await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
@@ -824,7 +827,7 @@ export class Database {
       if (valueFromDocument !== undefined) {
         document.delete(oldFieldName);
         document.set(newFieldName, valueFromDocument);
-        await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+        await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
         const serializedDocument = this.documentToJSON(documentWithMetadata);
         const toWrite = Buffer.from(serializedDocument) as ByteString;
         let newAddress = documentAddressInFile.virtualAddress;
@@ -1281,7 +1284,6 @@ export class Database {
     // Load document
     const document = await this.addressToDocument(serializedDocument);
     if (removeEmbedding) await this.removeEmbedding(documentID, collectionName, document);
-    // TO DO: delete this embedding from the index
 
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentID);
@@ -1446,7 +1448,6 @@ export class Database {
 
   /**
    * Changes embedding of document, if document is too large adds multiple embeddings
-   * (this function doesn't work with search index for big changes)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1455,21 +1456,18 @@ export class Database {
     documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
+    documentAddress: VirtualAddressAndLength,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
     if (document.embeddingAddress === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+      throw new Error(`Document ${collectionName}/${documentID} not yet embedded`);
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
-    }
-    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-      lockRelease(this.methodLock);
-      throw new Error(`Updating on HNSW Index is not yet supported`);
     }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
@@ -1486,12 +1484,21 @@ export class Database {
     collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX && document.indexAddress !== undefined) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      await index.remove(document.indexAddress[0], document.indexAddress[1]);
+      const indexAddress = await index.insert(
+        document.embeddingAddress[0],
+        documentAddress.virtualAddress,
+        documentAddress.length,
+      );
+      document.indexAddress = [indexAddress.addressInIndex, indexAddress.layerNumber];
+    }
     return document;
   }
 
   /**
    * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
-   * (this function doesn't work with search index)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1513,9 +1520,10 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
-    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-      lockRelease(this.methodLock);
-      throw new Error(`Updating on HNSW Index is not yet supported`);
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX && document.indexAddress !== undefined) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      await index.remove(document.indexAddress[0], document.indexAddress[1]);
+      document.indexAddress = undefined;
     }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,

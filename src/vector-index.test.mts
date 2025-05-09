@@ -236,7 +236,6 @@ async function fillIndexRandom(
   const embeddings = new Array<Embedding>();
   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amount);
   const embeddingLength = EMBEDDING_DIM * 4;
-  console.log('address', embeddingAddress, 'length', embeddingLength);
   const results = new Array<{
     addressInIndex: VirtualAddress;
     layerNumber: number;
@@ -325,7 +324,7 @@ describe('HNSWIndex', () => {
     const [index, blockFile] = await createIndex();
     const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
     for (let i = 0; i < amountEmbeddings; i++) {
-      await index.delete(results[i].addressInIndex, results[i].layerNumber);
+      await index.remove(results[i].addressInIndex, results[i].layerNumber);
       const queryEmbedding = generateNormalizedEmbedding();
       const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
       for (const res of result[0]) {
