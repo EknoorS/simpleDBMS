@@ -1149,6 +1149,14 @@ export class PageTableFile {
   }
 
   /* c8 ignore start debug */
+  public fullyDecomposeAddress(
+    address: VirtualAddress,
+  ): [p0A: number, p1A: number, p2A: number, p3A: number, offset: number] {
+    const [vBlockId, offset] = this.decomposeAddress(address);
+    const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
+    return [p0A, p1A, p2A, p3A, offset];
+  }
+
   public async printDiagram(action: string, printPages = true) {
     console.log(`${action} \x1b[91m${this.root}\x1b[0m (size=${this.fileSize / this.BLOCK_SIZE})`);
     const pages = new Set<PhysicalBlockId>();
