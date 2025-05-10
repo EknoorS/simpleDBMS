@@ -12,7 +12,7 @@ import {
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
 import { type File } from './file.mjs';
-import { bytesToEmbedding, embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
+import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
 import { HNSWIndex, Layer } from './vector-index.mjs';
@@ -358,9 +358,6 @@ export class Database {
     // Store document and update document b-tree
     const documentWithMetadata: DocumentWithMetadata = { document: document };
     await this.addEmbedding(idValue, collectionName, documentWithMetadata); // modifies documentWithMetadata
-    console.log(documentWithMetadata.embeddingAddress![0]);
-    const emb = bytesToEmbedding(await this.file.read(documentWithMetadata.embeddingAddress![0], EMBEDDING_DIM * 4));
-    console.log(Layer.calculateCosineSimilarity(emb, emb));
     const indexData = await this.addToIndex(collectionName, documentWithMetadata); // modifies documentWithMetadata
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
@@ -1238,6 +1235,7 @@ export class Database {
     const json = {
       document: [...document.document],
       embeddingAddress: document.embeddingAddress,
+      indexAddress: document.indexAddress,
     };
     return JSON.stringify(json);
   }
@@ -1259,6 +1257,7 @@ export class Database {
     const result = {
       document: document,
       embeddingAddress: json.embeddingAddress,
+      indexAddress: json.indexAddress,
     };
     return result;
   }
@@ -1492,6 +1491,7 @@ export class Database {
         documentAddress.virtualAddress,
         documentAddress.length,
       );
+      await index.save();
       document.indexAddress = [indexAddress.addressInIndex, indexAddress.layerNumber];
     }
     return document;
@@ -1523,6 +1523,7 @@ export class Database {
     if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX && document.indexAddress !== undefined) {
       const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
       await index.remove(document.indexAddress[0], document.indexAddress[1]);
+      await index.save();
       document.indexAddress = undefined;
     }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
@@ -1691,6 +1692,7 @@ export class Database {
       newAddress,
       toWrite.length,
     );
+    address.length = toWrite.length;
   }
 
   /**

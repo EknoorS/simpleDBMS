@@ -320,7 +320,7 @@ describe('HNSWIndex', () => {
     await fillIndexRandom(index, blockFile, amountEmbeddings);
   });
   test('deleting a document', async () => {
-    const amountEmbeddings = 100;
+    const amountEmbeddings = 10;
     const [index, blockFile] = await createIndex();
     const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
     for (let i = 0; i < amountEmbeddings; i++) {

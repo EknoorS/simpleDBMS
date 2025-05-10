@@ -430,10 +430,10 @@ export class HNSWIndex {
   private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
   private static layersOffset = 16;
-  private maxLayer: number;
+  public maxLayer: number;
   private address: number;
   private file: BlockFile;
-  private entryPoint: Node;
+  public entryPoint: Node;
   public layers: Layer[];
 
   public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
@@ -457,6 +457,10 @@ export class HNSWIndex {
     documentPointer?: VirtualAddress,
     documentLength?: number,
   ): Promise<{ addressInIndex: VirtualAddress; layerNumber: number; bottomAddressInIndex: VirtualAddress }> {
+    console.log('in insert:', this.layers[0].amountNodes);
+    console.log('in insert:', this.layers[1].amountNodes);
+    console.log('in insert:', this.maxLayer);
+    console.log('in insert:', this.entryPoint);
     const data = Buffer.alloc(16);
     if (documentPointer !== undefined && documentLength !== undefined) {
       data.writeDoubleLE(documentPointer, 0);
@@ -550,6 +554,9 @@ export class HNSWIndex {
         }
         this.maxLayer--;
         await this.layers[layer].clear();
+      }
+      if (!done) {
+        this.entryPoint = 0;
       }
     }
   }
