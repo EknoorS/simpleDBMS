@@ -8,7 +8,7 @@ import { PageTableFile, type VirtualAddress } from './freeblockfile.mjs';
 import { EMBEDDING_DIM, embeddingToBytes, type Embedding } from './ollama-api.mjs';
 
 // Helper function to create an Embedding from an array of numbers.
-function createEmbedding(values: number[]): Embedding {
+export function createEmbedding(values: number[]): Embedding {
   const buffer = Buffer.alloc(EMBEDDING_DIM * 4);
   for (let i = 0; i < EMBEDDING_DIM; i++) {
     const value = i < values.length ? values[i] : 0;

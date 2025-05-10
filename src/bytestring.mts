@@ -6,7 +6,15 @@
  */
 export type ByteString = Pick<
   Buffer,
-  'readUInt32LE' | 'toString' | 'copy' | 'length' | 'readDoubleLE' | 'readInt32LE' | 'indexOf' | 'readUInt16LE'
+  | 'readUInt32LE'
+  | 'toString'
+  | 'copy'
+  | 'length'
+  | 'readDoubleLE'
+  | 'readInt32LE'
+  | 'indexOf'
+  | 'readUInt16LE'
+  | 'readFloatLE'
 > & {
   subarray: (start?: number, end?: number) => ByteString;
   [index: number]: number;

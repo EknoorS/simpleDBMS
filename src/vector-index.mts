@@ -7,6 +7,8 @@ import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { bytesToEmbedding, EMBEDDING_DIM, type Embedding } from './ollama-api.mjs';
 import { Heap } from 'heap-js';
 
+export type DistanceFunction = 'COSINE_SIMILARITY' | 'EUCLIDIAN_DISTANCE';
+
 // node type is just a pointer to where the node is stored, as [NodeData, Edge0, Edge1, ...]
 export type Node = VirtualAddress;
 
@@ -28,16 +30,18 @@ export class Layer {
   private nodeSize: number;
   private dataSize: number;
   private totalDataSize: number;
+  private calculateSimilarity: (e1: Embedding, e2: Embedding) => number;
 
   public static create(
     file: BlockFile,
     address: VirtualAddress | undefined,
     maxEdges: number,
     dataSize: number,
+    distanceFunction: DistanceFunction = 'COSINE_SIMILARITY',
   ): Layer {
     const elementSizeinBytes = 8 + dataSize + Layer.edgeSize * maxEdges;
     const bucketList = LinkedBucketList.create(file, address, elementSizeinBytes, 32); // TODO how many?
-    return new Layer(file, bucketList, maxEdges, dataSize);
+    return new Layer(file, bucketList, maxEdges, dataSize, distanceFunction);
   }
 
   public static async load(
@@ -46,10 +50,11 @@ export class Layer {
     dataSize: number,
     buf?: ByteString,
     startInBuffer = 0,
+    distanceFunction: DistanceFunction = 'COSINE_SIMILARITY',
   ): Promise<Layer> {
     const bucketList = await LinkedBucketList.fromBytes(file, address, buf, startInBuffer);
     const maxEdges = Math.round((bucketList.getElementSize() - (8 + dataSize)) / Layer.edgeSize);
-    return new Layer(file, bucketList, maxEdges, dataSize);
+    return new Layer(file, bucketList, maxEdges, dataSize, distanceFunction);
   }
 
   public save(): Promise<void> {
@@ -81,7 +86,7 @@ export class Layer {
     const scoredNeighbors = await Promise.all(
       candidates.map(async (node) => {
         const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
-        const sim = Layer.calculateCosineSimilarity(queryVector, embedding);
+        const sim = this.calculateSimilarity(queryVector, embedding);
         return { node, sim };
       }),
     );
@@ -156,13 +161,20 @@ export class Layer {
     return node;
   }
 
-  private constructor(file: BlockFile, bucketList: LinkedBucketList, maxEdges: number, dataSize: number) {
+  private constructor(
+    file: BlockFile,
+    bucketList: LinkedBucketList,
+    maxEdges: number,
+    dataSize: number,
+    distanceFunction: DistanceFunction,
+  ) {
     this.file = file;
     this.bucketList = bucketList;
     this.maxEdges = maxEdges;
     this.dataSize = dataSize;
     this.totalDataSize = dataSize + 8;
     this.nodeSize = this.totalDataSize + Layer.edgeSize * maxEdges;
+    this.calculateSimilarity = Layer.getDistanceFunction(distanceFunction);
   }
 
   public async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
@@ -202,7 +214,7 @@ export class Layer {
     const enterPointsSim = await Promise.all(
       enterPoints.map(async (node) => {
         const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
-        const similarity = Layer.calculateCosineSimilarity(queryVector, embedding);
+        const similarity = this.calculateSimilarity(queryVector, embedding);
         return { node, similarity };
       }),
     );
@@ -224,7 +236,7 @@ export class Layer {
       for (const e of await this.getNeighbors(nearestC.node)) {
         if (!visitedElements.has(e)) {
           visitedElements.add(e);
-          const similarityE = Layer.calculateCosineSimilarity(
+          const similarityE = this.calculateSimilarity(
             queryVector,
             await this.getEmbedding((await this.getNodeInfo(e))[0].embeddingPointer),
           );
@@ -259,11 +271,37 @@ export class Layer {
     return dotProduct;
   }
 
+  /**
+   * @param embedding1 First embedding as a Buffer
+   * @param embedding2 Second embedding as a Buffer
+   * @returns Euclidian distance
+   */
+  public static calculateEuclidianSimilarity(embedding1: Embedding, embedding2: Embedding): number {
+    let euclidianDistance = 0;
+
+    for (let i = 0; i < EMBEDDING_DIM; i++) {
+      euclidianDistance += Math.pow(embedding1.readFloatLE(i * 4) - embedding2.readFloatLE(i * 4), 2);
+    }
+    return 1 / (1 + Math.sqrt(euclidianDistance));
+  }
+
   /* c8 ignore start debug */
   public async printLayer() {
     await this.bucketList.printDiagram();
   }
   /* c8 ignore end */
+
+  public static getDistanceFunction(distanceFunction: DistanceFunction): (e1: Embedding, e2: Embedding) => number {
+    let calculateSimilarity: (e1: Embedding, e2: Embedding) => number;
+    if (distanceFunction === 'COSINE_SIMILARITY') {
+      calculateSimilarity = (e1: Embedding, e2: Embedding) => Layer.calculateCosineSimilarity(e1, e2);
+    } else if (distanceFunction === 'EUCLIDIAN_DISTANCE') {
+      calculateSimilarity = (e1: Embedding, e2: Embedding) => Layer.calculateEuclidianSimilarity(e1, e2);
+    } else {
+      throw new Error('distance function is either COSINE_SIMILARITY or EUCLIDIAN_DISTANCE');
+    }
+    return calculateSimilarity;
+  }
 }
 
 export type DocumentLength = { documentPointer: VirtualAddress; documentLength: number };
@@ -453,11 +491,21 @@ export class HNSWIndex {
    * @param file File to store the index in
    * @param address Address to store the zero block of the index in
    */
-  public static create(file: BlockFile, address: VirtualAddress): HNSWIndex {
+  public static create(
+    file: BlockFile,
+    address: VirtualAddress,
+    distanceFunction: DistanceFunction = 'COSINE_SIMILARITY',
+  ): HNSWIndex {
     const layers = new Array<Layer>(this.maxAmountLayers);
-    layers[0] = Layer.create(file, address + this.layersOffset, this.M0, 16);
+    layers[0] = Layer.create(file, address + this.layersOffset, this.M0, 16, distanceFunction);
     for (let i = 1; i < this.maxAmountLayers; i++) {
-      layers[i] = Layer.create(file, address + this.layersOffset + i * Layer.lengthInBytes, this.M, 8);
+      layers[i] = Layer.create(
+        file,
+        address + this.layersOffset + i * Layer.lengthInBytes,
+        this.M,
+        8,
+        distanceFunction,
+      );
     }
     const index = new HNSWIndex(file, address, -1, layers, 0);
     return index;
@@ -469,16 +517,27 @@ export class HNSWIndex {
    * @param file File where the index is stored
    * @param address Address of the index zero block
    */
-  public static async load(file: BlockFile, address: VirtualAddress): Promise<HNSWIndex> {
+  public static async load(
+    file: BlockFile,
+    address: VirtualAddress,
+    distanceFunction: DistanceFunction = 'COSINE_SIMILARITY',
+  ): Promise<HNSWIndex> {
     const zeroBlock = await file.read(address, this.lengthInBytes);
     const maxLayer = zeroBlock.readDoubleLE(this.maxLayerOffset);
     const entryPoint = zeroBlock.readDoubleLE(this.entryPointOffset);
 
     const layers = new Array<Layer>(this.maxAmountLayers);
 
-    layers[0] = await Layer.load(file, undefined, 16, zeroBlock, this.layersOffset);
+    layers[0] = await Layer.load(file, undefined, 16, zeroBlock, this.layersOffset, distanceFunction);
     for (let i = 1; i < this.maxAmountLayers; i++) {
-      layers[i] = await Layer.load(file, undefined, 8, zeroBlock, this.layersOffset + i * Layer.lengthInBytes);
+      layers[i] = await Layer.load(
+        file,
+        undefined,
+        8,
+        zeroBlock,
+        this.layersOffset + i * Layer.lengthInBytes,
+        distanceFunction,
+      );
     }
 
     return new HNSWIndex(file, address, maxLayer, layers, entryPoint);

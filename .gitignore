@@ -23,9 +23,12 @@ assets/test/
 
 *.db
 *.test
+*.csv
 file.txt
 
 .venv/
 
 bench-results.json
 dbprep.test.mts
+
+SIFT10K/
