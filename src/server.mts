@@ -975,18 +975,20 @@ export async function startServer(
   app.post('/api/remove-admin/:userid', isAdmin, async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const { userid } = req.params;
-    console.log('removing user admin: ' + userid);
     if (res.locals['isAdmin']) {
       try {
         await setUserAdmin(db, userid, false, transactionID);
+        await db.commit(transactionID);
         res.status(200).json({ message: `User ${userid} is now a user` });
       } catch (err) {
-        handleAPIError(res, err as Error);
         await db.commit(transactionID);
+        handleAPIError(res, err as Error);
         return;
       }
-    } else res.status(403).json({ message: 'You are not authorized to perform this action' });
-    await db.commit(transactionID);
+    } else {
+      await db.commit(transactionID); 
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+    } 
   });
 
   app.get('/collection-permissions', (_req, res) => {
@@ -1025,12 +1027,13 @@ export async function startServer(
           }
         }
       }
-
+      await db.commit(transactionID);
       res.status(200).json({ message: 'Permissions updated successfully' });
     } catch (err) {
-      res.status(500).json({ message: err });
+      await db.commit(transactionID);
+      handleAPIError(res, err as Error);
     }
-    await db.commit(transactionID);
+    
   });
 
   // api route to delete a flag
@@ -1039,22 +1042,27 @@ export async function startServer(
     const { flag } = req.params;
     try {
       await deleteFlag(db, flag, transactionID);
+      await db.commit(transactionID);
       res.status(200).json({ message: `Flag ${flag} deleted` });
     } catch (error) {
       const err = error as Error;
-      res.status(500).json({ error: err.message });
-    }
-    await db.commit(transactionID);
+      await db.commit(transactionID);
+      handleAPIError(res, err);
+   }
+    
   });
 
   // Get user info
   app.get('/me', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flags = Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID))
+    await db.commit(transactionID);
+
     res.render('profile', {
       title: 'Profile',
-      flags: Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID)),
+      flags: flags ,
     });
-    await db.commit(transactionID);
+   
   });
 
   app.post('/api/getPage/:transactionID', async (req, res) => {
@@ -1300,17 +1308,12 @@ export async function startServer(
   });
 
   app.post('/api/add-flag/:userid/:flag', async (req, res) => {
-    if (!req.params.userid || !req.params.flag) {
-      res.status(400).json({ error: 'Missing user ID or flag' });
-      return;
-    }
-
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagSet = await getAvailableFlags(db, transactionID);
 
     if (!flagSet.has(req.params.flag)) {
       await db.commit(transactionID);
-      res.status(400).json({ error: 'flag is not available or valid' });
+      res.status(400).json({ message: 'flag is not available or valid' } as serverResponse);
       return;
     }
     try {
@@ -1319,7 +1322,7 @@ export async function startServer(
       res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
     } catch (error) {
       await db.commit(transactionID);
-      res.status(500).json({ error: error as Error });
+      handleAPIError(res, error as Error);
     }
   });
 

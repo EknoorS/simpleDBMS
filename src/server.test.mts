@@ -1429,10 +1429,12 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/flags`, { headers: { Cookie: 'token=' + token } });
     expect(response.ok).toBe(true);
   });
+  
   it('serve the user management page', async () => {
     const response = await fetch(`${baseUrl}/user-management`, { headers: { Cookie: 'token=' + token } });
     expect(response.ok).toBe(true);
   });
+
   it('create a new flag', async () => {
     const flagname = 'flag1';
     const response = await fetch(`${baseUrl}/api/create-flag/${flagname}`, {
@@ -1727,9 +1729,78 @@ describe.sequential('API Recovarble errors', () => {
     const serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.message).toContain('flag is not available');
   });
+
+  it('ERROR add non existing flag', async () => {
+    const response = await fetch(`${baseUrl}/api/add-flag/${USERNAME}/DONTEXIST`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },})
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('flag is not available');
+  
+  })
+
+
+  // remove admin right without being admin
+  it('ERROR remove and make admin right without being admin', async () => {
+
+    const CreateAdminResponse = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token="" ' }, // no token for a new user
+      body: JSON.stringify({ username: USERNAME, password: USERNAME, verifiedPassword: USERNAME } as registerRequest),
+    });
+    expect(CreateAdminResponse.ok).toBe(true);
+    const cookieAdmin = CreateAdminResponse.headers.get('Cookie');
+    expect(cookieAdmin).toBeDefined();
+
+
+    const createUserResponse = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token="" ' }, // no token for a new user
+      body: JSON.stringify({ username: 'user', password: 'user', verifiedPassword: 'user' } as registerRequest),
+    });
+    expect(createUserResponse.ok).toBe(true);
+    const cookie = createUserResponse.headers.get('Cookie');
+    expect(cookie).toBeDefined();
+
+
+    const response = await fetch(`${baseUrl}/api/remove-admin/${USERNAME}`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + '' },
+    });
+    expect(response.status).toBe(403);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('You are not authorized to perform this action');
+
+
+
+    const responseMake = await fetch(`${baseUrl}/api/make-admin/${USERNAME}`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + '' },
+    });
+    expect(responseMake.status).toBe(403);
+    const ServerresponseMake = (await responseMake.json()) as serverResponse;
+    expect(ServerresponseMake.message).toContain('You are not authorized to perform this action');
+
+
+
+  }
+  );
+
+
+
+
+
 });
 
-describe.only.sequential('API Endpoints Errors', () => {
+/**
+ * 
+ * 
+ * NON RECOVARBLE ERRORS
+ * 
+ */
+
+describe.sequential('API Endpoints Errors', () => {
   let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
@@ -1752,6 +1823,73 @@ describe.only.sequential('API Endpoints Errors', () => {
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
   }, 300);
   const baseUrl = 'http://localhost:3000';
+
+  // delete non existing flag
+  it("delete non existing flag", async () => {
+    const response = await fetch(`${baseUrl}/api/delete-flag/DONTEXIST`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('does not exist');
+  });
+
+
+
+  // remove admin right without being admin
+  it('ERROR remove admin right from non existing user', async () => {
+    const response = await fetch(`${baseUrl}/api/remove-admin/nonEXISTINGuser`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('Document');
+  });
+
+
+  // remove admin right without being admin
+  it('ERROR make admin non existing user', async () => {
+    const response = await fetch(`${baseUrl}/api/make-admin/nonEXISTINGuser`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('Document');
+  });
+
+  // edit permussion non existing flag
+  it("edit permission non existing flag", async () => {
+    const response = await fetch(`${baseUrl}/api/flags/DONTEXIST`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify({ Users: { read: true, write: true } }),
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('does not exist');
+  });
+
+
+
+  it('add flag to non existing user', async () => {
+
+    const flagname = 'flag1';
+    // create a flag
+    const response1 = await fetch(`${baseUrl}/api/create-flag/${flagname}`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response1.status).toBe(200);
+
+    const response = await fetch(`${baseUrl}/api/add-flag/DONTEXIST/${flagname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },})
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('Document'); })
 
   const cityDoc2: Array<Field> = [
     { name: 'id', value: 'New-York' },
@@ -2105,6 +2243,22 @@ describe.only.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.message).toContain('already exists');
+  });
+
+  it('ERROR remove flag for non existing user', async () => {
+    // Create a new flag
+    const createFlagResponse = await fetch(`${baseUrl}/api/create-flag/flag1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(createFlagResponse.ok).toBe(true);
+    const response = await fetch(`${baseUrl}/api/remove-flag/NONEXISTINGUSER/flag1`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('doesn\'t exist');
   });
 
   it('should give error for inserting into a non existing collection', async () => {
