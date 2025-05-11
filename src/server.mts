@@ -986,9 +986,9 @@ export async function startServer(
         return;
       }
     } else {
-      await db.commit(transactionID); 
+      await db.commit(transactionID);
       res.status(403).json({ message: 'You are not authorized to perform this action' });
-    } 
+    }
   });
 
   app.get('/collection-permissions', (_req, res) => {
@@ -1033,7 +1033,6 @@ export async function startServer(
       await db.commit(transactionID);
       handleAPIError(res, err as Error);
     }
-    
   });
 
   // api route to delete a flag
@@ -1048,21 +1047,19 @@ export async function startServer(
       const err = error as Error;
       await db.commit(transactionID);
       handleAPIError(res, err);
-   }
-    
+    }
   });
 
   // Get user info
   app.get('/me', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const flags = Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID))
+    const flags = Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID));
     await db.commit(transactionID);
 
     res.render('profile', {
       title: 'Profile',
-      flags: flags ,
+      flags: flags,
     });
-   
   });
 
   app.post('/api/getPage/:transactionID', async (req, res) => {
