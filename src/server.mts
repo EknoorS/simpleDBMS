@@ -153,12 +153,8 @@ export async function startServer(
     next();
   };
 
-
-
-
   const isAdmin = (req: Request, res: Response, next: NextFunction): void => {
     try {
-
       const auths = getAuthsFromCookie(req);
       if (auths === undefined) {
         res.locals['isAdmin'] = false;
@@ -945,7 +941,7 @@ export async function startServer(
     }
   });
 
-  app.get('/user-management',isAuthenticated, async (_req, res) => {
+  app.get('/user-management', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const users = await getUsers(db, transactionID);
     const availableFlags = await getAvailableFlags(db, transactionID);
@@ -956,9 +952,7 @@ export async function startServer(
       users: users,
       availableFlags: Array.from(availableFlags),
     });
-   
   });
-
 
   // Make user admin
   app.post('/api/make-admin/:userid', isAdmin, async (req, res) => {
@@ -995,7 +989,6 @@ export async function startServer(
     await db.commit(transactionID);
   });
 
- 
   app.get('/collection-permissions', (_req, res) => {
     res.render('collection-permissions.hbs');
   });
@@ -1011,9 +1004,6 @@ export async function startServer(
     });
     await db.commit(transactionID);
   });
-
-
-
 
   // flag permissions edit route
   app.post('/api/flags/:flagName', async (req, res) => {
@@ -1307,11 +1297,9 @@ export async function startServer(
       users: users,
       availableFlags: availableFlags,
     });
-    
   });
 
   app.post('/api/add-flag/:userid/:flag', async (req, res) => {
-    
     if (!req.params.userid || !req.params.flag) {
       res.status(400).json({ error: 'Missing user ID or flag' });
       return;
@@ -1319,8 +1307,8 @@ export async function startServer(
 
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagSet = await getAvailableFlags(db, transactionID);
-    
-    if (!(flagSet.has(req.params.flag))) {
+
+    if (!flagSet.has(req.params.flag)) {
       await db.commit(transactionID);
       res.status(400).json({ error: 'flag is not available or valid' });
       return;
@@ -1333,29 +1321,25 @@ export async function startServer(
       await db.commit(transactionID);
       res.status(500).json({ error: error as Error });
     }
-  
   });
 
   app.post('/api/remove-flag/:userid/:flag', async (req, res) => {
-
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagSet = await getAvailableFlags(db, transactionID);
-    
-    if (!(flagSet.has(req.params.flag))) {
+
+    if (!flagSet.has(req.params.flag)) {
       await db.commit(transactionID);
       res.status(400).json({ message: 'flag is not available / valid' });
       return;
     }
     try {
-      await setUserCollectionFlag(db, req.params.userid, req.params.flag, false, transactionID)
+      await setUserCollectionFlag(db, req.params.userid, req.params.flag, false, transactionID);
       await db.commit(transactionID);
       res.json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
-
-    } catch (error) { 
+    } catch (error) {
       await db.commit(transactionID);
-      handleAPIError(res, error as Error)
+      handleAPIError(res, error as Error);
     }
-    
   });
 
   app.post('/api/create-flag/:flagName', async (req, res) => {
@@ -1372,7 +1356,6 @@ export async function startServer(
       const err = error as Error;
       handleAPIError(res, err);
     }
-   
   });
 
   app.post('/api/getPage/:transactionID', async (req, res) => {
@@ -1714,8 +1697,7 @@ type userinfo = {
   flags: Set<string>;
 };
 
-
-async function getUsers(db: Database, transactionID : number | undefined): Promise<{ [id: string]: userinfo }> {
+async function getUsers(db: Database, transactionID: number | undefined): Promise<{ [id: string]: userinfo }> {
   const usersCollection: Collection = (await db.getCollection('Users', transactionID)) as Collection;
   const users: { [id: string]: userinfo } = {};
   if (usersCollection) {
@@ -1741,7 +1723,7 @@ interface FlagEntry {
   };
 }
 
-async function buildFlagsStructure(db: Database, transactionID : number | undefined): Promise<FlagEntry[]> {
+async function buildFlagsStructure(db: Database, transactionID: number | undefined): Promise<FlagEntry[]> {
   const flagSet = await getAvailableFlags(db, transactionID); // Set<string>
   const flagList = Array.from(flagSet); // Use array for indexing
   const collections = await db.getCollectionNames();

@@ -162,13 +162,13 @@ export type tokenPayload = { username: string; auths: auths };
 export type startTransactionResponse = response & { result?: number };
 
 export type CollectionPermissions = {
-    [collectionName: string]: {
-      read: boolean;
-      write: boolean;
-    };
+  [collectionName: string]: {
+    read: boolean;
+    write: boolean;
   };
+};
 
 export type FlagUpdateBody = {
-      flagName: string;
-      [key: string]: string;
-    };
+  flagName: string;
+  [key: string]: string;
+};
