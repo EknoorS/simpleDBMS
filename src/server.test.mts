@@ -46,6 +46,7 @@ import { MockFile } from './file.mjs';
 import { type Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
+
 import type { registerRequest, tokenPayload } from './routes/auth-route.mjs';
 
 const SECRET = 'secret';
@@ -1654,13 +1655,6 @@ describe.sequential('API Recovarble errors', () => {
   });
   const baseUrl = 'http://localhost:3000';
 
-  const cityDoc2: Array<Field> = [
-    { name: 'id', value: 'New-York' },
-    { name: 'Population', value: 1896187 },
-    { name: 'Is_capital', value: false },
-    { name: 'Park', value: 'Central Park' },
-  ];
-
   it('should throw error adding document with double field', async () => {
     const collectionName = 'Cities';
 
@@ -1710,7 +1704,7 @@ describe.sequential('API Recovarble errors', () => {
     expect(response.status).toBe(400);
   });
 
-  it.skip('bad search request', async () => {
+  it('bad search request', async () => {
     // TODO fix recoverable
     const requestBody: searchRequest = {
       collectionName: '!thiscollectionnamedoesntexist',
@@ -1724,14 +1718,14 @@ describe.sequential('API Recovarble errors', () => {
     expect(response.status).toBe(400);
   });
 
-  it('should give error for inserting into a non existing collection', async () => {
-    const collectionName = 'foo';
-    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+  it('ERROR remove non existing flag', async () => {
+    const response = await fetch(`${baseUrl}/api/remove-flag/${USERNAME}/DONTEXIST`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify({ fields: cityDoc2 }),
+      headers: { Cookie: 'token=' + token },
     });
     expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('flag is not available');
   });
 });
 
@@ -2113,15 +2107,15 @@ describe.only.sequential('API Endpoints Errors', () => {
     expect(serverResponse.message).toContain('already exists');
   });
 
-  it('ERROR remove non existing flag', async () => {
-    const response = await fetch(`${baseUrl}/api/remove-flag/${USERNAME}/DONTEXIST`, {
+  it('should give error for inserting into a non existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
       method: 'POST',
-      headers: { Cookie: 'token=' + token },
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toContain('flag is not available');
-  }, 10000);
+  });
 });
 
 describe.sequential('start and stop server', () => {

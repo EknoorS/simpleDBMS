@@ -1758,17 +1758,17 @@ export class Database {
     userAuth?: userAuth,
   ): Promise<Document[]> {
     await lockAcquire(this.methodLock);
+    const collectionAddresses = await this.getCollectionsBTree().get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error(`Collection name ${collectionName} does not exist ${RECOVERABLE_ERROR_KEYWORD}`);
+    }
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     this.checkPermission(
       userAuth,
       FUNCTION_PERMISSIONS[this.getCollectionNames.name],
       BTreeData.metadata.permissionFlags,
     );
-    const collectionAddresses = await this.getCollectionsBTree().get(collectionName);
-    if (collectionAddresses === undefined) {
-      lockRelease(this.methodLock);
-      throw new Error(`Collection name ${collectionName} does not exist (recoverable)`);
-    }
     this.checkCollectionAccess(collectionName, transactionID);
     const queryEmb = makeRawDBChunk(await embed1(query));
     let res;
