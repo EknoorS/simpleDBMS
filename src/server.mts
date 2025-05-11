@@ -174,7 +174,6 @@ export async function startServer(
   app.use((req, res, next) => {
     res.locals['isActiveMe'] = req.path === '/me';
     res.locals['isActiveUserManagement'] = req.path === '/user-management';
-    res.locals['isActiveCollectionPermissions'] = req.path === '/collection-permissions';
     res.locals['isActiveFlags'] = req.path === '/flags';
     next();
   });
@@ -941,127 +940,6 @@ export async function startServer(
     }
   });
 
-  app.get('/user-management', isAuthenticated, async (_req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const users = await getUsers(db, transactionID);
-    const availableFlags = await getAvailableFlags(db, transactionID);
-    await db.commit(transactionID);
-
-    res.render('user-management.hbs', {
-      title: 'User Management',
-      users: users,
-      availableFlags: Array.from(availableFlags),
-    });
-  });
-
-  // Make user admin
-  app.post('/api/make-admin/:userid', isAdmin, async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const { userid } = req.params;
-    console.log('making user admin: ' + userid);
-    if (res.locals['isAdmin']) {
-      try {
-        await setUserAdmin(db, userid, true, transactionID);
-        res.status(200).json({ message: `User ${userid} is now an admin` });
-      } catch (err) {
-        handleAPIError(res, err as Error);
-        await db.commit(transactionID);
-        return;
-      }
-    } else res.status(403).json({ message: 'You are not authorized to perform this action' });
-    await db.commit(transactionID);
-  });
-
-  app.post('/api/remove-admin/:userid', isAdmin, async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const { userid } = req.params;
-    if (res.locals['isAdmin']) {
-      try {
-        await setUserAdmin(db, userid, false, transactionID);
-        await db.commit(transactionID);
-        res.status(200).json({ message: `User ${userid} is now a user` });
-      } catch (err) {
-        await db.commit(transactionID);
-        handleAPIError(res, err as Error);
-        return;
-      }
-    } else {
-      await db.commit(transactionID);
-      res.status(403).json({ message: 'You are not authorized to perform this action' });
-    }
-  });
-
-  app.get('/collection-permissions', (_req, res) => {
-    res.render('collection-permissions.hbs');
-  });
-
-  // Render the flags page
-  app.get('/flags', async (_req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const collections = Array.from(await db.getCollectionNames());
-    res.render('flags', {
-      flags: await buildFlagsStructure(db, transactionID),
-      collections: collections,
-      title: 'Flags',
-    });
-    await db.commit(transactionID);
-  });
-
-  // flag permissions edit route
-  app.post('/api/flags/:flagName', async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const flagName = req.params.flagName;
-    const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
-    try {
-      for (const key in updatedPermissions) {
-        if (key) {
-          if (updatedPermissions[key].read) {
-            await db.setCollectionPermission(key, flagName, 'read', true, transactionID);
-          } else {
-            await db.setCollectionPermission(key, flagName, 'read', false, transactionID);
-          }
-          if (updatedPermissions[key].write) {
-            await db.setCollectionPermission(key, flagName, 'write', true, transactionID);
-          } else {
-            await db.setCollectionPermission(key, flagName, 'write', false, transactionID);
-          }
-        }
-      }
-      await db.commit(transactionID);
-      res.status(200).json({ message: 'Permissions updated successfully' });
-    } catch (err) {
-      await db.commit(transactionID);
-      handleAPIError(res, err as Error);
-    }
-  });
-
-  // api route to delete a flag
-  app.post('/api/delete-flag/:flag', async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const { flag } = req.params;
-    try {
-      await deleteFlag(db, flag, transactionID);
-      await db.commit(transactionID);
-      res.status(200).json({ message: `Flag ${flag} deleted` });
-    } catch (error) {
-      const err = error as Error;
-      await db.commit(transactionID);
-      handleAPIError(res, err);
-    }
-  });
-
-  // Get user info
-  app.get('/me', isAuthenticated, async (_req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const flags = Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID));
-    await db.commit(transactionID);
-
-    res.render('profile', {
-      title: 'Profile',
-      flags: flags,
-    });
-  });
-
   app.post('/api/getPage/:transactionID', async (req, res) => {
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
@@ -1292,18 +1170,134 @@ export async function startServer(
     }
   });
 
+  app.get('/me', isAuthenticated, async (_req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flags = Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID));
+    await db.commit(transactionID);
+
+    res.render('profile', {
+      title: 'Profile',
+      flags: flags,
+    });
+  });
+
+  // render the user management page
   app.get('/user-management', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const users = await getUsers(db, transactionID);
     const availableFlags = await getAvailableFlags(db, transactionID);
     await db.commit(transactionID);
     res.render('user-management.hbs', {
-      title: 'user management',
+      title: 'User Management',
       users: users,
-      availableFlags: availableFlags,
+      availableFlags: Array.from(availableFlags),
     });
   });
 
+  // Make user admin
+  app.post('/api/make-admin/:userid', isAdmin, async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const { userid } = req.params;
+
+    if (res.locals['isAdmin']) {
+      try {
+        await setUserAdmin(db, userid, true, transactionID);
+        await db.commit(transactionID);
+        res.status(200).json({ message: `User ${userid} is now an admin` });
+      } catch (err) {
+        await db.commit(transactionID);
+        handleAPIError(res, err as Error);
+
+        return;
+      }
+    } else {
+      await db.commit(transactionID);
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+    }
+  });
+
+  // remove the admin status of a user
+  app.post('/api/remove-admin/:userid', isAdmin, async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const { userid } = req.params;
+    if (res.locals['isAdmin']) {
+      try {
+        await setUserAdmin(db, userid, false, transactionID);
+        await db.commit(transactionID);
+        res.status(200).json({ message: `User ${userid} is now a user` });
+      } catch (err) {
+        await db.commit(transactionID);
+        handleAPIError(res, err as Error);
+        return;
+      }
+    } else {
+      await db.commit(transactionID);
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+    }
+  });
+
+  // Render the flags page
+  app.get('/flags', async (_req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const collections = Array.from(await db.getCollectionNames());
+    const flags = (await buildFlagsStructure(db, transactionID)).map((flag) => ({
+      ...flag,
+      collectionsNotEmpty: collections.length !== 0,
+    }));
+    await db.commit(transactionID);
+    console.log(collections.length !== 0);
+    res.render('flags', {
+      flags: flags,
+      collections: collections,
+      title: 'Flags',
+      collectionsNotEmpty: collections.length !== 0,
+    });
+  });
+
+  // flag permissions edit route
+  app.post('/api/flags/:flagName', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flagName = req.params.flagName;
+    const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
+    try {
+      for (const key in updatedPermissions) {
+        if (key) {
+          if (updatedPermissions[key].read) {
+            await db.setCollectionPermission(key, flagName, 'read', true, transactionID);
+          } else {
+            await db.setCollectionPermission(key, flagName, 'read', false, transactionID);
+          }
+          if (updatedPermissions[key].write) {
+            await db.setCollectionPermission(key, flagName, 'write', true, transactionID);
+          } else {
+            await db.setCollectionPermission(key, flagName, 'write', false, transactionID);
+          }
+        }
+      }
+      await db.commit(transactionID);
+      res.status(200).json({ message: 'Permissions updated successfully' });
+    } catch (err) {
+      await db.commit(transactionID);
+      handleAPIError(res, err as Error);
+    }
+  });
+
+  // api route to delete a flag
+  app.post('/api/delete-flag/:flag', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const { flag } = req.params;
+    try {
+      await deleteFlag(db, flag, transactionID);
+      await db.commit(transactionID);
+      res.status(200).json({ message: `Flag ${flag} deleted` });
+    } catch (error) {
+      const err = error as Error;
+      await db.commit(transactionID);
+      handleAPIError(res, err);
+    }
+  });
+
+  // api route to add a flag to a user
   app.post('/api/add-flag/:userid/:flag', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagSet = await getAvailableFlags(db, transactionID);
@@ -1323,6 +1317,7 @@ export async function startServer(
     }
   });
 
+  // api route to remove a flag from a user
   app.post('/api/remove-flag/:userid/:flag', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagSet = await getAvailableFlags(db, transactionID);
@@ -1335,16 +1330,21 @@ export async function startServer(
     try {
       await setUserCollectionFlag(db, req.params.userid, req.params.flag, false, transactionID);
       await db.commit(transactionID);
-      res.json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
+      res.status(200).json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
     } catch (error) {
-      await db.commit(transactionID);
       handleAPIError(res, error as Error);
+    }
+    try {
+      await db.commit(transactionID);
+    } catch (error) {
+      throw Error('Error committing transaction: ', error as Error);
     }
   });
 
+  // api route to create a flag in general
   app.post('/api/create-flag/:flagName', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     try {
-      const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
       await createFlag(db, req.params.flagName, transactionID);
       await db.commit(transactionID);
       res.json({
@@ -1353,8 +1353,8 @@ export async function startServer(
         succesful: true,
       } as serverResponse);
     } catch (error) {
-      const err = error as Error;
-      handleAPIError(res, err);
+      await db.commit(transactionID);
+      handleAPIError(res, error as Error);
     }
   });
 
@@ -1665,6 +1665,7 @@ export async function startServer(
         succesful: false,
         message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
       };
+
       res.status(400).json(response);
     } else {
       const response: errorResponse = {

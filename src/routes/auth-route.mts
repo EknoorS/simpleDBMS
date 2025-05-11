@@ -110,6 +110,7 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
 // middleware route to check if user is authenticated
 export function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   const token = (req.cookies as cookie).token;
+
   if (!token) {
     res.redirect('/login'); // Redirect to login page if not authenticated
     return;

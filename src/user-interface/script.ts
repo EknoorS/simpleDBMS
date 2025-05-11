@@ -36,6 +36,7 @@ import {
   removeFlag,
   showFlagPopup,
 } from './html-util.mjs';
+import type { serverResponse } from '../servermodules/server-request-responses.mjs';
 
 document.addEventListener('DOMContentLoaded', () => {
   console.log('DOM CONTENT LOADED');
@@ -219,6 +220,18 @@ async function main() {
       await waitForTransactionID();
     })();
   });
+  addEventListenerIfExists('create-flag-button', 'click', () => {
+    void (async () => {
+      const flagName = (document.getElementById('flag-name') as HTMLInputElement).value;
+      const response = await fetch(`/api/create-flag/${flagName}`, { method: 'POST' });
+      if (response.ok) {
+        location.reload();
+      } else {
+        const serverResponse = (await response.json()) as serverResponse;
+        alert('Failed to create flag: ' + serverResponse.message);
+      }
+    })();
+  });
 
   document.querySelectorAll('#add-flag-plus-button').forEach((button) => {
     button.addEventListener('click', () => {
@@ -242,7 +255,6 @@ async function main() {
     void (() => {
       button.addEventListener('click', () => {
         void (async () => {
-          alert('Adding flag');
           const userId = (button as HTMLElement).dataset['userId'];
           const flag = (button as HTMLElement).dataset['flag'];
           const response = await fetch(`/api/add-flag/${userId}/${flag}`, { method: 'POST' });
@@ -260,7 +272,6 @@ async function main() {
     void (() => {
       button.addEventListener('click', () => {
         void (async () => {
-          alert('Removing flag');
           const userId = (button as HTMLElement).dataset['userId'];
           const flag = (button as HTMLElement).dataset['flag'];
           const response = await fetch(`/api/remove-flag/${userId}/${flag}`, { method: 'POST' });
@@ -332,7 +343,6 @@ async function main() {
     void (() => {
       button.addEventListener('click', () => {
         void (async () => {
-          //code
           const flag = (button as HTMLElement).dataset['flag'];
           const res = await fetch(`/api/delete-flag/${flag}`, {
             method: 'POST',
@@ -354,42 +364,52 @@ async function main() {
     const target = event.target as HTMLElement;
 
     if (target.classList.contains('edit-flag')) {
-      const flagName = target.dataset['flag']; // flag name
+      const flagName = target.dataset['flag'];
       const flagCard = target.closest('.flag-card');
+
       if (!flagCard) {
         console.error('Flag card not found');
         return;
       }
-      const permissionsDiv = flagCard.querySelector('#permissions');
 
-      // Get collection names from the permission table
+      const permissionsDiv = flagCard.querySelector('#permissions');
       if (!permissionsDiv) {
         console.error('Permissions div not found');
         return;
       }
 
-      // Get all the collection names
-      const rows = Array.from(permissionsDiv.querySelectorAll('div:nth-child(3n+1)'))
-        .slice(1) // Skip header
-        .map((div) => (div.textContent ? div.textContent.trim() : '')); // get the text content of the divs
+      // Prevent duplicate form injection
+      if (permissionsDiv.querySelector('#edit-flag-form')) {
+        console.warn('Edit form already present');
+        return;
+      }
 
-      // Clear existing permission display
-      permissionsDiv.innerHTML = `
-        
+      // Select collection names
+      const collectionDivs = Array.from(permissionsDiv.querySelectorAll('.collection-row'));
+
+      const rows = collectionDivs.map((div) => (div.textContent ? div.textContent.trim() : ''));
+
+      // Render the edit form
+
+      if (collectionDivs.length === 0) {
+        permissionsDiv.innerHTML = '<p>No collections Found.</p>';
+        return;
+      } else {
+        permissionsDiv.innerHTML = `
           <form class="new-flag-form" id="edit-flag-form">
             <div class="permissions">
-              <div><strong>Collection</strong></div>
+              <div class='collectionNameEditForm'><strong>Collection</strong></div>
             </div>
             <div class="collections-permissions">
               ${rows
                 .map(
                   (collection) => `
-            <div>
-              <label>${collection}</label>
-              <input type="checkbox" name="read_${collection}" /> Read
-              <input type="checkbox" name="write_${collection}" /> Write
-            </div>
-          `,
+                <div>
+                  <label>${collection}</label>
+                  <input type="checkbox" name="read_${collection}" /> Read
+                  <input type="checkbox" name="write_${collection}" /> Write
+                </div>
+              `,
                 )
                 .join('')}
             </div>
@@ -398,48 +418,50 @@ async function main() {
             </div>
           </form>
         `;
-      addEventListenerIfExists('edit-flag-form-button', 'click', (e) => {
-        void (async () => {
-          e.preventDefault();
-          const form = document.getElementById('edit-flag-form') as HTMLFormElement;
 
-          const formData = new FormData(form);
-          const updatedPermissions: Record<string, { read: boolean; write: boolean }> = {};
+        // Attach the submit handler using delegation
+        const form = permissionsDiv.querySelector('#edit-flag-form') as HTMLFormElement;
+        form.addEventListener('submit', (e) => {
+          void (async () => {
+            e.preventDefault();
 
-          rows.forEach((collection) => {
-            updatedPermissions[collection] = {
-              read: formData.has(`read_${collection}`),
-              write: formData.has(`write_${collection}`),
-            };
-          });
+            const formData = new FormData(form);
+            const updatedPermissions: Record<string, { read: boolean; write: boolean }> = {};
 
-          try {
-            if (!flagName) {
-              console.error('Flag name is undefined');
-              return;
-            }
-            const response = await fetch(`/api/flags/${flagName}`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify(updatedPermissions),
+            rows.forEach((collection) => {
+              updatedPermissions[collection] = {
+                read: formData.has(`read_${collection}`),
+                write: formData.has(`write_${collection}`),
+              };
             });
 
-            if (response.ok) {
-              // Refresh or show a success message
-              location.reload();
-              alert('Flag updated successfully.');
-            } else {
-              const error = (await response.json()) as Error;
-              alert('Failed to update flag: ' + error.message);
+            try {
+              if (!flagName) {
+                console.error('Flag name is undefined');
+                return;
+              }
+              const response = await fetch(`/api/flags/${flagName}`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(updatedPermissions),
+              });
+
+              if (response.ok) {
+                location.reload();
+                alert('Flag updated successfully.');
+              } else {
+                const error = (await response.json()) as Error;
+                alert('Failed to update flag: ' + error.message);
+              }
+            } catch (err) {
+              const error = err as Error;
+              alert('Error while updating flag: ' + error.message);
             }
-          } catch (err) {
-            const error = err as Error;
-            alert('Error while updating flag: ' + error.message);
-          }
-        })();
-      });
+          })();
+        });
+      }
     }
   });
 }

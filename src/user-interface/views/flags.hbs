@@ -1,54 +1,40 @@
 <!-- prettier-ignore -->
 {{> me}}
 
-<h1 >Manage Flags</h1>
+
 
 <div class="new-flag-form">
-  <h2>Create New Flag</h2>
-  <form method="POST" action="/api/flags" id="create-flag-form">
-    <input
-      type="text"
-      id="flag-name"
-      name="flagName"
-      
-      placeholder="Enter flag name"
-      required
-    />
-
-    <div class="collections-permissions">
-      {{#each collections}}
-        <div>
-          <label>{{this}}</label>
-          <input type="checkbox" name="read_{{this}}" /> Read
-          <input type="checkbox" name="write_{{this}}" /> Write
-        </div>
-      {{/each}}
-    </div>
-
-    <button type="submit">Create Flag</button>
+  <h2>Create Group</h2>
+  <form id="create-flag-form">
+    <input type="text" id="flag-name" name="flagName" placeholder="Enter flag name" required/>
+    <button type="button" id="create-flag-button" style="width: fit-content;">Create group</button>
   </form>
 </div>
 
-<div class="flag-list" id="flag-list">
 
+<div class="flag-list" id="flag-list">
+  <h1>User Groups Panel</h1>   
   {{#each flags}}
   <div id="flag-card" class="flag-card">
-
     <div class="flag">
       <div class="flag-header">
         <div class="flag-name">{{this.name}}</div>
-        <form style="display: flex; gap: 10px">
+        <form style="display: flex; gap: 10px" >
           <button class="delete-flag" id="delete-flag" type="submit" data-flag="{{this.name}}">Delete</button>
+          {{#if collectionsNotEmpty}}
           <button class="delete-flag edit-flag" type="button" data-flag="{{this.name}}">Edit</button>
+          {{/if}}
         </form>
       </div>
 
+  
+    {{#if collectionsNotEmpty}}
       <div class="permissions" id="permissions">
         <div><strong>Collection</strong></div>
         <div><strong>Read</strong></div>
         <div><strong>Write</strong></div>
         {{#each ../collections}}
-          <div>{{this}}</div>
+          <div class="collection-row">{{this}}</div>
           <div>
             {{#if (flagIncludesCollection ../this.permissions.read this)}}✔️{{else}}—{{/if}}
           </div>
@@ -57,6 +43,9 @@
           </div>
         {{/each}}
       </div>
+      {{else}}
+        <div class="no-permissions">No Collections available.</div>
+    {{/if}}
     </div>
   </div>
 

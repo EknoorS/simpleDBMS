@@ -32,7 +32,7 @@
         {{#each ../availableFlags}}
 
           {{#if (includes this ../flags)}}
-          <span style="color: rgb(213, 213, 213)">Flag {{this}} has already been assigned</span>
+          <span style="color: rgb(213, 213, 213)">Group {{this}} has already been assigned</span>
           {{else}}
           <button id="addFlagButton" data-user-id="{{../username}}" data-flag="{{this}}">{{this}}</button>
           {{/if}}

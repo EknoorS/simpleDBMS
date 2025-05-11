@@ -17,7 +17,7 @@
     "prettier-fix": "prettier --write src/",
     "trivialdbms.test": "tsx src/trivialdbms.test.mts",
     "push": "npm run build && npm run lint && npm run test && npm run prettier-fix",
-    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts"
+    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts ; pkill ollama"
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",

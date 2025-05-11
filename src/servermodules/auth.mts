@@ -190,6 +190,7 @@ export async function setUserCollectionFlag(
   oldvalDecod.collectionFlags[flagID] = activate;
   const newval = compressUserFlags(oldvalDecod);
   await db.changeFieldValue(USERCOLLECTIONNAME, username, AUTHFIELDNAME, newval, transactionID);
+  console.log('Job done');
 }
 
 /**

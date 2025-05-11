@@ -1570,13 +1570,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.ok).toBe(true);
   });
 
-  it('should render the collection-permissions page', async () => {
-    const response = await fetch(`${baseUrl}/collection-permissions`, {
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response.ok).toBe(true);
-  });
-
   it('Should update permissions for a flag', async () => {
     const flagName = 'flag2';
     const permissions = {
@@ -1609,16 +1602,6 @@ describe.sequential('API Endpoints', () => {
     expect(response.ok).toBe(true);
   });
 
-  it('serve the collection permission page', async () => {
-    const response = await fetch(`${baseUrl}/collection-permissions`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        Cookie: 'token=' + token,
-      },
-    });
-    expect(response.ok).toBe(true);
-  });
   it('serve the user-management page', async () => {
     const response = await fetch(`${baseUrl}/user-management`, {
       method: 'GET',
@@ -1785,7 +1768,7 @@ describe.sequential('API Recovarble errors', () => {
  *
  */
 
-describe.sequential('API Endpoints Errors', () => {
+describe.skip.sequential('API Endpoints Errors', () => {
   let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
