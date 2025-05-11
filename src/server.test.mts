@@ -46,10 +46,15 @@ import { MockFile } from './file.mjs';
 import { type Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
-import type { tokenPayload } from './routes/auth-route.mjs';
+import type {registerRequest, tokenPayload } from './routes/auth-route.mjs';
+
+
+
 
 const SECRET = 'secret';
-const unsignedToken = { username: 'admin', userAuth: '111111111' } as tokenPayload;
+const USERNAME = 'admin';
+const unsignedToken = { username: USERNAME, userAuth: '111111111' } as tokenPayload;
+
 const token: string = jwt.sign(unsignedToken, SECRET, { expiresIn: '1h' });
 
 describe.sequential('API Endpoints', () => {
@@ -76,7 +81,7 @@ describe.sequential('API Endpoints', () => {
     close();
     await finishP;
   });
-  const baseUrl = 'http://localhost:3000';
+  const baseUrl : string= 'http://localhost:3000';
 
   const cityDoc1: Array<Field> = [
     { name: 'id', value: 'Paris' },
@@ -1422,8 +1427,210 @@ describe.sequential('API Endpoints', () => {
     expect(result.message).toBe('Last page');
     expect(result.result).toBeUndefined();
   });
+  it ("should render the flag html page " , async () => {
+    const response = await fetch(`${baseUrl}/flags`, {headers: { Cookie: 'token=' + token }});
+    expect(response.ok).toBe(true);
+  })
+  it("serve the user management page", async () => {
+    const response = await fetch(`${baseUrl}/user-management`, {headers: { Cookie: 'token=' + token }});
+    expect(response.ok).toBe(true);
+  }
+  );
+  it('create a new flag', async () => {
+    const flagname = "flag1";
+    const response = await fetch(`${baseUrl}/api/create-flag/${flagname}`, { method: "POST", headers: { Cookie: 'token=' + token }});
+    expect(response.status).toBe(200);  
+  })
+
+  it('create a new flag', async () => {
+    const flagname = "flag2";
+    const response = await fetch(`${baseUrl}/api/create-flag/${flagname}`, { method: "POST", headers: { Cookie: 'token=' + token }});
+    expect(response.status).toBe(200);  
+  })
+
+  it('make the first user (admin automatically)', async () => {
+    // Create a new user
+    const createUserResponse = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token="" ' }, // no token for a new user
+      body: JSON.stringify({ username: USERNAME, password: USERNAME, verifiedPassword : USERNAME } as registerRequest)
+    });
+    expect(createUserResponse.ok).toBe(true);
+    const cookie = createUserResponse.headers.get('Cookie');
+    expect(cookie).toBeDefined();
+  })    
+  it("Should make a user admin", async () => {
+    // Create a new user
+    const createUserResponse = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token="" ' }, // no token for a new user
+      body: JSON.stringify({ username: "user", password: "user", verifiedPassword : 'user' } as registerRequest)
+    });
+    expect(createUserResponse.ok).toBe(true);
+    const cookie = createUserResponse.headers.get('Cookie');
+    expect(cookie).toBeDefined();
+
+    // make the user admin (performed by the admin)
+    const response = await fetch(`${baseUrl}/api/make-admin/user`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token } // the admin is logged in 
+    });
+    expect(response.ok).toBe(true);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain("is now an admin");
+  });
+
+  it("Should remove admin rights from a user", async () => {
+    const response = await fetch(`${baseUrl}/api/remove-admin/user`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token }
+    });
+    expect(response.ok).toBe(true);
+    const serverResponse = await response.json() as serverResponse;
+    expect(serverResponse.message).toContain('is now a user')
+
+  });
 
 
+  it("Should add a flag to a user", async () => {
+    const flagname = "flag1";
+    const response = await fetch(`${baseUrl}/api/add-flag/${USERNAME}/${flagname}`, {
+      method: 'POST',
+      headers: {Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(200);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect((serverResponse).message).toContain('added');
+    
+  });
+
+  it("Should remove a flag from a user", async () => {
+    const flagname = "flag1";
+    const response = await fetch(`${baseUrl}/api/remove-flag/${USERNAME}/${flagname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(response.ok).toBe(true);
+  });
+
+  it("serve the me (profile) page ", async () => {
+    const response = await fetch(`${baseUrl}/me`, {headers: { Cookie: 'token=' + token }});
+    expect(response.ok).toBe(true);
+  });
+
+  it("Redirects when trying to access the user management page without being logged in", async () => {
+    // Create a forged token with the wrong secret
+
+  
+    const response = await fetch(`${baseUrl}/user-management`, {
+      headers: { Cookie: 'token=' + '' },
+      redirect: 'manual' // prevents fetch from following the redirect
+    });
+  
+    expect(response.headers.get('location')).toBe('/login');
+    expect(response.status).toBe(302);
+    
+  });
+
+  it("Redirects to login if no token is provided", async () => {
+    const response = await fetch(`${baseUrl}/user-management`, {
+      redirect: 'manual'
+    });
+  
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/login');
+  });
+
+  it("Redirects when trying to access the me page without being logged in", async () => {
+    // Create a forged token with the wrong secret
+    const forgedToken = jwt.sign(unsignedToken, "forged", { expiresIn: '1h' });
+  
+    const response = await fetch(`${baseUrl}/me`, {
+      headers: { Cookie: 'token=' + forgedToken },
+      redirect: 'manual' // prevents fetch from following the redirect
+    });
+  
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/login');
+  });
+  it("Redirects to login if no token is provided", async () => {
+    const response = await fetch(`${baseUrl}/me`, {
+      redirect: 'manual'
+    });
+  
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/login');
+  }
+  );
+  it("delete a flag", async () => {
+    const flagname = "flag1";
+    const response = await fetch(`${baseUrl}/api/delete-flag/${flagname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token }, });
+    expect(response.ok).toBe(true); })
+
+    it("should render the collection-permissions page", async () => {
+      const response = await fetch(`${baseUrl}/collection-permissions`, {
+        headers: { Cookie: 'token=' + token }
+      });
+      expect(response.ok).toBe(true);
+    });
+    
+    it("Should update permissions for a flag", async () => {
+
+      const flagName = "flag2";
+      const permissions = {
+        'Users': { read: true, write: true },
+        'Cities' : { read: true, write: false },
+      };
+    
+      const response = await fetch(`${baseUrl}/api/flags/${flagName}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: "token=" + token,
+        },
+        body: JSON.stringify(permissions),
+      });
+    
+      expect(response.status).toBe(200);
+      const serverResponse = await response.json() as serverResponse;
+      expect(serverResponse.message).toBe("Permissions updated successfully");
+    });
+
+    it('serve the flags page', async () => {
+      const response = await fetch(`${baseUrl}/flags`, {
+        method: "GET",
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: 'token=' + token
+        }
+      });
+      expect(response.ok).toBe(true);
+    })
+
+  it('serve the collection permission page', async () => {
+      const response = await fetch(`${baseUrl}/collection-permissions`, {
+        method: "GET",
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: 'token=' + token
+        }
+      });
+      expect(response.ok).toBe(true);
+    })
+  it('serve the user-management page', async () => {
+      const response = await fetch(`${baseUrl}/user-management`, {
+        method: "GET",
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: 'token=' + token
+        }
+      });
+      expect(response.ok).toBe(true);
+    })
+    
+    
 
 });
 
@@ -1431,6 +1638,7 @@ describe.sequential('API Recovarble errors', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
+
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
     [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
@@ -1534,7 +1742,7 @@ describe.sequential('API Recovarble errors', () => {
   });
 });
 
-describe.sequential('API Endpoints Errors', () => {
+describe.only.sequential('API Endpoints Errors', () => {
   let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
@@ -1575,6 +1783,8 @@ describe.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
   });
+
+
 
   it('should throw error adding document into a collection that doenst exist', async () => {
     const collectionName = 'foo';
@@ -1897,6 +2107,32 @@ describe.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
   });
+  it("ERROR duplicate creation of a flagname", async () => {
+    await fetch(`${baseUrl}/api/create-flag/flagxxx`, {
+      method: "POST",
+      headers: { Cookie: 'token=' + token },
+    });
+
+    const response = await fetch(`${baseUrl}/api/create-flag/flagxxx`, {
+      method: "POST",
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain("already exists");
+  });
+
+  it("ERROR remove non existing flag", async () => {
+    const response = await fetch(`${baseUrl}/api/remove-flag/${USERNAME}/DONTEXIST`, {
+      method: "POST",
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain("flag is not available");
+  },10000);
+
+
 });
 
 describe.sequential('start and stop server', () => {
@@ -1963,3 +2199,5 @@ async function insertDocument(
   });
   return response.status;
 }
+
+

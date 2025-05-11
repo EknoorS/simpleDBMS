@@ -1058,6 +1058,7 @@ export class Database {
    * Commit the changes made
    */
   public async commit(transactionID: number | undefined): Promise<void> {
+    //console.log('Commiting: '+ transactionID);
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     if (transactionID !== TRANSACTION_ID_RESTORE) {
@@ -1876,6 +1877,7 @@ export class Database {
    * @returns the transaction ID or undefined if another user is already active
    */
   public async startTransaction(collectionNames: Set<string>): Promise<number | undefined> {
+    //console.log('Starting transaction: ' + this.transactionID);
     await lockAcquire(this.startTransactionLock);
     await this.loadTransactionID();
 
@@ -2029,7 +2031,7 @@ export class Database {
     await this.clearLog();
     if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
-      throw new Error(`Transaction ${transactionID} is already active (recoverable)`);
+      throw new Error(`Transaction ${transactionID} is already active `+RECOVERABLE_ERROR_KEYWORD);
     }
     const existingCollections = await this.getCollectionNamesPrivate();
     const sets = this.collectionAccess.values();
@@ -2041,7 +2043,7 @@ export class Database {
       for (const set of sets) {
         if (set.has(coll)) {
           lockRelease(this.startTransactionLock);
-          throw new Error(`Collection "${coll}" is already in use by another transaction (recoverable)`);
+          throw new Error(`Collection "${coll}" is already in use by another transaction `+ RECOVERABLE_ERROR_KEYWORD);
         }
       }
     }

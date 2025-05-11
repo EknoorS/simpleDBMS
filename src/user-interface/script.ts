@@ -247,10 +247,9 @@ async function main() {
           const flag = (button as HTMLElement).dataset['flag'];
           const response = await fetch(`/api/add-flag/${userId}/${flag}`, { method: 'POST' });
           if (response.ok) {
-            alert('Flag added successfully');
             location.reload();
           } else {
-            alert('Failed to add flag');
+            alert('Failed to add flag: ' + response.statusText);
           }
         })();
       });
