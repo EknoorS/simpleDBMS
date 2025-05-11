@@ -160,3 +160,15 @@ export type auths = { write: boolean; read: boolean; admin: boolean };
 export type user = { username: string; passwordHash: string; auths: auths };
 export type tokenPayload = { username: string; auths: auths };
 export type startTransactionResponse = response & { result?: number };
+
+export type CollectionPermissions = {
+  [collectionName: string]: {
+    read: boolean;
+    write: boolean;
+  };
+};
+
+export type FlagUpdateBody = {
+  flagName: string;
+  [key: string]: string;
+};

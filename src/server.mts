@@ -75,6 +75,7 @@ import type {
   pageRequest,
   pageResponse,
   sortedPageRequest,
+  CollectionPermissions,
 } from './servermodules/server-request-responses.mjs';
 import {
   createFlag,
@@ -940,39 +941,17 @@ export async function startServer(
     }
   });
 
-  app.get('/user-management', async (_req, res) => {
+  app.get('/user-management', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const users = await getUsers(db);
+    const users = await getUsers(db, transactionID);
     const availableFlags = await getAvailableFlags(db, transactionID);
-    console.log(users);
+    await db.commit(transactionID);
+
     res.render('user-management.hbs', {
       title: 'User Management',
       users: users,
       availableFlags: Array.from(availableFlags),
     });
-    await db.commit(transactionID);
-  });
-
-  app.post('/api/add-flag/:userid/:flag', async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const { userid, flag } = req.params;
-    console.log('adding flag: ' + flag);
-    console.log('to user: ' + userid);
-    // Check if the flag already exists
-    if (!(await getAvailableFlags(db, transactionID)).has(flag)) {
-      console.log('Flag does not exist');
-      res.status(400).json({ message: `Flag ${flag} does not exist` });
-      await db.commit(transactionID);
-      return;
-    }
-    setUserCollectionFlag(db, userid, flag, true, transactionID)
-      .then(() => {
-        res.status(200).json({ message: `Flag ${flag} added to user ${userid}` });
-      })
-      .catch((err) => {
-        handleAPIError(res, err as Error);
-      });
-    await db.commit(transactionID);
   });
 
   // Make user admin
@@ -1000,27 +979,13 @@ export async function startServer(
     if (res.locals['isAdmin']) {
       try {
         await setUserAdmin(db, userid, false, transactionID);
-        res.status(200).json({ message: `User ${userid} is now an admin` });
+        res.status(200).json({ message: `User ${userid} is now a user` });
       } catch (err) {
         handleAPIError(res, err as Error);
         await db.commit(transactionID);
         return;
       }
     } else res.status(403).json({ message: 'You are not authorized to perform this action' });
-    await db.commit(transactionID);
-  });
-
-  app.post('/api/remove-flag/:userid/:flag', async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    console.log('removing flag');
-    const { userid, flag } = req.params;
-    setUserCollectionFlag(db, userid, flag, false, transactionID)
-      .then(() => {
-        res.status(200).json({ message: `Flag ${flag} removed from user ${userid}` });
-      })
-      .catch((err) => {
-        handleAPIError(res, err as Error);
-      });
     await db.commit(transactionID);
   });
 
@@ -1033,60 +998,18 @@ export async function startServer(
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const collections = Array.from(await db.getCollectionNames());
     res.render('flags', {
-      flags: await buildFlagsStructure(db),
+      flags: await buildFlagsStructure(db, transactionID),
       collections: collections,
       title: 'Flags',
     });
     await db.commit(transactionID);
   });
 
-  type FlagUpdateBody = {
-    flagName: string;
-    [key: string]: string;
-  };
-  app.post('/api/flags', express.urlencoded({ extended: true }), async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const { flagName, ...permissions } = req.body as FlagUpdateBody;
-
-    try {
-      // Create flag
-      await createFlag(db, flagName, transactionID);
-
-      for (const key in permissions) {
-        if (key) {
-          if (key.startsWith('read_')) {
-            const collection = key.replace('read_', '');
-            await db.setCollectionPermission(collection, flagName, 'read', true, transactionID);
-          }
-          if (key.startsWith('write_')) {
-            const collection = key.replace('write_', '');
-            await db.setCollectionPermission(collection, flagName, 'write', true, transactionID);
-          }
-        }
-      }
-
-      // Redirect to the flags page
-      console.log('Flag created:', flagName);
-      res.redirect('/flags');
-    } catch (err) {
-      console.error('Failed to create flag:', err);
-      res.status(500).send('Internal Server Error');
-    }
-    await db.commit(transactionID);
-  });
-
-  type CollectionPermissions = {
-    [collectionName: string]: {
-      read: boolean;
-      write: boolean;
-    };
-  };
   // flag permissions edit route
   app.post('/api/flags/:flagName', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagName = req.params.flagName;
     const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
-
     try {
       for (const key in updatedPermissions) {
         if (key) {
@@ -1114,13 +1037,8 @@ export async function startServer(
   app.post('/api/delete-flag/:flag', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const { flag } = req.params;
-    console.log('deleting flag: ' + flag);
-    console.log(await getAvailableFlags(db, transactionID));
-    console.log(flag);
     try {
       await deleteFlag(db, flag, transactionID);
-
-      console.log('deleted flag: ' + flag);
       res.status(200).json({ message: `Flag ${flag} deleted` });
     } catch (error) {
       const err = error as Error;
@@ -1369,85 +1287,75 @@ export async function startServer(
     }
   });
 
-  app.get('/user-management', async (_req, res) => {
+  app.get('/user-management', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const users = await getUsers(db);
+    const users = await getUsers(db, transactionID);
     const availableFlags = await getAvailableFlags(db, transactionID);
-
+    await db.commit(transactionID);
     res.render('user-management.hbs', {
       title: 'user management',
       users: users,
       availableFlags: availableFlags,
     });
-    await db.commit(transactionID);
   });
 
   app.post('/api/add-flag/:userid/:flag', async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     if (!req.params.userid || !req.params.flag) {
       res.status(400).json({ error: 'Missing user ID or flag' });
-      await db.commit(transactionID);
       return;
     }
-    if (!(req.params.flag in getAvailableFlags(db, transactionID))) {
+
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flagSet = await getAvailableFlags(db, transactionID);
+
+    if (!flagSet.has(req.params.flag)) {
+      await db.commit(transactionID);
       res.status(400).json({ error: 'flag is not available or valid' });
-      await db.commit(transactionID);
       return;
     }
-    setUserCollectionFlag(db, req.params.userid, req.params.flag, true, undefined)
-      .then(() => {
-        res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
-      })
-      .catch((error: Error) => {
-        res.status(500).json({ error: error });
-      });
-    await db.commit(transactionID);
+    try {
+      await setUserCollectionFlag(db, req.params.userid, req.params.flag, true, transactionID);
+      await db.commit(transactionID);
+      res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
+    } catch (error) {
+      await db.commit(transactionID);
+      res.status(500).json({ error: error as Error });
+    }
   });
 
   app.post('/api/remove-flag/:userid/:flag', async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    if (!req.params.userid || !req.params.flag) {
-      res.status(400).json({ error: 'Missing user ID or flag' });
+    const flagSet = await getAvailableFlags(db, transactionID);
+
+    if (!flagSet.has(req.params.flag)) {
       await db.commit(transactionID);
+      res.status(400).json({ message: 'flag is not available / valid' });
       return;
     }
-    if (!(req.params.flag in getAvailableFlags(db, transactionID))) {
-      res.status(400).json({ error: 'flag is not available/valid' });
+    try {
+      await setUserCollectionFlag(db, req.params.userid, req.params.flag, false, transactionID);
       await db.commit(transactionID);
-      return;
+      res.json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
+    } catch (error) {
+      await db.commit(transactionID);
+      handleAPIError(res, error as Error);
     }
-    setUserCollectionFlag(db, req.params.userid, req.params.flag, false, undefined)
-      .then(() => {
-        res.json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
-      })
-      .catch((error: Error) => {
-        res.status(500).json({ error: error });
-      });
-    await db.commit(transactionID);
   });
 
-  app.post('/api/create-flag/:flagName?', async (req, res) => {
-    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    if (!req.params.flagName) {
-      res.status(400).json({ error: 'Missing flag name' });
-      return;
+  app.post('/api/create-flag/:flagName', async (req, res) => {
+    try {
+      const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+      await createFlag(db, req.params.flagName, transactionID);
+      await db.commit(transactionID);
+      res.json({
+        result: undefined,
+        message: `Flag ${req.params.flagName} created`,
+        succesful: true,
+      } as serverResponse);
+    } catch (error) {
+      const err = error as Error;
+      handleAPIError(res, err);
     }
-    createFlag(db, req.params.flagName, transactionID)
-      .then(() => {
-        res.json({
-          result: undefined,
-          message: `Flag ${req.params.flagName} created`,
-          succesful: true,
-        } as serverResponse);
-      })
-      .catch((error: Error) => {
-        res.status(500).json({ error: error });
-      });
-    await db.commit(transactionID);
-  });
-
-  app.get('/flags', (_req, res) => {
-    res.render('flags.hbs');
   });
 
   app.post('/api/getPage/:transactionID', async (req, res) => {
@@ -1789,9 +1697,7 @@ type userinfo = {
   flags: Set<string>;
 };
 
-// TODO : Echte flags van user displayen
-async function getUsers(db: Database): Promise<{ [id: string]: userinfo }> {
-  const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+async function getUsers(db: Database, transactionID: number | undefined): Promise<{ [id: string]: userinfo }> {
   const usersCollection: Collection = (await db.getCollection('Users', transactionID)) as Collection;
   const users: { [id: string]: userinfo } = {};
   if (usersCollection) {
@@ -1803,10 +1709,8 @@ async function getUsers(db: Database): Promise<{ [id: string]: userinfo }> {
       userinfo.flags = await getFlagsFromUser(db, username as string, transactionID);
       users[username as string] = userinfo;
     }
-    await db.commit(transactionID);
     return users;
   } else {
-    await db.commit(transactionID);
     throw Error('Users collection has no users: Unpermitted request');
   }
 }
@@ -1819,10 +1723,8 @@ interface FlagEntry {
   };
 }
 
-async function buildFlagsStructure(db: Database): Promise<FlagEntry[]> {
-  const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+async function buildFlagsStructure(db: Database, transactionID: number | undefined): Promise<FlagEntry[]> {
   const flagSet = await getAvailableFlags(db, transactionID); // Set<string>
-  await db.commit(transactionID);
   const flagList = Array.from(flagSet); // Use array for indexing
   const collections = await db.getCollectionNames();
 
