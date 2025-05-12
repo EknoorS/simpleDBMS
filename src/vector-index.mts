@@ -93,7 +93,7 @@ export class Layer {
     return info[1];
   }
 
-  public async selectKClosest(candidates: Heap<NodeSimData>, k: number): Promise<NodeSimData[]> {
+  public selectKClosest(candidates: Heap<NodeSimData>, k: number): NodeSimData[] {
     const scoredNeighbors = candidates.toArray();
     scoredNeighbors.sort((a, b) => b.similarity - a.similarity);
 
@@ -109,7 +109,7 @@ export class Layer {
    * @param amount The amount of neighbors to select
    * @returns A Set of selected neighbors
    */
-  public async selectNeighbors(candidates: Heap<NodeSimData>, amount: number): Promise<Node[]> {
+  public selectNeighbors(candidates: Heap<NodeSimData>, amount: number): Node[] {
     // Peek and pop return the closest node (candidates heap returns furthest)
     const W = new Heap<NodeSimData>((a, b) => b.similarity - a.similarity);
     W.init(candidates.toArray());
@@ -391,7 +391,7 @@ export class Layer {
         }
         const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
         candidates.delete(node);
-        const newNeighbors = await this.selectNeighbors(
+        const newNeighbors = this.selectNeighbors(
           await this.getNearestHeap(embedding, Array.from(candidates.values())),
           this.maxEdges, // we assume we always want max amount of neighbors
         );
@@ -508,9 +508,9 @@ export class HNSWIndex {
       }
       let neighbors;
       if (lc === 0) {
-        neighbors = await this.layers[lc].selectNeighbors(nearestNeighbors, HNSWIndex.M0);
+        neighbors = this.layers[lc].selectNeighbors(nearestNeighbors, HNSWIndex.M0);
       } else {
-        neighbors = await this.layers[lc].selectNeighbors(nearestNeighbors, HNSWIndex.M);
+        neighbors = this.layers[lc].selectNeighbors(nearestNeighbors, HNSWIndex.M);
       }
       neighborsPerLayer[lc] = neighbors;
     }
@@ -618,7 +618,7 @@ export class HNSWIndex {
       }
     }
     const currentNearest = await this.layers[0].searchLayer(queryVector, entryPoints, ef);
-    const topK = await this.layers[0].selectKClosest(currentNearest, k);
+    const topK = this.layers[0].selectKClosest(currentNearest, k);
     const documentBytes: ByteString[] = await Promise.all(
       topK.map(async ({ node }) => {
         const info = await this.layers[0].getNodeInfo(node);

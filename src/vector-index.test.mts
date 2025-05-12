@@ -106,7 +106,7 @@ describe('Layer', () => {
       (await layer.getNodeInfo(nodes[amountEmbeddings - 1]))[0].embeddingPointer,
     );
     // if one is asked it should give the closest
-    const closestLast = await layer.selectNeighbors(
+    const closestLast = layer.selectNeighbors(
       await layer.getNearestHeap(lastEmbedding, nodes.slice(0, amountEmbeddings - 1)),
       1,
     );
@@ -114,7 +114,7 @@ describe('Layer', () => {
     expect([nodes[amountEmbeddings - 2]]).toEqual(closestLast);
 
     const secondEmbedding = await layer.getEmbedding((await layer.getNodeInfo(nodes[1]))[0].embeddingPointer);
-    await layer.selectNeighbors(await layer.getNearestHeap(secondEmbedding, nodes), 3);
+    layer.selectNeighbors(await layer.getNearestHeap(secondEmbedding, nodes), 3);
   });
   test('cosine similarity', () => {
     const embedding1 = createEmbedding(new Array(EMBEDDING_DIM).fill(1) as number[]);
