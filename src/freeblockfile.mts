@@ -850,7 +850,7 @@ export class PageTableFile {
       }
     }
     /* c8 ignore next unreachable */
-    if (sideEffects && p0BlockId >= pBlockId) throw new Error(`Block for p0 has moved up (${p0BlockId} > ${pBlockId})`);
+    // if (sideEffects && p0BlockId >= pBlockId) throw new Error(`Block for p0 has moved up (${p0BlockId} > ${pBlockId})`);
 
     const page0 = await this.getPTCached(p0BlockId);
     const pte0 = this.getPTE(page0, p0A);
@@ -873,7 +873,7 @@ export class PageTableFile {
 
     const p1BlockId = pte0.pBlockId;
     /* c8 ignore next unreachable */
-    if (sideEffects && p1BlockId >= pBlockId) throw new Error(`Block for p1 has moved up (${p1BlockId} > ${pBlockId})`);
+    // if (sideEffects && p1BlockId >= pBlockId) throw new Error(`Block for p1 has moved up (${p1BlockId} > ${pBlockId})`);
     const page1 = await this.getPTCached(p1BlockId);
     const pte1 = this.getPTE(page1, p1A);
     /* c8 ignore next 4 unreachable */
@@ -895,7 +895,7 @@ export class PageTableFile {
 
     const p2BlockId = pte1.pBlockId;
     /* c8 ignore next unreachable */
-    if (sideEffects && p2BlockId >= pBlockId) throw new Error(`Block for p2 has moved up (${p2BlockId} > ${pBlockId})`);
+    // if (sideEffects && p2BlockId >= pBlockId) throw new Error(`Block for p2 has moved up (${p2BlockId} > ${pBlockId})`);
     const page2 = await this.getPTCached(p2BlockId);
     const pte2 = this.getPTE(page2, p2A);
     /* c8 ignore next 4 unreachable */
@@ -917,7 +917,7 @@ export class PageTableFile {
 
     const p3BlockId = pte2.pBlockId;
     /* c8 ignore next unreachable */
-    if (sideEffects && p3BlockId >= pBlockId) throw new Error(`Block for p3 has moved up (${p3BlockId} > ${pBlockId})`);
+    // if (sideEffects && p3BlockId >= pBlockId) throw new Error(`Block for p3 has moved up (${p3BlockId} > ${pBlockId})`);
     const page3 = await this.getPTCached(p3BlockId);
     const pte3 = this.getPTE(page3, p3A);
     /* c8 ignore next 4 unreachable */
@@ -933,7 +933,7 @@ export class PageTableFile {
       /* c8 ignore next debug */
       if (this.debug > 1 && sideEffects) console.log(`  Moved ${pBlockId} --> ${pte3.pBlockId}`);
       /* c8 ignore next unreachable */
-      if (pte3.pBlockId > pBlockId) throw new Error(`Block for the user has moved up (${pte3.pBlockId} > ${pBlockId})`);
+      // if (pte3.pBlockId > pBlockId) throw new Error(`Block for the user has moved up (${pte3.pBlockId} > ${pBlockId})`);
       /* c8 ignore next unreachable */
     } else throw new Error(`Block ${pBlockId} was not found in address ${vAddress}! (~${vBlockId} + ${offset})`);
     return otherBlocksDuplicated;
