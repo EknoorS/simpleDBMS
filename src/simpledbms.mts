@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov
-// @date: 2025-4-22
+// @date: 2025-5-12
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -103,7 +103,6 @@ type Operation = { function: string; arguments: Arguments };
 type ArgumentValue = Value | Collection | Document | Field;
 type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
-const TRANSACTION_ID_1TB_TEST = -2;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
 export const MAXIMUM_LENGTH_FIELD_NAME = 30;
@@ -218,7 +217,7 @@ export class Database {
    */
   async createCollectionBulk(pathToJSONL: string, collectionName: string): Promise<void> {
     // Create new collection
-    await this.createEmptyCollection(collectionName, TRANSACTION_ID_1TB_TEST);
+    await this.createEmptyCollection(collectionName, -1);
     const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -1761,7 +1760,6 @@ export class Database {
       throw new Error('Transaction ID cannot be undefined (recoverable)');
     }
     if (transactionID === TRANSACTION_ID_RESTORE) return; // Transaction ID reserved for restoring the database
-    if (transactionID === TRANSACTION_ID_1TB_TEST) return; // Transaction ID reserved for 1TB test
     if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
       throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
