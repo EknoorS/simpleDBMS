@@ -1,8 +1,6 @@
 // @author Petar Vitorac
 // @date 2025-05-06
 
-// TODO: seems to be double connection
-
 import net from 'net';
 import assert from 'node:assert';
 import type { Database, Log } from './simpledbms.mjs';
