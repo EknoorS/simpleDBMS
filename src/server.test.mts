@@ -28,7 +28,6 @@ import {
   type newCollectionResponse,
   type pageRequest,
   type pageResponse,
-  type projectRequest,
   type renameCollectionRequest,
   type renameCollectionResponse,
   type searchRequest,
@@ -674,7 +673,7 @@ describe.sequential('API Endpoints', () => {
       }
     }
   });
-  
+
   it('renaming a collection', async () => {
     const requestBody: renameCollectionRequest = {
       oldName: 'alphabetCollection',
@@ -1638,7 +1637,6 @@ describe.sequential('API Recovarble errors', () => {
     expect(serverResponse.message).toContain('was provided more than once in the');
   });
 
- 
   it('bad commit request', async () => {
     const response = await fetch(`${baseUrl}/api/commit/-5`, {
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
@@ -1651,14 +1649,16 @@ describe.sequential('API Recovarble errors', () => {
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
     });
     expect(response.status).toBe(400);
+
     response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/get-doc`, {
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
     });
     expect(response.status).toBe(201);
-    response = await fetch(`${baseUrl}/api/collection/69/get-doc`, {
+
+    const response69 = await fetch(`${baseUrl}/api/collection/69/get-doc`, {
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
     });
-    expect(response.status).toBe(400);
+    expect(response69.status).toBe(400);
   });
 
   it('bad get collection access request', async () => {
@@ -1681,7 +1681,6 @@ describe.sequential('API Recovarble errors', () => {
     });
     expect(response.status).toBe(400);
   });
-  
 
   it('ERROR remove non existing flag', async () => {
     const response = await fetch(`${baseUrl}/api/remove-flag/${USERNAME}/DONTEXIST`, {

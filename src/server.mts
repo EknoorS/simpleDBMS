@@ -34,7 +34,6 @@ import {
   sortTraversablePaginated,
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
-  project,
 } from './servermodules/dataprocessing.mjs';
 import { createAuthRoutes, SECRET, getAuthsFromCookie, isAuthenticated } from './routes/auth-route.mjs';
 import type {
@@ -65,7 +64,6 @@ import type {
   sortRequest,
   filterRequest,
   joinRequest,
-  projectRequest,
   groupRequest,
   createCollectionRequest,
   startTransactionRequest,
@@ -329,27 +327,25 @@ export async function startServer(
   app.get('/api/collection/:transactionID/:collectionName', async (req, res) => {
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
-
-    if (!(await db.getCollectionNames()).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `Collection "${collectionName}" does not exist`,
-      };
-      res.status(400).json(response);
-      return;
-    }
-    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: `No access to collection "${collectionName}"`,
-      };
-      res.status(400).json(response);
-      return;
-    }
-
     try {
+      if (!(await db.getCollectionNames()).has(collectionName)) {
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `Collection "${collectionName}" does not exist`,
+        };
+        res.status(400).json(response);
+        return;
+      }
+      if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `No access to collection "${collectionName}"`,
+        };
+        res.status(400).json(response);
+        return;
+      }
       const userAuths = getAuthsFromCookie(req);
       const collection: Collection | undefined = (await db.getCollection(
         collectionName,

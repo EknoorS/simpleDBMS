@@ -11,8 +11,6 @@ import {
 } from './btreeconfigs.mjs';
 import {
   VIRTUAL_ADDRESS_LENGTH,
-  type TripleVirtualAddressLBL,
-  type VirtualAddressAndLength,
   FLAGS_BYTES,
   type CollectionPermissionSchema,
   type VirtualAddressAndLength,

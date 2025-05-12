@@ -72,7 +72,6 @@ export type DocumentWithMetadata = {
 
 export type TripleVirtualAddressLBL = {
   metadata: CollectionMetadata;
-  metadata: CollectionMetadata;
   virtualAddress1: VirtualAddress;
   virtualAddress2: VirtualAddress;
   virtualAddress3: VirtualAddress;
