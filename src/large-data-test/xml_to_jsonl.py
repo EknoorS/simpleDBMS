@@ -1,3 +1,6 @@
+# @author Ilias Deschuyter
+# @date 2025-5-5
+
 import json
 import xml.sax
 

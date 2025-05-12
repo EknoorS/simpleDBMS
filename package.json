@@ -16,7 +16,8 @@
     "prettier-check": "prettier --check src/",
     "prettier-fix": "prettier --write src/",
     "trivialdbms.test": "tsx src/trivialdbms.test.mts",
-    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts"
+    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts",
+    "bulk-insert": "tsx src/large-data-test/insert-script.mts"
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",
