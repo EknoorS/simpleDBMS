@@ -1,5 +1,5 @@
 // @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov
-// @date: 2025-4-22
+// @date: 2025-5-12
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -157,14 +157,10 @@ export class Database {
     return Database.openFromBlockfile(blockFile);
   }
   /* Collection-level methods */
-  /**
-   * Create empty collections in the database
-   *
-   * @param collectionName Name of the to be created empty collection
-   */
-  public async createEmptyCollection(collectionName: string, transactionID: number | undefined): Promise<void> {
-    this.validateCollectionName(collectionName);
-    await lockAcquire(this.methodLock);
+  private async createEmptyCollectionPrivate(
+    collectionName: string,
+    transactionID: number | undefined,
+  ): Promise<boolean> {
     this.checkTransaction(transactionID);
     if ((await this.getCollectionNamesPrivate()).has(collectionName)) {
       lockRelease(this.methodLock);
@@ -186,13 +182,23 @@ export class Database {
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
-      return;
+      return true;
     }
     await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', arguments: args };
     await this.writeToLog(transactionID!, operation);
-    lockRelease(this.methodLock);
+    return false;
+  }
+  /**
+   * Create empty collections in the database
+   *
+   * @param collectionName Name of the to be created empty collection
+   */
+  public async createEmptyCollection(collectionName: string, transactionID: number | undefined): Promise<void> {
+    this.validateCollectionName(collectionName);
+    await lockAcquire(this.methodLock);
+    if (!(await this.createEmptyCollectionPrivate(collectionName, transactionID))) lockRelease(this.methodLock);
   }
   public async createCollection(collection: Collection, transactionID?: number): Promise<void> {
     const name = collection.name;
@@ -200,13 +206,8 @@ export class Database {
     await this.createEmptyCollection(name, transactionID);
     for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
-  /**
-   * Delete a collection
-   *
-   * @param collectionName collection with this name has to exist
-   */
-  public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
-    await lockAcquire(this.methodLock);
+
+  private async deleteCollectionPrivate(collectionName: string, transactionID?: number): Promise<boolean> {
     this.checkCollectionAccess(collectionName, transactionID);
 
     const collectionsBTree = this.getCollectionsBTree();
@@ -218,11 +219,6 @@ export class Database {
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
     const indexBTreeRoot = collectionAddresses.virtualAddress2;
     const HNSWRoot = collectionAddresses.virtualAddress3;
-    let embeddingsBucketList = await LinkedBucketList.fromBytes(
-      this.file,
-      undefined,
-      collectionAddresses.linkedBucketListBytes,
-    );
     if (HNSWRoot !== NO_HNSW_INDEX) {
       const index = await HNSWIndex.load(this.file, HNSWRoot);
       await index.clear();
@@ -256,7 +252,7 @@ export class Database {
     await this.deleteIndexBTree(indexBTreeRoot);
     collectionAddresses = await collectionsBTree.get(collectionName);
     await collectionsBTree.remove(collectionName);
-    embeddingsBucketList = await LinkedBucketList.fromBytes(
+    const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
       undefined,
       collectionAddresses!.linkedBucketListBytes,
@@ -266,12 +262,22 @@ export class Database {
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
-      return;
+      return true;
     }
     const args: Arguments = [{ type: 1, value: { name: collectionName, documents: docs } }];
     const operation: Operation = { function: 'DC', arguments: args };
     await this.writeToLog(transactionID!, operation);
-    lockRelease(this.methodLock);
+    return false;
+  }
+
+  /**
+   * Delete a collection
+   *
+   * @param collectionName collection with this name has to exist
+   */
+  public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
+    await lockAcquire(this.methodLock);
+    if (!(await this.deleteCollectionPrivate(collectionName, transactionID))) lockRelease(this.methodLock);
   }
   /**
    * Rename collection
@@ -298,8 +304,45 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error('Collection with this old name does not exist.');
     }
-    await collectionsBTree.insert(newCollectionName, collectionAddresses);
-    await collectionsBTree.remove(oldCollectionName);
+
+    if (this.isCollectionSearchable(oldCollectionName) && !this.isCollectionSearchable(newCollectionName)) {
+      // remove all embeddings
+      if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+        await this.deleteHNSWIndex(oldCollectionName, transactionID);
+        // we won't delete index address from all the documents as this would rewrite all the documents in the collection
+      }
+      const embeddingsBucketList = await LinkedBucketList.fromBytes(
+        this.file,
+        undefined,
+        collectionAddresses.linkedBucketListBytes,
+      );
+      await embeddingsBucketList.clear();
+    }
+    if (this.isCollectionSearchable(newCollectionName) && !this.isCollectionSearchable(oldCollectionName)) {
+      // remake the collection, everything has to be rewritten anyway to embed the document, and write the embedding address
+      // this won't work for huge collections, because memory will be insufficient
+      const newCollection = { name: newCollectionName, documents: new Set<Document>() };
+
+      const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+        new DocumentBTreeConfig(),
+        this.file,
+        collectionAddresses.virtualAddress1,
+      );
+      let documentAddress = await documentBTree.next();
+      while (documentAddress !== undefined) {
+        const [currentID, currentAddress, hint] = documentAddress;
+        const document = await this.addressToDocument(currentAddress);
+        newCollection.documents.add(document.document);
+        documentAddress = await documentBTree.next(currentID, hint);
+      }
+      await this.createEmptyCollectionPrivate(newCollection.name, transactionID);
+      for (const doc of newCollection.documents)
+        await this.createDocumentPrivate(doc, newCollection.name, transactionID);
+      await this.deleteCollectionPrivate(oldCollectionName, transactionID);
+    } else {
+      await collectionsBTree.insert(newCollectionName, collectionAddresses);
+      await collectionsBTree.remove(oldCollectionName);
+    }
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
@@ -316,18 +359,11 @@ export class Database {
     lockRelease(this.methodLock);
   }
   /* Document-level methods */
-  /**
-   * Creates a document
-   *
-   * @param document has field "id" which is unique within the collection
-   * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
-   */
-  public async createDocument(
+  private async createDocumentPrivate(
     document: Document,
     collectionName: string,
     transactionID: number | undefined,
-  ): Promise<void> {
-    await lockAcquire(this.methodLock);
+  ): Promise<boolean> {
     this.checkCollectionAccess(collectionName, transactionID);
     const documentID = document.get('id');
     if (documentID === undefined) {
@@ -391,7 +427,7 @@ export class Database {
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
       lockRelease(this.methodLock);
-      return;
+      return true;
     }
     const args: Arguments = [
       { type: 0, value: documentID },
@@ -399,7 +435,23 @@ export class Database {
     ];
     const operation: Operation = { function: 'CD', arguments: args };
     await this.writeToLog(transactionID!, operation);
-    lockRelease(this.methodLock);
+    return false;
+  }
+  /**
+   * Creates a document
+   *
+   * @param document has field "id" which is unique within the collection
+   * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
+   */
+  public async createDocument(
+    document: Document,
+    collectionName: string,
+    transactionID: number | undefined,
+  ): Promise<void> {
+    await lockAcquire(this.methodLock);
+    if (!(await this.createDocumentPrivate(document, collectionName, transactionID))) {
+      lockRelease(this.methodLock);
+    }
   }
   /**
    * Deletes a document

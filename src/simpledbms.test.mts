@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2025-4-12
+// @date 2025-5-12
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
@@ -1272,6 +1272,37 @@ describe('Vector Database', () => {
     }
     // doesn't find anything anymore
     expect((await database.search('!collection1', 'id: 1', transactionID)).length).toBe(0);
+  });
+  test('Rename collection to be searchable', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.open(dbFile);
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('name', transactionID);
+    for (let i = 0; i < 10; i++) {
+      const document = new Map<string, Value>() as Document;
+      document.set('id', i);
+      document.set('population', i * 50);
+      await database.createDocument(document, 'name', transactionID);
+    }
+    await database.renameCollection('name', '!name', transactionID);
+    // can search now
+    const res = await database.search('!name', 'hello', transactionID);
+    expect(res.length).toBe(5);
+  });
+  test('Rename collection to be not searchable', async () => {
+    const dbFile = new MockFile();
+    await dbFile.open();
+    const database = await Database.open(dbFile);
+    const transactionID = await database.startTransaction(new Set());
+    await database.createEmptyCollection('!name', transactionID);
+    for (let i = 0; i < 10; i++) {
+      const document = new Map<string, Value>() as Document;
+      document.set('id', i);
+      document.set('population', i * 50);
+      await database.createDocument(document, '!name', transactionID);
+    }
+    await database.renameCollection('!name', 'name', transactionID);
   });
 });
 describe('Database: transactions + crash consistency', () => {
