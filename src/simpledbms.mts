@@ -174,22 +174,17 @@ export class Database {
     // initialize replication info if not already done
     let replicationInfo = (await blockFile.read(ADDRESS_REPLICATION_INFO, 4)).readInt32LE();
     if (replicationInfo === 0) {
-      console.log('no replication info');
       const replicationInfoBuffer = Buffer.alloc(4);
       replicationInfo = await blockFile.alloc();
       replicationInfoBuffer.writeInt32LE(replicationInfo);
       await blockFile.write(ADDRESS_REPLICATION_INFO, replicationInfoBuffer);
     }
-    console.log(replicationInfo);
-    console.log(await blockFile.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS, 4));
     result.replicationLog = new PersistentArray(blockFile, replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS);
     await result.replicationLog.init();
     result.replicationTerms = new PersistentArray(blockFile, replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS);
     await result.replicationTerms.init();
 
     await blockFile.commit();
-
-    console.log(await blockFile.read(replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS, 4));
 
     await result.loadCollectionAccess();
     await result.loadTransactionID();
@@ -206,9 +201,7 @@ export class Database {
    * @returns The Database object
    */
   public static async open(file: File): Promise<Database> {
-    console.log('11');
     const blockFile = await PageTableFile.open(file);
-    console.log('12');
 
     return await Database.openFromBlockfile(blockFile);
   }
@@ -1827,7 +1820,6 @@ export class Database {
     }
 
     const serializedLog = JSON.stringify(log);
-    console.log(serializedLog);
     const toWrite = Buffer.from(serializedLog) as ByteString;
     const newLength = toWrite.length;
     const newMaxLength = Math.ceil(newLength / BLOCK_SIZE) * BLOCK_SIZE;
@@ -2054,16 +2046,12 @@ export class Database {
     await lockAcquire(this.startTransactionLock);
     // await this.clearLog();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
-    console.log('init btree');
     let btreeValue = await logBTree.next();
-    console.log(btreeValue);
     while (btreeValue !== undefined) {
       const operations: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
       let operation: Operation | undefined = operations.pop();
       while (operation !== undefined) {
-        console.log('start operation');
         if (operation.function === 'start' || operation.function === 'commit') break;
-        console.log(operation.function);
         const functionName = abbreviationToUndoFunction.get(operation.function)!;
         const functionArgs: ArgumentValue[] = [];
         const logArgs = operation.undoArguments;
@@ -2080,13 +2068,11 @@ export class Database {
           }
         }
         functionArgs.push(TRANSACTION_ID_RESTORE); // Transaction ID reserved for restoring the database
-        console.log(functionName);
         await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
           ...functionArgs,
         );
         operation = operations.pop();
       }
-      console.log('end of one log');
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
     await this.clearLog();
@@ -2121,11 +2107,9 @@ export class Database {
           }
         }
         functionArgs.push(TRANSACTION_ID_RESTORE);
-        console.log(operation.function, functionName);
         await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
           ...functionArgs,
         );
-        console.log('executed');
       }
 
       // write it to the log while incrementing transaction ids

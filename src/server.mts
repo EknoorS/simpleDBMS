@@ -245,10 +245,8 @@ export async function startServer(
       await databaseFile.create();
     }
   }
-  console.log('1');
 
   const db: Database = await Database.open(databaseFile);
-  console.log('2');
 
   if (replicationHosts.length > 0) new ReplicationNode(currentHost, replicationHosts, db);
 

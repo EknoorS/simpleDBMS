@@ -67,7 +67,6 @@ export class NetworkNode {
     const server = net.createServer((socket) => {
       socket.on('data', (data) => {
         (async () => {
-          console.log(JSON.parse(data.toString()));
           socket.write(await requestHandler(data));
         })().catch(console.error);
       });
@@ -82,7 +81,6 @@ export class NetworkNode {
     });
 
     client.on('data', (data) => {
-      console.log(JSON.parse(data.toString()));
       replyHandler(data, { ip: this.address.ip, port: this.address.port });
       client.end();
     });
@@ -112,7 +110,6 @@ export class ReplicationNode {
   lastCommitIndex: number = -1;
 
   constructor(self: NetworkNode, peers: NetworkNode[], db: Database) {
-    console.log('constructing');
     this.db = db;
     this.self = self;
     this.peers = peers;
@@ -181,7 +178,6 @@ export class ReplicationNode {
     const request: Request = JSON.parse(data.toString()) as Request;
     const result: Reply =
       request.type === 'AppendEntry' ? await this.processAppendEntry(request) : await this.processRequestVote(request);
-    console.log('reply: ' + JSON.stringify(result));
     return Buffer.from(JSON.stringify(result));
   }
 
@@ -243,7 +239,6 @@ export class ReplicationNode {
   }
 
   async processAppendEntry(request: AppendEntry): Promise<AppendEntryReply> {
-    console.log('processing append entry');
     if (request.term < (await this.getTerm()))
       return {
         type: 'AppendEntryReply',
@@ -260,9 +255,6 @@ export class ReplicationNode {
     this.resetElectionTimer();
 
     if (this.getLastLogIndex() < request.prefixLogIndex) {
-      console.log('missing some');
-      console.log(this.getLastLogIndex());
-      console.log(request.prefixLogIndex);
       return {
         type: 'AppendEntryReply',
         term: await this.getTerm(),
@@ -275,10 +267,6 @@ export class ReplicationNode {
     if (
       (request.prefixLogIndex === -1 ? -1 : await this.db.getLogTerm(request.prefixLogIndex)) !== request.prefixLogTerm
     ) {
-      console.log('conflict');
-      console.log(request.prefixLogIndex);
-      console.log(await this.db.getLogTerm(request.prefixLogIndex));
-      console.log(request.prefixLogTerm);
       let conflictIndex = request.prefixLogIndex;
       const conflictTerm = await this.db.getLogTerm(conflictIndex);
       while (conflictIndex >= 0 && (await this.db.getLogTerm(conflictIndex)) === conflictTerm) {
@@ -297,12 +285,8 @@ export class ReplicationNode {
 
     // log is consistent
     this.lastCommitIndex = request.commitIndex;
-    console.log('about to rollback');
     await this.db.rollback(request.prefixLogIndex);
-    console.log('about to redo');
     await this.db.executeRedo(request.suffixLog);
-    console.log('redoed');
-    //this.log = this.log.slice(0, request.prefixLogIndex + 1).concat(request.suffixLog);
 
     return {
       type: 'AppendEntryReply',
@@ -336,11 +320,8 @@ export class ReplicationNode {
     }
 
     if (reply.success) {
-      console.log(this.getPeerIndex(from));
       this.ackIndex[this.getPeerIndex(from)] = reply.ackIndex;
       this.sentIndex[this.getPeerIndex(from)] = reply.ackIndex;
-      console.log(this.ackIndex);
-      console.log(this.sentIndex);
 
       // check what can be committed
       this.lastCommitIndex = Math.max(

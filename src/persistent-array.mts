@@ -14,6 +14,9 @@ export class PersistentArray {
     private address: VirtualAddress,
   ) {}
 
+  /**
+   * To be called exactly once after constructing the object
+   */
   async init(): Promise<void> {
     const dataAddress = (await this.file.read(this.address, 4)).readInt32LE();
     if (dataAddress !== 0) {
@@ -22,13 +25,18 @@ export class PersistentArray {
       this.allocated = (await this.file.read(dataAddress + 4, 4)).readInt32LE();
       return;
     }
-    console.log('making new array');
     const newDataAddress = await this.file.alloc();
+
     this.dataAddress = newDataAddress;
     const buffDataAddress = Buffer.alloc(4);
     buffDataAddress.writeInt32LE(newDataAddress);
     await this.file.write(this.address, buffDataAddress);
+
     this.length = 0;
+    const buffLength = Buffer.alloc(4);
+    buffLength.writeInt32LE(this.length);
+    await this.file.write(newDataAddress, buffLength);
+
     this.allocated = 1;
     const buffAllocated = Buffer.alloc(4);
     buffAllocated.writeInt32LE(this.allocated);
@@ -40,6 +48,7 @@ export class PersistentArray {
   }
 
   async get(index: number): Promise<number> {
+    assert(index < this.length);
     return (await this.file.read(this.dataAddress + (index + 2) * 4, 4)).readInt32LE();
   }
 
@@ -48,11 +57,12 @@ export class PersistentArray {
       const newAllocated = this.allocated * 2;
       const buffAllocated = Buffer.alloc(4);
       buffAllocated.writeInt32LE(newAllocated);
-      await this.file.write(this.dataAddress + 4, buffAllocated);
 
       const newDataAddress = await this.file.alloc(newAllocated * BLOCK_SIZE);
       const buffDataAddress = Buffer.alloc(4);
       buffDataAddress.writeInt32LE(newDataAddress);
+
+      await this.file.write(newDataAddress + 4, buffAllocated);
       await this.file.write(this.address, buffDataAddress);
 
       // copy data to new address
@@ -61,7 +71,7 @@ export class PersistentArray {
         oldData.writeInt32LE(await this.get(i), i * 4);
       }
       await this.file.write(newDataAddress + 8, oldData);
-      console.log(`freeing ${this.dataAddress} ${this.allocated * BLOCK_SIZE}`);
+
       await this.file.free(this.dataAddress, this.allocated * BLOCK_SIZE);
 
       this.allocated = newAllocated;
@@ -89,11 +99,12 @@ export class PersistentArray {
       const newAllocated = Math.floor(this.allocated / 2);
       const buffAllocated = Buffer.alloc(4);
       buffAllocated.writeInt32LE(newAllocated);
-      await this.file.write(this.dataAddress + 4, buffAllocated);
 
       const newDataAddress = await this.file.alloc(newAllocated * BLOCK_SIZE);
       const buffDataAddress = Buffer.alloc(4);
       buffDataAddress.writeInt32LE(newDataAddress);
+
+      await this.file.write(newDataAddress + 4, buffAllocated);
       await this.file.write(this.address, buffDataAddress);
 
       // copy data to new address

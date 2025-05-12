@@ -69,15 +69,16 @@ describe('PersistentArray', () => {
   });
 
   it('should persist data across instances', async () => {
-    await persistentArray.append(123);
-    await persistentArray.append(456);
+    for (let i = 0; i < 10000; i++) {
+      await persistentArray.append(i);
+    }
 
     const newPersistentArray = new PersistentArray(pageTableFile, 4);
     await newPersistentArray.init();
 
-    expect(await newPersistentArray.get(0)).toBe(123);
-    expect(await newPersistentArray.get(1)).toBe(456);
-    expect(newPersistentArray.getLength()).toBe(2);
+    expect(await newPersistentArray.get(0)).toBe(0);
+    expect(await newPersistentArray.get(1)).toBe(1);
+    expect(newPersistentArray.getLength()).toBe(10000);
   });
 
   it('should throw an error when popping from an empty array', async () => {
