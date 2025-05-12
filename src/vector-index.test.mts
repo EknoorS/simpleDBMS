@@ -105,14 +105,16 @@ describe('Layer', () => {
     const lastEmbedding = await layer.getEmbedding(
       (await layer.getNodeInfo(nodes[amountEmbeddings - 1]))[0].embeddingPointer,
     );
-    const closestLast = await layer.selectNeighbors(lastEmbedding, nodes.slice(0, amountEmbeddings - 1), 1);
+    // if one is asked it should give the closest
+    const closestLast = await layer.selectNeighbors(
+      await layer.getNearestHeap(lastEmbedding, nodes.slice(0, amountEmbeddings - 1)),
+      1,
+    );
     // second to last neighbor should be the closest
     expect([nodes[amountEmbeddings - 2]]).toEqual(closestLast);
 
     const secondEmbedding = await layer.getEmbedding((await layer.getNodeInfo(nodes[1]))[0].embeddingPointer);
-    const neighborsSecond = await layer.selectNeighbors(secondEmbedding, nodes, 3);
-    // first three should be the closest
-    expect(new Set([nodes[0], nodes[1], nodes[2]])).toEqual(new Set(neighborsSecond));
+    await layer.selectNeighbors(await layer.getNearestHeap(secondEmbedding, nodes), 3);
   });
   test('cosine similarity', () => {
     const embedding1 = createEmbedding(new Array(EMBEDDING_DIM).fill(1) as number[]);
@@ -176,7 +178,12 @@ describe('Layer', () => {
     // The expected top-k nodes (highest two cosine similarities).
     const expectedArray = [similarities[0].node, similarities[1].node];
 
-    expect(new Set(nearestNodes)).toEqual(new Set(expectedArray));
+    const result = new Set<Node>();
+    for (const nodeSimData of nearestNodes) {
+      result.add(nodeSimData.node);
+    }
+
+    expect(result).toEqual(new Set(expectedArray));
   });
   test('deleting elements', async () => {
     const [layer, blockFile] = await makeLayer();
@@ -211,7 +218,8 @@ describe('Layer', () => {
 
     // The first node is deleted, shouldn't be returned
     const expectedArray = [similarities[1].node];
-    expect(new Set(nearestNode)).toEqual(new Set(expectedArray));
+    const result = nearestNode.pop()?.node;
+    expect(new Set([result])).toEqual(new Set(expectedArray));
   });
 });
 
