@@ -2176,14 +2176,14 @@ export class Database {
   /**
    * Append to replication log
    */
-  async appendToReplicationLog(transactionID: number, term: number) {
+  private async appendToReplicationLog(transactionID: number, term: number) {
     await this.replicationLog.append(transactionID);
     await this.replicationTerms.append(term);
   }
   /**
    * Pop the last element from the replication log
    */
-  async popFromReplicationLog(): Promise<number> {
+  private async popFromReplicationLog(): Promise<number> {
     await this.replicationTerms.pop();
     return await this.replicationLog.pop();
   }

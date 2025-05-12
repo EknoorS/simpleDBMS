@@ -119,27 +119,27 @@ export class ReplicationNode {
     this.ackIndex = Array<number>(peers.length).fill(-1);
   }
 
-  async getTerm() {
+  private async getTerm() {
     return await this.db.getCurrentTerm();
   }
 
-  async setTerm(term: number) {
+  private async setTerm(term: number) {
     return await this.db.setTerm(term);
   }
 
-  getLastLogIndex() {
+  private getLastLogIndex() {
     return this.db.getReplicationLogLength() - 1;
   }
 
-  async getLastLogTerm() {
+  private async getLastLogTerm() {
     return await this.db.getLogTerm(this.getLastLogIndex());
   }
 
-  getPeerIndex(address: Address) {
+  private getPeerIndex(address: Address) {
     return this.peers.findIndex((peer) => peer.address.ip === address.ip && peer.address.port === address.port);
   }
 
-  resetElectionTimer() {
+  private resetElectionTimer() {
     this.clearElectionTimer();
     this.electionTimeout = setTimeout(
       () => {
@@ -149,22 +149,22 @@ export class ReplicationNode {
     );
   }
 
-  clearElectionTimer() {
+  private clearElectionTimer() {
     if (this.electionTimeout) clearTimeout(this.electionTimeout);
   }
 
-  setHeartbeatInterval() {
+  private setHeartbeatInterval() {
     this.clearHeartbeatInterval();
     this.heartbeatInterval = setInterval(() => {
       (async () => this.sendHeartbeat())().catch(console.error);
     }, 1000);
   }
 
-  clearHeartbeatInterval() {
+  private clearHeartbeatInterval() {
     if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
   }
 
-  async startElection() {
+  private async startElection() {
     assert(this.role !== Role.Leader);
     this.resetElectionTimer();
     this.role = Role.Candidate;
@@ -174,14 +174,14 @@ export class ReplicationNode {
     await this.requestVote();
   }
 
-  async requestHandler(data: Buffer): Promise<Buffer> {
+  private async requestHandler(data: Buffer): Promise<Buffer> {
     const request: Request = JSON.parse(data.toString()) as Request;
     const result: Reply =
       request.type === 'AppendEntry' ? await this.processAppendEntry(request) : await this.processRequestVote(request);
     return Buffer.from(JSON.stringify(result));
   }
 
-  async requestVote() {
+  private async requestVote() {
     const request: RequestVote = {
       type: 'RequestVote',
       term: await this.getTerm(),
@@ -199,7 +199,7 @@ export class ReplicationNode {
     }
   }
 
-  async appendEntry() {
+  private async appendEntry() {
     for (const peer of this.peers) {
       const prefixLogIndex = this.sentIndex[this.peers.indexOf(peer)];
       const prefixLogTerm = prefixLogIndex === -1 ? -1 : await this.db.getLogTerm(prefixLogIndex);
@@ -221,7 +221,7 @@ export class ReplicationNode {
     }
   }
 
-  async processRequestVote(request: RequestVote): Promise<RequestVoteReply> {
+  private async processRequestVote(request: RequestVote): Promise<RequestVoteReply> {
     const termOk = request.term > (await this.getTerm());
     const logOk =
       request.lastLogTerm > (await this.getLastLogTerm()) ||
@@ -238,7 +238,7 @@ export class ReplicationNode {
     return { type: 'RequestVoteReply', term: request.term, voteGranted: false };
   }
 
-  async processAppendEntry(request: AppendEntry): Promise<AppendEntryReply> {
+  private async processAppendEntry(request: AppendEntry): Promise<AppendEntryReply> {
     if (request.term < (await this.getTerm()))
       return {
         type: 'AppendEntryReply',
@@ -297,7 +297,7 @@ export class ReplicationNode {
     };
   }
 
-  async processRequestVoteReply(data: Buffer, _from: Address) {
+  private async processRequestVoteReply(data: Buffer, _from: Address) {
     const reply: Reply = JSON.parse(data.toString()) as Reply;
     if (reply.type !== 'RequestVoteReply') return;
     if (this.role !== Role.Candidate) return;
@@ -307,7 +307,7 @@ export class ReplicationNode {
     if (this.votesReceived > (this.peers.length + 1) / 2) await this.becomeLeader();
   }
 
-  async processAppendEntryReply(data: Buffer, from: Address) {
+  private async processAppendEntryReply(data: Buffer, from: Address) {
     const reply: Reply = JSON.parse(data.toString()) as Reply;
     if (this.role !== Role.Leader) return;
     if (reply.type !== 'AppendEntryReply') return;
@@ -333,7 +333,7 @@ export class ReplicationNode {
     }
   }
 
-  async becomeLeader() {
+  private async becomeLeader() {
     this.role = Role.Leader;
     this.sentIndex = Array<number>(this.peers.length).fill(this.getLastLogIndex());
     this.ackIndex = Array<number>(this.peers.length).fill(-1);
@@ -342,7 +342,7 @@ export class ReplicationNode {
     this.setHeartbeatInterval();
   }
 
-  async sendHeartbeat() {
+  private async sendHeartbeat() {
     await this.appendEntry();
   }
 }

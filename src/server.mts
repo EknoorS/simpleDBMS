@@ -220,7 +220,6 @@ export async function startServer(
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
-  const port = httpPort;
   app.use(express.json({ limit: '50mb' }));
 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
@@ -229,8 +228,8 @@ export async function startServer(
   /**
    * SETUP WEBPAGE BENEATH
    */
-  const server = app.listen(port, () => {
-    if (!silent) console.log(`Server running on http://localhost:${port}`);
+  const server = app.listen(httpPort, () => {
+    if (!silent) console.log(`Server running on http://localhost:${httpPort}`);
   });
 
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
