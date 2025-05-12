@@ -314,9 +314,7 @@ export async function startServer(
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -331,6 +329,25 @@ export async function startServer(
   app.get('/api/collection/:transactionID/:collectionName', async (req, res) => {
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
+
+    if (!(await db.getCollectionNames()).has(collectionName)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: `Collection "${collectionName}" does not exist`,
+      };
+      res.status(400).json(response);
+      return;
+    }
+    if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: `No access to collection "${collectionName}"`,
+      };
+      res.status(400).json(response);
+      return;
+    }
 
     try {
       const userAuths = getAuthsFromCookie(req);
@@ -654,10 +671,11 @@ export async function startServer(
         res.status(200).json(response);
         return;
       } else {
+        // treed op als btreeKEY undefined terug geeft (kan niet getest worden want ik kan dit niet simuleren)
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: `An internal server error occured whilst finding your documemt in the collection ${collectionName}`,
+          message: `Document with ID ${documentId} does not exist`,
         };
         res.status(400).json(response);
       }
@@ -678,7 +696,9 @@ export async function startServer(
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
+    const btreeKey: FieldBTreeKey | undefined = startValue
+      ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
+      : undefined;
     try {
       const userAuths = getAuthsFromCookie(req);
       globalCursor = await db.createCursor(
@@ -759,10 +779,7 @@ export async function startServer(
       result = (await db.search(collectionName, query, parsedID, userAuths)).map(documentToArrayFields);
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
+      handleAPIError(res, err as Error);
     }
   });
 
@@ -865,35 +882,6 @@ export async function startServer(
       if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
       return;
     } catch (err) {
-      handleAPIError(res, err as Error);
-    }
-  });
-
-  app.post('/api/project/:transactionID', async (req, res) => {
-    const { transactionID } = req.params;
-    const parsedID = parseInt(transactionID);
-    const body = req.body as projectRequest;
-    const collectionName = body.collectionName;
-    const fieldNames = body.fieldNames;
-
-    try {
-      const userAuths = getAuthsFromCookie(req);
-      const collection = await db.getCollection(collectionName, parsedID, userAuths);
-      // i cannot make getCollection go wrong so this code cannot be tested
-      if (!collection) {
-        const response: errorResponse = {
-          result: undefined,
-          succesful: false,
-          message: 'Collection does not exist in the database',
-        };
-        res.status(400).json(response);
-        return;
-      }
-      const projectedCollection = project(collection, new Set(fieldNames));
-      const result = Array.from(projectedCollection.documents).map((x) => documentToArrayFields(x));
-      res.json({ result: result, succesful: true, message: 'collection not found' } as serverResponse);
-    } catch (err) {
-      // cannot be tested  - will be exected when problem in b-tree
       handleAPIError(res, err as Error);
     }
   });

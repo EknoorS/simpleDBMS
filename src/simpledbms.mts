@@ -72,6 +72,7 @@ export type DocumentWithMetadata = {
 
 export type TripleVirtualAddressLBL = {
   metadata: CollectionMetadata;
+  metadata: CollectionMetadata;
   virtualAddress1: VirtualAddress;
   virtualAddress2: VirtualAddress;
   virtualAddress3: VirtualAddress;
@@ -1396,7 +1397,7 @@ export class Database {
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
       /* c8 ignore next */
-      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.` + RECOVERABLE_ERROR_KEYWORD);
     }
     return collectionAddresses;
   }
@@ -1726,7 +1727,8 @@ export class Database {
    * @returns Top 5 results
    */
   private async searchLinear(collectionName: string, queryEmb: Embedding): Promise<Document[]> {
-    const documentBTreeRoot = (await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName)).virtualAddress1;
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const [documentBTreeRoot, _indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     let res = await documentsBTree.next();
     const matches: [number, Document][] = [];
