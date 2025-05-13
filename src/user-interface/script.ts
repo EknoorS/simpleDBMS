@@ -64,13 +64,13 @@ export const joinArgs: { collectionName1: string; collectionName2: string; field
  * Main function to initialize event listeners and fetch initial data.
  */
 async function main() {
-    // Run this when the site loads
+  // Run this when the site loads
   if (!sessionStorage.getItem('transactionInitDone')) {
-      // Set transactionID to undefined (or reset it in your logic)
-      storeTransactionID(undefined);
+    // Set transactionID to undefined (or reset it in your logic)
+    storeTransactionID(undefined);
 
-      // Set the flag so it doesn't happen again
-      sessionStorage.setItem('transactionInitDone', 'true');
+    // Set the flag so it doesn't happen again
+    sessionStorage.setItem('transactionInitDone', 'true');
   }
   addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
