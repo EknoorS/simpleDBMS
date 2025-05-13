@@ -32,3 +32,4 @@ bench-results.json
 dbprep.test.mts
 
 SIFT10K/
+GloVe/

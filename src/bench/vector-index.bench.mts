@@ -29,7 +29,6 @@ describe.each([100, 300, 1000])(`Searchng HNSWIndex random vectors`, (amountEmbe
         const filename = `index-search-${amountEmbeddings}.db`;
         alreadyBuilt = await fileExists(filename);
 
-        //load or build the index
         if (alreadyBuilt) {
           [blockFile, realFile] = await openBlockFile(filename);
           index = await HNSWIndex.load(blockFile, 0);
@@ -80,7 +79,7 @@ describe.each([100, 300, 1000, 3000, 10000])(`Searchng HNSWIndex SIFT`, (amountE
         }
 
         //make query embedding
-        queryEmbedding = createEmbedding(getSIFTVectors(`siftsmall_query.csv`)[50]);
+        queryEmbedding = createEmbedding(getVectorsFromCSV(`siftsmall_query.csv`)[50]);
       },
       teardown: async () => {
         await realFile.close();
@@ -96,7 +95,7 @@ describe.each([5])(`Building HNSWIndex`, (amountEmbeddings) => {
   let realFile: RealFile;
   let embeddingAddress: VirtualAddress;
   let embeddingLength: number;
-  let filePath: string;
+  let filename: string;
   const embeddings = new Array<Embedding>(amountEmbeddings);
   bench(
     `n=${amountEmbeddings}`,
@@ -108,12 +107,8 @@ describe.each([5])(`Building HNSWIndex`, (amountEmbeddings) => {
     },
     {
       setup: async () => {
-        const __filename = fileURLToPath(import.meta.url);
-        const __dirname = path.dirname(__filename);
-        filePath = path.join(__dirname, `index-build-${amountEmbeddings}.db`);
-        realFile = new RealFile(filePath);
-        await realFile.create();
-        blockFile = await PageTableFile.open(realFile);
+        filename = `index-build-${amountEmbeddings}.db`;
+        [blockFile, realFile] = await openBlockFile(filename, true, true);
 
         //generate and write the embeddings
         embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
@@ -124,7 +119,8 @@ describe.each([5])(`Building HNSWIndex`, (amountEmbeddings) => {
         }
       },
       teardown: async () => {
-        await unlink(filePath);
+        await realFile.close();
+        await unlink(path.join(__dirname, filename));
       },
     },
   );
@@ -141,7 +137,7 @@ describe.each([5])(`Building HNSWIndex`, (amountEmbeddings) => {
  * embeddings should follow eachother one after the other
  * @param distanceFunction what distance function to use
  * @param amountEmbeddings the amount of embeddings in the file
- * @param amountQueries the amount of queries
+ * @param queryEmbeddings the embeddings it should use to test the recall
  * @param ef the amount of entry points in the index
  * @returns accuracy in percent
  */
@@ -149,31 +145,24 @@ async function benchAccuracy(
   filename: string,
   distanceFunction: DistanceFunction,
   amountEmbeddings: number,
-  amountQueries: number,
+  queryEmbeddings: Embedding[],
   ef: number,
 ): Promise<number> {
-  //get the blockfile
   if (!(await fileExists(filename))) throw Error('filename does not exist');
   const [blockFile, realFile] = await openBlockFile(filename, false, false);
 
-  //get the embeddings inside the file
   const embeddings = new Array<Embedding>(amountEmbeddings);
   for (let i = 0; i < amountEmbeddings; i++) {
     const buffer = await blockFile.read(4096 + EMBEDDING_DIM * 4 * i, EMBEDDING_DIM * 4);
     embeddings[i] = bytesToEmbedding(buffer);
   }
-  //get the queryembeddings
-  const queryVectors = getSIFTVectors(`siftsmall_query.csv`);
-  if (amountQueries > queryVectors.length) throw new Error(`Max ${queryVectors.length} queries`);
-  //get the right distance function
+
   const calculateSimilarity = Layer.getDistanceFunction(distanceFunction);
-  //load the index
+
   const index = await HNSWIndex.load(blockFile, 0, distanceFunction);
 
   let amountCorrect = 0;
-  for (let i = 0; i < amountQueries; i++) {
-    const queryEmbedding = createEmbedding(queryVectors[i]);
-
+  for (const queryEmbedding of queryEmbeddings) {
     //linear search to get best match
     let realClosestEmbedding = embeddings[0];
     let realSimilarity = calculateSimilarity(realClosestEmbedding, queryEmbedding);
@@ -194,11 +183,11 @@ async function benchAccuracy(
   }
 
   await realFile.close();
-  return 100 * (amountCorrect / amountQueries);
+  return 100 * (amountCorrect / queryEmbeddings.length);
 }
 
 //get the vectors of sift out of file (should be .csv)
-function getSIFTVectors(filename: string): number[][] {
+function getVectorsFromCSV(filename: string): number[][] {
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
   const data = fs.readFileSync(path.join(__dirname, filename), 'utf8');
@@ -285,7 +274,7 @@ async function buildIndex(
   } else if (type === 'SIFT') {
     if (embeddingsFilename === undefined) throw new Error('give a .csv file for type SIFT');
     index = HNSWIndex.create(blockFile, 0, distanceFunction);
-    const vectors = getSIFTVectors(embeddingsFilename);
+    const vectors = getVectorsFromCSV(embeddingsFilename);
     const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amountEmbeddings);
     const embeddingLength = EMBEDDING_DIM * 4;
     for (let i = 0; i < amountEmbeddings; i++) {
@@ -301,8 +290,28 @@ async function buildIndex(
 }
 
 console.log('Testing recall of index SIFT (amntEmb=10000,amntQueries=100,M=10)');
-for (const ef of [3, 5, 10, 20, 30]) {
+let queryEmbeddings = getVectorsFromCSV('siftsmall_query.csv').map((vector) => createEmbedding(vector));
+for (const ef of [3, 5, 10, 20, 30, 100]) {
   console.log(
-    `ef=${ef}, Recall = ${await benchAccuracy('index-search-SIFT-10000.db', 'EUCLIDIAN_DISTANCE', 10000, 100, ef)}%`,
+    `ef=${ef}, Recall = ${await benchAccuracy('index-search-SIFT-10000.db', 'EUCLIDIAN_DISTANCE', 10000, queryEmbeddings, ef)}%`,
+  );
+}
+
+console.log('Testing recall of index random (amntEmb=10000,amntQueries=100,M=10)');
+queryEmbeddings = new Array<Embedding>(100);
+for (let i = 0; i < queryEmbeddings.length; i++) {
+  queryEmbeddings[i] = generateNormalizedEmbedding();
+}
+for (const ef of [3, 5, 10, 20, 30, 100]) {
+  console.log(
+    `ef=${ef}, Recall = ${await benchAccuracy('index-search-10000.db', 'COSINE_SIMILARITY', 10000, queryEmbeddings, ef)}%`,
+  );
+}
+
+console.log('Testing recall of index GloVe (amntEmb=10000,amntQueries=100,M=10)');
+queryEmbeddings = getVectorsFromCSV('glove_query.csv').map((vector) => createEmbedding(vector));
+for (const ef of [3, 5, 10, 20, 30, 100]) {
+  console.log(
+    `ef=${ef}, Recall = ${await benchAccuracy('index-search-GloVe-10000.db', 'COSINE_SIMILARITY', 10000, queryEmbeddings, ef)}%`,
   );
 }
