@@ -39,7 +39,6 @@ import {
 import type { serverResponse } from '../servermodules/server-request-responses.mjs';
 
 document.addEventListener('DOMContentLoaded', () => {
-  console.log('DOM CONTENT LOADED');
   main().catch(console.error);
 });
 

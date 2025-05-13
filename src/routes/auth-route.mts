@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { Database, type Field } from '../simpledbms.mjs';
+import { Database, RECOVERABLE_ERROR_KEYWORD, type Field } from '../simpledbms.mjs';
 import {
   AUTHFIELDNAME,
   createUser,
@@ -100,7 +100,7 @@ async function signuserin_and_redirect(
 export function getAuthsFromCookie(req: Request): userAuth | undefined {
   const token = (req.cookies as cookie).token;
   if (!token) {
-    throw new Error('Session token invalid {recoverable}');
+    throw new Error('Session token invalid ' + RECOVERABLE_ERROR_KEYWORD);
   }
 
   const decoded = jwt.verify(token, SECRET) as tokenPayload;

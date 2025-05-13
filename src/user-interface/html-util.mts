@@ -386,8 +386,6 @@ export function eventListenerAccessControl(action: action) {
     } else {
       const username = (document.getElementById('username') as HTMLInputElement).value;
       const password = (document.getElementById('password') as HTMLInputElement).value;
-      console.log(`detected action: ${action}`);
-      console.log(`logging in : ${username}`);
       const response = await fetch(`/${action}`, {
         method: 'POST',
         headers: {
@@ -746,10 +744,8 @@ export async function handleTransactionButtonInitialisation() {
     addCollectionButton.disabled = true;
     showTransactionButton.style.visibility = 'visible';
     populateCollections([], retrieveTransactionID());
-    console.log('disabled buttons');
   } else {
     const activeCollection = getActiveCollectionName();
-    console.log('enabled buttons');
     commitButton.disabled = false;
     addCollectionButton.disabled = false;
     showTransactionButton.style.visibility = 'hidden';
@@ -775,8 +771,6 @@ export async function assignTransactionID(event: Event) {
 
   if (transactionIDInput) {
     transactionIDInput.value = String(retrieveTransactionID()); // Set hidden input value
-
-    console.log(retrieveTransactionID());
     // Explicitly cast event.target to an HTMLFormElement before calling submit()
     const form = event.target as HTMLFormElement;
     form.submit();

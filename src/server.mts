@@ -143,8 +143,7 @@ export async function startServer(
       const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
 
       res.locals['user'] = decoded; // Make user available in Handlebars
-    } catch (err) {
-      console.log(err);
+    } catch {
       res.locals['user'] = null; // Invalid token
     }
 
@@ -161,8 +160,7 @@ export async function startServer(
       } else {
         res.locals['isAdmin'] = false;
       }
-    } catch (err) {
-      console.log(err);
+    } catch {
       res.locals['isAdmin'] = false;
     }
 
