@@ -242,7 +242,7 @@ export class Database {
     let fieldBTreeBuffer = Buffer.alloc(0);
     let c = 0;
     for await (const line of rl) {
-      if (c % 10000 == 0) console.log(`${c} docs / 510000`);
+      if (c % 10000 === 0) console.log(`${c} docs / 510000`);
       c++;
       try {
         const obj = JSON.parse(line) as { id: string; _text: string };
