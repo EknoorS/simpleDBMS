@@ -1849,7 +1849,12 @@ class OFBTNode<Key, Value> {
     const size = Buffer.concat(toWrite as Buffer[]).length - 5;
     metadata.writeUInt16LE(size, 3);
     if ((minBytes !== undefined && size < minBytes) || (maxBytes !== undefined && maxBytes < size)) return false;
-    await this.write(Buffer.concat(toWrite as Buffer[]) as ByteString);
+    const toWriteBuf = Buffer.concat(toWrite as Buffer[]) as ByteString;
+    assert(
+      toWriteBuf.length <= BLOCK_SIZE,
+      `Tried to write ${toWriteBuf.length} bytes. (multiple blocks) in a single node`,
+    );
+    await this.write(toWriteBuf);
     return true;
   }
 
@@ -1885,7 +1890,12 @@ class OFBTNode<Key, Value> {
     metadata.writeUInt16LE(size, 3);
 
     if ((minBytes && size < minBytes) || (maxBytes && maxBytes < size)) return false;
-    await this.write(Buffer.concat(toWrite as Buffer[]) as ByteString);
+    const toWriteBuf = Buffer.concat(toWrite as Buffer[]) as ByteString;
+    assert(
+      toWriteBuf.length <= BLOCK_SIZE,
+      `Tried to write ${toWriteBuf.length} bytes. (multiple blocks) in a single node`,
+    );
+    await this.write(toWriteBuf);
     return true;
   }
 
@@ -1963,7 +1973,7 @@ class OFBTNode<Key, Value> {
 }
 
 export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
-  private MAX_DATA_BYTES = BLOCK_SIZE - 5;
+  private MAX_DATA_BYTES = BLOCK_SIZE - 5 - 16;
   private root?: Node;
 
   makeNode(node: Node) {

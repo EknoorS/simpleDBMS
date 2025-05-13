@@ -11,7 +11,7 @@ import {
   LogBTreeConfig,
 } from './btreeconfigs.mjs';
 import { type ByteString } from './bytestring.mjs';
-import { type File } from './file.mjs';
+import { RealFile, type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
@@ -228,6 +228,10 @@ export class Database {
     const fieldBTreeAddress = await this.file.alloc();
     await indexBTree.insert('id', fieldBTreeAddress);
     const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
+    const file = new RealFile(pathToJSONL);
+    await file.open();
+    const JSONLsize = (await file.stat()).size;
+    await file.close();
     // Read JSONL in stream
     const fileStream = fs.createReadStream(pathToJSONL, { encoding: 'utf8' });
     const rl = readline.createInterface({
@@ -236,7 +240,10 @@ export class Database {
     });
     let documentBTreeBuffer = Buffer.alloc(0);
     let fieldBTreeBuffer = Buffer.alloc(0);
+    let c = 0;
     for await (const line of rl) {
+      if (c % 10000 == 0) console.log(`${c} docs / 510000`);
+      c++;
       try {
         const obj = JSON.parse(line) as { id: string; _text: string };
         // Write documents
@@ -270,6 +277,10 @@ export class Database {
         throw new Error('Parsing error');
       }
     }
+    console.log(
+      `Sizes: documentBTreeBuffer= ${documentBTreeBuffer.length / 1024 / 1024 / 1024} GB, fieldBTreeBuffer= ${fieldBTreeBuffer.length / 1024 / 1024 / 1024} GB`,
+    );
+    console.log(`Btree size ratio = ${(documentBTreeBuffer.length + fieldBTreeBuffer.length) / JSONLsize}`);
     // Bulk insert into BTree's
     await documentBTree.bulkInsert(documentBTreeBuffer as ByteString);
     await fieldBTree.bulkInsert(fieldBTreeBuffer as ByteString);
@@ -2140,6 +2151,7 @@ export class Cursor {
     const res = await this.database.getDocumentPrivate(documentID, this.collectionName);
     /* c8 ignore next unreachable */
     if (res === undefined) {
+      console.log(documentID, 'PANIC');
       lockRelease(this.database.methodLock);
       throw new Error('Retrieved document undefined, but `next()` call did not return undefined');
     }
