@@ -841,15 +841,21 @@ export class Database {
       return;
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
+    console.log('index Btree: \n' + (await indexBTree.visualize()));
+    console.log('index Btreeroot address: ' + indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
     if (fieldBTreeRoot === undefined) {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
-    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    console.log('field Btreeroot address: ' + fieldBTreeRoot);
+    console.log('Before remove: \n' + (await fieldBTree.visualize()));
     await fieldBTree.remove({ value: valueFromDocument, id: documentID });
+    console.log('After remove: \n' + (await fieldBTree.visualize()));
     await fieldBTree.insert({ value: newValue, id: documentID });
+    console.log('After insert: \n' + (await fieldBTree.visualize()));
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
@@ -1390,7 +1396,7 @@ export class Database {
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
 
-  async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
+  private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
@@ -1398,6 +1404,19 @@ export class Database {
       /* c8 ignore next */
       throw new Error(`Collection with name "${collectionName}" doesn't exist.` + RECOVERABLE_ERROR_KEYWORD);
     }
+    return collectionAddresses;
+  }
+
+  public async publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
+    await lockAcquire(this.methodLock);
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      /* c8 ignore next */
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.` + RECOVERABLE_ERROR_KEYWORD);
+    }
+    lockRelease(this.methodLock);
     return collectionAddresses;
   }
 
@@ -2209,35 +2228,42 @@ export class Database {
    * make sure to set the valid bit to true prior to using this function
    */
 
-  async setCollectionPermission(
+  public async setCollectionPermission(
     collectionName: string,
     flagID: number | string,
     permission: keyof CollectionPermissionSchema,
     activate: boolean,
     transactionID: number | undefined,
   ) {
+    await lockAcquire(this.methodLock);
     if (typeof flagID === 'string') {
       flagID = await flagNameToIndex(this, flagID, transactionID);
     }
     const collectionsBTree = new BTree<string, TripleVirtualAddressLBL>(new StringTripleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (!collectionAddresses) {
+      lockRelease(this.methodLock);
       throw new Error('Collection with this name does not exist.');
     }
     if (!(flagID >= 0 && flagID < MAX_FLAGS)) {
+      lockRelease(this.methodLock);
       throw new Error('Not a valid flag.');
     }
     collectionAddresses.metadata.permissionFlags[flagID][permission] = activate;
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
+    lockRelease(this.methodLock);
   }
 
-  async getCollectionPermissionsFlags(collectionName: string): Promise<CollectionPermissionSchema[]> {
+  public async getCollectionPermissionsFlags(collectionName: string): Promise<CollectionPermissionSchema[]> {
+    await lockAcquire(this.methodLock);
     const collectionsBTree = new BTree<string, TripleVirtualAddressLBL>(new StringTripleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (!collectionAddresses) {
+      lockRelease(this.methodLock);
       throw new Error('Collection with this name does not exist.');
     }
+    lockRelease(this.methodLock);
     return collectionAddresses.metadata.permissionFlags;
   }
 

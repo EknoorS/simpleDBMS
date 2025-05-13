@@ -76,6 +76,7 @@ import type {
   CollectionPermissions,
 } from './servermodules/server-request-responses.mjs';
 import {
+  AUTHFIELDNAME,
   createFlag,
   decompressUserFlags,
   deleteFlag,
@@ -1687,7 +1688,7 @@ async function getUsers(db: Database, transactionID: number | undefined): Promis
     const usersDocuments = usersCollection.documents;
     for (const document of usersDocuments) {
       const username = document.get('id') as Value;
-      const isAdmin = decompressUserFlags(document.get('auths') as string).admin;
+      const isAdmin = decompressUserFlags(document.get(AUTHFIELDNAME) as string).admin;
       const userinfo: userinfo = { username: username, isAdmin: isAdmin, flags: new Set<string>() };
       userinfo.flags = await getFlagsFromUser(db, username as string, transactionID);
       users[username as string] = userinfo;
