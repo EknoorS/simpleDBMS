@@ -1,5 +1,5 @@
-// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov
-// @date: 2025-5-12
+// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov, Petar Vitorac
+// @date: 2025-05-06
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -15,7 +15,10 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import assert from 'node:assert';
+import type { ReplicationEntry } from './sync.mjs';
 import { HNSWIndex, Layer } from './vector-index.mjs';
+import { PersistentArray } from './persistent-array.mjs';
 
 /**
  * Type for values of Field objects
@@ -77,9 +80,24 @@ export type FatPointerAndCollectionList = { pointer: VirtualAddressAndLength; co
  * DF = deteleField
  * CFV = changeFieldValue
  * RTF = renameTraversableFields
+ * BI = buildHNSWIndex
+ * DI = deleteHNSWIndex
  *
  * The map below maps the abbreviation to the function name of the function that needs to be called to revert the operation
  */
+const abbreviationToRedoFunction: Map<string, string> = new Map([
+  ['CEC', 'createEmptyCollection'],
+  ['DC', 'deleteCollection'],
+  ['RC', 'renameCollection'],
+  ['CD', 'createDocument'],
+  ['DD', 'deleteDocument'],
+  ['AF', 'addField'],
+  ['DF', 'deteleField'],
+  ['CFV', 'changeFieldValue'],
+  ['RTF', 'renameTraversableFields'],
+  ['BI', 'buildHNSWIndex'],
+  ['DI', 'deleteHNSWIndex'],
+]);
 const abbreviationToUndoFunction: Map<string, string> = new Map([
   ['CEC', 'deleteCollection'],
   ['DC', 'createCollection'],
@@ -93,14 +111,14 @@ const abbreviationToUndoFunction: Map<string, string> = new Map([
   ['BI', 'deleteHNSWIndex'],
   ['DI', 'buildHNSWIndex'],
 ]);
-type Arguments = (
+export type Arguments = (
   | { type: 0; value: Value | Field }
   | { type: 1; value: { name: string; documents: [string, Value][][] } }
   | { type: 2; value: [string, Value][] }
 )[];
-type Operation = { function: string; arguments: Arguments };
-type ArgumentValue = Value | Collection | Document | Field;
-type Log = Operation[];
+export type Operation = { function: string; redoArguments: Arguments; undoArguments: Arguments };
+export type ArgumentValue = Value | Collection | Document | Field;
+export type Log = Operation[];
 const TRANSACTION_ID_RESTORE = -1;
 
 export const MAXIMUM_LENGTH_COLLECTION_NAME = 50;
@@ -111,6 +129,12 @@ export const VIRTUAL_ADDRESS_LENGTH = 8;
 export const ADDRESS_COLLECTION_BTREE = 0;
 export const ADDRESS_LOG_BTREE = 8;
 export const ADDRESS_TRANSACTION_ID = 16;
+export const ADDRESS_REPLICATION_INFO = 24;
+
+// At ADDRESS_REPLICATION_INFO, the following is stored at the given offsets:
+export const OFFSET_REPLICATION_LOG_ADDRESS = 0;
+export const OFFSET_REPLICATION_TERMS_ADDRESS = 4; // for each replication log entry, what is the term
+export const OFFSET_CURRENT_TERM = 8;
 
 const NO_HNSW_INDEX = 0;
 
@@ -124,6 +148,10 @@ export class Database {
   private startTransactionLock: AsyncLock = [];
   private collectionAccess: Map<number, Set<string>> = new Map();
 
+  /** REPLICATION */
+  private replicationLog: PersistentArray;
+  private replicationTerms: PersistentArray;
+
   /**
    * Creates an instance of the DataBase class
    *
@@ -131,6 +159,8 @@ export class Database {
    */
   private constructor(file: BlockFile) {
     this.file = file;
+    this.replicationLog = new PersistentArray(file, 0); // dummy assignment
+    this.replicationTerms = new PersistentArray(file, 0); // dummy assignment
   }
   /* Open Database */
   /**
@@ -141,9 +171,28 @@ export class Database {
    */
   public static async openFromBlockfile(blockFile: BlockFile): Promise<Database> {
     const result = new Database(blockFile);
+
+    // initialize replication info if not already done
+    let replicationInfo = (await blockFile.read(ADDRESS_REPLICATION_INFO, 4)).readInt32LE();
+    if (replicationInfo === 0) {
+      const replicationInfoBuffer = Buffer.alloc(4);
+      replicationInfo = await blockFile.alloc();
+      replicationInfoBuffer.writeInt32LE(replicationInfo);
+      await blockFile.write(ADDRESS_REPLICATION_INFO, replicationInfoBuffer);
+    }
+    result.replicationLog = new PersistentArray(blockFile, replicationInfo + OFFSET_REPLICATION_LOG_ADDRESS);
+    await result.replicationLog.init();
+    result.replicationTerms = new PersistentArray(blockFile, replicationInfo + OFFSET_REPLICATION_TERMS_ADDRESS);
+    await result.replicationTerms.init();
+
+    await blockFile.commit();
+
     await result.loadCollectionAccess();
     await result.loadTransactionID();
     await result.restore();
+
+    await blockFile.commit();
+
     return result;
   }
   /**
@@ -154,7 +203,8 @@ export class Database {
    */
   public static async open(file: File): Promise<Database> {
     const blockFile = await PageTableFile.open(file);
-    return Database.openFromBlockfile(blockFile);
+
+    return await Database.openFromBlockfile(blockFile);
   }
   /* Collection-level methods */
   private async createEmptyCollectionPrivate(collectionName: string, transactionID: number | undefined): Promise<void> {
@@ -182,7 +232,7 @@ export class Database {
     }
     await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
-    const operation: Operation = { function: 'CEC', arguments: args };
+    const operation: Operation = { function: 'CEC', undoArguments: args, redoArguments: args };
     await this.writeToLog(transactionID!, operation);
     return;
   }
@@ -261,7 +311,8 @@ export class Database {
       return;
     }
     const args: Arguments = [{ type: 1, value: { name: collectionName, documents: docs } }];
-    const operation: Operation = { function: 'DC', arguments: args };
+    const redoArgs: Arguments = [{ type: 0, value: collectionName }];
+    const operation: Operation = { function: 'DC', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
   }
 
@@ -350,7 +401,11 @@ export class Database {
       { type: 0, value: newCollectionName },
       { type: 0, value: oldCollectionName },
     ];
-    const operation: Operation = { function: 'RC', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 0, value: oldCollectionName },
+      { type: 0, value: newCollectionName },
+    ];
+    const operation: Operation = { function: 'RC', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -428,7 +483,11 @@ export class Database {
       { type: 0, value: documentID },
       { type: 0, value: collectionName },
     ];
-    const operation: Operation = { function: 'CD', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 2, value: Array.from(document) },
+      { type: 0, value: collectionName },
+    ];
+    const operation: Operation = { function: 'CD', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
   }
   /**
@@ -503,7 +562,11 @@ export class Database {
       { type: 2, value: docToAdd },
       { type: 0, value: collectionName },
     ];
-    const operation: Operation = { function: 'DD', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 0, value: documentID },
+      { type: 0, value: collectionName },
+    ];
+    const operation: Operation = { function: 'DD', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -595,7 +658,12 @@ export class Database {
       { type: 0, value: documentID },
       { type: 0, value: field.name },
     ];
-    const operation: Operation = { function: 'AF', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: documentID },
+      { type: 0, value: field },
+    ];
+    const operation: Operation = { function: 'AF', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -697,7 +765,12 @@ export class Database {
       { type: 0, value: documentID },
       { type: 0, value: field },
     ];
-    const operation: Operation = { function: 'DF', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: documentID },
+      { type: 0, value: fieldName },
+    ];
+    const operation: Operation = { function: 'DF', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -798,7 +871,13 @@ export class Database {
       { type: 0, value: fieldName },
       { type: 0, value: valueFromDocument },
     ];
-    const operation: Operation = { function: 'CFV', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: documentID },
+      { type: 0, value: fieldName },
+      { type: 0, value: newValue },
+    ];
+    const operation: Operation = { function: 'CFV', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -913,7 +992,12 @@ export class Database {
       { type: 0, value: newFieldName },
       { type: 0, value: oldFieldName },
     ];
-    const operation: Operation = { function: 'RTF', arguments: args };
+    const redoArgs: Arguments = [
+      { type: 0, value: collectionName },
+      { type: 0, value: oldFieldName },
+      { type: 0, value: newFieldName },
+    ];
+    const operation: Operation = { function: 'RTF', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -987,9 +1071,15 @@ export class Database {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     if (transactionID !== TRANSACTION_ID_RESTORE) {
-      const operation = { function: 'commit', arguments: [] as Arguments } as Operation;
+      const operation = {
+        function: 'commit',
+        undoArguments: [] as Arguments,
+        redoArguments: [] as Arguments,
+      } as Operation;
       await this.writeToLog(transactionID!, operation);
     }
+    await this.appendToReplicationLog(transactionID!, await this.getCurrentTerm());
+    this.collectionAccess.delete(transactionID!);
     await this.file.commit();
     lockRelease(this.methodLock);
     return;
@@ -1699,7 +1789,7 @@ export class Database {
       return;
     }
     const args: Arguments = [{ type: 0, value: collectionName }];
-    const operation: Operation = { function: 'DI', arguments: args };
+    const operation: Operation = { function: 'DI', undoArguments: args, redoArguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -1810,7 +1900,7 @@ export class Database {
       return;
     }
     const args: Arguments = [{ type: 0, value: collectionName }];
-    const operation: Operation = { function: 'BI', arguments: args };
+    const operation: Operation = { function: 'BI', undoArguments: args, redoArguments: args };
     await this.writeToLog(transactionID!, operation);
     lockRelease(this.methodLock);
   }
@@ -1902,21 +1992,18 @@ export class Database {
     });
   }
   /**
-   * Clear transaction from log
-   * @param onlyCommited tells wether or not the whole log needs to be cleared, or only the commited transactions
+   * Clear uncommitted transaction from log
    */
-  private async clearLog(onlyCommited: boolean = true): Promise<void> {
+  private async clearLog(): Promise<void> {
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
-      if (onlyCommited) {
-        const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
-        const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
-        const log = JSON.parse(sector) as Log;
-        if (log.length > 0 && log.pop()!.function !== 'commit') {
-          btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
-          continue;
-        }
+      const buffer = await this.file.read(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
+      const sector = buffer.toString(undefined, 0, btreeValue[1].pointer.length);
+      const log = JSON.parse(sector) as Log;
+      if (log.length > 0 && log.pop()!.function === 'commit') {
+        btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
+        continue;
       }
       await this.file.free(btreeValue[1].pointer.virtualAddress, btreeValue[1].pointer.length);
       await logBTree.remove(btreeValue[0]);
@@ -1959,7 +2046,7 @@ export class Database {
       console.log('   [');
       const result: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
       for (const operation of result)
-        console.log('      { function: ', operation.function, ' ; arguments: ', operation.arguments, '},');
+        console.log('      { function: ', operation.function, ' ; undo arguments: ', operation.undoArguments, '},');
       btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
       console.log('   ],');
     }
@@ -1971,7 +2058,6 @@ export class Database {
    * @param collectionNames names of the collections the transaction wants to acquire for modifying
    */
   private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
-    await this.clearLog();
     if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
       throw new Error(`Transaction ${transactionID} is already active (recoverable)`);
@@ -2000,7 +2086,11 @@ export class Database {
       collections: Array.from(collectionNames),
     };
     await logBTree.insert(transactionID, toInsert);
-    const operation = { function: 'start', arguments: [] as Arguments } as Operation;
+    const operation = {
+      function: 'start',
+      undoArguments: [] as Arguments,
+      redoArguments: [] as Arguments,
+    } as Operation;
     await this.writeToLog(transactionID, operation, toInsert);
   }
   /**
@@ -2009,7 +2099,6 @@ export class Database {
    * @param collectionName name of the new collection
    */
   private async addCollectionAccess(transactionID: number, collectionName: string) {
-    await this.clearLog();
     if (this.collectionAccess.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
@@ -2038,7 +2127,6 @@ export class Database {
     oldCollectionName: string,
     newCollectionName: string,
   ): Promise<void> {
-    await this.clearLog();
     if (this.collectionAccess.get(transactionID) === undefined) {
       lockRelease(this.methodLock);
       throw new Error("This transaction doesn't exist");
@@ -2109,17 +2197,110 @@ export class Database {
    */
   private async restore(): Promise<void> {
     await lockAcquire(this.startTransactionLock);
-    await this.clearLog();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
     let btreeValue = await logBTree.next();
     while (btreeValue !== undefined) {
       const operations: Log = await this.loadLog(btreeValue[0], btreeValue[1].pointer);
       let operation: Operation | undefined = operations.pop();
       while (operation !== undefined) {
-        if (operation.function === 'start') break;
+        if (operation.function === 'start' || operation.function === 'commit') break;
         const functionName = abbreviationToUndoFunction.get(operation.function)!;
         const functionArgs: ArgumentValue[] = [];
-        const logArgs = operation.arguments;
+        const logArgs = operation.undoArguments;
+        for (const arg of logArgs) {
+          if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
+          if (arg.type === 1) {
+            const documents: Set<Document> = new Set();
+            for (const docArray of arg.value.documents) documents.add(new Map<string, Value>(docArray));
+            functionArgs.push({ name: arg.value.name, documents: documents } as Collection);
+          }
+          if (arg.type === 2) {
+            const result = new Map<string, Value>(arg.value) as Document;
+            functionArgs.push(result);
+          }
+        }
+        functionArgs.push(TRANSACTION_ID_RESTORE); // Transaction ID reserved for restoring the database
+        await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
+          ...functionArgs,
+        );
+        operation = operations.pop();
+      }
+      btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
+    }
+    await this.clearLog();
+    await this.file.commit();
+    lockRelease(this.startTransactionLock);
+  }
+  /**
+   * Execute the redo log and write it to our transactions.
+   * Gets called when a follower receives a log from the leader.
+   */
+  async executeRedo(replicationEntries: ReplicationEntry[]) {
+    for (const entry of replicationEntries) {
+      const transactionID = await this.startTransaction(new Set<string>()); // get a transaction ID
+
+      await lockAcquire(this.startTransactionLock);
+
+      // execute it
+      for (const operation of entry.command) {
+        if (operation.function === 'start' || operation.function === 'commit') continue;
+        const functionName = abbreviationToRedoFunction.get(operation.function)!;
+        const functionArgs: ArgumentValue[] = [];
+        for (const arg of operation.redoArguments) {
+          if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
+          if (arg.type === 1) {
+            const documents: Set<Document> = new Set();
+            for (const docArray of arg.value.documents) documents.add(new Map<string, Value>(docArray));
+            functionArgs.push({ name: arg.value.name, documents: documents } as Collection);
+          }
+          if (arg.type === 2) {
+            const result = new Map<string, Value>(arg.value) as Document;
+            functionArgs.push(result);
+          }
+        }
+        functionArgs.push(TRANSACTION_ID_RESTORE);
+        await (this as unknown as { [index: string]: (...args: ArgumentValue[]) => Promise<void> })[functionName](
+          ...functionArgs,
+        );
+      }
+
+      // write it to the log while incrementing transaction ids
+      assert(transactionID !== undefined);
+      for (const operation of entry.command) {
+        await this.writeToLog(transactionID, operation);
+      }
+      // write it to the replication log
+      await this.appendToReplicationLog(transactionID, entry.term);
+
+      // release the transaction ID access
+      this.collectionAccess.delete(transactionID);
+
+      // commit
+      await this.file.commit();
+
+      lockRelease(this.startTransactionLock);
+    }
+  }
+  /**
+   * Rollback everything after the given replication index
+   */
+  async rollback(replicationIndex: number) {
+    await lockAcquire(this.startTransactionLock);
+    const logLength = this.replicationLog.getLength();
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    for (let i = 0; i < logLength - replicationIndex - 1; i++) {
+      const transactionID = await this.popFromReplicationLog();
+      const btreeValue = await logBTree.get(transactionID);
+      await logBTree.remove(transactionID);
+      assert(btreeValue !== undefined);
+      const operations: Log = await this.loadLog(transactionID, btreeValue.pointer);
+      let operation: Operation | undefined = operations.pop();
+      while (operation !== undefined) {
+        if (operation.function === 'start') break;
+        if (operation.function === 'commit') continue;
+        const functionName = abbreviationToUndoFunction.get(operation.function)!;
+        const functionArgs: ArgumentValue[] = [];
+        const logArgs = operation.undoArguments;
         for (const arg of logArgs) {
           if (arg.type === 0) functionArgs.push(arg.value as ArgumentValue);
           if (arg.type === 1) {
@@ -2139,11 +2320,67 @@ export class Database {
         );
         operation = operations.pop();
       }
-      btreeValue = await logBTree.next(btreeValue[0], btreeValue[2]);
     }
-    await this.clearLog(false);
-    await this.commit(TRANSACTION_ID_RESTORE);
+    await this.file.commit();
     lockRelease(this.startTransactionLock);
+  }
+
+  /**
+   * Append to replication log
+   */
+  private async appendToReplicationLog(transactionID: number, term: number) {
+    await this.replicationLog.append(transactionID);
+    await this.replicationTerms.append(term);
+  }
+  /**
+   * Pop the last element from the replication log
+   */
+  private async popFromReplicationLog(): Promise<number> {
+    await this.replicationTerms.pop();
+    return await this.replicationLog.pop();
+  }
+  /**
+   * Get the current term
+   */
+  async getCurrentTerm(): Promise<number> {
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 4)).readInt32LE();
+    const term = (await this.file.read(replicationInfo + OFFSET_CURRENT_TERM, 4)).readInt32LE();
+    return term;
+  }
+  /**
+   * Set the term
+   */
+  async setTerm(term: number) {
+    await lockAcquire(this.startTransactionLock);
+    const termBytes = Buffer.alloc(4);
+    termBytes.writeInt32LE(term);
+    const replicationInfo = (await this.file.read(ADDRESS_REPLICATION_INFO, 4)).readInt32LE();
+    await this.file.write(replicationInfo + OFFSET_CURRENT_TERM, termBytes);
+    await this.file.commit();
+    lockRelease(this.startTransactionLock);
+  }
+
+  getReplicationLogLength() {
+    return this.replicationLog.getLength();
+  }
+
+  async getSuffixLog(startIndex: number): Promise<ReplicationEntry[]> {
+    const logLength = this.replicationLog.getLength();
+    const result: ReplicationEntry[] = [];
+    const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);
+    for (let i = startIndex; i < logLength; i++) {
+      const transactionID = await this.replicationLog.get(i);
+      const term = await this.replicationTerms.get(i);
+      const btreeValue = await logBTree.get(transactionID);
+      assert(btreeValue !== undefined);
+      const operations: Log = await this.loadLog(transactionID, btreeValue.pointer);
+      result.push({ term: term, command: operations });
+    }
+    return result;
+  }
+
+  async getLogTerm(index: number): Promise<number> {
+    return await this.replicationTerms.get(index);
   }
 }
 

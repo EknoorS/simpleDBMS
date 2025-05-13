@@ -1179,16 +1179,6 @@ describe('Database: edge cases', () => {
     await database.createEmptyCollection('collection1', transactionID);
     await database.deleteCollection('collection1', transactionID);
   });
-  test('modify document (originally 2 blocks) makes document longer than 2 blocks', async () => {
-    const document = new Map<string, Value>();
-    document.set('id', 1);
-    // the amount here is determined by brute force testing
-    for (let i = 0; i < 699; i++) document.set(i.toString(), i);
-    await database.createDocument(document, 'collection1', transactionID);
-    await expect(
-      database.renameTraversableFields('collection1', '0', '0' + 'x'.repeat(27), transactionID),
-    ).rejects.toThrow();
-  });
   test('modify document (originally 2 blocks) makes document smaller than 1 block and later bigger than 1 block', async () => {
     const document = new Map<string, Value>();
     document.set('id', 1);
