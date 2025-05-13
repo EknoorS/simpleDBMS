@@ -1219,7 +1219,7 @@ export async function startServer(
   });
 
   // Render the flags page
-  app.get('/flags', async (_req, res) => {
+  app.get('/flags', isAuthenticated, async (_req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const collections = Array.from(await db.getCollectionNames());
     const flags = (await buildFlagsStructure(db, transactionID)).map((flag) => ({

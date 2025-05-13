@@ -26,7 +26,6 @@ import {
   retrieveTransactionID,
   searchformFunction,
   showTransactionPopup,
-  storeTransactionID,
   waitForTransactionID,
   signalChangeSaved,
   getSelectedCollectionName,
@@ -35,6 +34,7 @@ import {
   addFlag,
   removeFlag,
   showFlagPopup,
+  storeTransactionID,
 } from './html-util.mjs';
 import type { serverResponse } from '../servermodules/server-request-responses.mjs';
 
@@ -64,8 +64,6 @@ export const joinArgs: { collectionName1: string; collectionName2: string; field
  * Main function to initialize event listeners and fetch initial data.
  */
 async function main() {
-  storeTransactionID(undefined);
-
   addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
