@@ -841,8 +841,6 @@ export class Database {
       return;
     }
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
-    console.log('index Btree: \n' + (await indexBTree.visualize()));
-    console.log('index Btreeroot address: ' + indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     /* c8 ignore next unreachable */
     if (fieldBTreeRoot === undefined) {
@@ -850,12 +848,8 @@ export class Database {
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
     const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
-    console.log('field Btreeroot address: ' + fieldBTreeRoot);
-    console.log('Before remove: \n' + (await fieldBTree.visualize()));
     await fieldBTree.remove({ value: valueFromDocument, id: documentID });
-    console.log('After remove: \n' + (await fieldBTree.visualize()));
     await fieldBTree.insert({ value: newValue, id: documentID });
-    console.log('After insert: \n' + (await fieldBTree.visualize()));
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
