@@ -2121,7 +2121,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
         let minKeyBytes: number = -1;
 
         while (positionChildrenBytes - positionBeginParentBytes <= fillProportion * this.MAX_DATA_BYTES) {
-          if (pointers.length !== 0) keys.push(nodes[positionChildren][1]);
+          keys.push(nodes[positionChildren][1]);
           pointers.push(nodes[positionChildren][0]);
           if (minKeyBytes === -1) minKeyBytes = nodes[positionChildren][2];
           positionChildrenBytes += nodes[positionChildren][2];
@@ -2135,7 +2135,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
 
         // write to internal node
         const currNode = this.makeNode(await this.file.alloc());
-        await currNode.internalWriteContents(pointers, keys);
+        await currNode.internalWriteContents(pointers, keys.slice(1));
         parents.push([currNode, keys[0], minKeyBytes]);
         newSumMinKeyBytes += minKeyBytes;
 
@@ -2149,7 +2149,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       let minKeyBytes: number = -1;
 
       while (positionChildrenBytes < sumMinKeysBytes) {
-        if (pointers.length !== 0) keys.push(nodes[positionChildren][1]);
+        keys.push(nodes[positionChildren][1]);
         pointers.push(nodes[positionChildren][0]);
         if (minKeyBytes === -1) minKeyBytes = nodes[positionChildren][2];
         positionChildrenBytes += nodes[positionChildren][2];
@@ -2159,7 +2159,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       // edge case: if everything fits in 1 node
       if (sumMinKeysBytes <= this.MAX_DATA_BYTES) {
         const currNode = this.makeNode(await this.file.alloc());
-        await currNode.internalWriteContents(pointers, keys);
+        await currNode.internalWriteContents(pointers, keys.slice(1));
         await this.file.write(this.location, this.addressToBytes(currNode.getAddr()));
         return;
       }
@@ -2172,8 +2172,11 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       let cumBytes = 0;
       let halfWay = 0;
       while (cumBytes < kvBytes / 2) cumBytes += this.newDataBytes(keys[halfWay++]) + 8;
-      await newNode1.internalWriteContents(pointers.slice(0, halfWay), keys.slice(0, halfWay - 1));
-      await newNode2.internalWriteContents(pointers.slice(halfWay, pointers.length), keys.slice(halfWay, keys.length));
+      await newNode1.internalWriteContents(pointers.slice(0, halfWay), keys.slice(1, halfWay));
+      await newNode2.internalWriteContents(
+        pointers.slice(halfWay, pointers.length),
+        keys.slice(halfWay + 1, keys.length),
+      );
       parents.push(
         [newNode1, keys[0], minKeyBytes],
         [newNode2, keys[halfWay], this.config.keyToBytes(keys[halfWay]).length + 8],
