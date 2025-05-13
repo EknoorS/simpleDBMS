@@ -9,6 +9,7 @@ class PageHandler(xml.sax.ContentHandler):
         self.out = out
         self.id = None
         self.text = None
+        self.c = 0
 
     def startElement(self, name, attrs):
         if name == "page":
@@ -28,13 +29,15 @@ class PageHandler(xml.sax.ContentHandler):
                 self.out.write("\n")
                 self.id = None
                 self.text = None
+                if self.c % 10000 == 0: print(f"{self.c}/510000")
+                self.c+=1
         self.buf = []
 
     def characters(self, content):
         self.buf.append(content)
 
-with open("src/large-data-test/sample.xml","r",encoding="utf8") as fh, \
-     open("src/large-data-test/sample.jsonl","w",encoding="utf8") as out:
+with open("/Volumes/Maxtor/simplewiki-latest-pages-articles/simplewiki-latest-pages-articles.xml","r",encoding="utf8") as fh, \
+     open("src/large-data-test/sample2.jsonl","w",encoding="utf8") as out:
     parser = xml.sax.make_parser()
     parser.setContentHandler(PageHandler(out))
     parser.parse(fh)

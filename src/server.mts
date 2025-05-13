@@ -29,6 +29,9 @@ import {
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
 } from './servermodules.mjs';
+import { env } from 'process';
+
+env['LC_ALL'] = 'C';
 
 /* c8 ignore next 16 unreachable */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

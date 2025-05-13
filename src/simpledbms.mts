@@ -309,43 +309,47 @@ export class Database {
       input: fileStream,
       crlfDelay: Infinity,
     });
-    let documentBTreeBuffer = Buffer.alloc(0);
-    let fieldBTreeBuffer = Buffer.alloc(0);
+    let documentBTreeBuffer = Buffer.alloc(1024 * 1024 * 24);
+    let documentBTreeBufferC = 0;
+    let fieldBTreeBuffer = Buffer.alloc(1024 * 1024 * 24);
+    let fieldBTreeBufferC = 0;
     let c = 0;
+    const dbtC = new DocumentBTreeConfig();
+    const fbtC = new FieldBTreeConfig();
     for await (const line of rl) {
       // line is {"document":[["id","Tokyo"],["_text","{{merge|Tokyo Metropolis}}\n{{otheruses}}\n{{Distinguish|Kyoto}}\n ...
       if (c % 10000 === 0) console.log(`${c} docs / 510000`);
       c++;
-      const toWrite = Buffer.from(line) as ByteString;
-      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+      const toWrite = Buffer.from(line, 'utf8') as ByteString;
+      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE * 10;
       const documentBlockAddress = await this.file.alloc(maxLength);
       const nameStart = 22;
       let nameEnd = line.indexOf('"', nameStart);
-      while (line[nameEnd - 1] === '\\') nameEnd = line.indexOf('"', nameEnd);
+      while (line[nameEnd - 1] === '\\') nameEnd = line.indexOf('"', nameEnd + 1);
       const docId = line.slice(nameStart, nameEnd);
       await this.file.write(documentBlockAddress, toWrite);
       // Fill buffers
-      documentBTreeBuffer = Buffer.concat([
-        documentBTreeBuffer,
-        new DocumentBTreeConfig().keyToBytes(docId) as Buffer,
-        new DocumentBTreeConfig().valueToBytes({
-          virtualAddress: documentBlockAddress,
-          length: toWrite.length,
-          maxLength: maxLength,
-        }) as Buffer,
-      ]);
-      fieldBTreeBuffer = Buffer.concat([
-        fieldBTreeBuffer,
-        new FieldBTreeConfig().keyToBytes({ value: docId, id: docId }) as Buffer,
-      ]);
+      const keyBuf = dbtC.keyToBytes(docId) as Buffer;
+      const valBuf = dbtC.valueToBytes({
+        virtualAddress: documentBlockAddress,
+        length: toWrite.length,
+        maxLength: maxLength,
+      }) as Buffer;
+      keyBuf.copy(documentBTreeBuffer, documentBTreeBufferC);
+      documentBTreeBufferC += keyBuf.length;
+      valBuf.copy(documentBTreeBuffer, documentBTreeBufferC);
+      documentBTreeBufferC += valBuf.length;
+      const fkeyBuf = fbtC.keyToBytes({ value: docId, id: docId }) as Buffer;
+      fkeyBuf.copy(fieldBTreeBuffer, fieldBTreeBufferC);
+      fieldBTreeBufferC += fkeyBuf.length;
     }
     console.log(
       `Sizes: documentBTreeBuffer= ${documentBTreeBuffer.length / 1024 / 1024 / 1024} GB, fieldBTreeBuffer= ${fieldBTreeBuffer.length / 1024 / 1024 / 1024} GB`,
     );
     console.log(`Btree size ratio = ${(documentBTreeBuffer.length + fieldBTreeBuffer.length) / JSONLsize}`);
     // Bulk insert into BTree's
-    await documentBTree.bulkInsert(documentBTreeBuffer as ByteString);
-    await fieldBTree.bulkInsert(fieldBTreeBuffer as ByteString);
+    await documentBTree.bulkInsert(documentBTreeBuffer.subarray(0, documentBTreeBufferC) as ByteString);
+    await fieldBTree.bulkInsert(fieldBTreeBuffer.subarray(0, fieldBTreeBufferC) as ByteString);
   }
   /**
    * Delete a collection
