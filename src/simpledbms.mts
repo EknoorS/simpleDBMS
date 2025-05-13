@@ -157,10 +157,7 @@ export class Database {
     return Database.openFromBlockfile(blockFile);
   }
   /* Collection-level methods */
-  private async createEmptyCollectionPrivate(
-    collectionName: string,
-    transactionID: number | undefined,
-  ): Promise<boolean> {
+  private async createEmptyCollectionPrivate(collectionName: string, transactionID: number | undefined): Promise<void> {
     this.checkTransaction(transactionID);
     if ((await this.getCollectionNamesPrivate()).has(collectionName)) {
       lockRelease(this.methodLock);
@@ -181,14 +178,13 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
-      return true;
+      return;
     }
     await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', arguments: args };
     await this.writeToLog(transactionID!, operation);
-    return false;
+    return;
   }
   /**
    * Create empty collections in the database
@@ -198,7 +194,8 @@ export class Database {
   public async createEmptyCollection(collectionName: string, transactionID: number | undefined): Promise<void> {
     this.validateCollectionName(collectionName);
     await lockAcquire(this.methodLock);
-    if (!(await this.createEmptyCollectionPrivate(collectionName, transactionID))) lockRelease(this.methodLock);
+    await this.createEmptyCollectionPrivate(collectionName, transactionID);
+    lockRelease(this.methodLock);
   }
   public async createCollection(collection: Collection, transactionID?: number): Promise<void> {
     const name = collection.name;
@@ -207,7 +204,7 @@ export class Database {
     for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
 
-  private async deleteCollectionPrivate(collectionName: string, transactionID?: number): Promise<boolean> {
+  private async deleteCollectionPrivate(collectionName: string, transactionID?: number): Promise<void> {
     this.checkCollectionAccess(collectionName, transactionID);
 
     const collectionsBTree = this.getCollectionsBTree();
@@ -261,13 +258,11 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
-      return true;
+      return;
     }
     const args: Arguments = [{ type: 1, value: { name: collectionName, documents: docs } }];
     const operation: Operation = { function: 'DC', arguments: args };
     await this.writeToLog(transactionID!, operation);
-    return false;
   }
 
   /**
@@ -277,7 +272,8 @@ export class Database {
    */
   public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
     await lockAcquire(this.methodLock);
-    if (!(await this.deleteCollectionPrivate(collectionName, transactionID))) lockRelease(this.methodLock);
+    await this.deleteCollectionPrivate(collectionName, transactionID);
+    lockRelease(this.methodLock);
   }
   /**
    * Rename collection
@@ -363,7 +359,7 @@ export class Database {
     document: Document,
     collectionName: string,
     transactionID: number | undefined,
-  ): Promise<boolean> {
+  ): Promise<void> {
     this.checkCollectionAccess(collectionName, transactionID);
     const documentID = document.get('id');
     if (documentID === undefined) {
@@ -426,8 +422,7 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
-      return true;
+      return;
     }
     const args: Arguments = [
       { type: 0, value: documentID },
@@ -435,7 +430,6 @@ export class Database {
     ];
     const operation: Operation = { function: 'CD', arguments: args };
     await this.writeToLog(transactionID!, operation);
-    return false;
   }
   /**
    * Creates a document
@@ -449,9 +443,8 @@ export class Database {
     transactionID: number | undefined,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
-    if (!(await this.createDocumentPrivate(document, collectionName, transactionID))) {
-      lockRelease(this.methodLock);
-    }
+    await this.createDocumentPrivate(document, collectionName, transactionID);
+    lockRelease(this.methodLock);
   }
   /**
    * Deletes a document
