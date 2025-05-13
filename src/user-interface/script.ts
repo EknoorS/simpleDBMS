@@ -64,6 +64,14 @@ export const joinArgs: { collectionName1: string; collectionName2: string; field
  * Main function to initialize event listeners and fetch initial data.
  */
 async function main() {
+    // Run this when the site loads
+  if (!sessionStorage.getItem('transactionInitDone')) {
+      // Set transactionID to undefined (or reset it in your logic)
+      storeTransactionID(undefined);
+
+      // Set the flag so it doesn't happen again
+      sessionStorage.setItem('transactionInitDone', 'true');
+  }
   addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
@@ -273,7 +281,6 @@ async function main() {
           const flag = (button as HTMLElement).dataset['flag'];
           const response = await fetch(`/api/remove-flag/${userId}/${flag}`, { method: 'POST' });
           if (response.ok) {
-            alert('Flag removed successfully');
             location.reload();
           } else {
             alert('Failed to remove flag');
@@ -287,11 +294,9 @@ async function main() {
     void (() => {
       button.addEventListener('click', () => {
         void (async () => {
-          alert('Making admin');
           const userId = (button as HTMLElement).dataset['userId'];
           const response = await fetch(`/api/make-admin/${userId}`, { method: 'POST' });
           if (response.ok) {
-            alert('User made admin successfully');
             location.reload();
           } else {
             alert('Failed to make user admin');
@@ -305,11 +310,9 @@ async function main() {
     void (() => {
       button.addEventListener('click', () => {
         void (async () => {
-          alert('removing admin');
           const userId = (button as HTMLElement).dataset['userId'];
           const response = await fetch(`/api/remove-admin/${userId}`, { method: 'POST' });
           if (response.ok) {
-            alert('removed admin successfully');
             location.reload();
           } else {
             alert('Failed to remove user as admin');
@@ -347,7 +350,6 @@ async function main() {
 
           if (res.ok) {
             window.location.reload(); // Refresh UI
-            alert(`Flag "${flag}" deleted successfully.`);
           } else {
             alert('Failed to delete flag.');
           }
@@ -446,7 +448,6 @@ async function main() {
 
               if (response.ok) {
                 location.reload();
-                alert('Flag updated successfully.');
               } else {
                 const error = (await response.json()) as Error;
                 alert('Failed to update flag: ' + error.message);
