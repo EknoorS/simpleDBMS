@@ -1973,7 +1973,7 @@ class OFBTNode<Key, Value> {
 }
 
 export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key, Value> {
-  private MAX_DATA_BYTES = BLOCK_SIZE - 5 - 16;
+  private MAX_DATA_BYTES = BLOCK_SIZE - 5 - 2 * 8;
   private root?: Node;
 
   makeNode(node: Node) {
