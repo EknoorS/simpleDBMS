@@ -2151,8 +2151,6 @@ export class Database {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     lockRelease(this.methodLock);
-    const tmp = this.collectionAccess.get(transactionID);
-
     return this.collectionAccess.get(transactionID) as Set<string>;
   }
   private async loadTransactionID(): Promise<void> {
