@@ -346,7 +346,6 @@ async function main() {
           const res = await fetch(`/api/delete-flag/${flag}`, {
             method: 'POST',
           });
-          console.log(res);
 
           if (res.ok) {
             window.location.reload(); // Refresh UI

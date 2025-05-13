@@ -78,7 +78,6 @@ export function getActiveCollectionName(): string {
       output = colName;
     }
   });
-  console.log('Active collection: ' + output);
   return output;
 }
 

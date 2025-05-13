@@ -1227,7 +1227,6 @@ export async function startServer(
       collectionsNotEmpty: collections.length !== 0,
     }));
     await db.commit(transactionID);
-    console.log(collections.length !== 0);
     res.render('flags', {
       flags: flags,
       collections: collections,
