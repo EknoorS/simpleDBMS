@@ -2121,7 +2121,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
         let minKeyBytes: number = -1;
 
         while (positionChildrenBytes - positionBeginParentBytes <= fillProportion * this.MAX_DATA_BYTES) {
-          keys.push(nodes[positionChildren][1]);
+          if (pointers.length !== 0) keys.push(nodes[positionChildren][1]);
           pointers.push(nodes[positionChildren][0]);
           if (minKeyBytes === -1) minKeyBytes = nodes[positionChildren][2];
           positionChildrenBytes += nodes[positionChildren][2];
@@ -2149,7 +2149,7 @@ export class OptimallyFilledBPlusTree<Key, Value> implements BTreeInterface<Key,
       let minKeyBytes: number = -1;
 
       while (positionChildrenBytes < sumMinKeysBytes) {
-        keys.push(nodes[positionChildren][1]);
+        if (pointers.length !== 0) keys.push(nodes[positionChildren][1]);
         pointers.push(nodes[positionChildren][0]);
         if (minKeyBytes === -1) minKeyBytes = nodes[positionChildren][2];
         positionChildrenBytes += nodes[positionChildren][2];
