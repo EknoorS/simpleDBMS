@@ -14,6 +14,9 @@ import {
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { env } from 'node:process';
+
+env['LC_ALL'] = 'C';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -164,7 +167,7 @@ export class StringVAConfig implements BTreeConfig<string, VirtualAddress> {
 export class DocumentBTreeConfig implements BTreeConfig<Value, VirtualAddressAndLength> {
   compareKeys(key1: Value, key2: Value): number {
     const compareIds = (id1: Value, id2: Value): number => {
-      if (typeof id1 === 'string') return typeof id2 === 'string' ? id1.localeCompare(id2) : 1;
+      if (typeof id1 === 'string') return typeof id2 === 'string' ? (id1 === id2 ? 0 : id1 > id2 ? 1 : -1) : 1;
       if (typeof id1 === 'number') return typeof id2 === 'string' ? -1 : typeof id2 === 'boolean' ? 1 : id1 - id2;
       return typeof id2 === 'boolean' ? (id1 ? 1 : 0) - (id2 ? 1 : 0) : -1;
     };

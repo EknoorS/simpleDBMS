@@ -309,24 +309,27 @@ export class Database {
       input: fileStream,
       crlfDelay: Infinity,
     });
-    let documentBTreeBuffer = Buffer.alloc(1024 * 1024 * 24);
+    const documentBTreeBuffer = Buffer.alloc(1024 * 1024 * 24);
     let documentBTreeBufferC = 0;
-    let fieldBTreeBuffer = Buffer.alloc(1024 * 1024 * 24);
+    const fieldBTreeBuffer = Buffer.alloc(1024 * 1024 * 24);
     let fieldBTreeBufferC = 0;
     let c = 0;
     const dbtC = new DocumentBTreeConfig();
     const fbtC = new FieldBTreeConfig();
+    let lastId = '';
     for await (const line of rl) {
       // line is {"document":[["id","Tokyo"],["_text","{{merge|Tokyo Metropolis}}\n{{otheruses}}\n{{Distinguish|Kyoto}}\n ...
       if (c % 10000 === 0) console.log(`${c} docs / 510000`);
       c++;
       const toWrite = Buffer.from(line, 'utf8') as ByteString;
-      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE * 10;
+      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE * 0;
       const documentBlockAddress = await this.file.alloc(maxLength);
       const nameStart = 22;
       let nameEnd = line.indexOf('"', nameStart);
       while (line[nameEnd - 1] === '\\') nameEnd = line.indexOf('"', nameEnd + 1);
       const docId = line.slice(nameStart, nameEnd);
+      if (docId < lastId) console.log(`WARNING: ID "${docId}" < "${lastId}"`);
+      lastId = docId;
       await this.file.write(documentBlockAddress, toWrite);
       // Fill buffers
       const keyBuf = dbtC.keyToBytes(docId) as Buffer;
@@ -1195,6 +1198,11 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
     }
+    // const f = new RealFile('btdmp.txt'); // nocheckin
+    // await f.create();
+    // await f.write(Buffer.from(await documentBTree.visualize(), 'utf8'), 0);
+    // await f.close();
+    // console.log('SAVED!');
     const documentKeyValue = await documentBTree.get(documentID);
     if (documentKeyValue === undefined) {
       return undefined;
@@ -2214,6 +2222,7 @@ export class Cursor {
     }
     const documentID = this.current!.id;
     this.firstTimeRetrieving = false;
+    console.log('GETTING');
     const res = await this.database.getDocumentPrivate(documentID, this.collectionName);
     /* c8 ignore next unreachable */
     if (res === undefined) {
