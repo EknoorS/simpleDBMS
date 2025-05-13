@@ -1748,6 +1748,29 @@ export class Database {
   }
 
   /**
+   * @param collectionName Name of collection
+   * @param transactionID
+   * @returns If collection has index or not
+   */
+  public async hasHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<boolean> {
+    await lockAcquire(this.methodLock);
+    this.checkCollectionAccess(collectionName, transactionID);
+
+    if (!this.isCollectionSearchable(collectionName)) {
+      lockRelease(this.methodLock);
+      return false;
+    }
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      return false;
+    }
+    lockRelease(this.methodLock);
+    return collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX;
+  }
+
+  /**
    * This will go through every document in the collection, and add the embedding to the search index.
    *
    * @param collectionName Name of the collection to build an index for

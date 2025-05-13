@@ -247,7 +247,7 @@ export class Layer {
 
   public async getNodeInfo(
     node: Node,
-  ): Promise<[nodeData: NodeData, neighbors: Node[], hasTombstonedNeighbor: boolean]> {
+  ): Promise<[nodeData: NodeData, neighbors: Node[], hasTombstonedNeighbor: boolean, allNeighbors: Node[]]> {
     const nodeBytes = await this.file.read(node, this.nodeSize);
     const embeddingPointer = nodeBytes.readDoubleLE(Layer.embeddingPointerOffset);
     let hasTombstonedNeighbor = false;
@@ -256,9 +256,11 @@ export class Layer {
       dataBytes: nodeBytes.subarray(Layer.dataOffset, Layer.dataOffset + this.dataSize),
     } as NodeData;
     const neighbors = new Array<Node>();
+    const allNeighbors = new Array<Node>();
     for (let i = 0; i < this.maxEdges; i++) {
       const neighbor = nodeBytes.readDoubleLE(this.totalDataSize + i * Layer.edgeSize);
       if (neighbor !== 0) {
+        allNeighbors.push(neighbor);
         if (this.tombstones.has(neighbor)) {
           hasTombstonedNeighbor = true;
         } else {
@@ -266,7 +268,7 @@ export class Layer {
         }
       }
     }
-    return [nodeData, neighbors, hasTombstonedNeighbor];
+    return [nodeData, neighbors, hasTombstonedNeighbor, allNeighbors];
   }
 
   /**
@@ -371,28 +373,33 @@ export class Layer {
       const neighbors = info[1];
       const hasTombstonedNeighbor = info[2];
       if (neighbors.length < this.minEdges) {
-        let oldCandidates = new Set(neighbors);
+        let oldCandidates = new Set(info[3]);
         const candidates = new Set(oldCandidates);
+        const candidatesWithoutTombstones = new Set(neighbors);
         // too few neighbors, should reconfigure
         while (true) {
           const lengthBefore = oldCandidates.size;
           for (const oldCandidate of oldCandidates) {
-            for (const newCandidate of await this.getNeighbors(oldCandidate)) {
+            const oldCandidateInfo = await this.getNodeInfo(oldCandidate);
+            for (const newCandidate of oldCandidateInfo[3]) {
               candidates.add(newCandidate);
             }
-            if (candidates.size > efConstruction) {
+            for (const candidate of oldCandidateInfo[1]) {
+              candidatesWithoutTombstones.add(candidate);
+            }
+            if (candidatesWithoutTombstones.size > efConstruction) {
               break;
             }
           }
-          if (candidates.size > efConstruction || candidates.size === lengthBefore) {
+          if (candidatesWithoutTombstones.size > efConstruction || candidates.size === lengthBefore) {
             break;
           }
           oldCandidates = new Set(candidates);
         }
         const embedding = await this.getEmbedding((await this.getNodeInfo(node))[0].embeddingPointer);
-        candidates.delete(node);
+        candidatesWithoutTombstones.delete(node);
         const newNeighbors = this.selectNeighbors(
-          await this.getNearestHeap(embedding, Array.from(candidates.values())),
+          await this.getNearestHeap(embedding, Array.from(candidatesWithoutTombstones.values())),
           this.maxEdges, // we assume we always want max amount of neighbors
         );
         const toWrite = Buffer.alloc(Layer.edgeSize * this.maxEdges);
