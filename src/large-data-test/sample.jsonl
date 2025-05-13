@@ -1,3 +1,3 @@
-{"id": "Apple", "_text": "The apple is the pomaceous fruit of the apple tree… "}
-{"id": "Banana", "_text": "A banana is an elongated, edible fruit…"}
-{"id": "Pear", "_text": "A pear is narrow at the stalk, wider at the fruit..."}
+{"document": [["id", "Apple"], ["_text", "The apple is the pomaceous fruit of the apple tree…"]]}
+{"document": [["id", "Banana"], ["_text", "A banana is an elongated, edible fruit…"]]}
+{"document": [["id", "Pear"], ["_text", "A pear is narrow at the stalk, wider at the fruit..."]]}

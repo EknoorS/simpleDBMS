@@ -5,17 +5,23 @@ import { RealFile } from '../file.mjs';
 import { Database } from '../simpledbms.mjs';
 
 // Path name of existing db file to bulk insert into
-const filePath = '/mnt/e/large-data-test.db';
+const filePath = '/Users/vlad2305m/Downloads/team-09/src/database.db';
 // Path name of JSONL file for insert
-const docPath = '/mnt/e/simplewiki-latest-pages-articles/simplewiki-latest-pages-articles.jsonl';
+const docPath = '/Users/vlad2305m/Downloads/team-09/src/large-data-test/sample.jsonl';
 // Collection name
 const colName = 'simpleWiki';
 
 const rf = new RealFile(filePath);
-await rf.open();
+try {
+  await rf.open();
+} catch {
+  await rf.create();
+}
+await rf.truncate(0);
+await rf.sync();
 const db = await Database.open(rf);
 
-await db.createCollectionBulk(docPath, colName);
+await db.createCollectionBulkFAST(docPath, colName);
 console.log('Bulk insert complete!');
 
 await db.commit(-1);

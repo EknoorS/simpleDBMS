@@ -285,6 +285,68 @@ export class Database {
     await documentBTree.bulkInsert(documentBTreeBuffer as ByteString);
     await fieldBTree.bulkInsert(fieldBTreeBuffer as ByteString);
   }
+
+  async createCollectionBulkFAST(pathToJSONL: string, collectionName: string): Promise<void> {
+    // Create new collection
+    await this.createEmptyCollection(collectionName, -1);
+    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+      new DocumentBTreeConfig(),
+      this.file,
+      documentBTreeRoot,
+    );
+    const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
+    const fieldBTreeAddress = await this.file.alloc();
+    await indexBTree.insert('id', fieldBTreeAddress);
+    const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeAddress);
+    const file = new RealFile(pathToJSONL);
+    await file.open();
+    const JSONLsize = (await file.stat()).size;
+    await file.close();
+    // Read JSONL in stream
+    const fileStream = fs.createReadStream(pathToJSONL, { encoding: 'utf8' });
+    const rl = readline.createInterface({
+      input: fileStream,
+      crlfDelay: Infinity,
+    });
+    let documentBTreeBuffer = Buffer.alloc(0);
+    let fieldBTreeBuffer = Buffer.alloc(0);
+    let c = 0;
+    for await (const line of rl) {
+      // line is {"document":[["id","Tokyo"],["_text","{{merge|Tokyo Metropolis}}\n{{otheruses}}\n{{Distinguish|Kyoto}}\n ...
+      if (c % 10000 === 0) console.log(`${c} docs / 510000`);
+      c++;
+      const toWrite = Buffer.from(line) as ByteString;
+      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+      const documentBlockAddress = await this.file.alloc(maxLength);
+      const nameStart = 22;
+      let nameEnd = line.indexOf('"', nameStart);
+      while (line[nameEnd - 1] === '\\') nameEnd = line.indexOf('"', nameEnd);
+      const docId = line.slice(nameStart, nameEnd);
+      await this.file.write(documentBlockAddress, toWrite);
+      // Fill buffers
+      documentBTreeBuffer = Buffer.concat([
+        documentBTreeBuffer,
+        new DocumentBTreeConfig().keyToBytes(docId) as Buffer,
+        new DocumentBTreeConfig().valueToBytes({
+          virtualAddress: documentBlockAddress,
+          length: toWrite.length,
+          maxLength: maxLength,
+        }) as Buffer,
+      ]);
+      fieldBTreeBuffer = Buffer.concat([
+        fieldBTreeBuffer,
+        new FieldBTreeConfig().keyToBytes({ value: docId, id: docId }) as Buffer,
+      ]);
+    }
+    console.log(
+      `Sizes: documentBTreeBuffer= ${documentBTreeBuffer.length / 1024 / 1024 / 1024} GB, fieldBTreeBuffer= ${fieldBTreeBuffer.length / 1024 / 1024 / 1024} GB`,
+    );
+    console.log(`Btree size ratio = ${(documentBTreeBuffer.length + fieldBTreeBuffer.length) / JSONLsize}`);
+    // Bulk insert into BTree's
+    await documentBTree.bulkInsert(documentBTreeBuffer as ByteString);
+    await fieldBTree.bulkInsert(fieldBTreeBuffer as ByteString);
+  }
   /**
    * Delete a collection
    *
