@@ -2229,10 +2229,11 @@ export class Database {
     activate: boolean,
     transactionID: number | undefined,
   ) {
-    await lockAcquire(this.methodLock);
     if (typeof flagID === 'string') {
       flagID = await flagNameToIndex(this, flagID, transactionID);
     }
+    await lockAcquire(this.methodLock);
+    this.checkTransaction(transactionID);
     const collectionsBTree = new BTree<string, TripleVirtualAddressLBL>(new StringTripleVALBLConfig(), this.file, 0);
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (!collectionAddresses) {
