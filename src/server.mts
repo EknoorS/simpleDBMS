@@ -88,18 +88,29 @@ import {
   USERCOLLECTIONNAME,
   type tokenPayload,
 } from './servermodules/auth.mjs';
-
-//import { server } from 'typescript';
+import { NetworkNode, ReplicationNode } from './sync.mjs';
 
 /* c8 ignore next 16 unreachable */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
-  const tempFilePath = path.join(__dirname, 'database.db');
+  const tempFilePath = path.join(__dirname, process.argv[2] || 'database.db');
   const realFile = new RealFile(tempFilePath);
 
+  const httpPort = parseInt(process.argv[3]) || 3000;
+  const replicationPort = parseInt(process.argv[4]) || 3001;
+
+  const currentHost = new NetworkNode('localhost', replicationPort);
+
+  const replicationHosts: Array<NetworkNode> = [];
+  for (let i = 5; i < process.argv.length; i += 2) {
+    const host = process.argv[i];
+    const port = parseInt(process.argv[i + 1]);
+    replicationHosts.push(new NetworkNode(host, port));
+  }
+
   while (true) {
-    const promise = await startServer(realFile).catch((error) => {
+    const promise = await startServer(realFile, httpPort, currentHost, replicationHosts).catch((error) => {
       console.log('Error running the server ', error);
     });
 
@@ -111,13 +122,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
 export async function startServer(
   databaseFile: File,
+  httpPort: number,
+  currentHost: NetworkNode,
+  replicationHosts: Array<NetworkNode> = [],
   wait = true,
   silent = false,
 ): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
   const app = express();
-  const port = 3000;
+  app.use(express.json({ limit: '50mb' }));
 
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
@@ -127,8 +141,8 @@ export async function startServer(
   /**
    * SETUP WEBPAGE BENEATH
    */
-  const server = app.listen(port, () => {
-    if (!silent) console.log(`Server running on http://localhost:${port}`);
+  const server = app.listen(httpPort, () => {
+    if (!silent) console.log(`Server running on http://localhost:${httpPort}`);
   });
 
   // makes possible to use user in the views (get the name if logged in or null if not logged in)
@@ -223,6 +237,7 @@ export async function startServer(
       await databaseFile.create();
     }
   }
+
   const db: Database = await Database.open(databaseFile);
 
   if (!(await db.userOrFlagCollectionsExist())) {
@@ -230,6 +245,7 @@ export async function startServer(
   }
 
   app.use(createAuthRoutes(db));
+  if (replicationHosts.length > 0) new ReplicationNode(currentHost, replicationHosts, db);
 
   /**
    *  GET REQUEST DONE
