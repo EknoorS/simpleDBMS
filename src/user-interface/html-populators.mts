@@ -32,6 +32,7 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
+  handleTransactionButtonInitialisation,
   getFirstDocIdAndValue,
   getLastDocIdAndValue,
   getDocsFromJoin,
@@ -48,6 +49,9 @@ import { state, PAGE_SIZE, sortArgs, filterArgs, joinArgs } from './script.js';
  */
 export function populateCollections(collections: Array<string>, transactionID: number | undefined): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
+  if (!colHTMLEl) {
+    return;
+  }
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   collectionSelector1.innerHTML = '';
@@ -55,6 +59,10 @@ export function populateCollections(collections: Array<string>, transactionID: n
   collectionSelector2.innerHTML = '';
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   collectionSelector3.innerHTML = '';
+  if (collections.length === 0) {
+    colHTMLEl.innerHTML = '<span class="no-collections">No collections available</span>';
+    return;
+  }
   collections.forEach((colName) => {
     populateCollection(colName, transactionID);
   });
@@ -492,23 +500,22 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, tran
 export function populateAddCollection(transactionID: number | undefined): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  popupBody.innerHTML = '';
-  const collectionNameDiv = document.createElement('div');
-  collectionNameDiv.classList.add('collection-name');
-  const labelName = document.createElement('label');
-  labelName.textContent = 'Name:';
-  labelName.setAttribute('for', 'collection-name-input-box');
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.placeholder = 'enter collection name';
-  nameInput.setAttribute('id', 'collection-name-input-box');
-  collectionNameDiv.appendChild(labelName);
-  collectionNameDiv.appendChild(nameInput);
-  popupBody.appendChild(collectionNameDiv);
 
-  const makeCollectionButton = document.createElement('button');
-  makeCollectionButton.classList.add('popup-button');
-  makeCollectionButton.textContent = 'Make Collection';
+  popupBody.innerHTML = `
+    <div class="collection-name">
+      <label for="collection-name-input-box">Name:</label>
+      <input
+        type="text"
+        placeholder="enter collection name"
+        id="collection-name-input-box"
+      />
+    </div>
+    <button class="popup-button" id="make-collection-button">Make Collection</button>
+  `;
+
+  const nameInput = document.getElementById('collection-name-input-box') as HTMLInputElement;
+  const makeCollectionButton = document.getElementById('make-collection-button') as HTMLButtonElement;
+
   makeCollectionButton.addEventListener('mousedown', () => {
     void (async () => {
       const colName = nameInput.value;
@@ -518,13 +525,12 @@ export function populateAddCollection(transactionID: number | undefined): void {
         const oldActiveColName = getActiveCollectionName();
         populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
-        activateCollection(oldActiveColName);
         signalChange();
         closePopup();
+        activateCollection(oldActiveColName);
       }
     })();
   });
-  popupBody.appendChild(makeCollectionButton);
 }
 
 /**
@@ -942,6 +948,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
         await updateFields(transactionID, documentId);
         signalChange();
         closePopup();
+        activateCollection(collectionName);
       }
     })();
   });
@@ -955,8 +962,8 @@ export function populateAddDocument(transactionID: number | undefined): void {
 }
 
 /**
- * This function updates the documents the fields when a user clicks on
- * one of the collections.
+ * This function updates the documents and the fields when a user clicks on
+ * the load button for one of the collections. It also disables the load button
  *
  * @param element this is the button of the collection
  * which was clicked
@@ -970,6 +977,9 @@ export function handleCollectionClick(
 ): void {
   populateFields(fields);
   updateView(documents, transactionID);
+
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.disabled = true;
 }
 
 /**
@@ -1264,6 +1274,7 @@ export function openPopup() {
 export function closePopup() {
   const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
+  handleTransactionButtonInitialisation().catch((e: Error) => AlertUser('Error', e.toString()));
 }
 
 /**

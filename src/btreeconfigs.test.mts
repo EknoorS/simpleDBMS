@@ -10,8 +10,8 @@ import {
   LogBTreeConfig,
 } from './btreeconfigs.mjs';
 import {
-  FLAGS_BYTES,
   VIRTUAL_ADDRESS_LENGTH,
+  FLAGS_BYTES,
   type CollectionPermissionSchema,
   type VirtualAddressAndLength,
   type TripleVirtualAddressLBL,
@@ -260,7 +260,7 @@ describe('StringTripleVAConfig', () => {
     expect(deserializedValue.virtualAddress1).toBe(value.virtualAddress1);
     expect(deserializedValue.virtualAddress2).toBe(value.virtualAddress2);
     expect(deserializedValue.linkedBucketListBytes).toEqual(value.linkedBucketListBytes);
-    expect(length).toBe(24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES);
+    expect(length).toBe(24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES); // TripleVirtualAddress is 24 bytes (8 + 8 + 8)
   });
 });
 describe('LogBTreeConfig', () => {

@@ -16,8 +16,9 @@ import {
   type VirtualAddressAndLength,
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
-import { compressFlags, decompressFlags } from './accesscontrol.mjs';
+
 import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { compressFlags, decompressFlags } from './servermodules/auth.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -263,11 +264,11 @@ export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtua
   }
   valueToBytes(value: TripleVirtualAddressLBL): ByteString {
     return Buffer.concat([
-      compressFlags(value.metadata.permissionFlags, FLAGS_BYTES),
       pointerToBytes(value.virtualAddress1) as Buffer,
       pointerToBytes(value.virtualAddress2) as Buffer,
       pointerToBytes(value.virtualAddress3) as Buffer,
       value.linkedBucketListBytes as Buffer,
+      compressFlags(value.metadata.permissionFlags, FLAGS_BYTES),
     ]);
   }
   bytesToKey(startBuffer: ByteString): [string, number] {
@@ -275,14 +276,17 @@ export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtua
     return [startBuffer.subarray(0, nullByteIndex).toString(), nullByteIndex + 1];
   }
   bytesToValue(startBuffer: ByteString): [TripleVirtualAddressLBL, number] {
+    const va1 = bytesToPointer(startBuffer.subarray(0, 8));
+    const va2 = bytesToPointer(startBuffer.subarray(8, 16));
+    const va3 = bytesToPointer(startBuffer.subarray(16, 24));
+    const va4 = startBuffer.subarray(24, 24 + LinkedBucketList.lengthInBytes);
     const flags = decompressFlags<CollectionPermissionSchema>(
-      startBuffer.subarray(0, FLAGS_BYTES) as Buffer,
+      startBuffer.subarray(
+        24 + LinkedBucketList.lengthInBytes,
+        24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
+      ) as Buffer,
       permissionSchemaKeys,
     );
-    const va1 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES, FLAGS_BYTES + 8));
-    const va2 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 8, FLAGS_BYTES + 16));
-    const va3 = bytesToPointer(startBuffer.subarray(FLAGS_BYTES + 16, FLAGS_BYTES + 24));
-    const va4 = startBuffer.subarray(FLAGS_BYTES + 24, FLAGS_BYTES + 24 + LinkedBucketList.lengthInBytes);
     return [
       {
         metadata: { permissionFlags: flags },

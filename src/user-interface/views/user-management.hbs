@@ -1,0 +1,46 @@
+{{> me}}
+
+<div class="user-list">
+  {{#each users}}
+    <div class="user" id="user-{{this.username}}" data-user-id="{{this.username}}">
+
+      <h3>{{this.username}}</h3>
+
+
+
+      <div class="flags" style="display: flex; flex-wrap: nowrap;">
+        {{#each this.flags}}
+        <span class="flag-user-management">
+          {{this}}
+          <button class="remove-flag" id='removeFlagButton' data-user-id="{{../username}}" data-flag="{{this}}">×</button>
+        </span>
+        {{/each}}
+        
+        <button class="add-flag" id="add-flag-plus-button" data-user-id="{{this.username}}">+</button>
+      </div>
+      
+
+      {{#if this.isAdmin}}
+      <button class="make-admin" style="background: tomato" id='removeAdminButon' data-user-id="{{this.username}}" >delete admin</button>
+      {{else}}
+      <button class="make-admin" id='makeAdminButon' data-user-id="{{this.username}}">make admin</button>
+      {{/if}}
+
+
+
+      <div class="flag-popup" id="flag-popup" style="display: none;">
+        {{#each ../availableFlags}}
+
+          {{#if (includes this ../flags)}}
+          <span style="color: rgb(213, 213, 213)">Group {{this}} has already been assigned</span>
+          {{else}}
+          <button id="addFlagButton" data-user-id="{{../username}}" data-flag="{{this}}">{{this}}</button>
+          {{/if}}
+
+         
+        {{/each}}
+        
+      </div>
+    </div>
+  {{/each}}
+</div>
