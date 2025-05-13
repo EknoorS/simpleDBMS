@@ -2153,7 +2153,7 @@ export class Database {
     lockRelease(this.methodLock);
     const tmp = this.collectionAccess.get(transactionID);
 
-    return tmp as Set<string>;
+    return this.collectionAccess.get(transactionID) as Set<string>;
   }
   private async loadTransactionID(): Promise<void> {
     const buf = await this.file.read(ADDRESS_TRANSACTION_ID, 8);
