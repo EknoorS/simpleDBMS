@@ -281,13 +281,15 @@ export class Layer {
   }
 
   public static getDistanceFunction(distanceFunction: DistanceFunction): (e1: Embedding, e2: Embedding) => number {
+    let calculateSimilarity: (e1: Embedding, e2: Embedding) => number;
     if (distanceFunction === 'COSINE_SIMILARITY') {
-      return Layer.calculateCosineSimilarity;
+      calculateSimilarity = (e1: Embedding, e2: Embedding) => Layer.calculateCosineSimilarity(e1, e2);
     } else if (distanceFunction === 'EUCLIDIAN_DISTANCE') {
-      return Layer.calculateEuclidianSimilarity;
+      calculateSimilarity = (e1: Embedding, e2: Embedding) => Layer.calculateEuclidianSimilarity(e1, e2);
     } else {
       throw new Error('distance function is either COSINE_SIMILARITY or EUCLIDIAN_DISTANCE');
     }
+    return calculateSimilarity;
   }
 
   public async getEmbedding(embeddingPointer: VirtualAddress): Promise<Embedding> {
