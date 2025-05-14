@@ -505,11 +505,11 @@ export class HNSWIndex {
   private static maxLayerOffset = 0;
   private static entryPointOffset = 8;
   private static layersOffset = 16;
-  public maxLayer: number;
+  private maxLayer: number;
   private address: number;
   private file: BlockFile;
-  public entryPoint: Node;
-  public layers: Layer[];
+  private entryPoint: Node;
+  private layers: Layer[];
 
   public static lengthInBytes = this.layersOffset + this.maxAmountLayers * Layer.lengthInBytes;
 
