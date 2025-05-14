@@ -44,12 +44,20 @@ import { MockFile } from './file.mjs';
 import type { Field } from './simpledbms.mjs';
 import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
+import { NetworkNode } from './sync.mjs';
 
 describe.sequential('API Endpoints', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
-    [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
+    [close, finishP] = await startServer(
+      new MockFile(),
+      3000,
+      new NetworkNode('localhost', 3001),
+      [],
+      false,
+      true,
+    ).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
@@ -1313,7 +1321,14 @@ describe.sequential('API Recovarble errors', () => {
   let transactionID: number;
   beforeAll(async () => {
     await new Promise((res, _rej) => setTimeout(res, 10)); // idk what this is, but have to wait for something.
-    [close, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
+    [close, finishP] = await startServer(
+      new MockFile(),
+      3000,
+      new NetworkNode('localhost', 3001),
+      [],
+      false,
+      true,
+    ).catch((error) => {
       console.log('Error while trying to start server in server.test.ts: ', error);
       throw error;
     });
@@ -1408,10 +1423,12 @@ describe.sequential('API Endpoints Errors', () => {
   let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
-    [, finishP] = await startServer(new MockFile(), false, true).catch((error) => {
-      console.log('Error while trying to start server in server.test.ts: ', error);
-      throw error;
-    });
+    [, finishP] = await startServer(new MockFile(), 3000, new NetworkNode('localhost', 3001), [], false, true).catch(
+      (error) => {
+        console.log('Error while trying to start server in server.test.ts: ', error);
+        throw error;
+      },
+    );
     const requestBody: startTransactionRequest = {
       collectionNames: new Array<string>(),
     };
@@ -1761,10 +1778,12 @@ describe.sequential('API Endpoints Errors', () => {
 describe.sequential('start and stop server', () => {
   it('should start and handle server shutdown gracefully', async () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
-    void (await startServer(new MockFile(), false, true).catch((error) => {
-      console.error('Error while trying to start server in server.test.ts:', error);
-      throw error;
-    }));
+    void (await startServer(new MockFile(), 3000, new NetworkNode('localhost', 3001), [], false, true).catch(
+      (error) => {
+        console.error('Error while trying to start server in server.test.ts:', error);
+        throw error;
+      },
+    ));
 
     // Simulate Ctrl+C by emitting SIGINT
     process.emit('SIGINT');
@@ -1778,10 +1797,12 @@ describe.sequential('commit', () => {
   let close: () => void, finishP: Promise<void>;
   let transactionID: number;
   beforeAll(async () => {
-    [close, finishP] = await startServer(new MockFile(), false).catch((error) => {
-      console.log('Error while trying to start server in server.test.ts: ', error);
-      throw error;
-    });
+    [close, finishP] = await startServer(new MockFile(), 3000, new NetworkNode('localhost', 3001), [], false).catch(
+      (error) => {
+        console.log('Error while trying to start server in server.test.ts: ', error);
+        throw error;
+      },
+    );
     const requestBody: startTransactionRequest = {
       collectionNames: new Array<string>(),
     };
