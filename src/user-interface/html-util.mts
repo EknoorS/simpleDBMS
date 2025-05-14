@@ -300,10 +300,15 @@ export function activateCollection(colName: string) {
     const buttonColName = button.getAttribute('data-collection');
     if (buttonColName === colName) {
       button.setAttribute('active', 'true');
+      button.setAttribute('selected', 'true');
+
     } else {
       button.setAttribute('active', 'false');
+      button.setAttribute('selected', 'false');
     }
   });
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.disabled = true;
 }
 
 /**
@@ -319,8 +324,10 @@ export function selectCollection(colName: string) {
     const buttonColName = button.getAttribute('data-collection');
     if (buttonColName === colName) {
       button.setAttribute('selected', 'true');
+      button.setAttribute('active', 'true');
     } else {
       button.setAttribute('selected', 'false');
+      button.setAttribute('active', 'false');
     }
   });
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;

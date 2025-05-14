@@ -18,6 +18,7 @@ import {
   populateHeaderWithFields,
   switchPage,
   populatePopupHeader,
+  AlertUser,
 } from './html-populators.mjs';
 import {
   activateCollection,
@@ -36,7 +37,7 @@ import {
   showFlagPopup,
   storeTransactionID,
 } from './html-util.mjs';
-import type { serverResponse } from '../servermodules/server-request-responses.mjs';
+import type { commitResponse, serverResponse } from '../servermodules/server-request-responses.mjs';
 
 document.addEventListener('DOMContentLoaded', () => {
   main().catch(console.error);
@@ -75,22 +76,30 @@ async function main() {
   addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
-        await showTransactionPopup();
-        await waitForTransactionID();
+        AlertUser("Error", 'No transaction ID found. Please start a transaction first.');
+        return;
       }
-      await fetchCommit(retrieveTransactionID());
+      const result = await fetchCommit(retrieveTransactionID()) as commitResponse;
+      if (result.succesful) {
+        AlertUser('Message', result.message);
+        signalChangeSaved();
+      } 
       storeTransactionID(undefined);
-      signalChangeSaved();
+      
 
+      await handleTransactionButtonInitialisation();
+
+      // empty the inner state of documents viewer
       updateView([[]], undefined);
       populateHeaderWithFields([]);
       const documentList = document.getElementById('document-list') as HTMLDivElement;
       documentList.innerHTML = '';
       const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
       addDocumentDiv.innerHTML = '';
-      //populateDocumentsWithAllFields(, [[]], []);
-      await showTransactionPopup();
-      await waitForTransactionID();
+
+
+
+
     })();
   });
 
@@ -130,7 +139,7 @@ async function main() {
   }
 
   // Example usage of the utility function for all buttons
-  addEventListenerIfExists('add-collection', 'mousedown', () => {
+  addEventListenerIfExists('add-collection', 'click', () => {
     void (async () => {
       openPopup();
       if (retrieveTransactionID() === undefined) {
@@ -322,6 +331,8 @@ async function main() {
     })();
   });
 
+  
+
   addEventListenerIfExists('debug', 'mousedown', () => {
     populatePopupHeader('Debug');
     const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -336,6 +347,16 @@ async function main() {
     popupBody.appendChild(spamDocumentsButton);
     openPopup();
   });
+
+
+  addEventListenerIfExists('logout-button', 'click', () => {
+      void (async () => {
+        await fetchCommit(retrieveTransactionID());
+      })();
+  });
+
+  
+
 
   // Delete flag via fetch
 

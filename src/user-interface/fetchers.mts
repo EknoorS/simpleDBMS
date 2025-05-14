@@ -346,14 +346,15 @@ export async function fetchDeleteField(
  * If a crash occurs before a commit, all uncommited
  * changes are lost.
  */
-export async function fetchCommit(transactionID: number | undefined): Promise<void> {
+export async function fetchCommit(transactionID: number | undefined): Promise<commitResponse | void> {
   const result = await fetchToType<commitResponse>(`api/commit/${transactionID}`);
   if (result) {
+    storeTransactionID(undefined);
     if (!result.succesful) {
       AlertUser('Message', result.message);
-    } else {
-      AlertUser('Message', result.message);
-    }
+    } 
+    return result as commitResponse;
+    
   }
 }
 

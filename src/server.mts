@@ -304,7 +304,7 @@ export async function startServer(
       } as collectionsNamesResponse); // Send as JSON array
       /* c8 ignore next 5 unreachable */
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -327,7 +327,7 @@ export async function startServer(
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -389,7 +389,7 @@ export async function startServer(
       };
       res.json(response); // Send the transformed array of objects
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -420,7 +420,7 @@ export async function startServer(
       };
       res.status(201).json(response);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -481,7 +481,7 @@ export async function startServer(
           const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
           res.status(200).json(response);
         } catch (err) {
-          handleAPIError(res, err as Error);
+         await handleAPIError(res, err as Error);
           return;
         }
         return;
@@ -495,7 +495,7 @@ export async function startServer(
         return; // Exit the app.post function
       }
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -514,7 +514,7 @@ export async function startServer(
       const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
       res.json(response);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -537,7 +537,7 @@ export async function startServer(
       const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
       res.status(200).json(response);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -555,7 +555,7 @@ export async function startServer(
       };
       res.status(200).json(response);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
       return;
     }
   });
@@ -579,7 +579,7 @@ export async function startServer(
       };
       res.status(200).json(response);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
       return;
     }
   });
@@ -618,7 +618,7 @@ export async function startServer(
         res.status(200).json(response);
       }
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
     return;
   });
@@ -646,7 +646,7 @@ export async function startServer(
         return;
       }
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -658,7 +658,7 @@ export async function startServer(
       const response: commitResponse = { result: undefined, succesful: true, message: `Commit made!` };
       res.status(200).json(response);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -692,7 +692,7 @@ export async function startServer(
       }
     } catch (err) {
       // treedt op als docID of collectionName invalid is.
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -735,7 +735,7 @@ export async function startServer(
         return;
       }
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -790,7 +790,7 @@ export async function startServer(
       result = (await db.search(collectionName, query, parsedID, userAuths)).map(documentToArrayFields);
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -817,7 +817,7 @@ export async function startServer(
       }
       res.json({ result: result, succesful: true, message: 'sorted succesfully' } as serverResponse);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -846,7 +846,7 @@ export async function startServer(
       }
       res.json({ result: result, succesful: true, message: 'filtered succesfully' } as serverResponse);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -893,7 +893,7 @@ export async function startServer(
       if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
       return;
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -935,7 +935,7 @@ export async function startServer(
       }
       if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -1165,7 +1165,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -1205,7 +1205,7 @@ export async function startServer(
         res.status(200).json({ message: `User ${userid} is now an admin` });
       } catch (err) {
         await db.commit(transactionID);
-        handleAPIError(res, err as Error);
+       await handleAPIError(res, err as Error);
 
         return;
       }
@@ -1226,7 +1226,7 @@ export async function startServer(
         res.status(200).json({ message: `User ${userid} is now a user` });
       } catch (err) {
         await db.commit(transactionID);
-        handleAPIError(res, err as Error);
+       await handleAPIError(res, err as Error);
         return;
       }
     } else {
@@ -1276,7 +1276,7 @@ export async function startServer(
       res.status(200).json({ message: 'Permissions updated successfully' });
     } catch (err) {
       await db.commit(transactionID);
-      handleAPIError(res, err as Error);
+     await handleAPIError(res, err as Error);
     }
   });
 
@@ -1291,7 +1291,7 @@ export async function startServer(
     } catch (error) {
       const err = error as Error;
       await db.commit(transactionID);
-      handleAPIError(res, err);
+     await handleAPIError(res, err);
     }
   });
 
@@ -1311,7 +1311,7 @@ export async function startServer(
       res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
     } catch (error) {
       await db.commit(transactionID);
-      handleAPIError(res, error as Error);
+     await handleAPIError(res, error as Error);
     }
   });
 
@@ -1330,12 +1330,7 @@ export async function startServer(
       await db.commit(transactionID);
       res.status(200).json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
     } catch (error) {
-      handleAPIError(res, error as Error);
-    }
-    try {
-      await db.commit(transactionID);
-    } catch (error) {
-      throw Error('Error committing transaction: ', error as Error);
+     await handleAPIError(res, error as Error, transactionID, db);
     }
   });
 
@@ -1352,7 +1347,7 @@ export async function startServer(
       } as serverResponse);
     } catch (error) {
       await db.commit(transactionID);
-      handleAPIError(res, error as Error);
+     await handleAPIError(res, error as Error);
     }
   });
 
@@ -1656,15 +1651,18 @@ export async function startServer(
   }
   return [() => server.close(finish), finishP];
 
-  function handleAPIError(res: Response, error: Error) {
+  async function handleAPIError(res: Response, error: Error, transactionID?: number, db?: Database) {
     if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
       const response: errorResponse = {
         result: undefined,
         succesful: false,
         message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
       };
-
+      if (transactionID && db) {
+        await db.commit(transactionID)
+      }
       res.status(400).json(response);
+      
     } else {
       const response: errorResponse = {
         result: undefined,

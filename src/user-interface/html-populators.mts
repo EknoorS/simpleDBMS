@@ -505,6 +505,9 @@ export function populateAddCollection(transactionID: number | undefined): void {
     <div class="collection-name">
       <label for="collection-name-input-box">Name:</label>
       <input
+        autofocus class='form-control'
+        style="width: 100%; margin: 5px"
+
         type="text"
         placeholder="enter collection name"
         id="collection-name-input-box"
@@ -516,11 +519,11 @@ export function populateAddCollection(transactionID: number | undefined): void {
   const nameInput = document.getElementById('collection-name-input-box') as HTMLInputElement;
   const makeCollectionButton = document.getElementById('make-collection-button') as HTMLButtonElement;
 
-  makeCollectionButton.addEventListener('mousedown', () => {
+  makeCollectionButton.addEventListener('click', () => {
     void (async () => {
       const colName = nameInput.value;
-      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID);
-      if (collectionNames) {
+      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID); // returns all collection names after adding the new collection
+      if (collectionNames) { 
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
         populateCollections(collectionNames, transactionID);
