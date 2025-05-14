@@ -301,7 +301,6 @@ export function activateCollection(colName: string) {
     if (buttonColName === colName) {
       button.setAttribute('active', 'true');
       button.setAttribute('selected', 'true');
-
     } else {
       button.setAttribute('active', 'false');
       button.setAttribute('selected', 'false');

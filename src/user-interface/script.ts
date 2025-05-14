@@ -76,16 +76,15 @@ async function main() {
   addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
-        AlertUser("Error", 'No transaction ID found. Please start a transaction first.');
+        AlertUser('Error', 'No transaction ID found. Please start a transaction first.');
         return;
       }
-      const result = await fetchCommit(retrieveTransactionID()) as commitResponse;
+      const result = (await fetchCommit(retrieveTransactionID())) as commitResponse;
       if (result.succesful) {
         AlertUser('Message', result.message);
         signalChangeSaved();
-      } 
+      }
       storeTransactionID(undefined);
-      
 
       await handleTransactionButtonInitialisation();
 
@@ -96,10 +95,6 @@ async function main() {
       documentList.innerHTML = '';
       const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
       addDocumentDiv.innerHTML = '';
-
-
-
-
     })();
   });
 
@@ -331,8 +326,6 @@ async function main() {
     })();
   });
 
-  
-
   addEventListenerIfExists('debug', 'mousedown', () => {
     populatePopupHeader('Debug');
     const popupBody = document.getElementById('popup-body') as HTMLDivElement;
@@ -348,15 +341,11 @@ async function main() {
     openPopup();
   });
 
-
   addEventListenerIfExists('logout-button', 'click', () => {
-      void (async () => {
-        await fetchCommit(retrieveTransactionID());
-      })();
+    void (async () => {
+      await fetchCommit(retrieveTransactionID());
+    })();
   });
-
-  
-
 
   // Delete flag via fetch
 

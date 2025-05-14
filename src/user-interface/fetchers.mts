@@ -352,9 +352,8 @@ export async function fetchCommit(transactionID: number | undefined): Promise<co
     storeTransactionID(undefined);
     if (!result.succesful) {
       AlertUser('Message', result.message);
-    } 
-    return result as commitResponse;
-    
+    }
+    return result;
   }
 }
 

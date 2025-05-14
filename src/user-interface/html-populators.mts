@@ -523,7 +523,7 @@ export function populateAddCollection(transactionID: number | undefined): void {
     void (async () => {
       const colName = nameInput.value;
       const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID); // returns all collection names after adding the new collection
-      if (collectionNames) { 
+      if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
         populateCollections(collectionNames, transactionID);
