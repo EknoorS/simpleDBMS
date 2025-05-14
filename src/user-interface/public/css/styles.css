@@ -7,18 +7,32 @@ body {
   height: 100vh;
 }
 
-/* Navbar styles 
-.navbar {
-  display: grid;
-  grid-template-columns: 99fr 1fr;
-  align-items: center;
-  background-color: #007bff;
-  color: white;
-  padding: 1rem;
-  text-align: center;
-  font-size: 1.5rem;
+#group-collections-menu > * {
+  margin-bottom: 2px; /* or 8px, 16px, etc. */
 }
-*/
+
+#join-collections-menu > * {
+  margin-bottom: 2px; /* or 8px, 16px, etc. */
+}
+
+#filter-documents-menu > * {
+  margin-bottom: 2px; /* or 8px, 16px, etc. */
+}
+
+#sort-documents-menu > * {
+  margin-bottom: 2px; /* or 8px, 16px, etc. */
+}
+#iterate-documents-menu > * {
+  margin-bottom: 2px; /* or 8px, 16px, etc. */
+}
+
+button.btn:disabled {
+  background-color: #ccc;
+  color: #666;
+  cursor: not-allowed;
+  opacity: 0.7;
+  border-color: #999;
+}
 
 /*NAVBAR DESIGNS */
 .navbar {
@@ -472,6 +486,14 @@ input {
 .btn-black {
   color: black;
   border: solid black;
+}
+
+.btn-black:hover {
+  background-color: #ececec;
+}
+
+.btn-collection {
+  border-width: thin;
 }
 
 .btn:hover {

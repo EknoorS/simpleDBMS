@@ -517,7 +517,7 @@ export async function showTransactionPopup() {
     <h2>Start a Transaction</h2>
     <p>Select collections:</p>
     <div id="collections-container" class="collections-container"></div>
-    <button id="start-transaction-btn" class="start-transaction-btn">Start</button>
+    <button id="start-transaction-btn" class="btn btn-black start-transaction-btn">Start</button>
   `;
   openPopup();
 

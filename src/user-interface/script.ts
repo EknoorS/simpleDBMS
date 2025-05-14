@@ -422,7 +422,7 @@ async function main() {
                 .join('')}
             </div>
             <div class="flag-card-footer">
-              <button type="submit" class="btn" id="edit-flag-form-button">Save Changes</button>
+              <button type="submit" class="btn btn-black" id="edit-flag-form-button">Save Changes</button>
             </div>
           </form>
         `;

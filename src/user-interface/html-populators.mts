@@ -513,7 +513,7 @@ export function populateAddCollection(transactionID: number | undefined): void {
         id="collection-name-input-box"
       />
     </div>
-    <button class="popup-button" id="make-collection-button">Make Collection</button>
+    <button class="btn btn-black popup-button" id="make-collection-button">Make Collection</button>
   `;
 
   const nameInput = document.getElementById('collection-name-input-box') as HTMLInputElement;
