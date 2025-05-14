@@ -731,8 +731,12 @@ export function compareValues(v1: Value, v2: Value | Buffer): number {
 /**
  * Function to handle transaction button initialisation.
  * It makes the load, commit and add collectionsbutton buttons disabled until a transaction ID is started. IF one is started, it enables the buttons.
+ * it also hides the search bar and shows the transaction button.
  */
 export async function handleTransactionButtonInitialisation() {
+  const searchbar = document.getElementById('search-container');
+  if (searchbar) searchbar.style.visibility = 'hidden';
+
   const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
   const commitButton = document.getElementById('floppy-disk-icon') as HTMLButtonElement;
   const addCollectionButton = document.getElementById('add-collection') as HTMLButtonElement;

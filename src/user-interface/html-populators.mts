@@ -344,6 +344,7 @@ export function populateDocuments(documents: Array<Array<Field>>, transactionID:
     populateDocument(documentList, doc, false, transactionID);
   });
   const addDoc = document.createElement('button');
+  addDoc.classList.add('btn', 'btn-black');
   addDoc.textContent = 'Add document...';
   addDoc.addEventListener('mousedown', () => {
     openPopup();

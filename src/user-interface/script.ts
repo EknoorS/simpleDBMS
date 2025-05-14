@@ -210,6 +210,8 @@ async function main() {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields, retrieveTransactionID());
       }
+      const searchbar = document.getElementById('search-container') as HTMLInputElement;
+      if (searchbar) searchbar.style.visibility = 'visible';
     })();
   });
 
