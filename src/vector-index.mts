@@ -46,8 +46,8 @@ export class Layer {
 
   public static create(file: BlockFile, maxEdges: number, dataSize: number): Layer {
     const elementSizeinBytes = 8 + dataSize + 8 + Layer.edgeSize * maxEdges;
-    const bucketList = LinkedBucketList.create(file, undefined, elementSizeinBytes, 32); // TODO how many?
-    const tombstonesBucketList = LinkedBucketList.create(file, undefined, 8, 32); // TODO how many?
+    const bucketList = LinkedBucketList.create(file, undefined, elementSizeinBytes, 32);
+    const tombstonesBucketList = LinkedBucketList.create(file, undefined, 8, 444);
     return new Layer(file, bucketList, maxEdges, dataSize, tombstonesBucketList);
   }
 
