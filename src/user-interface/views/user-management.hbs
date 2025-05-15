@@ -19,12 +19,14 @@
         <button class="add-flag" id="add-flag-plus-button" data-user-id="{{this.username}}">+</button>
       </div>
       
+      {{#unless ( eq this.username ../user.username)}} 
 
       {{#if this.isAdmin}}
       <button class="make-admin" style="background: tomato" id='removeAdminButon' data-user-id="{{this.username}}" >delete admin</button>
       {{else}}
       <button class="make-admin" id='makeAdminButon' data-user-id="{{this.username}}">make admin</button>
       {{/if}}
+      {{/unless}}
 
 
 
