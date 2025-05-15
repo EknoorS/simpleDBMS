@@ -817,6 +817,7 @@ export class PageTableFile {
       }
     }
 
+    if (this.writable.size > 10100100) this.writable.clear();
     lockRelease(this.writeLock);
 
     return vBlockId * this.BLOCK_SIZE;

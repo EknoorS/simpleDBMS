@@ -35,10 +35,7 @@ env['LC_ALL'] = 'C';
 
 /* c8 ignore next 16 unreachable */
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
-  const __dirname = path.dirname(__filename); // get the name of the directory
-  const tempFilePath = path.join(__dirname, 'database.db');
-  const realFile = new RealFile(tempFilePath);
+  const realFile = new RealFile('/Volumes/Maxtor/dbms/database.db');
 
   while (true) {
     const promise = await startServer(realFile).catch((error) => {

@@ -8,7 +8,7 @@ import { Database } from '../simpledbms.mjs';
 env['LC_ALL'] = 'C';
 
 // Path name of existing db file to bulk insert into
-const filePath = '/Users/vlad2305m/Downloads/team-09/src/database.db';
+const filePath = '/Volumes/Maxtor/dbms/database.db';
 // Path name of JSONL file for insert
 // MAKE SURE TO   LC_ALL=C sort ./src/large-data-test/sample2.jsonl -o ./src/large-data-test/sample3.jsonl -t '"' -k 6,6
 const docPath = '/Users/vlad2305m/Downloads/team-09/src/large-data-test/sample3.jsonl';

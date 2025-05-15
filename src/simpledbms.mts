@@ -322,7 +322,7 @@ export class Database {
       if (c % 10000 === 0) console.log(`${c} docs / 510000`);
       c++;
       const toWrite = Buffer.from(line, 'utf8') as ByteString;
-      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE * 0;
+      const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE + BLOCK_SIZE * 512;
       const documentBlockAddress = await this.file.alloc(maxLength);
       const nameStart = 22;
       let nameEnd = line.indexOf('"', nameStart);
@@ -2222,7 +2222,6 @@ export class Cursor {
     }
     const documentID = this.current!.id;
     this.firstTimeRetrieving = false;
-    console.log('GETTING');
     const res = await this.database.getDocumentPrivate(documentID, this.collectionName);
     /* c8 ignore next unreachable */
     if (res === undefined) {
