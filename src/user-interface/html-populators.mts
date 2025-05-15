@@ -504,10 +504,10 @@ export function populateAddCollection(transactionID: number | undefined): void {
 
   popupBody.innerHTML = `
     <div class="collection-name">
-      <label for="collection-name-input-box">Name:</label>
+      <label for="collection-name-input-box" style="align-self: center">Name:</label>
       <input
         autofocus class='form-control'
-        style="width: 100%; margin: 5px"
+        style="width: 100%; margin: 5px; padding: 5px"
 
         type="text"
         placeholder="enter collection name"
