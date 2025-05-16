@@ -172,6 +172,8 @@ export class PageTableFile {
     if (debug > 0) console.log(`Opened ${root}`);
     /* c8 ignore next debug */
     if (debug === -1) await ptf.printDiagram('Opened');
+    /* c8 ignore next debug */
+    if (debug === -2) await ptf.printDiagram('Opened', false);
     return ptf;
   }
 
@@ -1103,6 +1105,8 @@ export class PageTableFile {
     for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++)
       this.freewritable.delete(i); // have to force blocks not to move outside new file size bc freewritable is not sorted
     for (const pBlockId of toMove) await this.movePBlock(pBlockId);
+    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < this.fileSize / this.BLOCK_SIZE; i++)
+      this.freewritable.delete(i); // now have to clean it up manually
     this.freereadonly.forEach((b) => this.vtCache.delete(b));
     /* c8 ignore next unreachable */
     if (this.fileSize > sizeBeforeTrim) throw new Error('Uncalculated allocation while moving');
