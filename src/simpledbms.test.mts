@@ -1261,6 +1261,8 @@ describe('Vector Database', () => {
     expect(c!.name).toEqual('!name');
     expect(await database.getCollection('nonExistingCollection', transactionID)).toBe(undefined);
 
+    await database.search('!name', 'test', transactionID);
+
     const doc = await database.getDocument(1, '!name', transactionID);
     expect(doc).toBeDefined();
     expect(Database.getFieldOfDocument(doc!, field1.name)).toEqual(field1);
@@ -1287,6 +1289,7 @@ describe('Vector Database', () => {
     await database.createDocument(document2, '!name', transactionID);
     await database.createDocument(document3, '!name', transactionID);
     await expect(database.createDocument(document4, '!name', transactionID)).rejects.toThrowError(); // Field with id "1" already exists
+    await database.search('!name', 'test', transactionID);
 
     await database.changeFieldValue('!name', 1, 'size', 5, transactionID);
     const f1 = await database.getField('!name', 1, 'size', transactionID);
@@ -1298,6 +1301,8 @@ describe('Vector Database', () => {
     const f3 = await database.getField('!name', '3', 'length', transactionID);
     expect(f2!.value).toEqual(3980);
     expect(f3!.value).toEqual(3980);
+    let res = await database.search('!name', 'test', transactionID);
+    expect(res[0].keys()).not.toContain('size');
 
     expect(
       await database.createCursor(
@@ -1322,7 +1327,9 @@ describe('Vector Database', () => {
 
     await database.deleteDocument(2, '!name', transactionID);
     const collection = await database.getCollection('!name', transactionID);
-    expect(collection).not.toContain(document2); // TODO: deeply check, because it will not contain the pointer anyway
+    expect(collection).not.toContain(document2);
+    res = await database.search('!name', 'test', transactionID);
+    expect(res.map((doc) => doc.get('id'))).not.toContain(2);
 
     await database.renameCollection('!name', 'newName', transactionID);
     expect(await database.getCollection('!name', transactionID)).toBe(undefined);

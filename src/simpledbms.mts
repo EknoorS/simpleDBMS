@@ -1635,7 +1635,7 @@ export class Database {
   }
 
   /**
-   * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
+   * Removes embedding of document from the Vector Database
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1649,7 +1649,7 @@ export class Database {
     if (!this.isCollectionSearchable(collectionName)) return;
     if (document.embeddingAddress === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+      throw new Error(`Document ${collectionName}/${documentID} wasn't embedded`);
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
