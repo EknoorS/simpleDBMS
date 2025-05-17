@@ -20,7 +20,6 @@ import {
   populateCollections,
   populatePopupHeader,
   populateDocuments,
-  AlertUser,
 } from './html-populators.mjs';
 import { handleCollectionClick } from './html-populators.mjs';
 import { joinArgs, PAGE_SIZE } from './script.js';
@@ -494,6 +493,7 @@ export async function startTransaction(collectionNames: Set<string>): Promise<vo
  */
 export function storeTransactionID(transactionID: number | undefined | void): void {
   if (typeof transactionID === 'number') {
+    alert('Transaction started');
     sessionStorage.setItem('transactionID', transactionID.toString());
   } else sessionStorage.setItem('transactionID', 'undefined');
 }
@@ -763,28 +763,6 @@ export async function handleTransactionButtonInitialisation() {
       populateCollections(collections, retrieveTransactionID());
       activateCollection(activeCollection);
     }
-  }
-}
-
-/**
- * E.S.
- * Function used in Login / register / forms to populate the <input type="hidden" name="transactionID"> field with the current transaction ID
- * @param event passed by the html onsubmit() event handler
- */
-export async function assignTransactionID(event: Event) {
-  const transactionIDInput = document.getElementById('transactionID') as HTMLInputElement;
-  event.preventDefault();
-  if (retrieveTransactionID() === undefined) {
-    await startTransaction(new Set<string>());
-  }
-
-  if (transactionIDInput) {
-    transactionIDInput.value = String(retrieveTransactionID()); // Set hidden input value
-    // Explicitly cast event.target to an HTMLFormElement before calling submit()
-    const form = event.target as HTMLFormElement;
-    form.submit();
-  } else {
-    AlertUser('TransactionID Failure', 'Assigning Transaction id failed in the span (hbs view) Contact Eknoor');
   }
 }
 

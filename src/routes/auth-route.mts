@@ -75,7 +75,7 @@ export function createAuthRoutes(db: Database) {
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
     res.clearCookie('token');
-    res.redirect('/login');
+    res.redirect('/');
   });
 
   return router;

@@ -30,7 +30,6 @@ import {
   waitForTransactionID,
   signalChangeSaved,
   getSelectedCollectionName,
-  assignTransactionID,
   handleTransactionButtonInitialisation,
   addFlag,
   removeFlag,
@@ -73,6 +72,7 @@ async function main() {
     // Set the flag so it doesn't happen again
     sessionStorage.setItem('transactionInitDone', 'true');
   }
+
   addEventListenerIfExists('floppy-disk-icon', 'mousedown', () => {
     void (async () => {
       if (retrieveTransactionID() === undefined) {
@@ -97,7 +97,6 @@ async function main() {
       addDocumentDiv.innerHTML = '';
     })();
   });
-
   addEventListenerIfExists('lock-in', 'mousedown', () => {
     if (!document.getElementById('next-button')) {
       void (async () => {
@@ -113,9 +112,7 @@ async function main() {
       })();
     }
   });
-
   await handleTransactionButtonInitialisation();
-
   /**
    * Utility function to safely add an event listener to an element if it exists.
    * @param elementId - The ID of the element.
@@ -344,10 +341,8 @@ async function main() {
   });
 
   addEventListenerIfExists('logout-button', 'click', () => {
-    void (async () => {
-      await fetchCommit(retrieveTransactionID());
+    void (() => {
       sessionStorage.clear();
-      // window.location.href = '/login';
     })();
   });
 
@@ -479,19 +474,11 @@ async function main() {
 
 declare global {
   interface Window {
-    assignTransactionID: typeof assignTransactionID;
-  }
-}
-
-declare global {
-  interface Window {
     showFlagPopup: typeof showFlagPopup;
     addFlag: typeof addFlag;
     removeFlag: typeof removeFlag;
   }
 }
-
-window.assignTransactionID = assignTransactionID;
 window.showFlagPopup = showFlagPopup;
 window.addFlag = addFlag;
 window.removeFlag = removeFlag;

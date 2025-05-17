@@ -1,11 +1,5 @@
 <div style='display: flex; justify-content: center; margin-top: 50px'>
-  <form
-    class='login-logout-form'
-    onsubmit='assignTransactionID(event)'
-    action='/register'
-    method='post'
-    style='align-self: center;'
-  >
+  <form class='login-logout-form' action='/register' method='post' style='align-self: center;'>
     <div class='form-group'>
       <input autofocus class='form-control' type='text' name='username' placeholder='Username' required />
     </div>
@@ -20,8 +14,6 @@
     {{#if error}}
       <span class='login-logout-error'>Error: {{error}}</span>
     {{/if}}
-
-    <input type='hidden' name='transactionID' id='transactionID' />
 
     <footer style='margin-top: 10px;'>
       Already have an account?
