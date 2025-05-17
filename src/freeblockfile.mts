@@ -1102,19 +1102,22 @@ export class PageTableFile {
     // Can already trim the file, carefully ensuring freeList will fit
     const sizeBeforeTrim = this.fileSize;
     const [toMove, sizeBeforeAlloc] = await this.calculateFileTrim();
-    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++)
-      this.freewritable.delete(i); // have to force blocks not to move outside new file size bc freewritable is not sorted
+    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++) {
+      if (this.freewritable.delete(i)) this.freewritable.add(i); // have to force blocks not to move outside new file size bc freewritable is not sorted
+    }
     for (const pBlockId of toMove) await this.movePBlock(pBlockId);
-    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < this.fileSize / this.BLOCK_SIZE; i++)
-      this.freewritable.delete(i); // now have to clean it up manually
     this.freereadonly.forEach((b) => this.vtCache.delete(b));
     /* c8 ignore next unreachable */
     if (this.fileSize > sizeBeforeTrim) throw new Error('Uncalculated allocation while moving');
-    this.fileSize = sizeBeforeAlloc;
-    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++) {
-      this.freereadonly.delete(i);
+    /* c8 ignore next debug */
+    if (this.debug === -2) await this.printDiagram('before trim', false);
+    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < this.fileSize / this.BLOCK_SIZE; i++) {
+      /* c8 ignore next 2 unreachable */
+      if (!(i % this.ENTRIES_PER_PAGE === 1) && !this.freereadonly.delete(i) && !this.freewritable.delete(i))
+        throw new Error(`Tried to trim a block that is not free (${i})`);
       this.brCache.delete(i);
     }
+    if (this.fileSize > sizeBeforeAlloc) this.fileSize = sizeBeforeAlloc;
     /* c8 ignore next debug */
     if (this.debug === -2) await this.printDiagram('after trim', false);
 
