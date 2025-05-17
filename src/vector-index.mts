@@ -1,5 +1,5 @@
 // @author: Rik Robben, Ilias Deschuyter
-// @date: 2025-5-15
+// @date: 2025-5-17
 
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
@@ -286,9 +286,10 @@ export class Layer {
       calculateSimilarity = (e1: Embedding, e2: Embedding) => Layer.calculateCosineSimilarity(e1, e2);
     } else if (distanceFunction === 'EUCLIDIAN_DISTANCE') {
       calculateSimilarity = (e1: Embedding, e2: Embedding) => Layer.calculateEuclidianSimilarity(e1, e2);
-    } else {
+    } /* c8 ignore start unreachable */ else {
       throw new Error('distance function is either COSINE_SIMILARITY or EUCLIDIAN_DISTANCE');
     }
+    /* c8 ignore end */
     return calculateSimilarity;
   }
 

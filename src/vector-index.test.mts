@@ -2,7 +2,7 @@
 // @date 2025-5-17
 
 import { describe, expect, test } from 'vitest';
-import { Layer, type NodeData, type Node, HNSWIndex } from './vector-index.mjs';
+import { Layer, type NodeData, type Node, HNSWIndex, type DistanceFunction } from './vector-index.mjs';
 import { MockFile, type File } from './file.mjs';
 import { PageTableFile, type VirtualAddress } from './freeblockfile.mjs';
 import { EMBEDDING_DIM, embeddingToBytes, type Embedding } from './ollama-api.mjs';
@@ -223,11 +223,13 @@ describe('Layer', () => {
   });
 });
 
-async function createIndex(): Promise<[HNSWIndex, PageTableFile, File]> {
+async function createIndex(
+  distanceFunction: DistanceFunction = 'COSINE_SIMILARITY',
+): Promise<[HNSWIndex, PageTableFile, File]> {
   const mockFile = new MockFile();
   await mockFile.open();
   const blockFile = await PageTableFile.open(mockFile);
-  return [HNSWIndex.create(blockFile, 0), blockFile, mockFile];
+  return [HNSWIndex.create(blockFile, 0, distanceFunction), blockFile, mockFile];
 }
 
 export async function fillIndexRandom(
@@ -361,5 +363,36 @@ describe('HNSWIndex', () => {
     const newBlockFile = await PageTableFile.open(mockFile);
     const newIndex = await HNSWIndex.load(newBlockFile, 0);
     await newIndex.getNearestNeighbors(generateNormalizedEmbedding(), 5, 100);
+  });
+  test('loading with tombstones', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile, mockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings - amountEmbeddings / 2; i++) {
+      await index.remove(results[i].addressInIndex, results[i].layerNumber);
+      const queryEmbedding = generateNormalizedEmbedding();
+      const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+      for (const res of result[0]) {
+        expect(res.documentPointer).toBeGreaterThan(i);
+      }
+      // result length could be less then 5 due to isolated clusters
+      expect(result[0].length).toBeLessThan(amountEmbeddings - i);
+    }
+    await index.save();
+    await blockFile.commit();
+    const newBlockFile = await PageTableFile.open(mockFile);
+    const newIndex = await HNSWIndex.load(newBlockFile, 0);
+    const result = await newIndex.getNearestNeighbors(generateNormalizedEmbedding(), 5, 100);
+    expect(result[0].length).toBeLessThanOrEqual(amountEmbeddings - Math.floor(amountEmbeddings / 2));
+  });
+  test('euclidean distance', async () => {
+    const amountEmbeddings = 5;
+    const [index, blockFile] = await createIndex('EUCLIDIAN_DISTANCE');
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
+
+    const queryEmbedding = generateNormalizedEmbedding();
+    const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+    expect(result[0].length).toBe(5);
+    expect(result[1].length).toBe(5);
   });
 });
