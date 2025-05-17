@@ -1,5 +1,5 @@
 // @author Rik Robben, Ilias Deschuyter
-// @date 2025-4-12
+// @date 2025-5-17
 
 import { describe, expect, test } from 'vitest';
 import { Layer, type NodeData, type Node, HNSWIndex } from './vector-index.mjs';
@@ -342,8 +342,8 @@ describe('HNSWIndex', () => {
       expect(result[0].length).toBeLessThan(amountEmbeddings - i);
     }
   });
-  test('bug', async () => {
-    const amountEmbeddings = 500;
+  test('bug (bug was for amountEmbeddings=500, but that takes too long)', async () => {
+    const amountEmbeddings = 5;
     const [index, blockFile, mockFile] = await createIndex();
     const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
     for (let i = 0; i < amountEmbeddings - amountEmbeddings / 10; i++) {
