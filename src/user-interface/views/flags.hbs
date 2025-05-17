@@ -7,7 +7,7 @@
   <h2>Create Group</h2>
   <form id="create-flag-form">
     <input type="text" id="flag-name" name="flagName" placeholder="Enter group name" required/>
-    <button type="button" id="create-flag-button" style="width: fit-content;">Create group</button>
+    <button type="button" id="create-flag-button" style="width: fit-content;" class="btn btn-black">Create group</button>
   </form>
 </div>
 
@@ -20,7 +20,7 @@
       <div class="flag-header">
         <div class="flag-name">{{this.name}}</div>
         <form style="display: flex; gap: 10px" >
-          <button class="delete-flag" id="delete-flag" type="submit" data-flag="{{this.name}}">Delete</button>
+          <button class="delete-flag" id="delete-flag" type="button" data-flag="{{this.name}}">Delete</button>
           {{#if collectionsNotEmpty}}
           <button class="delete-flag edit-flag" type="button" data-flag="{{this.name}}">Edit</button>
           {{/if}}

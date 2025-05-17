@@ -500,19 +500,27 @@ input {
 }
 
 .btn-black:hover {
-  background-color: #ececec;
+  background-color: #333;
+  color: white;
+}
+
+.btn:hover {
+  background-color: white;
+  color: black;
+}
+
+.btn.btn-black:hover {
+  background-color: #333;
+  color: white;
 }
 
 .btn-collection {
   border-width: thin;
 }
 
-.btn:hover {
-  background-color: #ececec;
-}
-
 a {
   text-decoration: none;
+  color: white;
 }
 
 a:hover {
@@ -609,6 +617,7 @@ button.secret {
   gap: 15px;
   max-width: 600px;
   margin: auto;
+  margin-top: 2rem;
 }
 .user {
   background: white;
@@ -626,13 +635,15 @@ h3 {
   gap: 5px;
 }
 .flag-user-management {
-  background: #007bff;
-  color: white;
+  background: #6662;
+  color: black;
   padding: 5px 10px;
   border-radius: 5px;
   display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 5px;
+  border: solid black;
 }
 .remove-flag {
   background: transparent;
@@ -692,6 +703,7 @@ h3 {
   border-radius: 8px;
   box-shadow: 0 0 10px rgba(0, 0, 0, 0.05);
   font-family: Arial, sans-serif;
+  margin-top: 2rem;
 }
 
 .profile-container h2 {
@@ -814,17 +826,4 @@ h1 {
 .collections-permissions input[type='checkbox'] {
   width: 1.2rem;
   height: 1.2rem;
-}
-
-.new-flag-form button {
-  background: #007bff;
-  color: white;
-  border: none;
-  padding: 0.6rem 1.2rem;
-  border-radius: 0.4rem;
-  cursor: pointer;
-}
-
-.new-flag-form button:hover {
-  background: #0056b3;
 }

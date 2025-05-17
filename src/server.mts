@@ -1247,16 +1247,21 @@ export async function startServer(
     res.render('flags', {
       flags: flags,
       collections: collections,
-      title: 'Flags',
+      title: 'Groups',
       collectionsNotEmpty: collections.length !== 0,
     });
   });
 
   // flag permissions edit route
-  app.post('/api/flags/:flagName', async (req, res) => {
+  app.post('/api/flags/:flagName', isAdmin, async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
-    const flagName = req.params.flagName;
+    const flagName = req.params['flagName'];
     const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
+    if (!res.locals['isAdmin']) {
+      await db.commit(transactionID);
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+      return;
+    }
     try {
       for (const key in updatedPermissions) {
         if (key) {

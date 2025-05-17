@@ -30,6 +30,7 @@
           <input class='form-control' type='text' placeholder='start value' id='iterate-start-value-input-box' />
           <label for='a-d-iterate'>Direction:</label>
           <select class='form-select' id='a-d-iterate'>
+            <option selected>Open this menu</option>
             <option value='ascending'>Ascending</option>
             <option value='descending'>Descending</option>
           </select>
@@ -44,6 +45,7 @@
           <input class='form-control' id='field-selector-sort' type='text' placeholder='enter field' />
           <label for='a-d-sort'>Direction:</label>
           <select class='form-select' id='a-d-sort'>
+            <option selected>Open this menu</option>
             <option value='ascending'>Ascending</option>
             <option value='descending'>Descending</option>
           </select>
@@ -68,11 +70,15 @@
         <h3>Join</h3>
         <div id='join-collections-menu' class='menu-div'>
           <label for='join-collection-selector-1'>Collection 1:</label>
-          <select class='form-select' id='join-collection-selector-1'></select>
+          <select class='form-select' id='join-collection-selector-1'>
+            <option selected>Open this menu</option>
+          </select>
           <label for='field-selector-join-1'>Field:</label>
           <input class='form-control' id='field-selector-join-1' type='text' placeholder='enter field' />
           <label for='join-collection-selector-2'>Collection 2:</label>
-          <select class='form-select' id='join-collection-selector-2'></select>
+          <select class='form-select' id='join-collection-selector-2'>
+            <option selected>Open this menu</option>
+          </select>
           <label for='field-selector-join-2'>Field:</label>
           <input class='form-control' id='field-selector-join-2' type='text' placeholder='enter field' />
         </div>
@@ -83,13 +89,16 @@
         <h3>Group</h3>
         <div id='group-collections-menu' class='menu-div'>
           <label for='group-collection-selector'>Collection:</label>
-          <select class='form-select' id='group-collection-selector'></select>
+          <select class='form-select' id='group-collection-selector'>
+            <option selected>Open this menu</option>
+          </select>
           <label for='field-selector-group-1'>Field to group on:</label>
           <input class='form-control' id='field-selector-group-1' type='text' placeholder='enter field' />
           <label for='field-selector-group-2'>Field to operate on:</label>
           <input class='form-control' id='field-selector-group-2' type='text' placeholder='enter field' />
           <label for='operator-selector'>Operator:</label>
           <select class='form-select' id='operator-selector'>
+            <option selected>Open this menu</option>
             <option value='MAX'>MAX</option>
             <option value='MIN'>MIN</option>
             <option value='SUM'>SUM</option>
@@ -117,7 +126,7 @@
   <div class='middle-section'>
 
     <form id='search-form' action='/api/search' method='post'>
-      <div class='search-container' style='visibility: hidden;' id='search-container'>
+      <div class='search-container' style='visibility:hidden;' id='search-container'>
         <input type='text' placeholder='Search...' id='search-query' requierd />
         <button type='submit' id='searchbarButton'>
           <i class='fas fa-search'></i>
