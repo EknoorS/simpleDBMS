@@ -25,9 +25,11 @@
           {{#if (not (eq currentPath '/me'))}}
             {{#if (not (eq currentPath '/flags'))}}
               {{#if (not (eq currentPath '/user-management'))}}
-
-                <a href='/me' style='margin-left: 10px; '>management center - {{user.username}}</a>
-
+                {{#if (not (eq currentPath '/login'))}}
+                  {{#if (not (eq currentPath '/register'))}}
+                    <a href='/me' style='margin-left: 10px; '>management center - {{user.username}}</a>
+                  {{/if}}
+                {{/if}}
               {{/if}}
             {{/if}}
           {{/if}}
