@@ -355,7 +355,8 @@ export class Database {
     if (this.isCollectionSearchable(oldCollectionName) && !this.isCollectionSearchable(newCollectionName)) {
       // remove all embeddings
       if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-        await this.deleteHNSWIndex(oldCollectionName, transactionID);
+        await this.deleteHNSWIndexPrivate(oldCollectionName, transactionID);
+        collectionAddresses.virtualAddress3 = NO_HNSW_INDEX;
         // we won't delete index address from all the documents as this would rewrite all the documents in the collection
       }
       const embeddingsBucketList = await LinkedBucketList.fromBytes(
@@ -364,6 +365,7 @@ export class Database {
         collectionAddresses.linkedBucketListBytes,
       );
       await embeddingsBucketList.clear();
+      collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
     }
     if (this.isCollectionSearchable(newCollectionName) && !this.isCollectionSearchable(oldCollectionName)) {
       // remake the collection, everything has to be rewritten anyway to embed the document, and write the embedding address
@@ -1759,14 +1761,7 @@ export class Database {
     return res;
   }
 
-  /**
-   * Removes the index for the collection, if no index was present, does nothing.
-   *
-   * @param collectionName Name of the collection to remove the HNSWIndex for
-   * @param transactionID
-   */
-  public async deleteHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
-    await lockAcquire(this.methodLock);
+  private async deleteHNSWIndexPrivate(collectionName: string, transactionID: number | undefined): Promise<void> {
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
@@ -1785,12 +1780,22 @@ export class Database {
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
       return;
     }
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'DI', undoArguments: args, redoArguments: args };
     await this.writeToLog(transactionID!, operation);
+  }
+
+  /**
+   * Removes the index for the collection, if no index was present, does nothing.
+   *
+   * @param collectionName Name of the collection to remove the HNSWIndex for
+   * @param transactionID
+   */
+  public async deleteHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+    await lockAcquire(this.methodLock);
+    await this.deleteHNSWIndexPrivate(collectionName, transactionID);
     lockRelease(this.methodLock);
   }
 

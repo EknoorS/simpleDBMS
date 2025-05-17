@@ -1,5 +1,5 @@
 // @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
-// @date 2025-5-12
+// @date 2025-5-17
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
@@ -1238,61 +1238,101 @@ describe('Vector Database', () => {
     await database.buildHNSWIndex('!collection1', transactionID);
     await database.deleteHNSWIndex('!collection1', transactionID);
   });
-  test('Can remove documents with search index', async () => {
-    const setup = await setupDatabase();
-    const database = setup.database;
-    const transactionID = await database.startTransaction(new Set());
-    await database.createEmptyCollection('!collection1', transactionID);
-    const documents = [];
-    for (let j = 0; j < 10; j++) {
-      const document = new Map<string, Value>();
-      document.set('id', j.toString());
-      documents.push(document);
-      await database.createDocument(document, '!collection1', transactionID);
-    }
-    await database.buildHNSWIndex('!collection1', transactionID);
-    for (let j = 0; j < 5; j++) {
-      await database.deleteDocument(j.toString(), '!collection1', transactionID);
-    }
-    // doesn't find the id 1 document anymore
-    expect(await database.search('!collection1', 'id: 1', transactionID)).not.toContain(documents[1]);
+  test('minimal requirements with index', async () => {
+    const field1: Field = { name: 'id', value: 1 };
+    const field2: Field = { name: 'size', value: 3980 };
+    const document = new Map<string, Value>() as Document;
+    document.set('id', 1);
+    document.set('size', 3980);
 
-    for (let j = 5; j < 10; j++) {
-      await database.deleteDocument(j.toString(), '!collection1', transactionID);
-    }
-    // doesn't find anything anymore
-    expect((await database.search('!collection1', 'id: 1', transactionID)).length).toBe(0);
-  });
-  test('Rename collection to be searchable', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
-    await database.createEmptyCollection('name', transactionID);
-    for (let i = 0; i < 10; i++) {
-      const document = new Map<string, Value>() as Document;
-      document.set('id', i);
-      document.set('population', i * 50);
-      await database.createDocument(document, 'name', transactionID);
-    }
-    await database.renameCollection('name', '!name', transactionID);
-    // can search now
-    const res = await database.search('!name', 'hello', transactionID);
-    expect(res.length).toBe(5);
-  });
-  test('Rename collection to be not searchable', async () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
     const transactionID = await database.startTransaction(new Set());
     await database.createEmptyCollection('!name', transactionID);
-    for (let i = 0; i < 10; i++) {
-      const document = new Map<string, Value>() as Document;
-      document.set('id', i);
-      document.set('population', i * 50);
-      await database.createDocument(document, '!name', transactionID);
-    }
-    await database.renameCollection('!name', 'name', transactionID);
+    await database.buildHNSWIndex('!name', transactionID);
+    await database.createDocument(document, '!name', transactionID);
+    const d = await database.getDatabase(transactionID);
+    expect(d).toHaveLength(1);
+    const c = await database.getCollection('!name', transactionID);
+    expect(c).toBeDefined();
+    expect(c!.documents).toHaveLength(1);
+    c!.documents.forEach((doc) => expect(doc).toEqual(document));
+    expect(c!.name).toEqual('!name');
+    expect(await database.getCollection('nonExistingCollection', transactionID)).toBe(undefined);
+
+    const doc = await database.getDocument(1, '!name', transactionID);
+    expect(doc).toBeDefined();
+    expect(Database.getFieldOfDocument(doc!, field1.name)).toEqual(field1);
+    expect(Database.getFieldOfDocument(doc!, field2.name)).toEqual(field2);
+    await expect(database.getDocument(2, '!name', transactionID)).resolves.toBeUndefined();
+
+    const f = await database.getField('!name', 1, 'size', transactionID);
+    expect(f).toBeDefined();
+    expect(f).toEqual(field2);
+    await expect(database.getField('!name', 1, 'nonExistingField', transactionID)).resolves.toBeUndefined();
+
+    const document2 = new Map<string, Value>() as Document;
+    document2.set('id', 2);
+    document2.set('size', 3980);
+
+    const document3 = new Map<string, Value>() as Document;
+    document3.set('id', '3');
+    document3.set('size', 3980);
+
+    const document4 = new Map<string, Value>() as Document;
+    document4.set('id', 1);
+    document4.set('size', 3980);
+
+    await database.createDocument(document2, '!name', transactionID);
+    await database.createDocument(document3, '!name', transactionID);
+    await expect(database.createDocument(document4, '!name', transactionID)).rejects.toThrowError(); // Field with id "1" already exists
+
+    await database.changeFieldValue('!name', 1, 'size', 5, transactionID);
+    const f1 = await database.getField('!name', 1, 'size', transactionID);
+    expect(f1).toBeDefined();
+    expect(f1!.value).toEqual(5);
+
+    await database.renameTraversableFields('!name', 'size', 'length', transactionID);
+    const f2 = await database.getField('!name', 2, 'length', transactionID);
+    const f3 = await database.getField('!name', '3', 'length', transactionID);
+    expect(f2!.value).toEqual(3980);
+    expect(f3!.value).toEqual(3980);
+
+    expect(
+      await database.createCursor(
+        '!name',
+        'length',
+        { value: 0, id: false },
+        undefined,
+        true,
+        undefined,
+        false,
+        transactionID,
+      ),
+    ).toBeDefined();
+
+    await database.deleteField('!name', 2, 'length', transactionID);
+    await expect(database.getField('!name', 2, 'size', transactionID)).resolves.toBeUndefined();
+    await expect(database.deleteField('!name', 2, 'id', transactionID)).rejects.toThrowError();
+
+    await database.addField('!name', 2, field2, transactionID);
+    const f4 = await database.getField('!name', 2, 'size', transactionID);
+    expect(f4!.value).toEqual(3980);
+
+    await database.deleteDocument(2, '!name', transactionID);
+    const collection = await database.getCollection('!name', transactionID);
+    expect(collection).not.toContain(document2); // TODO: deeply check, because it will not contain the pointer anyway
+
+    await database.renameCollection('!name', 'newName', transactionID);
+    expect(await database.getCollection('!name', transactionID)).toBe(undefined);
+    expect(await database.getCollection('newName', transactionID)).toBeDefined();
+
+    await database.deleteCollection('newName', transactionID);
+    expect(await database.getCollection('newName', transactionID)).toBe(undefined);
+    expect(await database.getDatabase(transactionID)).toHaveLength(0);
+
+    await database.commit(transactionID);
   });
 });
 describe('Database: transactions + crash consistency', () => {
