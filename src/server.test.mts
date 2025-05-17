@@ -1753,6 +1753,97 @@ describe.sequential('API Recovarble errors', () => {
     const ServerresponseMake = (await responseMake.json()) as serverResponse;
     expect(ServerresponseMake.message).toContain('You are not authorized to perform this action');
   });
+
+  it('filter numbers with non existing collection', async () => {
+    const requestBody: filterRequest = {
+      collectionName: 'foo',
+      fieldName: 'id',
+      startValue: 5,
+      endValue: 7,
+    };
+
+    const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+    const serverResponse: serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.succesful).toBe(false);
+  });
+
+  it('Join collection', async () => {
+    const requestBody: joinRequest = {
+      collectionName1: 'foo',
+      collectionName2: 'bar',
+      fieldNames: ['department', 'dept'],
+      otherFieldNameMap: new Map<string, string>([['department', 'dept']]),
+    };
+
+    const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    const serverRes = (await response.json()) as serverResponse;
+    expect(serverRes.succesful).toBe(false);
+    expect(response.status).toBe(400);
+  });
+
+  it('group students non-existing colname', async () => {
+    const requestBody: groupRequest = {
+      colName1: 'teachers', // teachers does not exist
+      groupFieldName: 'class',
+      operatorFieldName: 'grade',
+      operator: 'MIN',
+    };
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('group students non-existing', async () => {
+    const requestBody: groupRequest = {
+      colName1: 'teachers', // teachers does not exist
+      groupFieldName: 'playground',
+      operatorFieldName: 'grade',
+      operator: 'MIN',
+    };
+    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad join page request', async () => {
+    const requestBody: joinPageRequest = {
+      collectionName1: 'doesnt exist',
+      collectionName2: 'doesnt exist as well',
+      travFieldName1: 'qdfqdsfqsdf',
+      travFieldName2: 'qdfqsdfqsf',
+      startId1: 'qsdf',
+      startId2: 'qdfqdf',
+      startValue1: 'qdfqdsf',
+      startValue2: 'qdfqd',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+      otherFieldNameMap: new Map<string, string>(),
+    };
+    const response = await fetch(`${baseUrl}/api/getJoinedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+
+    expect(response.ok).toBe(false);
+    expect(response.status).toBe(400);
+  });
 });
 
 /**
@@ -1762,7 +1853,7 @@ describe.sequential('API Recovarble errors', () => {
  *
  */
 
-describe.skip.sequential('API Endpoints Errors', () => {
+describe.sequential('API Endpoints Errors', () => {
   let /*close: () => void,*/ finishP: Promise<void>;
   let transactionID: number;
   beforeEach(async () => {
@@ -1995,43 +2086,6 @@ describe.skip.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
   });
-
-  it('filter numbers with non existing collection', async () => {
-    const requestBody: filterRequest = {
-      collectionName: 'foo',
-      fieldName: 'id',
-      startValue: 5,
-      endValue: 7,
-    };
-
-    const response = await fetch(`${baseUrl}/api/filter/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-    const serverResponse: serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.succesful).toBe(false);
-  });
-
-  it('Join collection', async () => {
-    const requestBody: joinRequest = {
-      collectionName1: 'foo',
-      collectionName2: 'bar',
-      fieldNames: ['department', 'dept'],
-      otherFieldNameMap: new Map<string, string>([['department', 'dept']]),
-    };
-
-    const response = await fetch(`${baseUrl}/api/join/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    const serverRes = (await response.json()) as serverResponse;
-    expect(serverRes.succesful).toBe(false);
-    expect(response.status).toBe(400);
-  });
-
   it('group students avg', async () => {
     const requestBody: groupRequest = {
       colName1: undefined as unknown as string,
@@ -2044,60 +2098,6 @@ describe.skip.sequential('API Endpoints Errors', () => {
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
     });
-    expect(response.status).toBe(400);
-  });
-
-  it('group students non-existing colname', async () => {
-    const requestBody: groupRequest = {
-      colName1: 'teachers', // teachers does not exist
-      groupFieldName: 'class',
-      operatorFieldName: 'grade',
-      operator: 'MIN',
-    };
-    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-  it('group students non-existing', async () => {
-    const requestBody: groupRequest = {
-      colName1: 'teachers', // teachers does not exist
-      groupFieldName: 'playground',
-      operatorFieldName: 'grade',
-      operator: 'MIN',
-    };
-    const response = await fetch(`${baseUrl}/api/group/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('bad join page request', async () => {
-    const requestBody: joinPageRequest = {
-      collectionName1: 'doesnt exist',
-      collectionName2: 'doesnt exist as well',
-      travFieldName1: 'qdfqdsfqsdf',
-      travFieldName2: 'qdfqsdfqsf',
-      startId1: 'qsdf',
-      startId2: 'qdfqdf',
-      startValue1: 'qdfqdsf',
-      startValue2: 'qdfqd',
-      inclusive: true,
-      sortOrder: false,
-      amount: -4,
-      otherFieldNameMap: new Map<string, string>(),
-    };
-    const response = await fetch(`${baseUrl}/api/getJoinedPage/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-
-    expect(response.ok).toBe(false);
     expect(response.status).toBe(400);
   });
 
@@ -2155,19 +2155,19 @@ describe.skip.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 
-  it('bad sort request', async () => {
-    const requestBody: sortRequest = {
-      collectionName: 'doesnt exist',
-      fieldName: 'qdsfghq',
-      ascending: false,
-    };
-    const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
+  // it('bad sort request', async () => {
+  //   const requestBody: sortRequest = {
+  //     collectionName: 'doesnt exist',
+  //     fieldName: 'qdsfghq',
+  //     ascending: false,
+  //   };
+  //   const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
+  //     method: 'POST',
+  //     headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+  //     body: JSON.stringify(requestBody),
+  //   });
+  //   expect(response.status).toBe(400);
+  // });
 
   it('bad delete doc request', async () => {
     const requestBody: deleteDocumentRequest = {

@@ -74,6 +74,7 @@ import type {
   pageResponse,
   sortedPageRequest,
   CollectionPermissions,
+  cookie,
 } from './servermodules/server-request-responses.mjs';
 import {
   AUTHFIELDNAME,
@@ -280,12 +281,24 @@ export async function startServer(
       if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
     }
   });
-
-  app.get('/login', (_req, res) => {
-    res.render('login', { title: 'Login Page' });
+  app.get('/login', (req, res) => {
+    const token = (req.cookies as cookie).token;
+    try {
+      jwt.verify(token, SECRET);
+      return res.redirect('/');
+    } catch {
+      return res.render('login', { title: 'Login Page' });
+    }
   });
-  app.get('/register', (_req, res) => {
-    res.render('register', { title: 'Register Page' });
+
+  app.get('/register', (req, res) => {
+    const token = (req.cookies as cookie).token;
+    try {
+      jwt.verify(token, SECRET);
+      return res.redirect('/');
+    } catch {
+      return res.render('register', { title: 'Register Page' });
+    }
   });
   /** get collection-name
    * GET REQUEST DONE

@@ -346,6 +346,8 @@ async function main() {
   addEventListenerIfExists('logout-button', 'click', () => {
     void (async () => {
       await fetchCommit(retrieveTransactionID());
+      sessionStorage.clear();
+      // window.location.href = '/login';
     })();
   });
 

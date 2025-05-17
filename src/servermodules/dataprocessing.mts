@@ -174,7 +174,7 @@ export async function sortTraversablePaginated(
  * @param startId the first document wanted, included
  * @param amount the last document wanted, excluded
  * @param inclusive should the page include the first document
- * @returns array of documents
+ * @returns array of documentsdocuments
  */
 export async function paginate(
   db: Database,

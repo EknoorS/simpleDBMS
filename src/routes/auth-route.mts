@@ -75,7 +75,7 @@ export function createAuthRoutes(db: Database) {
   // Logout, clearing session token
   router.post('/logout', (_req, res) => {
     res.clearCookie('token');
-    res.redirect('/');
+    res.redirect('/login');
   });
 
   return router;
@@ -110,15 +110,14 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
 // middleware route to check if user is authenticated
 export function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   const token = (req.cookies as cookie).token;
-
   if (!token) {
-    res.redirect('/login'); // Redirect to login page if not authenticated
-    return;
+    return res.redirect('/login');
   }
   try {
-    jwt.verify(token, SECRET);
-    return next();
+    const decoded = jwt.verify(token, SECRET);
+    res.locals['user'] = decoded;
+    next();
   } catch {
-    res.redirect('/login'); // Redirect to login page if not authenticated -> TODO:  ERROR : INVALID TOKEN optionaly to add
+    return res.redirect('/login');
   }
 }
