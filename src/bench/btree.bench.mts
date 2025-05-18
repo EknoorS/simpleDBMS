@@ -2,7 +2,7 @@
 // @date 2024-12-12
 
 import { describe, bench } from 'vitest';
-import { BPlusTree, OptimallyFilledBPlusTree, type BTreeConfig } from '../btree.mjs';
+import { OldOFBPTree, OptimallyFilledBPlusTree, type BTreeConfig } from '../btree.mjs';
 import { PageTableFile, type BlockFile } from '../freeblockfile.mjs';
 import type { ByteString } from '../bytestring.mjs';
 import { RealFile } from '../file.mjs';
@@ -11,7 +11,9 @@ import { randomBytes } from 'node:crypto';
 import { constants, copyFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 
-const runId = 1;
+// 2 = optimizations
+// 3 = bulk insert
+const runId = 2;
 
 function lattice(
   treeTypes: (new (
@@ -44,7 +46,7 @@ function lattice(
 
 const ns = [100, 300, 1000, 3000, 10000, 30000, 100000, 300000, 1000000];
 
-describe.each(lattice([BPlusTree, OptimallyFilledBPlusTree], ns, [10, 500]))('BTree', async ({ t, n, k }) => {
+describe.each(lattice([OptimallyFilledBPlusTree, OldOFBPTree], ns, [200]))('BTree', async ({ t, n, k }) => {
   function keyFromSeed(keySeed: string): string {
     return keySeed;
   }
@@ -129,19 +131,22 @@ describe.each(lattice([BPlusTree, OptimallyFilledBPlusTree], ns, [10, 500]))('BT
     }
   }
 
-  bench(`insertremove_${t.name}_${k} ${n}`, async () => {
+  bench(`insert_${t.name}_${k} ${n}`, async () => {
     const key1 = keyFromSeed(randomBytes(k / 2).toString('hex'));
-    const key2 = keyFromSeed(keySeeds[Math.round(Math.random() * (numSeedsInMem - 1))]);
     try {
       await tree.insert(key1, 'test');
     } catch {
       /* empty */
     }
-    await tree.remove(key2);
+  });
 
-    // revert
-    await tree.insert(key2, 'test');
-    await tree.remove(key1);
+  bench(`remove_${t.name}_${k} ${n}`, async () => {
+    const key2 = keyFromSeed(keySeeds[Math.round(Math.random() * (numSeedsInMem - 1))]);
+    try {
+      await tree.remove(key2);
+    } catch {
+      /* empty */
+    }
   });
 
   bench(`next_${t.name}_${k} ${n}`, async () => {

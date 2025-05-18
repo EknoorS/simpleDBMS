@@ -7,12 +7,13 @@ from math import log10
 import json
 from collections import defaultdict
 
-x_data = [100, 300, 1000, 3000, 10000, 30000, 100000, 300000, 1000000]
+# x_data = [100, 300, 1000, 3000, 10000, 30000, 100000, 300000, 1000000]
+x_data = [1, 200000, 400000, 600000, 800000, 1000000]
 
 y_datas = dict()
 
 
-with open('bench-results.json', 'r') as file:
+with open('results-bulk.json', 'r') as file:
     data = json.load(file)
 
 data = [item for sublist in list(map(lambda group : group["benchmarks"], data["files"][0]["groups"])) for item in sublist]
@@ -45,7 +46,7 @@ for groupName in grouped_data:
     fig, ax = plt.subplots()
 
     # Use log scale for X and/or Y axis if needed
-    is_x_log = True #(groupName in ["get", "insertremove", "next-nohint", "prev-nohint"])
+    is_x_log = False #(groupName in ["get", "insertremove", "next-nohint", "prev-nohint"])
     is_y_log = False
     if is_x_log:
         ax.set_xscale('log')
