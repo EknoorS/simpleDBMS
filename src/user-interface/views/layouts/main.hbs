@@ -36,7 +36,15 @@
         {{/if}}
       </div>
 
-      <div id='title' class='title'>{{title}}</div>
+      <div id='title' class='title'>
+        {{title}}&nbsp;•&nbsp;
+        {{#if isLeader}}
+          Leader Database
+        {{else}}
+          Follower Database (leader is
+          {{leader}})
+        {{/if}}
+      </div>
 
       {{#if user}}
         <div id='logout-container' class='user-info'>
