@@ -19,6 +19,7 @@ import {
   switchPage,
   populatePopupHeader,
   AlertUser,
+  clearPageDiv,
 } from './html-populators.mjs';
 import {
   activateCollection,
@@ -95,6 +96,7 @@ async function main() {
       documentList.innerHTML = '';
       const addDocumentDiv = document.getElementById('add-document-div') as HTMLDivElement;
       addDocumentDiv.innerHTML = '';
+      clearPageDiv();
     })();
   });
   addEventListenerIfExists('lock-in', 'mousedown', () => {
