@@ -158,6 +158,7 @@ export type traverseStartResponse = response & { result: Field[]; done: boolean 
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
 export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean; emptyCollection: boolean };
+export type hasHNSWIndexResponse = response & { result: boolean };
 
 export type loginResponse = response;
 

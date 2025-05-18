@@ -77,6 +77,8 @@ import type {
   cookie,
   buildHNSWIndexRequest,
   deleteHNSWIndexRequest,
+  hasHNSWIndexRequest,
+  hasHNSWIndexResponse,
 } from './servermodules/server-request-responses.mjs';
 import {
   AUTHFIELDNAME,
@@ -822,6 +824,27 @@ export async function startServer(
     }
   });
 
+  app.post('/api/has-hnsw/:transactionID', async (req, res) => {
+    const body = req.body as hasHNSWIndexRequest;
+    const collectionName: string = body.collectionName;
+
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+
+    // const userAuths = await getAuthsFromDB(req, db);
+    // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
+    try {
+      const result = await db.hasHNSWIndex(collectionName, parsedID);
+      res.json({
+        result: result,
+        succesful: true,
+        message: 'HNSW index existence checked succesfully',
+      } as hasHNSWIndexResponse);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
   app.post('/api/build-hnsw/:transactionID', async (req, res) => {
     const body = req.body as buildHNSWIndexRequest;
     const collectionName: string = body.collectionName;
@@ -850,7 +873,7 @@ export async function startServer(
     // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
     try {
       await db.deleteHNSWIndex(collectionName, parsedID);
-      res.json({ result: undefined, succesful: true, message: 'HNSW index built succesfully' } as serverResponse);
+      res.json({ result: undefined, succesful: true, message: 'HNSW index deleted succesfully' } as serverResponse);
     } catch (err) {
       await handleAPIError(res, err as Error);
     }
