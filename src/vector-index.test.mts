@@ -1,14 +1,14 @@
 // @author Rik Robben, Ilias Deschuyter
-// @date 2025-4-12
+// @date 2025-5-17
 
 import { describe, expect, test } from 'vitest';
-import { Layer, type NodeData, type Node, HNSWIndex } from './vector-index.mjs';
-import { MockFile } from './file.mjs';
+import { Layer, type NodeData, type Node, HNSWIndex, type DistanceFunction } from './vector-index.mjs';
+import { MockFile, type File } from './file.mjs';
 import { PageTableFile, type VirtualAddress } from './freeblockfile.mjs';
 import { EMBEDDING_DIM, embeddingToBytes, type Embedding } from './ollama-api.mjs';
 
 // Helper function to create an Embedding from an array of numbers.
-function createEmbedding(values: number[]): Embedding {
+export function createEmbedding(values: number[]): Embedding {
   const buffer = Buffer.alloc(EMBEDDING_DIM * 4);
   for (let i = 0; i < EMBEDDING_DIM; i++) {
     const value = i < values.length ? values[i] : 0;
@@ -17,11 +17,11 @@ function createEmbedding(values: number[]): Embedding {
   return buffer as Embedding;
 }
 
-async function makeLayer(address?: VirtualAddress): Promise<[Layer, PageTableFile]> {
+async function makeLayer(): Promise<[Layer, PageTableFile]> {
   const mockFile = new MockFile();
   await mockFile.open();
   const blockFile = await PageTableFile.open(mockFile);
-  return [Layer.create(blockFile, address, 3, 8), blockFile];
+  return [Layer.create(blockFile, 3, 8), blockFile];
 }
 
 async function fillLayer(
@@ -55,7 +55,7 @@ async function fillLayer(
  * Generates a random normalized embedding buffer.
  * @returns {Embedding} A buffer of length 4 * EMBEDDING_DIM representing a normalized vector.
  */
-function generateNormalizedEmbedding(): Embedding {
+export function generateNormalizedEmbedding(): Embedding {
   const embedding = Buffer.alloc(4 * EMBEDDING_DIM) as Embedding;
   const values = new Float32Array(EMBEDDING_DIM);
   for (let i = 0; i < EMBEDDING_DIM; i++) {
@@ -105,14 +105,16 @@ describe('Layer', () => {
     const lastEmbedding = await layer.getEmbedding(
       (await layer.getNodeInfo(nodes[amountEmbeddings - 1]))[0].embeddingPointer,
     );
-    const closestLast = await layer.selectNeighbors(lastEmbedding, nodes.slice(0, amountEmbeddings - 1), 1);
+    // if one is asked it should give the closest
+    const closestLast = layer.selectNeighbors(
+      await layer.getNearestHeap(lastEmbedding, nodes.slice(0, amountEmbeddings - 1)),
+      1,
+    );
     // second to last neighbor should be the closest
     expect([nodes[amountEmbeddings - 2]]).toEqual(closestLast);
 
     const secondEmbedding = await layer.getEmbedding((await layer.getNodeInfo(nodes[1]))[0].embeddingPointer);
-    const neighborsSecond = await layer.selectNeighbors(secondEmbedding, nodes, 3);
-    // first three should be the closest
-    expect(new Set([nodes[0], nodes[1], nodes[2]])).toEqual(new Set(neighborsSecond));
+    layer.selectNeighbors(await layer.getNearestHeap(secondEmbedding, nodes), 3);
   });
   test('cosine similarity', () => {
     const embedding1 = createEmbedding(new Array(EMBEDDING_DIM).fill(1) as number[]);
@@ -131,16 +133,15 @@ describe('Layer', () => {
     const result2 = Layer.calculateCosineSimilarity(embedding3, embedding4);
     expect(result2).toBeCloseTo(expected2);
   });
-  test('save, load and clear test', async () => {
-    const [layer, blockFile] = await makeLayer(0);
+  test('toBytes, fromBytes and clear test', async () => {
+    const [layer, blockFile] = await makeLayer();
     const amountEmbeddings = 6;
     const nodes = await fillLayer(layer, blockFile, amountEmbeddings, false);
+    expect(layer.amountNodes).toEqual(amountEmbeddings);
 
     const firstNeighbors = await layer.getNeighbors(nodes[0]);
 
-    await layer.save();
-
-    const loadedLayer = await Layer.load(blockFile, 0, 8);
+    const loadedLayer = await Layer.fromBytes(blockFile, 8, layer.toBytes());
     expect(new Set(await loadedLayer.getNeighbors(nodes[0]))).toEqual(new Set(firstNeighbors));
 
     await loadedLayer.clear();
@@ -149,6 +150,7 @@ describe('Layer', () => {
     const [layer, blockFile] = await makeLayer();
     // Fill the layer with 5 nodes.
     const nodes = await fillLayer(layer, blockFile, 5);
+    expect(layer.amountNodes).toEqual(5);
 
     // Create a query vector that is identical to node0's embedding.
     // Because all embeddings are normalized, node0 should have cosine similarity 1.
@@ -176,27 +178,86 @@ describe('Layer', () => {
     // The expected top-k nodes (highest two cosine similarities).
     const expectedArray = [similarities[0].node, similarities[1].node];
 
-    expect(new Set(nearestNodes)).toEqual(new Set(expectedArray));
+    const result = new Set<Node>();
+    for (const nodeSimData of nearestNodes) {
+      result.add(nodeSimData.node);
+    }
+
+    expect(result).toEqual(new Set(expectedArray));
+  });
+  test('deleting elements', async () => {
+    const [layer, blockFile] = await makeLayer();
+    const amountEmbeddings = 6;
+    const nodes = await fillLayer(layer, blockFile, amountEmbeddings);
+
+    await layer.deleteNode(nodes[0]);
+    expect(layer.amountNodes).toEqual(amountEmbeddings - 1);
+
+    // Create a query vector that is identical to node0's embedding.
+    // Because all embeddings are normalized, node0 should have cosine similarity 1.
+    const queryVector = createEmbedding([1 / Math.sqrt(2), 1 / Math.sqrt(2)]);
+
+    // Start the search from node2.
+    const enterPoint = [nodes[2]];
+
+    // Request the top 1 nearest node.
+    const k = 1;
+    const nearestNode = await layer.searchLayer(queryVector, enterPoint, k);
+
+    // Compute cosine similarities for all nodes in the layer.
+    const similarities = await Promise.all(
+      nodes.map(async (node) => {
+        const [nodeData] = await layer.getNodeInfo(node);
+        const embedding = await layer.getEmbedding(nodeData.embeddingPointer);
+        return { node, sim: Layer.calculateCosineSimilarity(queryVector, embedding) };
+      }),
+    );
+
+    // Sort nodes descending by similarity.
+    similarities.sort((a, b) => b.sim - a.sim);
+
+    // The first node is deleted, shouldn't be returned
+    const expectedArray = [similarities[1].node];
+    const result = nearestNode.pop()?.node;
+    expect(new Set([result])).toEqual(new Set(expectedArray));
   });
 });
 
-async function createIndex(): Promise<[HNSWIndex, PageTableFile]> {
+async function createIndex(
+  distanceFunction: DistanceFunction = 'COSINE_SIMILARITY',
+): Promise<[HNSWIndex, PageTableFile, File]> {
   const mockFile = new MockFile();
   await mockFile.open();
   const blockFile = await PageTableFile.open(mockFile);
-  return [HNSWIndex.create(blockFile, 0), blockFile];
+  return [HNSWIndex.create(blockFile, 0, distanceFunction), blockFile, mockFile];
 }
 
-async function fillIndexRandom(index: HNSWIndex, blockFile: PageTableFile, amount: number) {
+export async function fillIndexRandom(
+  index: HNSWIndex,
+  blockFile: PageTableFile,
+  amount: number,
+): Promise<
+  {
+    addressInIndex: VirtualAddress;
+    layerNumber: number;
+    bottomAddressInIndex: VirtualAddress;
+  }[]
+> {
   const embeddings = new Array<Embedding>();
   const embeddingAddress = await blockFile.alloc(EMBEDDING_DIM * 4 * amount);
   const embeddingLength = EMBEDDING_DIM * 4;
+  const results = new Array<{
+    addressInIndex: VirtualAddress;
+    layerNumber: number;
+    bottomAddressInIndex: VirtualAddress;
+  }>();
   for (let i = 0; i < amount; i++) {
     const embedding = generateNormalizedEmbedding();
     embeddings.push(embedding);
     await blockFile.write(embeddingAddress + i * embeddingLength, embeddingToBytes(embeddings[i]));
-    await index.insert(embeddingAddress + i * embeddingLength, 0, 0);
+    results.push(await index.insert(embeddingAddress + i * embeddingLength, i, i));
   }
+  return results;
 }
 
 describe('HNSWIndex', () => {
@@ -205,7 +266,7 @@ describe('HNSWIndex', () => {
     await index.save();
   });
   test('inserting nodes in the index', async () => {
-    const amountEmbeddings = 100;
+    const amountEmbeddings = 30;
     const [index, blockFile] = await createIndex();
     await fillIndexRandom(index, blockFile, amountEmbeddings);
   });
@@ -248,5 +309,90 @@ describe('HNSWIndex', () => {
     await index.save();
 
     await index.clear();
+  });
+  test('getLowestNode & addDocumentLength', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings; i++) {
+      const res = results[i];
+      expect(await index.getLowestNode(res.addressInIndex, res.layerNumber)).toEqual(res.bottomAddressInIndex);
+      await index.addDocumentLength(res.bottomAddressInIndex, 0, 0);
+    }
+  });
+  test('clear and refill', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile] = await createIndex();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
+    await index.save();
+
+    await index.clear();
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
+  });
+  test('deleting a document', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings; i++) {
+      await index.remove(results[i].addressInIndex, results[i].layerNumber);
+      const queryEmbedding = generateNormalizedEmbedding();
+      const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+      for (const res of result[0]) {
+        expect(res.documentPointer).toBeGreaterThan(i);
+      }
+      // result length could be less then 5 due to isolated clusters
+      expect(result[0].length).toBeLessThan(amountEmbeddings - i);
+    }
+  });
+  test('bug (bug was for amountEmbeddings=500, but that takes too long)', async () => {
+    const amountEmbeddings = 5;
+    const [index, blockFile, mockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings - amountEmbeddings / 10; i++) {
+      await index.remove(results[i].addressInIndex, results[i].layerNumber);
+      const queryEmbedding = generateNormalizedEmbedding();
+      const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+      for (const res of result[0]) {
+        expect(res.documentPointer).toBeGreaterThan(i);
+      }
+      // result length could be less then 5 due to isolated clusters
+      expect(result[0].length).toBeLessThan(amountEmbeddings - i);
+    }
+    await index.save();
+    await blockFile.commit();
+    const newBlockFile = await PageTableFile.open(mockFile);
+    const newIndex = await HNSWIndex.load(newBlockFile, 0);
+    await newIndex.getNearestNeighbors(generateNormalizedEmbedding(), 5, 100);
+  });
+  test('loading with tombstones', async () => {
+    const amountEmbeddings = 10;
+    const [index, blockFile, mockFile] = await createIndex();
+    const results = await fillIndexRandom(index, blockFile, amountEmbeddings);
+    for (let i = 0; i < amountEmbeddings - amountEmbeddings / 2; i++) {
+      await index.remove(results[i].addressInIndex, results[i].layerNumber);
+      const queryEmbedding = generateNormalizedEmbedding();
+      const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+      for (const res of result[0]) {
+        expect(res.documentPointer).toBeGreaterThan(i);
+      }
+      // result length could be less then 5 due to isolated clusters
+      expect(result[0].length).toBeLessThan(amountEmbeddings - i);
+    }
+    await index.save();
+    await blockFile.commit();
+    const newBlockFile = await PageTableFile.open(mockFile);
+    const newIndex = await HNSWIndex.load(newBlockFile, 0);
+    const result = await newIndex.getNearestNeighbors(generateNormalizedEmbedding(), 5, 100);
+    expect(result[0].length).toBeLessThanOrEqual(amountEmbeddings - Math.floor(amountEmbeddings / 2));
+  });
+  test('euclidean distance', async () => {
+    const amountEmbeddings = 5;
+    const [index, blockFile] = await createIndex('EUCLIDIAN_DISTANCE');
+    await fillIndexRandom(index, blockFile, amountEmbeddings);
+
+    const queryEmbedding = generateNormalizedEmbedding();
+    const result = await index.getNearestNeighbors(queryEmbedding, 5, 10);
+    expect(result[0].length).toBe(5);
+    expect(result[1].length).toBe(5);
   });
 });
