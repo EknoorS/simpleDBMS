@@ -108,10 +108,7 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
 }
 
 // Retrieve user authorization information from cookie in the form of a userAUth object
-export async function getAuthsFromDB(
-  req: Request,
-  db: Database,
-): Promise<userAuth | undefined> {
+export async function getAuthsFromDB(req: Request, db: Database): Promise<userAuth | undefined> {
   const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
   const token = (req.cookies as cookie).token;
   if (!token) {

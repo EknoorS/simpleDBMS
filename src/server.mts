@@ -437,7 +437,7 @@ export async function startServer(
       const collectionNames = await db.getCollectionAccess(parsedID);
       collectionNames.delete(FLAGCOLLECTIONNAME); // Remove the flag collection name from the set
       collectionNames.delete(USERCOLLECTIONNAME);
-      
+
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
