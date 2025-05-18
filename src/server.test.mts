@@ -47,9 +47,8 @@ import { randomInt } from 'node:crypto';
 import { beforeEach } from 'vitest';
 import { NetworkNode } from './sync.mjs';
 
-import type { registerRequest, tokenPayload } from './routes/auth-route.mjs';
+import { SECRET, type registerRequest, type tokenPayload } from './routes/auth-route.mjs';
 
-export const SECRET = process.env['JWT_SECRET'] as string;
 const USERNAME = 'admin';
 const unsignedToken = { username: USERNAME, userAuth: '111111111' } as tokenPayload;
 

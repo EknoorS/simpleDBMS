@@ -32,7 +32,7 @@ export type registerRequest = loginRequest & {
   verifiedPassword: string;
 };
 export type loginResponse = response;
-export const SECRET = process.env['JWT_SECRET'] as string;
+export const SECRET = (process.env['JWT_SECRET'] as string) || 'fallback';
 
 export function createAuthRoutes(db: Database) {
   const router = Router();
