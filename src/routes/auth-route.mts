@@ -1,5 +1,5 @@
 // @author Mats Vanhamel (+ChatGPT)
-// @date 2025-02-23
+// @date 2025-05-18
 // Server functions for handling user authorization
 
 import { Router } from 'express';
@@ -107,7 +107,7 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
   return decompressUserFlags(decoded.userAuth);
 }
 
-// Retrieve user authorization information from cookie in the form of a userAUth object
+// Retrieve user authorization information from database in the form of a userAUth object
 export async function getAuthsFromDB(req: Request, db: Database): Promise<userAuth | undefined> {
   const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
   const token = (req.cookies as cookie).token;
