@@ -1419,6 +1419,29 @@ describe.sequential('API Endpoints', () => {
     const response = await fetch(`${baseUrl}/user-management`, { headers: { Cookie: 'token=' + token } });
     expect(response.ok).toBe(true);
   });
+  it('add flag to non existing user', async () => {
+    const flagname = 'flag1';
+    // create a flag
+    const response1 = await fetch(`${baseUrl}/api/create-flag/${flagname}`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response1.status).toBe(200);
+
+    const response = await fetch(`${baseUrl}/api/add-flag/DONTEXIST/${flagname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('Document');
+
+    await fetch(`${baseUrl}/api/delete-flag/${flagname}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(response1.status).toBe(200);
+  });
 
   it('create a new flag', async () => {
     const flagname = 'flag1';
@@ -1845,6 +1868,101 @@ describe.sequential('API Recovarble errors', () => {
     expect(response.ok).toBe(false);
     expect(response.status).toBe(400);
   });
+
+  // remove admin right without being admin
+  it('ERROR remove admin right from non existing user', async () => {
+    const response = await fetch(`${baseUrl}/api/remove-admin/nonEXISTINGuser`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('Document');
+  });
+
+  // remove admin right without being admin
+  it('ERROR make admin non existing user', async () => {
+    const response = await fetch(`${baseUrl}/api/make-admin/nonEXISTINGuser`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('Document');
+  });
+
+  it('ERROR remove flag for non existing user', async () => {
+    // Create a new flag
+    const createFlagResponse = await fetch(`${baseUrl}/api/create-flag/flag1`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(createFlagResponse.ok).toBe(true);
+    const response = await fetch(`${baseUrl}/api/remove-flag/NONEXISTINGUSER/flag1`, {
+      method: 'POST',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain("doesn't exist");
+  });
+
+  it('should throw error creating a new existing collection Cities', async () => {
+    const collectionName = 'Cities';
+    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
+    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+
+    const responseDelete = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
+      method: 'DELETE',
+      headers: { Cookie: 'token=' + token },
+    });
+
+    expect(responseDelete.status).toBe(200);
+  });
+
+  it('error renaming a collection to a collection that already exists', async () => {
+    const collectionName1 = 'Cities';
+    const response1 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName1}`, {
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response1.status).toBe(201);
+    const updatedCollectionNames1: newCollectionResponse = (await response1.json()) as newCollectionResponse;
+    expect(updatedCollectionNames1.result).toContain(collectionName1);
+
+    const collectionName2 = 'newNameCollection';
+    const response2 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName2}`, {
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response2.status).toBe(201);
+    const updatedCollectionNames2: newCollectionResponse = (await response2.json()) as newCollectionResponse;
+    expect(updatedCollectionNames2.result).toContain(collectionName2);
+
+    const requestBody: renameCollectionRequest = {
+      oldName: 'Cities',
+      newName: 'newNameCollection', //collection with this name already exists
+    };
+    const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+    (await response.json()) as errorResponse;
+  });
+
+  it('error deleting a non-existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
+      method: 'DELETE',
+      headers: { Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+  });
 });
 
 /**
@@ -1886,39 +2004,6 @@ describe.sequential('API Endpoints Errors', () => {
   }, 300);
   const baseUrl = 'http://localhost:3000';
 
-  // delete non existing flag
-  it('delete non existing flag', async () => {
-    const response = await fetch(`${baseUrl}/api/delete-flag/DONTEXIST`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-    });
-    expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toContain('does not exist');
-  });
-
-  // remove admin right without being admin
-  it('ERROR remove admin right from non existing user', async () => {
-    const response = await fetch(`${baseUrl}/api/remove-admin/nonEXISTINGuser`, {
-      method: 'POST',
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toContain('Document');
-  });
-
-  // remove admin right without being admin
-  it('ERROR make admin non existing user', async () => {
-    const response = await fetch(`${baseUrl}/api/make-admin/nonEXISTINGuser`, {
-      method: 'POST',
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toContain('Document');
-  });
-
   // edit permussion non existing flag
   it('edit permission non existing flag', async () => {
     const response = await fetch(`${baseUrl}/api/flags/DONTEXIST`, {
@@ -1930,39 +2015,18 @@ describe.sequential('API Endpoints Errors', () => {
     const serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.message).toContain('does not exist');
   });
-
-  it('add flag to non existing user', async () => {
-    const flagname = 'flag1';
-    // create a flag
-    const response1 = await fetch(`${baseUrl}/api/create-flag/${flagname}`, {
-      method: 'POST',
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response1.status).toBe(200);
-
-    const response = await fetch(`${baseUrl}/api/add-flag/DONTEXIST/${flagname}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-    });
-    expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toContain('Document');
-  });
-
   const cityDoc2: Array<Field> = [
     { name: 'id', value: 'New-York' },
     { name: 'Population', value: 1896187 },
     { name: 'Is_capital', value: false },
     { name: 'Park', value: 'Central Park' },
   ];
-
-  it('should throw error creating a new existing collection Cities', async () => {
-    const collectionName = 'Cities';
-    let response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
-      headers: { Cookie: 'token=' + token },
-    });
-    response = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName}`, {
-      headers: { Cookie: 'token=' + token },
+  it('should give error for inserting into a non existing collection', async () => {
+    const collectionName = 'foo';
+    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify({ fields: cityDoc2 }),
     });
     expect(response.status).toBe(400);
   });
@@ -1978,6 +2042,17 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
   });
 
+  // delete non existing flag
+  it('delete non existing flag', async () => {
+    const response = await fetch(`${baseUrl}/api/delete-flag/DONTEXIST`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+    });
+    expect(response.status).toBe(400);
+    const serverResponse = (await response.json()) as serverResponse;
+    expect(serverResponse.message).toContain('does not exist');
+  });
+
   it('error renaming a collection that doenst exist', async () => {
     const requestBody: renameCollectionRequest = {
       oldName: 'foo',
@@ -1987,45 +2062,6 @@ describe.sequential('API Endpoints Errors', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
       body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('error renaming a collection to a collection that already exists', async () => {
-    const collectionName1 = 'Cities';
-    const response1 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName1}`, {
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response1.status).toBe(201);
-    const updatedCollectionNames1: newCollectionResponse = (await response1.json()) as newCollectionResponse;
-    expect(updatedCollectionNames1.result).toContain(collectionName1);
-
-    const collectionName2 = 'newNameCollection';
-    const response2 = await fetch(`${baseUrl}/api/new-collection/${transactionID}/${collectionName2}`, {
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response2.status).toBe(201);
-    const updatedCollectionNames2: newCollectionResponse = (await response2.json()) as newCollectionResponse;
-    expect(updatedCollectionNames2.result).toContain(collectionName2);
-
-    const requestBody: renameCollectionRequest = {
-      oldName: 'Cities',
-      newName: 'newNameCollection', //collection with this name already exists
-    };
-    const response = await fetch(`${baseUrl}/api/rename/collection/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-    (await response.json()) as errorResponse;
-  });
-
-  it('error deleting a non-existing collection', async () => {
-    const collectionName = 'foo';
-    const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
-      method: 'DELETE',
-      headers: { Cookie: 'token=' + token },
     });
     expect(response.status).toBe(400);
   });
@@ -2210,32 +2246,6 @@ describe.sequential('API Endpoints Errors', () => {
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as serverResponse;
     expect(serverResponse.message).toContain('already exists');
-  });
-
-  it('ERROR remove flag for non existing user', async () => {
-    // Create a new flag
-    const createFlagResponse = await fetch(`${baseUrl}/api/create-flag/flag1`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-    });
-    expect(createFlagResponse.ok).toBe(true);
-    const response = await fetch(`${baseUrl}/api/remove-flag/NONEXISTINGUSER/flag1`, {
-      method: 'POST',
-      headers: { Cookie: 'token=' + token },
-    });
-    expect(response.status).toBe(400);
-    const serverResponse = (await response.json()) as serverResponse;
-    expect(serverResponse.message).toContain("doesn't exist");
-  });
-
-  it('should give error for inserting into a non existing collection', async () => {
-    const collectionName = 'foo';
-    const response = await fetch(`${baseUrl}/api/insert/${transactionID}/${collectionName}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify({ fields: cityDoc2 }),
-    });
-    expect(response.status).toBe(400);
   });
 });
 
