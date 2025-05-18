@@ -35,7 +35,7 @@ import {
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
 } from './servermodules/dataprocessing.mjs';
-import { createAuthRoutes, SECRET, getAuthsFromCookie, isAuthenticated } from './routes/auth-route.mjs';
+import { createAuthRoutes, SECRET, getAuthsFromCookie, getAuthsFromDB, isAuthenticated } from './routes/auth-route.mjs';
 import type {
   collectionsNamesResponse,
   errorResponse,
@@ -79,6 +79,7 @@ import type {
 import {
   AUTHFIELDNAME,
   createFlag,
+  createUser,
   decompressUserFlags,
   deleteFlag,
   getAvailableFlags,
@@ -128,6 +129,7 @@ export async function startServer(
   replicationHosts: Array<NetworkNode> = [],
   wait = true,
   silent = false,
+  withFirstAdminUser = false,
 ): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
@@ -243,6 +245,16 @@ export async function startServer(
 
   if (!(await db.userOrFlagCollectionsExist())) {
     await setupAuthCollections(db);
+  }
+
+  if (withFirstAdminUser) {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
+    if ((await db.getCollection(USERCOLLECTIONNAME, transactionID))?.documents.size === 0) {
+      const firstAdminUser = 'admin';
+      const firstAdminPassword = 'admin';
+      await createUser(db, firstAdminUser, firstAdminPassword, transactionID);
+    }
+    await db.commit(transactionID);
   }
 
   app.use(createAuthRoutes(db));
@@ -374,7 +386,7 @@ export async function startServer(
         res.status(400).json(response);
         return;
       }
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       const collection: Collection | undefined = (await db.getCollection(
         collectionName,
         parsedID,
@@ -419,12 +431,13 @@ export async function startServer(
 
     // Create an empty collection asynchronously
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       await db.createEmptyCollection(collectionName, parsedID, userAuths, true);
       // Get the updated list of collection names asynchronously
       const collectionNames = await db.getCollectionAccess(parsedID);
       collectionNames.delete(FLAGCOLLECTIONNAME); // Remove the flag collection name from the set
       collectionNames.delete(USERCOLLECTIONNAME);
+      
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
@@ -447,7 +460,7 @@ export async function startServer(
    */
   app.post('/api/insert/:transactionID/:collectionName', async (req: Request, res: Response) => {
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
 
       const body = req.body as createCollectionRequest;
       const fields = body.fields;
@@ -514,7 +527,7 @@ export async function startServer(
 
   app.delete('/api/delete-field/:transactionID', async (req: Request, res: Response) => {
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       const body = req.body as deleteFieldRequest;
       const documentId = body.documentId;
       const collectionName = body.collectionName as unknown as string;
@@ -544,7 +557,7 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
 
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       await db.addField(collectionName, documentId, newField, parsedID, userAuths);
       // Respond to the client
       const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
@@ -559,7 +572,7 @@ export async function startServer(
     const { transactionID, collectionName } = req.params;
     const parsedID = parseInt(transactionID);
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       await db.deleteCollection(collectionName, parsedID, userAuths);
       const response: deleteCollectionResponse = {
         result: undefined,
@@ -582,7 +595,7 @@ export async function startServer(
     const documentId = body.documentId;
     const collectionName = body.collectionName;
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       await db.deleteDocument(documentId, collectionName, parsedID, userAuths);
       // Respond to the client
       const response: deleteDocuementResponse = {
@@ -619,7 +632,7 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
     // dit zal aangepast moeten worden bij de nieuwe versie van de api
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       await db.changeFieldValue(collectionName, documentId, fieldName, newValue, parsedID, userAuths);
       const storedValue = await db.getField(collectionName, documentId, fieldName, parsedID, userAuths);
       if (storedValue !== undefined) {
@@ -644,7 +657,7 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       await db.renameCollection(oldName, newName, parsedID, userAuths);
       const storedCollection = await db.getCollection(newName, parsedID, userAuths);
 
@@ -684,7 +697,7 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
 
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       const document = await db.getDocument(documentId, collectionName, parsedID, userAuths);
       if (document) {
         const response: getDocumentResponse = {
@@ -724,7 +737,7 @@ export async function startServer(
       ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
       : undefined;
     try {
-      const userAuths = getAuthsFromCookie(req);
+      const userAuths = await getAuthsFromDB(req, db);
       globalCursor = await db.createCursor(
         collectionName,
         fieldName,
@@ -798,7 +811,7 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
     let result: Array<Array<Field>> = [];
 
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       result = (await db.search(collectionName, query, parsedID, userAuths)).map(documentToArrayFields);
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
@@ -817,7 +830,7 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
     let result: undefined | Array<Array<Field>> = undefined;
 
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       if (fieldName.startsWith('_')) {
         result = (await sortNonTraversable(db, collectionName, fieldName, ascending, parsedID, userAuths)).map((x) =>
@@ -846,7 +859,7 @@ export async function startServer(
 
     let result: undefined | Array<Array<Field>> = undefined;
 
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       if (fieldName.startsWith('_')) {
         result = (
@@ -874,7 +887,7 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
     let result: undefined | Array<Array<Field>> = undefined;
 
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       if (fieldNames[0].startsWith('_') || fieldNames[1].startsWith('_')) {
         const collection = await joinOnNonTraversables(
@@ -920,7 +933,7 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       let result = undefined;
       if (groupFieldName.startsWith('_')) {
@@ -961,7 +974,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID, userAuths);
       if (result.length < 1) {
@@ -1016,7 +1029,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await sortTraversablePaginated(
         db,
@@ -1075,7 +1088,7 @@ export async function startServer(
     const sortOrder = body.sortOrder;
     const endValue = body.endValue;
     const startValue = body.startValue;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await filterTraversablePaginated(
         db,
@@ -1138,7 +1151,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const documents = await joinOnTraversablesPaginated(
         db,
@@ -1378,7 +1391,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID, userAuths);
       if (result.length < 1) {
@@ -1433,7 +1446,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await sortTraversablePaginated(
         db,
@@ -1502,7 +1515,7 @@ export async function startServer(
     const sortOrder = body.sortOrder;
     const endValue = body.endValue;
     const startValue = body.startValue;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await filterTraversablePaginated(
         db,
@@ -1575,7 +1588,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
-    const userAuths = getAuthsFromCookie(req);
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const documents = await joinOnTraversablesPaginated(
         db,

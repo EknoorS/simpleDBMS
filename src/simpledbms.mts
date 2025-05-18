@@ -1482,6 +1482,7 @@ export class Database {
 
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
     const collectionsBTree = this.getCollectionsBTree();
+    await collectionsBTree.visualize();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);

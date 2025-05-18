@@ -107,6 +107,27 @@ export function getAuthsFromCookie(req: Request): userAuth | undefined {
   return decompressUserFlags(decoded.userAuth);
 }
 
+// Retrieve user authorization information from cookie in the form of a userAUth object
+export async function getAuthsFromDB(
+  req: Request,
+  db: Database,
+): Promise<userAuth | undefined> {
+  const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
+  const token = (req.cookies as cookie).token;
+  if (!token) {
+    await db.commit(transactionID);
+    throw new Error('Session token invalid ' + RECOVERABLE_ERROR_KEYWORD);
+  }
+
+  const decoded = jwt.verify(token, SECRET) as tokenPayload;
+  const username: string = decoded.username;
+  const userAuth: string = ((await db.getField(USERCOLLECTIONNAME, username, AUTHFIELDNAME, transactionID)) as Field)
+    .value as string;
+
+  await db.commit(transactionID);
+  return decompressUserFlags(userAuth);
+}
+
 // middleware route to check if user is authenticated
 export function isAuthenticated(req: Request, res: Response, next: NextFunction) {
   const token = (req.cookies as cookie).token;

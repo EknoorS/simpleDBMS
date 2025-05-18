@@ -69,6 +69,8 @@ export async function setupAuthCollections(db: Database) {
   await db.commit(transactionID);
 }
 
+
+
 /**
  * Add new user to database collection USERCOLLECTIONNAME. User entry contains username, hashed password, and admin/read/write priviliges
  * The first user is made an admin according to ADMINAUTHCONFIG, all other users are made according to DEFAULTAUTHCONFIG or the provided authConfig
