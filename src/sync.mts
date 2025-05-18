@@ -157,7 +157,7 @@ export class ReplicationNode {
   }
 
   getLeader() {
-    return this.leader !== undefined ? `${this.leader.ip}:${this.leader.port}` : 'Unknown';
+    return this.leader;
   }
 
   private async getTerm() {
