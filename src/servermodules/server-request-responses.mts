@@ -13,6 +13,12 @@ export type searchRequest = {
   query: string;
 };
 
+export type buildHNSWIndexRequest = {
+  collectionName: string;
+};
+export type deleteHNSWIndexRequest = buildHNSWIndexRequest;
+export type hasHNSWIndexRequest = buildHNSWIndexRequest;
+
 export type sortRequest = {
   collectionName: string;
   fieldName: string;
