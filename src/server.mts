@@ -76,6 +76,7 @@ import type {
   CollectionPermissions,
   cookie,
   buildHNSWIndexRequest,
+  deleteHNSWIndexRequest,
 } from './servermodules/server-request-responses.mjs';
 import {
   AUTHFIELDNAME,
@@ -832,6 +833,23 @@ export async function startServer(
     // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
     try {
       await db.buildHNSWIndex(collectionName, parsedID);
+      res.json({ result: undefined, succesful: true, message: 'HNSW index built succesfully' } as serverResponse);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
+  app.post('/api/delete-hnsw/:transactionID', async (req, res) => {
+    const body = req.body as deleteHNSWIndexRequest;
+    const collectionName: string = body.collectionName;
+
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+
+    // const userAuths = await getAuthsFromDB(req, db);
+    // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
+    try {
+      await db.deleteHNSWIndex(collectionName, parsedID);
       res.json({ result: undefined, succesful: true, message: 'HNSW index built succesfully' } as serverResponse);
     } catch (err) {
       await handleAPIError(res, err as Error);
