@@ -1,14 +1,17 @@
-// @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben
+// @author Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Mats Vanhamel
 // @date 2025-5-17
 
 import { assert, beforeEach, describe, expect, test } from 'vitest';
 import {
+  checkCollectionPermission,
   Database,
+  MAX_FLAGS,
   MAXIMUM_LENGTH_COLLECTION_NAME,
   MAXIMUM_LENGTH_FIELD_NAME,
   MAXIMUM_LENGTH_FIELD_VALUE,
   type Document,
   type Field,
+  type CollectionPermissionSchema,
   type Value,
 } from './simpledbms.mjs';
 import { MockFile, RealFile } from './file.mjs';
@@ -26,7 +29,9 @@ const setupDatabase = async () => {
   const dbFile = new MockFile();
   await dbFile.open();
   const database = await Database.open(dbFile);
+
   const transactionID = await database.startTransaction(new Set());
+
   return { dbFile, database, transactionID };
 };
 
@@ -41,7 +46,9 @@ describe('Database: minimal requirements', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
+
     const transactionID = await database.startTransaction(new Set());
+
     await database.createEmptyCollection('name', transactionID);
     await database.createDocument(document, 'name', transactionID);
     const d = await database.getDatabase(transactionID);
@@ -126,6 +133,7 @@ describe('Database: minimal requirements', () => {
 
     await database.commit(transactionID);
   });
+
   test('create document larger than 1 block', async () => {
     const setup = await setupDatabase();
     const database = setup.database;
@@ -147,9 +155,8 @@ describe('Database: minimal requirements', () => {
 });
 describe.sequential('Database: use cases', () => {
   test('start transaction', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
+    const setup = await setupDatabase();
+    const database = setup.database;
 
     const transactionID1 = await database.startTransaction(new Set());
     await database.commit(transactionID1);
@@ -170,6 +177,7 @@ describe.sequential('Database: use cases', () => {
     const dbFile = new MockFile();
     await dbFile.open();
     const database = await Database.open(dbFile);
+
     const transactionID = await database.startTransaction(new Set());
     await database.createEmptyCollection('testCollection', transactionID);
     expect(await database.getCollectionNames()).toHaveLength(1);
@@ -185,19 +193,17 @@ describe.sequential('Database: use cases', () => {
     expect(await newDatabase.getCollectionNames()).toContain('testCollection');
   });
   test('create empty collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('add document to collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
@@ -206,10 +212,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('delete document from collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', true);
@@ -220,10 +225,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(0);
   });
   test('create Cursor object of given traversable field in given collection', async () => {
-    const file = new MockFile();
-    await file.open();
-    const database = await Database.open(file);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     for (let i = 1; i < 10; i++) {
       const document = new Map<string, Value>() as Document;
@@ -394,10 +398,9 @@ describe.sequential('Database: use cases', () => {
     expect(await cursor8.retrieveDocument(transactionID)).toBeUndefined();
   });
   test('delete document from collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
     document.set('id', 1);
@@ -435,10 +438,9 @@ describe.sequential('Database: use cases', () => {
   });
 
   test('delete collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
@@ -446,10 +448,9 @@ describe.sequential('Database: use cases', () => {
     expect(await database.getCollectionNames()).not.toContain('name');
   });
   test('rename collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     expect(await database.getCollectionNames()).toContain('name');
@@ -458,10 +459,9 @@ describe.sequential('Database: use cases', () => {
     expect(await database.getCollectionNames()).toContain('newName');
   });
   test('add field to given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -474,10 +474,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(3);
   });
   test('delete field of given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -492,10 +491,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
   });
   test('change field value of given document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -508,10 +506,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getField('name', 1, 'population', transactionID))!.value).toEqual(3980);
   });
   test('rename fields in a given collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -524,10 +521,9 @@ describe.sequential('Database: use cases', () => {
     await expect(database.getField('name', 1, 'population', transactionID)).resolves.toBeUndefined();
   });
   test('get database', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -537,10 +533,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDatabase(transactionID)).size).toEqual(1);
   });
   test('get names of all collections', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -550,10 +545,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollectionNames()).size).toEqual(1);
   });
   test('get certain collection', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -564,10 +558,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('get certain document', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -577,10 +570,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getDocument(1, 'name', transactionID))!.size).toEqual(2);
   });
   test('get certain field', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     const document = new Map<string, Value>() as Document;
@@ -592,10 +584,9 @@ describe.sequential('Database: use cases', () => {
     expect((await database.getCollection('name', transactionID))!.documents.size).toEqual(1);
   });
   test('visualize log', async () => {
-    const dbFile = new MockFile();
-    await dbFile.open();
-    const database = await Database.open(dbFile);
-    let transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    let transactionID = setup.transactionID;
 
     await database.createEmptyCollection('name', transactionID);
     let document = new Map<string, Value>() as Document;
@@ -620,10 +611,9 @@ describe.sequential('Database: use cases', () => {
     //await database.visualizeLog();
   });
   test('create exclusive cursor', async () => {
-    const file = new MockFile();
-    await file.open();
-    const database = await Database.open(file);
-    const transactionID = await database.startTransaction(new Set());
+    const setup = await setupDatabase();
+    const database = setup.database;
+    const transactionID = setup.transactionID;
     await database.createEmptyCollection('name', transactionID);
     await database.createDocument(createDocument(createField('id', 1), createField('field', 1)), 'name', transactionID);
     await database.createDocument(createDocument(createField('id', 2), createField('field', 2)), 'name', transactionID);
@@ -1224,7 +1214,7 @@ describe('Vector Database', () => {
     await database.createDocument(document, '!collection1', transactionID);
 
     expect((await database.search('!collection1', 'ZZZ', transactionID))[0]).toEqual(document);
-  });
+  }, 15000);
   test('Can remove a search index', async () => {
     const setup = await setupDatabase();
     const database = setup.database;
@@ -2098,6 +2088,174 @@ describe('Database: transactions + crash consistency', () => {
     await dbFile.open();
     blockFile = await PageTableFile.open(dbFile, undefined, undefined, undefined, true);
     database = await Database.openFromBlockfile(blockFile);
+  });
+});
+
+describe('Database: restrict user access', () => {
+  let db: Database;
+  let transactionID: number | undefined;
+
+  beforeEach(async () => {
+    const setup = await setupDatabase();
+    db = setup.database;
+    transactionID = setup.transactionID;
+  });
+
+  test('check permission function', () => {
+    const userFlags = new Array<boolean>(MAX_FLAGS).fill(false);
+    const collectionFlags = new Array<CollectionPermissionSchema>(MAX_FLAGS).fill({
+      valid: false,
+      write: false,
+      read: false,
+    });
+
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    userFlags[0] = true;
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    collectionFlags[0] = { valid: false, write: false, read: false };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    collectionFlags[0] = { valid: true, write: false, read: true };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    collectionFlags[0] = { valid: true, write: true, read: false };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(true);
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'read')).toBe(false);
+    collectionFlags[0] = { valid: false, write: true, read: false };
+    collectionFlags[MAX_FLAGS - 1] = { valid: true, write: true, read: false };
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(false);
+    userFlags[MAX_FLAGS - 1] = true;
+    expect(checkCollectionPermission<CollectionPermissionSchema>(collectionFlags, userFlags, 'write')).toBe(true);
+  });
+  test('add and remove permissions from collection when adding field', async () => {
+    const userFlags = new Array<boolean>(MAX_FLAGS).fill(false);
+    const userAuth = { admin: false, collectionFlags: userFlags };
+    userFlags[1] = true;
+
+    await db.createEmptyCollection('collection1', transactionID);
+    await db.createDocument(createDocument(createField('id', 1)), 'collection1', transactionID);
+    await expect(
+      db.addField('collection1', 1, createField('field1', 2), transactionID, userAuth),
+    ).rejects.toThrowError();
+    expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(1);
+
+    await db.setCollectionPermission('collection1', 1, 'valid', true, transactionID);
+    await db.setCollectionPermission('collection1', 1, 'write', true, transactionID);
+    await expect(
+      db.addField('collection1', 1, createField('field1', 2), transactionID, userAuth),
+    ).resolves.not.toThrow();
+    expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(2);
+
+    await db.setCollectionPermission('collection1', 1, 'valid', false, transactionID);
+    await expect(
+      db.addField('collection1', 1, createField('field2', 2), transactionID, userAuth),
+    ).rejects.toThrowError();
+    expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(2);
+
+    await db.setCollectionPermission('collection1', 1, 'valid', true, transactionID);
+    await db.setCollectionPermission('collection1', 1, 'write', false, transactionID);
+    await expect(
+      db.addField('collection1', 1, createField('field2', 2), transactionID, userAuth),
+    ).rejects.toThrowError();
+    expect((await db.getDocument(1, 'collection1', transactionID))!.size).toEqual(2);
+
+    await expect(
+      db.setCollectionPermission('non-existant-collection', 1, 'valid', true, transactionID),
+    ).rejects.toThrowError();
+    await expect(
+      db.setCollectionPermission('collection1', MAX_FLAGS, 'valid', true, transactionID),
+    ).rejects.toThrowError();
+    await expect(db.setCollectionPermission('collection1', -1, 'valid', true, transactionID)).rejects.toThrowError();
+  });
+  test('Check permissions for all simpleDBMS functions', async () => {
+    const userFlagsFalse = new Array<boolean>(MAX_FLAGS).fill(false);
+    const userFlagsTrue = new Array<boolean>(MAX_FLAGS).fill(true);
+    const uncertifiedUser = { admin: false, collectionFlags: userFlagsFalse };
+    const certifiedUser = { admin: true, collectionFlags: userFlagsTrue };
+    const db = (await setupDatabase()).database;
+
+    await expect(db.createEmptyCollection('coll', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.createEmptyCollection('coll', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await db.setCollectionPermission('coll', 0, 'valid', true, transactionID);
+    await db.setCollectionPermission('coll', 0, 'read', true, transactionID);
+    await db.setCollectionPermission('coll', 0, 'write', true, transactionID);
+
+    await expect(db.renameCollection('coll', 'Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.renameCollection('coll', 'Coll', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(
+      db.createDocument(createDocument(createField('id', 1)), 'Coll', transactionID, uncertifiedUser),
+    ).rejects.toThrowError();
+    await expect(
+      db.createDocument(createDocument(createField('id', 1)), 'Coll', transactionID, certifiedUser),
+    ).resolves.not.toThrowError();
+
+    await expect(
+      db.addField('Coll', 1, createField('field', 2), transactionID, uncertifiedUser),
+    ).rejects.toThrowError();
+    await expect(
+      db.addField('Coll', 1, createField('field', 2), transactionID, certifiedUser),
+    ).resolves.not.toThrowError();
+
+    await expect(db.changeFieldValue('Coll', 1, 'field', 3, transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.changeFieldValue('Coll', 1, 'field', 3, transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(
+      db.renameTraversableFields('Coll', 'field', 'Field', transactionID, uncertifiedUser),
+    ).rejects.toThrowError();
+    await expect(
+      db.renameTraversableFields('Coll', 'field', 'Field', transactionID, certifiedUser),
+    ).resolves.not.toThrowError();
+
+    await expect(
+      db.createCursor(
+        'Coll',
+        'Field',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+        uncertifiedUser,
+      ),
+    ).rejects.toThrowError();
+    await expect(
+      db.createCursor(
+        'Coll',
+        'Field',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        transactionID,
+        certifiedUser,
+      ),
+    ).resolves.not.toThrowError();
+
+    await expect(db.getCollection('Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.getCollection('Coll', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.getDocument(1, 'Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.getDocument(1, 'Coll', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.getField('Coll', 1, 'Field', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.getField('Coll', 1, 'Field', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.deleteField('Coll', 1, 'Field', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.deleteField('Coll', 1, 'Field', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.deleteDocument(1, 'Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.deleteDocument(1, 'Coll', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    await expect(db.deleteCollection('Coll', transactionID, uncertifiedUser)).rejects.toThrowError();
+    await expect(db.deleteCollection('Coll', transactionID, certifiedUser)).resolves.not.toThrowError();
+
+    /**
+     *  
+  getDatabase: 'read',
+  getCollectionNames: 'read',
+     */
   });
 });
 

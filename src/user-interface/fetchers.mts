@@ -31,7 +31,6 @@ import type {
   deleteDocumentRequest,
   renameCollectionRequest,
   renameCollectionResponse,
-  searchRequest,
   createCollectionRequest,
   startTransactionResponse,
   startTransactionRequest,
@@ -39,8 +38,10 @@ import type {
   pageResponse,
   sortedPageRequest,
   filteredPageRequest,
+  searchRequest,
   joinPageRequest,
-} from '../server.mjs';
+} from '../servermodules/server-request-responses.mjs';
+import { storeTransactionID } from './html-util.mjs';
 
 /**
  * Casts response of fetch to a given endpoint to a given type and returns
@@ -53,9 +54,16 @@ async function fetchToType<Type>(endpoint: string, init?: RequestInit): Promise<
   const response = await fetch(endpoint, init);
   if (!response.ok) {
     const error = (await response.json()) as errorResponse;
-    AlertUser('Error', error.message, () => {
+
+    if (error.message.includes('Transaction') && error.message.includes('not valid')) {
+      storeTransactionID(undefined);
       window.location.reload();
-    });
+    } else {
+      AlertUser('Error', error.message, () => {
+        window.location.reload();
+      });
+    }
+
     return;
   }
   const result = (await response.json()) as Type;
@@ -338,14 +346,14 @@ export async function fetchDeleteField(
  * If a crash occurs before a commit, all uncommited
  * changes are lost.
  */
-export async function fetchCommit(transactionID: number | undefined): Promise<void> {
+export async function fetchCommit(transactionID: number | undefined): Promise<commitResponse | void> {
   const result = await fetchToType<commitResponse>(`api/commit/${transactionID}`);
   if (result) {
+    storeTransactionID(undefined);
     if (!result.succesful) {
       AlertUser('Message', result.message);
-    } else {
-      AlertUser('Message', result.message);
     }
+    return result;
   }
 }
 

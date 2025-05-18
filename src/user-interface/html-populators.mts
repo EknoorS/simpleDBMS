@@ -32,6 +32,7 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
+  handleTransactionButtonInitialisation,
   getFirstDocIdAndValue,
   getLastDocIdAndValue,
   getDocsFromJoin,
@@ -48,6 +49,9 @@ import { state, PAGE_SIZE, sortArgs, filterArgs, joinArgs } from './script.js';
  */
 export function populateCollections(collections: Array<string>, transactionID: number | undefined): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
+  if (!colHTMLEl) {
+    return;
+  }
   colHTMLEl.innerHTML = '';
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   collectionSelector1.innerHTML = '';
@@ -55,6 +59,10 @@ export function populateCollections(collections: Array<string>, transactionID: n
   collectionSelector2.innerHTML = '';
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
   collectionSelector3.innerHTML = '';
+  if (collections.length === 0) {
+    colHTMLEl.innerHTML = '<span class="no-collections">No collections available</span>';
+    return;
+  }
   collections.forEach((colName) => {
     populateCollection(colName, transactionID);
   });
@@ -143,12 +151,7 @@ export async function deleteCollection(colName: string, transactionID: number | 
   collectionSelector1.removeChild(collectionOption1);
   collectionSelector2.removeChild(collectionOption2);
   collectionSelector3.removeChild(collectionOption3);
-  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
-  prevDiv.innerHTML = '';
-  nextDiv.innerHTML = '';
-  pageNumberDiv.innerHTML = '';
+  clearPageDiv();
 }
 
 /**
@@ -336,6 +339,7 @@ export function populateDocuments(documents: Array<Array<Field>>, transactionID:
     populateDocument(documentList, doc, false, transactionID);
   });
   const addDoc = document.createElement('button');
+  addDoc.classList.add('btn', 'btn-black');
   addDoc.textContent = 'Add document...';
   addDoc.addEventListener('mousedown', () => {
     openPopup();
@@ -492,39 +496,40 @@ function updateDocumentFields(docDiv: HTMLDivElement, newDoc: Array<Field>, tran
 export function populateAddCollection(transactionID: number | undefined): void {
   populatePopupHeader('Add New Collection');
   const popupBody = document.getElementById('popup-body') as HTMLDivElement;
-  popupBody.innerHTML = '';
-  const collectionNameDiv = document.createElement('div');
-  collectionNameDiv.classList.add('collection-name');
-  const labelName = document.createElement('label');
-  labelName.textContent = 'Name:';
-  labelName.setAttribute('for', 'collection-name-input-box');
-  const nameInput = document.createElement('input');
-  nameInput.type = 'text';
-  nameInput.placeholder = 'enter collection name';
-  nameInput.setAttribute('id', 'collection-name-input-box');
-  collectionNameDiv.appendChild(labelName);
-  collectionNameDiv.appendChild(nameInput);
-  popupBody.appendChild(collectionNameDiv);
 
-  const makeCollectionButton = document.createElement('button');
-  makeCollectionButton.classList.add('popup-button');
-  makeCollectionButton.textContent = 'Make Collection';
-  makeCollectionButton.addEventListener('mousedown', () => {
+  popupBody.innerHTML = `
+    <div class="collection-name">
+      <label for="collection-name-input-box" style="align-self: center">Name:</label>
+      <input
+        autofocus class='form-control'
+        style="width: 100%; margin: 5px; padding: 5px"
+
+        type="text"
+        placeholder="enter collection name"
+        id="collection-name-input-box"
+      />
+    </div>
+    <button class="btn btn-black popup-button" id="make-collection-button">Make Collection</button>
+  `;
+
+  const nameInput = document.getElementById('collection-name-input-box') as HTMLInputElement;
+  const makeCollectionButton = document.getElementById('make-collection-button') as HTMLButtonElement;
+
+  makeCollectionButton.addEventListener('click', () => {
     void (async () => {
       const colName = nameInput.value;
-      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID);
+      const collectionNames = await fetchCollectionAccessAfterAddingCollection(colName, transactionID); // returns all collection names after adding the new collection
       if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
         populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
-        activateCollection(oldActiveColName);
         signalChange();
         closePopup();
+        activateCollection(oldActiveColName);
       }
     })();
   });
-  popupBody.appendChild(makeCollectionButton);
 }
 
 /**
@@ -942,6 +947,7 @@ export function populateAddDocument(transactionID: number | undefined): void {
         await updateFields(transactionID, documentId);
         signalChange();
         closePopup();
+        activateCollection(collectionName);
       }
     })();
   });
@@ -955,8 +961,8 @@ export function populateAddDocument(transactionID: number | undefined): void {
 }
 
 /**
- * This function updates the documents the fields when a user clicks on
- * one of the collections.
+ * This function updates the documents and the fields when a user clicks on
+ * the load button for one of the collections. It also disables the load button
  *
  * @param element this is the button of the collection
  * which was clicked
@@ -970,6 +976,9 @@ export function handleCollectionClick(
 ): void {
   populateFields(fields);
   updateView(documents, transactionID);
+
+  const loadCollectionButton = document.getElementById('load-collection') as HTMLButtonElement;
+  loadCollectionButton.disabled = true;
 }
 
 /**
@@ -1000,12 +1009,7 @@ export async function handleIterateClick(transactionID: number | undefined) {
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-    prevDiv.innerHTML = '';
-    const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-    nextDiv.innerHTML = '';
-    const pageDiv = document.getElementById('page-number-div') as HTMLDivElement;
-    pageDiv.innerHTML = '';
+    clearPageDiv();
     populateHeader(fields);
     populateDocument(documentList, doc, true, transactionID, fields);
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
@@ -1264,6 +1268,7 @@ export function openPopup() {
 export function closePopup() {
   const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
+  handleTransactionButtonInitialisation().catch((e: Error) => AlertUser('Error', e.toString()));
 }
 
 /**
@@ -1466,12 +1471,7 @@ export async function switchPage(
 }
 
 export function populateNextPrevious() {
-  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-  prevDiv.innerHTML = '';
-  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-  nextDiv.innerHTML = '';
-  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
-  pageNumberDiv.innerHTML = '';
+  const [prevDiv, pageNumberDiv, nextDiv] = clearPageDiv();
   const next = document.createElement('a');
   next.classList.add('next-previous');
   next.textContent = '>';
@@ -1514,4 +1514,14 @@ export function populateNextPrevious() {
   prevDiv.appendChild(previous);
   pageNumberDiv.appendChild(pageSpan);
   nextDiv.appendChild(next);
+}
+
+export function clearPageDiv(): Array<HTMLDivElement> {
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  nextDiv.innerHTML = '';
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  pageNumberDiv.innerHTML = '';
+  return [prevDiv, pageNumberDiv, nextDiv];
 }

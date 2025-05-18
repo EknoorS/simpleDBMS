@@ -1,5 +1,5 @@
-// @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen
-// @date: 2025-02-13
+// @author: Rik Robben, Ilias Deschuyter, Ward Van Nuffelen, Mats Vanhamel
+// @date: 2025-03-21
 
 import type { BTreeConfig } from './btree.mjs';
 import type { ByteString } from './bytestring.mjs';
@@ -9,11 +9,16 @@ import {
   VIRTUAL_ADDRESS_LENGTH,
   type FieldBTreeKey,
   type Value,
+  FLAGS_BYTES,
+  permissionSchemaKeys,
+  type CollectionPermissionSchema,
   type TripleVirtualAddressLBL,
   type VirtualAddressAndLength,
   type FatPointerAndCollectionList,
 } from './simpledbms.mjs';
+
 import { LinkedBucketList } from './linked-bucket-list.mjs';
+import { compressFlags, decompressFlags } from './servermodules/auth.mjs';
 
 const zeroBuffer = Buffer.alloc(0) as ByteString;
 // this virtualaddress is empty, it is never used
@@ -263,6 +268,7 @@ export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtua
       pointerToBytes(value.virtualAddress2) as Buffer,
       pointerToBytes(value.virtualAddress3) as Buffer,
       value.linkedBucketListBytes as Buffer,
+      compressFlags(value.metadata.permissionFlags, FLAGS_BYTES),
     ]);
   }
   bytesToKey(startBuffer: ByteString): [string, number] {
@@ -274,9 +280,22 @@ export class StringTripleVALBLConfig implements BTreeConfig<string, TripleVirtua
     const va2 = bytesToPointer(startBuffer.subarray(8, 16));
     const va3 = bytesToPointer(startBuffer.subarray(16, 24));
     const va4 = startBuffer.subarray(24, 24 + LinkedBucketList.lengthInBytes);
+    const flags = decompressFlags<CollectionPermissionSchema>(
+      startBuffer.subarray(
+        24 + LinkedBucketList.lengthInBytes,
+        24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
+      ) as Buffer,
+      permissionSchemaKeys,
+    );
     return [
-      { virtualAddress1: va1, virtualAddress2: va2, virtualAddress3: va3, linkedBucketListBytes: va4 },
-      24 + LinkedBucketList.lengthInBytes,
+      {
+        metadata: { permissionFlags: flags },
+        virtualAddress1: va1,
+        virtualAddress2: va2,
+        virtualAddress3: va3,
+        linkedBucketListBytes: va4,
+      },
+      24 + LinkedBucketList.lengthInBytes + FLAGS_BYTES,
     ];
   }
 }

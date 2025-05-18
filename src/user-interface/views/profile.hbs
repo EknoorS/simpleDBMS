@@ -1,0 +1,36 @@
+<!-- prettier-ignore -->
+{{> me}}
+<div class="profile-container">
+  <h2>Profile</h2>
+
+  <div class="profile-section">
+    <label>Username:</label>
+    <span>{{user.username}}</span>
+  </div>
+
+  <div class="profile-section">
+    {{#if isAdmin}} 
+    <label>role: </label>
+    <p>Admin</p>
+    {{else}}
+    <label>role: </label>
+    <p>User</p>
+    {{/if}}
+  </div>
+
+  <div class="profile-section">
+    <label>Associated Groups:</label>
+    {{#if flags.length}}
+      <ul class="profile-list">
+        {{#each flags}}
+          <li>{{this}}</li>
+        {{/each}}
+      </ul>
+    {{else}}
+      <p class="profile-empty">No flags.</p>
+    {{/if}}
+  </div>
+
+
+</div>
+

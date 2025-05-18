@@ -1,3 +1,8 @@
 # Ignore artifacts:
 build
 coverage
+
+flags.hbs
+collection-permissions.hbs
+profile.hbs
+user-management.hbs
