@@ -75,6 +75,7 @@ import type {
   sortedPageRequest,
   CollectionPermissions,
   cookie,
+  buildHNSWIndexRequest,
 } from './servermodules/server-request-responses.mjs';
 import {
   AUTHFIELDNAME,
@@ -815,6 +816,23 @@ export async function startServer(
     try {
       result = (await db.search(collectionName, query, parsedID, userAuths)).map(documentToArrayFields);
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
+  app.post('/api/build-hnsw/:transactionID', async (req, res) => {
+    const body = req.body as buildHNSWIndexRequest;
+    const collectionName: string = body.collectionName;
+
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+
+    // const userAuths = await getAuthsFromDB(req, db);
+    // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
+    try {
+      await db.buildHNSWIndex(collectionName, parsedID);
+      res.json({ result: undefined, succesful: true, message: 'HNSW index built succesfully' } as serverResponse);
     } catch (err) {
       await handleAPIError(res, err as Error);
     }
