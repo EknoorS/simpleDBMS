@@ -6,8 +6,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run --dir src",
-    "test-build": "vitest run --dir build",
+    "test": "pkill ollama; vitest run --dir src",
+    "test-build": "pkill ollama; vitest run --dir build",
+    "test-ollama": "ollama serve & vitest run --dir src",
     "coverage": "vitest run --coverage --dir src",
     "build": "tsc --build",
     "clean": "tsc --build --clean",
@@ -17,7 +18,7 @@
     "prettier-fix": "prettier --write src/",
     "trivialdbms.test": "tsx src/trivialdbms.test.mts",
     "push": "npm run build && npm run lint && npm run test && npm run prettier-fix",
-    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts ; pkill ollama"
+    "server": "ollama serve & npm run build && cd src/ && npx tsx server.mts"
   },
   "devDependencies": {
     "@eslint/js": "9.13.0",
