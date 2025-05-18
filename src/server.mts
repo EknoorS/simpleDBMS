@@ -258,7 +258,9 @@ export async function startServer(
   }
 
   app.use(createAuthRoutes(db));
-  if (replicationHosts.length > 0) new ReplicationNode(currentHost, replicationHosts, db);
+
+  const replicationNode =
+    replicationHosts.length > 0 ? new ReplicationNode(currentHost, replicationHosts, db) : undefined;
 
   /**
    *  GET REQUEST DONE
@@ -268,7 +270,11 @@ export async function startServer(
    */
   app.get('/', (_req, res) => {
     // Check if the user is authenticated
-    res.render('homepage', { title: 'Documents Viewer' });
+    res.render('homepage', {
+      title: 'Documents Viewer',
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: replicationNode?.getLeader(),
+    });
   });
 
   /** start transaction
@@ -299,7 +305,11 @@ export async function startServer(
       jwt.verify(token, SECRET);
       return res.redirect('/');
     } catch {
-      return res.render('login', { title: 'Login Page' });
+      return res.render('login', {
+        title: 'Login Page',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: replicationNode?.getLeader(),
+      });
     }
   });
 
@@ -309,7 +319,11 @@ export async function startServer(
       jwt.verify(token, SECRET);
       return res.redirect('/');
     } catch {
-      return res.render('register', { title: 'Register Page' });
+      return res.render('register', {
+        title: 'Register Page',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: replicationNode?.getLeader(),
+      });
     }
   });
   /** get collection-name
@@ -1203,6 +1217,8 @@ export async function startServer(
     res.render('profile', {
       title: 'Profile',
       flags: flags,
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: replicationNode?.getLeader(),
     });
   });
 
@@ -1216,6 +1232,8 @@ export async function startServer(
       title: 'User Management',
       users: users,
       availableFlags: Array.from(availableFlags),
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: replicationNode?.getLeader(),
     });
   });
 
@@ -1275,6 +1293,8 @@ export async function startServer(
       collections: collections,
       title: 'Groups',
       collectionsNotEmpty: collections.length !== 0,
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: replicationNode?.getLeader(),
     });
   });
 
