@@ -258,7 +258,7 @@ export class MockFile implements File {
   public read(buffer: Buffer, position: number, offset: number = 0, length: number = buffer.length - offset) {
     assert(this.opened);
     assert(0 <= position);
-    assert(position + buffer.length <= this.sectors.length * this.sectorSize);
+    assert(position + length <= this.sectors.length * this.sectorSize);
     assert(length + offset <= buffer.length);
     buffer = buffer.subarray(offset, offset + length);
     let sectorOrdinal = Math.floor(position / this.sectorSize);

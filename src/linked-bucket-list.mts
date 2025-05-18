@@ -3,13 +3,14 @@
 import assert from 'assert';
 import type { ByteString } from './bytestring.mjs';
 import type { BlockFile, VirtualAddress } from './freeblockfile.mjs';
+export type LBLSlot = [elementA: VirtualAddress, bucketA: VirtualAddress];
 /**
  * This is a util that allows you to efficiently save and remove fixed-sized elements.
  *
  * Entry data structure: list_head: VA, unfull_bucket: VA, element_size: u32, elements_per_bucket: u32
  * Each bucket has an additional data structure: prev: VA, next: VA, prev_unfull: VA, next_unfull: VA, count: u32, full_list: u8[]
  */
-export class LinkedBucketList {
+export class LinkedBucketList implements AsyncIterable<LBLSlot, void, LBLSlot> {
   public static lengthInBytes = 24;
 
   // blockfile ref
@@ -103,7 +104,7 @@ export class LinkedBucketList {
    * @param element - buffer to insert. Must be the length of an element of this list.
    * @returns address of the element where it was inserted and address of the bucket it was inserted into (for deleting it)
    */
-  public async insert(element: ByteString): Promise<[elementA: VirtualAddress, bucketA: VirtualAddress]> {
+  public async insert(element: ByteString): Promise<LBLSlot> {
     assert(element.length === this.elementSize);
     if (this.firstUnfullBucket === 0) {
       const bucketAddress = await this.fbf.alloc(this.bucketSize, true);
@@ -217,6 +218,7 @@ export class LinkedBucketList {
       }
     }
   }
+
   public async clear(): Promise<void> {
     let next = this.firstBucketAddress;
     while (next !== 0) {
@@ -225,6 +227,19 @@ export class LinkedBucketList {
       next = buf.readDoubleLE();
     }
     this.firstBucketAddress = 0;
+    this.firstUnfullBucket = 0;
+  }
+
+  public async *[Symbol.asyncIterator](): AsyncIterator<LBLSlot, void, LBLSlot | undefined> {
+    let next = this.firstBucketAddress;
+    while (next !== 0) {
+      const buf = await this.fbf.read(next + this.bucketContentLength, this.bucketOverheadLength);
+      for (let i = 0; i < this.elementsPerBucket; i++) {
+        const o = buf[this.bucketFullListOffset + i];
+        if (o === 1) yield [next + this.elementSize * i, next];
+      }
+      next = buf.readDoubleLE(this.bucketNextOffset);
+    }
   }
 
   /* c8 ignore start debug */
