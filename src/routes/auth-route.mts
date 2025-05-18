@@ -14,6 +14,7 @@ import {
   validLogin,
   type userAuth,
 } from '../servermodules/auth.mjs';
+import 'dotenv/config';
 
 type cookie = { token: string };
 export type tokenPayload = { username: string; userAuth: string };
@@ -31,7 +32,7 @@ export type registerRequest = loginRequest & {
   verifiedPassword: string;
 };
 export type loginResponse = response;
-export const SECRET: string = 'secret';
+export const SECRET = process.env['JWT_SECRET'] as string;
 
 export function createAuthRoutes(db: Database) {
   const router = Router();

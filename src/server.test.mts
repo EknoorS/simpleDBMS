@@ -49,7 +49,7 @@ import { NetworkNode } from './sync.mjs';
 
 import type { registerRequest, tokenPayload } from './routes/auth-route.mjs';
 
-const SECRET = 'secret';
+export const SECRET = process.env['JWT_SECRET'] as string;
 const USERNAME = 'admin';
 const unsignedToken = { username: USERNAME, userAuth: '111111111' } as tokenPayload;
 
