@@ -151,12 +151,7 @@ export async function deleteCollection(colName: string, transactionID: number | 
   collectionSelector1.removeChild(collectionOption1);
   collectionSelector2.removeChild(collectionOption2);
   collectionSelector3.removeChild(collectionOption3);
-  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
-  prevDiv.innerHTML = '';
-  nextDiv.innerHTML = '';
-  pageNumberDiv.innerHTML = '';
+  clearPageDiv();
 }
 
 /**
@@ -1014,12 +1009,7 @@ export async function handleIterateClick(transactionID: number | undefined) {
     documentList.innerHTML = '';
     const addDocButtonDiv = document.getElementById('add-document-div') as HTMLDivElement;
     addDocButtonDiv.innerHTML = '';
-    const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-    prevDiv.innerHTML = '';
-    const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-    nextDiv.innerHTML = '';
-    const pageDiv = document.getElementById('page-number-div') as HTMLDivElement;
-    pageDiv.innerHTML = '';
+    clearPageDiv();
     populateHeader(fields);
     populateDocument(documentList, doc, true, transactionID, fields);
     const fieldsDiv = document.getElementById('fields') as HTMLDivElement;
@@ -1481,12 +1471,7 @@ export async function switchPage(
 }
 
 export function populateNextPrevious() {
-  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
-  prevDiv.innerHTML = '';
-  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
-  nextDiv.innerHTML = '';
-  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
-  pageNumberDiv.innerHTML = '';
+  const [prevDiv, pageNumberDiv, nextDiv] = clearPageDiv();
   const next = document.createElement('a');
   next.classList.add('next-previous');
   next.textContent = '>';
@@ -1529,4 +1514,14 @@ export function populateNextPrevious() {
   prevDiv.appendChild(previous);
   pageNumberDiv.appendChild(pageSpan);
   nextDiv.appendChild(next);
+}
+
+export function clearPageDiv(): Array<HTMLDivElement> {
+  const prevDiv = document.getElementById('prev-div') as HTMLDivElement;
+  prevDiv.innerHTML = '';
+  const nextDiv = document.getElementById('next-div') as HTMLDivElement;
+  nextDiv.innerHTML = '';
+  const pageNumberDiv = document.getElementById('page-number-div') as HTMLDivElement;
+  pageNumberDiv.innerHTML = '';
+  return [prevDiv, pageNumberDiv, nextDiv];
 }

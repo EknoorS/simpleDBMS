@@ -493,7 +493,6 @@ export async function startTransaction(collectionNames: Set<string>): Promise<vo
  */
 export function storeTransactionID(transactionID: number | undefined | void): void {
   if (typeof transactionID === 'number') {
-    alert('Transaction started');
     sessionStorage.setItem('transactionID', transactionID.toString());
   } else sessionStorage.setItem('transactionID', 'undefined');
 }

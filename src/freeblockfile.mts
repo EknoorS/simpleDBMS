@@ -172,6 +172,8 @@ export class PageTableFile {
     if (debug > 0) console.log(`Opened ${root}`);
     /* c8 ignore next debug */
     if (debug === -1) await ptf.printDiagram('Opened');
+    /* c8 ignore next debug */
+    if (debug === -2) await ptf.printDiagram('Opened', false);
     return ptf;
   }
 
@@ -1100,17 +1102,22 @@ export class PageTableFile {
     // Can already trim the file, carefully ensuring freeList will fit
     const sizeBeforeTrim = this.fileSize;
     const [toMove, sizeBeforeAlloc] = await this.calculateFileTrim();
-    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++)
-      this.freewritable.delete(i); // have to force blocks not to move outside new file size bc freewritable is not sorted
+    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++) {
+      if (this.freewritable.delete(i)) this.freewritable.add(i); // have to force blocks not to move outside new file size bc freewritable is not sorted
+    }
     for (const pBlockId of toMove) await this.movePBlock(pBlockId);
     this.freereadonly.forEach((b) => this.vtCache.delete(b));
     /* c8 ignore next unreachable */
     if (this.fileSize > sizeBeforeTrim) throw new Error('Uncalculated allocation while moving');
-    this.fileSize = sizeBeforeAlloc;
-    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < sizeBeforeTrim / this.BLOCK_SIZE; i++) {
-      this.freereadonly.delete(i);
+    /* c8 ignore next debug */
+    if (this.debug === -2) await this.printDiagram('before trim', false);
+    for (let i = sizeBeforeAlloc / this.BLOCK_SIZE; i < this.fileSize / this.BLOCK_SIZE; i++) {
+      /* c8 ignore next 2 unreachable */
+      if (!(i % this.ENTRIES_PER_PAGE === 1) && !this.freereadonly.delete(i) && !this.freewritable.delete(i))
+        throw new Error(`Tried to trim a block that is not free (${i})`);
       this.brCache.delete(i);
     }
+    if (this.fileSize > sizeBeforeAlloc) this.fileSize = sizeBeforeAlloc;
     /* c8 ignore next debug */
     if (this.debug === -2) await this.printDiagram('after trim', false);
 
@@ -1149,6 +1156,14 @@ export class PageTableFile {
   }
 
   /* c8 ignore start debug */
+  public fullyDecomposeAddress(
+    address: VirtualAddress,
+  ): [p0A: number, p1A: number, p2A: number, p3A: number, offset: number] {
+    const [vBlockId, offset] = this.decomposeAddress(address);
+    const [p0A, p1A, p2A, p3A] = this.decomposeVBlockId(vBlockId);
+    return [p0A, p1A, p2A, p3A, offset];
+  }
+
   public async printDiagram(action: string, printPages = true) {
     console.log(`${action} \x1b[91m${this.root}\x1b[0m (size=${this.fileSize / this.BLOCK_SIZE})`);
     const pages = new Set<PhysicalBlockId>();

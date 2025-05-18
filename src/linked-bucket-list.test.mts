@@ -103,6 +103,29 @@ describe('LinkedBucketList', () => {
     }
     for (const a of l) await lbl.remove(a[0]);
   });
+  test('iteration works with multiple epb', async () => {
+    const fbf = await makeFbf();
+    const lbl = LinkedBucketList.create(fbf, 0, 8, 3);
+    const al: [number, number][] = [];
+    for (let i = 1; i < 100; i += 10) {
+      const buf = Buffer.allocUnsafe(8);
+      buf.writeDoubleLE(i);
+      const a = await lbl.insert(buf);
+      al.push(a);
+    }
+    let c = 0;
+    for (let i = 1; i < 100; i += 10) {
+      const a = al[c];
+      const buf = await fbf.read(a[0], 8);
+      expect(buf.readDoubleLE()).toEqual(i);
+      c++;
+    }
+    await lbl.remove(al.splice(1, 1)[0]);
+    const l2: number[] = [];
+    for await (const el of lbl) l2.push(el[0]);
+    expect(l2.toSorted((a, b) => a - b)).toEqual(al.map((e) => e[0]).toSorted((a, b) => a - b));
+    for (const a of al) await lbl.remove(a);
+  });
   test('error', async () => {
     const fbf = await makeFbf();
     await expect(async () => await LinkedBucketList.fromBytes(fbf, undefined)).rejects.toThrow();
