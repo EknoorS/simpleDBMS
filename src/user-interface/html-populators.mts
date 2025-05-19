@@ -18,6 +18,8 @@ import {
   fetchFilteredPage,
   fetchJoinedPage,
   fetchHNSWpossibility,
+  fetchBuildIndex,
+  fetchDeleteIndex,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -51,8 +53,6 @@ export async function populateCollections(
   collections: Array<string>,
   transactionID: number | undefined,
 ): Promise<void> {
-  console.trace('Function was called from with collections: ', collections);
-
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   if (!colHTMLEl) {
     return;
@@ -70,11 +70,11 @@ export async function populateCollections(
   }
 
   const possibilities = await fetchHNSWpossibility(collections, transactionID);
-  console.log('possibilities', possibilities);
+
   collections.forEach((colName, i) => {
     if (possibilities !== undefined) {
       const possibility = possibilities[i];
-      console.log(colName, possibility);
+
       populateCollection(colName, transactionID, possibility);
     } else {
       populateCollection(colName, transactionID);
@@ -89,17 +89,18 @@ export function populateCollection(colName: string, transactionID: number | unde
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
 
   let indexHTMLButton = '';
-  if (possibility === true) {
-    indexHTMLButton = `        
-        <button class="small-button icon-button">
-          <img src="images/wrench.svg" id="wrench-icon" >
-        </button>`;
-  }
+
   if (possibility === false) {
     indexHTMLButton = `        
-        <button class="small-button icon-button">
-          <img src="images/bomb.svg" id="bomb-icon" >
-        </button>`;
+      <button class="small-button icon-button indexButton"  data-collection="${colName}">
+        <img src="images/wrench.svg" class="wrench-icon" data-collection="${colName}">
+      </button>`;
+  }
+  if (possibility === true) {
+    indexHTMLButton = `        
+      <button class="small-button icon-button indexButton" data-collection="${colName}">
+        <img src="images/bomb.svg" class="bomb-icon" data-collection="${colName}">
+      </button>`;
   }
 
   const html = `
@@ -122,28 +123,26 @@ export function populateCollection(colName: string, transactionID: number | unde
           <img src="images/delete.svg" id="delete-icon">
         </button>
         ${indexHTMLButton} 
-      
-      
       </div> 
-
     </div>
   </li>
 `;
 
   colHTMLEl.insertAdjacentHTML('beforeend', html);
 
-  // Get the inserted elements for adding listeners
+  // Get the inserted elements
   const li = colHTMLEl.lastElementChild as HTMLElement;
   const button = li.querySelector('.collection-button') as HTMLButtonElement;
-  //const wrenchIcon = li.querySelector('#wrench-icon') as HTMLButtonElement;
   const [renameDoc, deleteDoc] = li.querySelectorAll('.small-button');
 
   button.addEventListener('click', () => {
     selectCollection(colName);
   });
+
   renameDoc.addEventListener('click', () => {
     populateEditCollection(colName, li, transactionID);
   });
+
   deleteDoc.addEventListener('click', () => {
     void (async () => {
       await deleteCollection(colName, transactionID);
@@ -151,6 +150,35 @@ export function populateCollection(colName: string, transactionID: number | unde
       colHTMLEl.removeChild(li);
     })();
   });
+
+  const iconButton = li.querySelector('.indexButton') as HTMLButtonElement;
+  const iconImg = iconButton?.querySelector('img') as HTMLImageElement;
+
+  if (iconButton && iconImg) {
+    iconButton.addEventListener('click', () => {
+      void (async () => {
+        const isCurrentlyWrench = iconImg.getAttribute('src') === 'images/wrench.svg';
+
+        // Toggle the image
+        iconImg.setAttribute('src', isCurrentlyWrench ? 'images/bomb.svg' : 'images/wrench.svg');
+
+        // Optional: update state if needed elsewhere
+        iconButton.setAttribute('data-possibility', String(!isCurrentlyWrench));
+
+        const collectionName = colName;
+
+        try {
+          if (isCurrentlyWrench) {
+            await fetchBuildIndex(collectionName, transactionID);
+          } else {
+            await fetchDeleteIndex(collectionName, transactionID);
+          }
+        } catch (error) {
+          console.error('Failed to toggle index:', error);
+        }
+      })();
+    });
+  }
 
   // Add collection options
   const optionHTML = (id: string) => `<option id="${id}" value="${colName}">${colName}</option>`;
