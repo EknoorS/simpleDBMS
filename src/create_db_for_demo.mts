@@ -5,6 +5,7 @@ import assert from 'node:assert';
 import { RealFile } from './file.mjs';
 import { Database, type Value } from './simpledbms.mjs';
 import { readFileSync } from 'fs';
+import { createUser, setupAuthCollections, USERCOLLECTIONNAME } from './servermodules/auth.mjs';
 
 async function main() {
   // Path name of the db file
@@ -21,7 +22,17 @@ async function main() {
   await rf.sync();
   const db = await Database.open(rf);
 
-  const transactionID = await db.startTransaction(new Set());
+  await setupAuthCollections(db);
+
+  let transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
+  if ((await db.getCollection(USERCOLLECTIONNAME, transactionID))?.documents.size === 0) {
+    const firstAdminUser = 'admin';
+    const firstAdminPassword = 'admin';
+    await createUser(db, firstAdminUser, firstAdminPassword, transactionID);
+  }
+  await db.commit(transactionID);
+
+  transactionID = await db.startTransaction(new Set());
   assert(transactionID !== undefined);
 
   //Make a searchable collection with all country names
@@ -32,6 +43,7 @@ async function main() {
       await db.createDocument(new Map([["id", c]]), colName, transactionID);
   }
   await db.buildHNSWIndex('!Countries', transactionID);
+  await giveFullPermission(db, colName, transactionID);
 
   // Make a collection for showing images
   colName = 'images';
@@ -45,14 +57,17 @@ async function main() {
     colName,
     transactionID,
   );
+  await giveFullPermission(db, colName, transactionID);
 
   //Make two collections to show join paged
   colName = 'Join1';
   await db.createEmptyCollection(colName, transactionID);
   await insertJoinableDocuments(db, colName, transactionID, 1000);
+  await giveFullPermission(db, colName, transactionID);
   colName = 'Join2';
   await db.createEmptyCollection(colName, transactionID);
   await insertJoinableDocuments(db, colName, transactionID, 1000);
+  await giveFullPermission(db, colName, transactionID);
 
   await db.commit(transactionID);
 }
@@ -82,6 +97,12 @@ async function insertJoinableDocuments(db: Database, colName: string, transactio
     }
     id = id.slice(0, id.length - index - 1) + String.fromCharCode(code + 1) + id.slice(id.length - index);
   }
+}
+
+async function giveFullPermission(db: Database, colName: string, transactionID: number) {
+  await db.setCollectionPermission(colName, 'admin', 'valid', true, transactionID);
+  await db.setCollectionPermission(colName, 'admin', 'read', true, transactionID);
+  await db.setCollectionPermission(colName, 'admin', 'write', true, transactionID);
 }
 
 main()
