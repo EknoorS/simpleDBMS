@@ -18,6 +18,7 @@ import {
   type Document,
   type Collection,
   FLAGCOLLECTIONNAME,
+  type CollectionPermissionSchema,
   //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
@@ -87,6 +88,7 @@ import {
   decompressUserFlags,
   deleteFlag,
   getAvailableFlags,
+  getDefaultCollectionPermissions,
   getFlagsFromUser,
   setDefaultCollectionPermission,
   setupAuthCollections,
@@ -1370,7 +1372,11 @@ export async function startServer(
     }
     try {
       for (const key in updatedPermissions) {
+        if (!Object.prototype.hasOwnProperty.call(updatedPermissions, key)) continue;
         if (key) {
+          if (key === 'Default') {
+            continue;
+          }
           if (updatedPermissions[key].read) {
             await db.setCollectionPermission(key, flagName, 'read', true, transactionID);
           } else {
@@ -1824,6 +1830,7 @@ interface FlagEntry {
     read: string[];
     write: string[];
   };
+  default: CollectionPermissionSchema;
 }
 
 async function buildFlagsStructure(db: Database, transactionID: number | undefined): Promise<FlagEntry[]> {
@@ -1832,13 +1839,19 @@ async function buildFlagsStructure(db: Database, transactionID: number | undefin
   const collections = await db.getCollectionNames();
 
   // Initialize each flag with empty read/write arrays
-  const flagsStructure: FlagEntry[] = flagList.map((flag) => ({
-    name: flag,
-    permissions: {
-      read: [],
-      write: [],
-    },
-  }));
+  const flagsStructurePromises = flagList.map(
+    async (flag) =>
+      ({
+        name: flag,
+        permissions: {
+          read: [],
+          write: [],
+        },
+        default: await getDefaultCollectionPermissions(db, flag, transactionID),
+      }) as FlagEntry,
+  );
+
+  const flagsStructure = await Promise.all(flagsStructurePromises);
 
   for (const collectionName of collections) {
     const permissions = await db.getCollectionPermissionsFlags(collectionName); // Array<CollectionPermissionSchema>

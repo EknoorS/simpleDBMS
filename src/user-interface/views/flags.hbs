@@ -27,14 +27,20 @@
         </form>
       </div>
 
-  
+
     {{#if collectionsNotEmpty}}
       <div class="permissions" id="permissions">
         <div><strong>Collection</strong></div>
         <div><strong>Read</strong></div>
         <div><strong>Write</strong></div>
         {{#each ../collections}}
-          <div class="collection-row">{{this}}</div>
+          <div 
+            class="collection-row"
+            data-collection-name="{{this}}"
+            data-has-read="{{#if (flagIncludesCollection ../this.permissions.read this)}}true{{else}}false{{/if}}"
+            data-has-write="{{#if (flagIncludesCollection ../this.permissions.write this)}}true{{else}}false{{/if}}">
+              {{this}}
+          </div>
           <div>
             {{#if (flagIncludesCollection ../this.permissions.read this)}}✔️{{else}}—{{/if}}
           </div>
@@ -43,15 +49,28 @@
           </div>
         {{/each}}
 
-        <div class="collection-row"><strong>Default</strong>
-        
+          <div
+            class="standard-permissions"
+            data-standard-read="{{default.read}}"
+            data-standard-write="{{default.write}}"
+            style="border-top: solid thin; padding-top:10px"
+          >
+          <strong>Default</strong></div>
+
+            <div>
+              {{#if default.read}}✔️{{else}}—{{/if}}
+            </div>
+            <div>
+              {{#if default.write}}✔️{{else}}—{{/if}}
+            </div>
         </div>
-      </div>
+      
       {{else}}
         <div class="no-permissions">No Collections available.</div>
     {{/if}}
     </div>
   </div>
+
 
 
   
