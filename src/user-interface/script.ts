@@ -331,6 +331,7 @@ async function main() {
     populatePopupHeader('Debug');
     const popupBody = document.getElementById('popup-body') as HTMLDivElement;
     popupBody.innerHTML = '';
+
     const spamDocumentsButton = document.createElement('button');
     spamDocumentsButton.textContent = 'Spam Documents (empty collection)';
     spamDocumentsButton.addEventListener('mousedown', () => {
@@ -338,7 +339,16 @@ async function main() {
         await spamDocuments();
       })();
     });
+
+    const crashButton = document.createElement('button');
+    crashButton.textContent = 'Crash the server';
+    crashButton.addEventListener('mousedown', () => {
+      fetch('/api/crash-server', { method: 'POST' }).catch(() => {});
+      setTimeout(() => window.location.reload(), 100);
+    });
+
     popupBody.appendChild(spamDocumentsButton);
+    popupBody.appendChild(crashButton);
     openPopup();
   });
 

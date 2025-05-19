@@ -269,6 +269,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection "${collectionName}" already exists ` + RECOVERABLE_ERROR_KEYWORD);
     }
+    this.checkNewCollecitonName(collectionName, transactionID);
 
     const collectionsBTree = this.getCollectionsBTree();
     const documentBTreeRoot = await this.file.alloc();
@@ -2419,6 +2420,18 @@ export class Database {
       throw new Error(`This transaction doesn't have access to "${collectionName}"`);
     }
   }
+  private checkNewCollecitonName(collectionName: string, transactionID: number | undefined): void {
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
+    for (const key of this.collectionAccess.keys()) {
+      if (key !== transactionID && this.collectionAccess.get(key)?.has(collectionName)) {
+        lockRelease(this.methodLock);
+        throw new Error(
+          `Collection "${collectionName}" is already in use by another transaction ` + RECOVERABLE_ERROR_KEYWORD,
+        );
+      }
+    }
+  }
+
   private async loadCollectionAccess(): Promise<void> {
     const result = new Map<number, Set<string>>();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);

@@ -262,8 +262,6 @@ export async function startServer(
     await db.commit(transactionID);
   }
 
-  app.use(createAuthRoutes(db));
-
   const replicationNode =
     replicationHosts.length > 0 ? new ReplicationNode(currentHost, replicationHosts, db) : undefined;
 
@@ -278,6 +276,8 @@ export async function startServer(
       return `${leader.ip}:${leader.port}`;
     }
   };
+
+  app.use(createAuthRoutes(db, replicationNode, replicationHosts));
 
   /**
    *  GET REQUEST DONE
@@ -311,9 +311,7 @@ export async function startServer(
         message: 'transaction started and ID sent to front succesfuly',
       } as startTransactionResponse);
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
   app.get('/login', (req, res) => {
@@ -1094,10 +1092,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1151,10 +1146,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1212,10 +1204,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1517,10 +1506,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1584,10 +1570,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1655,10 +1638,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1718,11 +1698,12 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
+  });
+
+  app.post('/api/crash-server', () => {
+    process.exit(1);
   });
 
   // close the server closing server logic
@@ -1776,7 +1757,7 @@ export async function startServer(
       const response: errorResponse = {
         result: undefined,
         succesful: false,
-        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''), // Oftentimes, the tag still gets displayed on the error msg in the GUI
       };
       if (transactionID && db) {
         await db.commit(transactionID);

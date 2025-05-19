@@ -1955,6 +1955,74 @@ describe.sequential('API Recovarble errors', () => {
     (await response.json()) as errorResponse;
   });
 
+  it('bad filter page request', async () => {
+    const requestBody: filteredPageRequest = {
+      colName: 'doesnt exist',
+      fieldName: 'edfq',
+      startIdPage: 'qsdf',
+      startValuePage: 'qdfqdf',
+      startValue: 'qdfqdsf',
+      endValue: 'qdfqd',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+    };
+    const response = await fetch(`${baseUrl}/api/getFilteredPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad sort page request', async () => {
+    const requestBody: sortedPageRequest = {
+      colName: 'doesnt exist',
+      fieldName: 'edfq',
+      startValue: 'qdfqdsf',
+      startId: 'qdsfghq',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+    };
+    const response = await fetch(`${baseUrl}/api/getSortedPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad get page request', async () => {
+    const requestBody: pageRequest = {
+      colName: 'doesnt exist',
+      startId: 'qdsfghq',
+      inclusive: true,
+      sortOrder: false,
+      amount: -4,
+    };
+    const response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('bad sort request', async () => {
+    const requestBody: sortRequest = {
+      collectionName: 'doesnt exist',
+      fieldName: 'qdsfghq',
+      ascending: false,
+    };
+    const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
+      body: JSON.stringify(requestBody),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it('error deleting a non-existing collection', async () => {
     const collectionName = 'foo';
     const response = await fetch(`${baseUrl}/api/delete-collection/${transactionID}/${collectionName}`, {
@@ -2129,6 +2197,7 @@ describe.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
   });
+
   it('group students avg', async () => {
     const requestBody: groupRequest = {
       colName1: undefined as unknown as string,
@@ -2143,74 +2212,6 @@ describe.sequential('API Endpoints Errors', () => {
     });
     expect(response.status).toBe(400);
   });
-
-  it('bad filter page request', async () => {
-    const requestBody: filteredPageRequest = {
-      colName: 'doesnt exist',
-      fieldName: 'edfq',
-      startIdPage: 'qsdf',
-      startValuePage: 'qdfqdf',
-      startValue: 'qdfqdsf',
-      endValue: 'qdfqd',
-      inclusive: true,
-      sortOrder: false,
-      amount: -4,
-    };
-    const response = await fetch(`${baseUrl}/api/getFilteredPage/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('bad sort page request', async () => {
-    const requestBody: sortedPageRequest = {
-      colName: 'doesnt exist',
-      fieldName: 'edfq',
-      startValue: 'qdfqdsf',
-      startId: 'qdsfghq',
-      inclusive: true,
-      sortOrder: false,
-      amount: -4,
-    };
-    const response = await fetch(`${baseUrl}/api/getSortedPage/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  it('bad get page request', async () => {
-    const requestBody: pageRequest = {
-      colName: 'doesnt exist',
-      startId: 'qdsfghq',
-      inclusive: true,
-      sortOrder: false,
-      amount: -4,
-    };
-    const response = await fetch(`${baseUrl}/api/getPage/${transactionID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify(requestBody),
-    });
-    expect(response.status).toBe(400);
-  });
-
-  // it('bad sort request', async () => {
-  //   const requestBody: sortRequest = {
-  //     collectionName: 'doesnt exist',
-  //     fieldName: 'qdsfghq',
-  //     ascending: false,
-  //   };
-  //   const response = await fetch(`${baseUrl}/api/sort/${transactionID}`, {
-  //     method: 'POST',
-  //     headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-  //     body: JSON.stringify(requestBody),
-  //   });
-  //   expect(response.status).toBe(400);
-  // });
 
   it('bad delete doc request', async () => {
     const requestBody: deleteDocumentRequest = {
