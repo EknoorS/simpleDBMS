@@ -311,9 +311,7 @@ export async function startServer(
         message: 'transaction started and ID sent to front succesfuly',
       } as startTransactionResponse);
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
   app.get('/login', (req, res) => {
@@ -1097,10 +1095,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1154,10 +1149,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1215,10 +1207,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1520,10 +1509,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1587,10 +1573,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1658,10 +1641,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1721,10 +1701,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
