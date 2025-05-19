@@ -866,6 +866,7 @@ export async function fetchBuildIndex(collectionName: string, transactionID: num
   }
 }
 export async function fetchDeleteIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+  console.log('fetchDeleteIndex: ', collectionName);
   const result = await fetchToType<serverResponse>(`/api/delete-hnsw/${transactionID}`, {
     method: 'POST',
     headers: {

@@ -93,13 +93,13 @@ export function populateCollection(colName: string, transactionID: number | unde
   if (possibility === false) {
     indexHTMLButton = `        
       <button class="small-button icon-button indexButton"  data-collection="${colName}">
-        <img src="images/wrench.svg" class="wrench-icon" data-collection="${colName}">
+        <img src="images/wrench.svg" class="wrench-icon" title="Build index" data-collection="${colName}">
       </button>`;
   }
   if (possibility === true) {
     indexHTMLButton = `        
       <button class="small-button icon-button indexButton" data-collection="${colName}">
-        <img src="images/bomb.svg" class="bomb-icon" data-collection="${colName}">
+        <img src="images/bomb.svg" class="bomb-icon" title="Delete index" data-collection="${colName}">
       </button>`;
   }
 
@@ -160,18 +160,30 @@ export function populateCollection(colName: string, transactionID: number | unde
         const isCurrentlyWrench = iconImg.getAttribute('src') === 'images/wrench.svg';
 
         // Toggle the image
-        iconImg.setAttribute('src', isCurrentlyWrench ? 'images/bomb.svg' : 'images/wrench.svg');
-
-        // Optional: update state if needed elsewhere
-        iconButton.setAttribute('data-possibility', String(!isCurrentlyWrench));
 
         const collectionName = colName;
 
         try {
           if (isCurrentlyWrench) {
+            console.log(iconButton);
+
+            // hide the icon and show the spinner
+            iconImg.style.display = 'none';
+            const spinner = document.createElement('div');
+            spinner.className = 'spinner-grow spinner-grow-sm';
+            iconButton.appendChild(spinner);
+
             await fetchBuildIndex(collectionName, transactionID);
+
+            // show the apporpriate icon and remove the spinner
+            iconButton.removeChild(spinner);
+            iconImg.setAttribute('src', 'images/bomb.svg');
+            iconImg.setAttribute('class', 'bomb-icon');
+            iconImg.setAttribute('title', 'Delete index');
+            iconImg.style.display = '';
           } else {
             await fetchDeleteIndex(collectionName, transactionID);
+            iconImg.setAttribute('src', isCurrentlyWrench ? 'images/bomb.svg' : 'images/wrench.svg');
           }
         } catch (error) {
           console.error('Failed to toggle index:', error);
