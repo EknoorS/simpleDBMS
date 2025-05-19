@@ -262,8 +262,6 @@ export async function startServer(
     await db.commit(transactionID);
   }
 
-  app.use(createAuthRoutes(db));
-
   const replicationNode =
     replicationHosts.length > 0 ? new ReplicationNode(currentHost, replicationHosts, db) : undefined;
 
@@ -278,6 +276,8 @@ export async function startServer(
       return `${leader.ip}:${leader.port}`;
     }
   };
+
+  app.use(createAuthRoutes(db, replicationNode, replicationHosts));
 
   /**
    *  GET REQUEST DONE

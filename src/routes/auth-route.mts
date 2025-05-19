@@ -15,6 +15,7 @@ import {
   type userAuth,
 } from '../servermodules/auth.mjs';
 import 'dotenv/config';
+import type { NetworkNode, ReplicationNode } from '../sync.mjs';
 
 type cookie = { token: string };
 export type tokenPayload = { username: string; userAuth: string };
@@ -34,8 +35,24 @@ export type registerRequest = loginRequest & {
 export type loginResponse = response;
 export const SECRET = (process.env['JWT_SECRET'] as string) || 'fallback';
 
-export function createAuthRoutes(db: Database) {
+export function createAuthRoutes(
+  db: Database,
+  replicationNode: ReplicationNode | undefined,
+  replicationHosts: NetworkNode[],
+) {
   const router = Router();
+
+  const getLeaderString = () => {
+    if (replicationNode === undefined || replicationNode.isLeader()) return '';
+    const leader = replicationNode.getLeader();
+    if (leader === undefined) return 'Unknown';
+    // if the leader's IP is unique among replication nodes, don't show the port
+    if (replicationHosts.filter((host) => host.address.ip === leader.ip).length === 1) {
+      return leader.ip;
+    } else {
+      return `${leader.ip}:${leader.port}`;
+    }
+  };
 
   // Log in user, creating session token on success
   router.post('/login', async (req: Request, res: Response) => {
@@ -46,11 +63,26 @@ export function createAuthRoutes(db: Database) {
     if (status === 0) {
       await signuserin_and_redirect(db, username, res, transactionID);
     } else if (status === -1 || status === -3) {
-      res.render('login', { title: 'Login Page', error: 'Invalid username' });
+      res.render('login', {
+        title: 'Login Page',
+        error: 'Invalid username',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
     } else if (status === -2) {
-      res.render('login', { title: 'Login Page', error: 'Invalid password' });
+      res.render('login', {
+        title: 'Login Page',
+        error: 'Invalid password',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
     } else {
-      res.render('login', { title: 'Login Page', error: 'Unknown Error' });
+      res.render('login', {
+        title: 'Login Page',
+        error: 'Unknown Error',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
     }
     await db.commit(transactionID);
   });
@@ -60,7 +92,12 @@ export function createAuthRoutes(db: Database) {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
     const { username, password, verifiedPassword } = req.body as registerRequest;
     if (password !== verifiedPassword) {
-      res.render('register', { title: 'Register Page', error: 'passwords do not match' });
+      res.render('register', {
+        title: 'Register Page',
+        error: 'passwords do not match',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
       await db.commit(transactionID);
       return;
     }
@@ -68,8 +105,19 @@ export function createAuthRoutes(db: Database) {
     if (status === 0) {
       await signuserin_and_redirect(db, username, res, transactionID);
     } else if (status === -1) {
-      res.render('register', { title: 'Register Page', error: 'Username already exists' });
-    } else res.render('register', { title: 'Register Page', error: 'Unknown error' });
+      res.render('register', {
+        title: 'Register Page',
+        error: 'Username already exists',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
+    } else
+      res.render('register', {
+        title: 'Register Page',
+        error: 'Unknown error',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
     await db.commit(transactionID);
   });
 
