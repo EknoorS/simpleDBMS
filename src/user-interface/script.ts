@@ -433,6 +433,24 @@ async function main() {
                 )
                 .join('')}
             </div>
+
+
+            <div class="new-flag-form">
+              <div class="permissions">  
+                  <div class='collectionNameEditForm'><strong>Settings</strong></div>
+              </div>
+              <div class='collections-permissions'>
+                <div> 
+                  <label>Standard permissions on new collection</label>
+                  <input type="checkbox" name="standard-read" /> Read
+                  <input type="checkbox" name="standard-write" /> Write
+                </div>
+
+              </div>
+            </div>
+
+
+
             <div class="flag-card-footer">
               <button type="submit" class="btn btn-black" id="edit-flag-form-button">Save Changes</button>
             </div>
@@ -454,7 +472,10 @@ async function main() {
                 write: formData.has(`write_${collection}`),
               };
             });
-
+            const standardPermissions = {
+              read: formData.has('standard-read'),
+              write: formData.has('standard-write'),
+            };
             try {
               if (!flagName) {
                 console.error('Flag name is undefined');
@@ -465,7 +486,10 @@ async function main() {
                 headers: {
                   'Content-Type': 'application/json',
                 },
-                body: JSON.stringify(updatedPermissions),
+                body: JSON.stringify({
+                  updatedPermissions: updatedPermissions,
+                  standardPermissions: standardPermissions,
+                }),
               });
 
               if (response.ok) {
