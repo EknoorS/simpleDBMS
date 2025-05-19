@@ -73,12 +73,12 @@ import type {
   pageRequest,
   pageResponse,
   sortedPageRequest,
-  CollectionPermissions,
   cookie,
   buildHNSWIndexRequest,
   deleteHNSWIndexRequest,
   hasHNSWIndexRequest,
   hasHNSWIndexResponse,
+  PermissionsPayload,
 } from './servermodules/server-request-responses.mjs';
 import {
   AUTHFIELDNAME,
@@ -88,6 +88,7 @@ import {
   deleteFlag,
   getAvailableFlags,
   getFlagsFromUser,
+  setDefaultCollectionPermission,
   setupAuthCollections,
   setUserAdmin,
   setUserCollectionFlag,
@@ -1360,7 +1361,8 @@ export async function startServer(
   app.post('/api/flags/:flagName', isAdmin, async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagName = req.params['flagName'];
-    const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
+    const { updatedPermissions, standardPermissions } = req.body as PermissionsPayload;
+
     if (!res.locals['isAdmin']) {
       await db.commit(transactionID);
       res.status(403).json({ message: 'You are not authorized to perform this action' });
@@ -1380,7 +1382,11 @@ export async function startServer(
             await db.setCollectionPermission(key, flagName, 'write', false, transactionID);
           }
         }
+        // set default permissions
+        await setDefaultCollectionPermission(db, flagName, 'write', standardPermissions.write, transactionID);
+        await setDefaultCollectionPermission(db, flagName, 'read', standardPermissions.read, transactionID);
       }
+
       await db.commit(transactionID);
       res.status(200).json({ message: 'Permissions updated successfully' });
     } catch (err) {

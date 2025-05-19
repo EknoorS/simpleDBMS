@@ -184,6 +184,14 @@ export type CollectionPermissions = {
   };
 };
 
+export type PermissionsPayload = {
+  updatedPermissions: CollectionPermissions;
+  standardPermissions: {
+    read: boolean;
+    write: boolean;
+  };
+};
+
 export type FlagUpdateBody = {
   flagName: string;
   [key: string]: string;

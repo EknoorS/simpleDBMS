@@ -28,6 +28,7 @@ import {
   type newCollectionResponse,
   type pageRequest,
   type pageResponse,
+  type PermissionsPayload,
   type renameCollectionRequest,
   type renameCollectionResponse,
   type searchRequest,
@@ -2077,7 +2078,12 @@ describe.sequential('API Endpoints Errors', () => {
     const response = await fetch(`${baseUrl}/api/flags/DONTEXIST`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'token=' + token },
-      body: JSON.stringify({ Users: { read: true, write: true } }),
+      body: JSON.stringify({
+        updatedPermissions: {
+          Users: { read: true, write: true },
+        },
+        standardPermissions: { read: true, write: true },
+      } as PermissionsPayload),
     });
     expect(response.status).toBe(400);
     const serverResponse = (await response.json()) as serverResponse;
