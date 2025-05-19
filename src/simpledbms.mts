@@ -263,6 +263,7 @@ export class Database {
     collectionName: string,
     transactionID: number | undefined,
     useDefaultPerms = false,
+    permissions: Array<CollectionPermissionSchema> | undefined = undefined,
   ): Promise<void> {
     this.checkTransaction(transactionID);
     if ((await this.getCollectionNamesPrivate()).has(collectionName)) {
@@ -290,12 +291,17 @@ export class Database {
         )) as Field
       ).value as string;
     }
-    const collectionMetadata: CollectionMetadata = {
-      permissionFlags: decompressFlags<CollectionPermissionSchema>(
-        bitStringToBuffer(standardCollectionPermissions),
-        permissionSchemaKeys,
-      ),
-    };
+    let collectionMetadata: CollectionMetadata;
+    if (permissions !== undefined) {
+      collectionMetadata = { permissionFlags: permissions };
+    } else {
+      collectionMetadata = {
+        permissionFlags: decompressFlags<CollectionPermissionSchema>(
+          bitStringToBuffer(standardCollectionPermissions),
+          permissionSchemaKeys,
+        ),
+      };
+    }
     const collectionAddresses = {
       metadata: collectionMetadata,
       virtualAddress1: documentBTreeRoot,
@@ -485,7 +491,8 @@ export class Database {
         newCollection.documents.add(document.document);
         documentAddress = await documentBTree.next(currentID, hint);
       }
-      await this.createEmptyCollectionPrivate(newCollection.name, transactionID);
+      const previousPerms = collectionAddresses.metadata.permissionFlags;
+      await this.createEmptyCollectionPrivate(newCollection.name, transactionID, false, previousPerms);
       for (const doc of newCollection.documents)
         await this.createDocumentPrivate(doc, newCollection.name, transactionID);
       await this.deleteCollectionPrivate(oldCollectionName, transactionID);
