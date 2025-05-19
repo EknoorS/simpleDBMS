@@ -209,8 +209,14 @@ async function main() {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields, retrieveTransactionID());
       }
-      const searchbar = document.getElementById('search-container') as HTMLInputElement;
-      if (searchbar) searchbar.style.visibility = 'visible';
+
+      if (colName.charAt(0) === '!') {
+        const searchbar = document.getElementById('search-container') as HTMLInputElement;
+        if (searchbar) searchbar.style.visibility = 'visible';
+      } else {
+        const searchbar = document.getElementById('search-container') as HTMLInputElement;
+        if (searchbar) searchbar.style.visibility = 'hidden';
+      }
     })();
   });
 
