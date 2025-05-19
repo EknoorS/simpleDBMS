@@ -1669,6 +1669,10 @@ export async function startServer(
     }
   });
 
+  app.post('/api/crash-server', () => {
+    process.exit(1);
+  });
+
   // close the server closing server logic
   // Cleanup logic
   let cleanedUp = false;
