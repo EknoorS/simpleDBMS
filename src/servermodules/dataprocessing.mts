@@ -1,8 +1,19 @@
 // @author Mats Vanhamel, Ward Van Nuffelen, Arnaud Vauterin
 // @date 2025-3-18
 
-import { type Document, type Collection, type Field, type Value, Database, type FieldBTreeKey } from './simpledbms.mjs';
+import {
+  type Document,
+  type Collection,
+  type Field,
+  type Value,
+  Database,
+  type FieldBTreeKey,
+  type CollectionPermissionSchema,
+} from '../simpledbms.mjs';
+import type { userAuth } from './auth.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
+
+const DATA_PROCESSING_PERMISSION: keyof CollectionPermissionSchema = 'read';
 /**
  * Projects collection onto new collection with documents containing only the desired fields
  * @param collection The original collection which will be projected
@@ -37,7 +48,11 @@ export async function sortNonTraversable(
   fieldName: string,
   sortOrder: boolean,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
+
   const collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   const arrayOfDocuments: Array<Document> = Array.from(collection.documents);
   return arrayOfDocuments
@@ -67,7 +82,10 @@ export async function sortTraversable(
   fieldName: string,
   sortOrder: boolean,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   const btreeKey: FieldBTreeKey = { value: sortOrder ? false : '\uFFFF', id: sortOrder ? false : '\uFFFF' };
   // '\uFFFF' is the highest ranked unicode character, setting the cursor at the highest possible value in the database (assuming '\uFFFF' is not in the database)
   const cursor = await db.createCursor(
@@ -117,7 +135,10 @@ export async function sortTraversablePaginated(
   amount: number,
   inclusive: boolean,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
   }
@@ -153,7 +174,7 @@ export async function sortTraversablePaginated(
  * @param startId the first document wanted, included
  * @param amount the last document wanted, excluded
  * @param inclusive should the page include the first document
- * @returns array of documents
+ * @returns array of documentsdocuments
  */
 export async function paginate(
   db: Database,
@@ -163,7 +184,10 @@ export async function paginate(
   amount: number,
   inclusive: boolean,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (amount <= 0) {
     throw new Error('amount of documents must be positive');
   }
@@ -205,7 +229,10 @@ export async function filterNonTraversable(
   startValue: Value,
   endValue: Value,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
   }
@@ -244,7 +271,10 @@ export async function filterTraversable(
   startValue: Value,
   endValue: Value,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (compareValues(startValue, endValue) > 0) {
     throw new Error('Start value must be lower or equal to end value');
   }
@@ -305,7 +335,10 @@ export async function filterTraversablePaginated(
   amount: number,
   inclusive: boolean,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (sortOrder) {
     if (compareValues(startValue, startValuePage) > 0) {
       throw new Error('Starting value should be higher than starting value of filter');
@@ -364,7 +397,12 @@ export async function joinOnNonTraversables(
   collectionName2: string,
   fieldNames: Map<string, string>,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Collection> {
+  const BTreeData1 = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName1);
+  const BTreeData2 = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName2);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData1.metadata.permissionFlags, false);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData2.metadata.permissionFlags, false);
   const joinedCollection: Collection = {
     name: collectionName1 + ' join ' + collectionName2,
     documents: new Set<Document>(),
@@ -411,7 +449,12 @@ export async function joinOnTraversables(
   travFieldName2: string,
   otherFieldNameMap: Map<string, string>,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Collection> {
+  const BTreeData1 = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName1);
+  const BTreeData2 = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName2);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData1.metadata.permissionFlags, false);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData2.metadata.permissionFlags, false);
   const btreeKey: FieldBTreeKey = { value: false, id: false };
   const cursor1 = await db.createCursor(
     collectionName1,
@@ -536,7 +579,12 @@ export async function joinOnTraversablesPaginated(
   sortOrder: boolean,
   otherFieldNameMap: Map<string, string>,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData1 = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName1);
+  const BTreeData2 = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName2);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData1.metadata.permissionFlags, false);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData2.metadata.permissionFlags, false);
   const btreeKey1 = { value: startValue1, id: startId1 };
   let btreeKey2 = { value: startValue2, id: startId2 };
   const allFieldNameMap: Map<string, string> = new Map();
@@ -644,7 +692,11 @@ export async function groupOnTraversable(
   operateFieldName: string,
   operation: Operation,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
+
   const btreeKey: FieldBTreeKey = { value: false, id: false };
   const cursor = await db.createCursor(
     collectionName,
@@ -744,7 +796,10 @@ export async function groupOnNonTraversable(
   operateFieldName: string,
   operation: Operation,
   transactionID: number | undefined,
+  userAuth?: userAuth,
 ): Promise<Array<Document>> {
+  const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+  db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   const groupMap: Map<Value, number> = new Map<Value, number>();
   const coll: Collection = (await db.getCollection(collectionName, transactionID)) as Collection;
   for (const doc of coll.documents) {

@@ -1,10 +1,14 @@
-// @author Eknoor Singh, Ward Van Nuffelen
+// @author Eknoor Singh, Vladislav Morozov, Mats Van Hamel, Ward Van Nuffelen
 // @date 2025-3-18
 
-import express, { response } from 'express';
-import type { Request, Response } from 'express';
+import express from 'express';
+
+import { engine } from 'express-handlebars';
+import jwt from 'jsonwebtoken';
+import type { NextFunction, Request, Response } from 'express';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import cookieParser from 'cookie-parser';
 import {
   Cursor,
   Database,
@@ -13,6 +17,8 @@ import {
   type Value,
   type Document,
   type Collection,
+  FLAGCOLLECTIONNAME,
+  //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
 import {
@@ -28,7 +34,62 @@ import {
   sortTraversablePaginated,
   filterTraversablePaginated,
   joinOnTraversablesPaginated,
-} from './servermodules.mjs';
+} from './servermodules/dataprocessing.mjs';
+import { createAuthRoutes, SECRET, getAuthsFromCookie, getAuthsFromDB, isAuthenticated } from './routes/auth-route.mjs';
+import type {
+  collectionsNamesResponse,
+  errorResponse,
+  collectionResponse,
+  newCollectionResponse,
+  insertResponse,
+  deleteFieldRequest,
+  deleteFieldResponse,
+  addFieldRequest,
+  addFieldResponse,
+  deleteCollectionResponse,
+  deleteDocumentRequest,
+  deleteDocuementResponse,
+  mutateFieldRequest,
+  mutateFieldResponse,
+  renameCollectionRequest,
+  renameCollectionResponse,
+  commitResponse,
+  getDocumentRequest,
+  getDocumentResponse,
+  traverseRequest,
+  traverseStartResponse,
+  traverseNextResponse,
+  searchRequest,
+  serverResponse,
+  sortRequest,
+  filterRequest,
+  joinRequest,
+  groupRequest,
+  createCollectionRequest,
+  startTransactionRequest,
+  startTransactionResponse,
+  filteredPageRequest,
+  joinPageRequest,
+  pageRequest,
+  pageResponse,
+  sortedPageRequest,
+  CollectionPermissions,
+  cookie,
+} from './servermodules/server-request-responses.mjs';
+import {
+  AUTHFIELDNAME,
+  createFlag,
+  createUser,
+  decompressUserFlags,
+  deleteFlag,
+  getAvailableFlags,
+  getFlagsFromUser,
+  setupAuthCollections,
+  setUserAdmin,
+  setUserCollectionFlag,
+  USERCOLLECTIONNAME,
+  type tokenPayload,
+} from './servermodules/auth.mjs';
 import { NetworkNode, ReplicationNode } from './sync.mjs';
 
 /* c8 ignore next 16 unreachable */
@@ -39,12 +100,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const realFile = new RealFile(tempFilePath);
 
   const httpPort = parseInt(process.argv[3]) || 3000;
-  const replicationPort = parseInt(process.argv[4]) || 3001;
+  const knownAs = process.argv[4] || 'localhost';
+  const replicationPort = parseInt(process.argv[5]) || 3001;
 
-  const currentHost = new NetworkNode('localhost', replicationPort);
+  const currentHost = new NetworkNode(knownAs, replicationPort);
 
   const replicationHosts: Array<NetworkNode> = [];
-  for (let i = 5; i < process.argv.length; i += 2) {
+  for (let i = 6; i < process.argv.length; i += 2) {
     const host = process.argv[i];
     const port = parseInt(process.argv[i + 1]);
     replicationHosts.push(new NetworkNode(host, port));
@@ -61,154 +123,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
 }
 
-export type Operator = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
-
-export type traverseRequest = {
-  startValue: Value; // or the expected type, e.g., number
-  collectionName: string;
-  fieldName: string;
-  sortOrder: boolean; // or string, depending on the application
-};
-
-export type searchRequest = {
-  collectionName: string;
-  query: string;
-};
-
-export type sortRequest = {
-  collectionName: string;
-  fieldName: string;
-  ascending: boolean;
-};
-export type serverResponse = {
-  result: undefined | Array<Array<Field>>;
-  succesful: boolean;
-  message: string;
-};
-export type filterRequest = {
-  collectionName: string;
-  fieldName: string;
-  startValue: Value;
-  endValue: Value;
-};
-export type joinRequest = {
-  collectionName1: string;
-  collectionName2: string;
-  fieldNames: [string, string]; // this enforces a length of two (instead of using Array<string> )
-  otherFieldNameMap: undefined | Map<string, string>; // undefined when traversing on
-};
-export type projectRequest = {
-  collectionName: string;
-  fieldNames: Array<string>;
-};
-export type groupRequest = {
-  colName1: string;
-  groupFieldName: string;
-  operatorFieldName: string;
-  operator: Operator;
-};
-export type deleteFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-};
-export type addFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-  fieldValue: Value;
-};
-export type deleteDocumentRequest = {
-  documentId: string | number;
-  collectionName: string;
-};
-export type mutateFieldRequest = {
-  documentId: string | number;
-  collectionName: string;
-  fieldName: string;
-  newValue: Value;
-};
-export type getDocumentRequest = {
-  documentId: number | string;
-  collectionName: string;
-};
-export type renameCollectionRequest = {
-  oldName: string;
-  newName: string;
-};
-export type createCollectionRequest = {
-  fields: Array<Field>;
-};
-export type startTransactionRequest = {
-  collectionNames: Array<string>;
-};
-export type pageRequest = {
-  colName: string;
-  startId: Value;
-  amount: number;
-  inclusive: boolean;
-  sortOrder: boolean;
-};
-
-export type sortedPageRequest = {
-  colName: string;
-  fieldName: string;
-  startId: Value;
-  startValue: Value;
-  amount: number;
-  inclusive: boolean;
-  sortOrder: boolean;
-};
-
-export type filteredPageRequest = {
-  colName: string;
-  fieldName: string;
-  startIdPage: Value;
-  startValuePage: Value;
-  amount: number;
-  inclusive: boolean;
-  sortOrder: boolean;
-  endValue: Value;
-  startValue: Value;
-};
-
-export type joinPageRequest = {
-  collectionName1: string;
-  collectionName2: string;
-  travFieldName1: string;
-  travFieldName2: string;
-  startId1: Value;
-  startValue1: Value;
-  startId2: Value;
-  startValue2: Value;
-  amount: number;
-  inclusive: boolean;
-  sortOrder: boolean;
-  otherFieldNameMap: Map<string, string>;
-};
-
-type response = {
-  succesful: boolean;
-  message: string;
-};
-export type renameCollectionResponse = response & { result: string };
-export type errorResponse = response & { result: undefined };
-export type collectionsNamesResponse = response & { result: string[] };
-export type newCollectionResponse = response & { result: string[] };
-export type insertResponse = response & { result: Field[] };
-export type addFieldResponse = response & { result: Field };
-export type deleteFieldResponse = response & { result: undefined };
-export type deleteCollectionResponse = response & { result: undefined };
-export type deleteDocuementResponse = response & { result: undefined };
-export type mutateFieldResponse = response & { result: Field };
-export type commitResponse = response & { result: undefined };
-export type getDocumentResponse = response & { result: Field[] };
-export type traverseStartResponse = response & { result: Field[]; done: boolean };
-export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
-export type collectionResponse = response & { result: Field[][] };
-export type startTransactionResponse = response & { result?: number };
-export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean; emptyCollection: boolean };
-
 export async function startServer(
   databaseFile: File,
   httpPort: number,
@@ -216,6 +130,7 @@ export async function startServer(
   replicationHosts: Array<NetworkNode> = [],
   wait = true,
   silent = false,
+  withFirstAdminUser = false,
 ): Promise<[() => void, Promise<void>]> {
   let finish: () => void;
   const finishP = new Promise<void>((res, _rej) => (finish = res));
@@ -225,6 +140,8 @@ export async function startServer(
   const __filename = fileURLToPath(import.meta.url); // get the resolved path to the file
   const __dirname = path.dirname(__filename); // get the name of the directory
 
+  const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
+
   /**
    * SETUP WEBPAGE BENEATH
    */
@@ -232,9 +149,89 @@ export async function startServer(
     if (!silent) console.log(`Server running on http://localhost:${httpPort}`);
   });
 
+  // makes possible to use user in the views (get the name if logged in or null if not logged in)
+  const authenticateUser = (req: Request, res: Response, next: NextFunction): void => {
+    const token: string | undefined = req.cookies?.['token'] as string; // Ensure type safety
+
+    if (!token) {
+      res.locals['user'] = null; // No user authenticated
+      return next();
+    }
+
+    try {
+      const decoded = jwt.verify(token, SECRET); // Verify and decode JWT
+
+      res.locals['user'] = decoded; // Make user available in Handlebars
+    } catch {
+      res.locals['user'] = null; // Invalid token
+    }
+
+    next();
+  };
+
+  const isAdmin = (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      const auths = getAuthsFromCookie(req);
+      if (auths === undefined) {
+        res.locals['isAdmin'] = false;
+      } else if (auths.admin === true) {
+        res.locals['isAdmin'] = true;
+      } else {
+        res.locals['isAdmin'] = false;
+      }
+    } catch {
+      res.locals['isAdmin'] = false;
+    }
+
+    next();
+  };
+
+  app.use((req, res, next) => {
+    res.locals['isActiveMe'] = req.path === '/me';
+    res.locals['isActiveUserManagement'] = req.path === '/user-management';
+    res.locals['isActiveFlags'] = req.path === '/flags';
+    next();
+  });
+  app.use(express.json({ limit: '50mb' }));
   app.use(express.static(path.join(__dirname, '../build/user-interface')));
   app.use(express.static(path.resolve(__dirname, 'user-interface')));
+  app.use(express.urlencoded({ extended: true }));
   app.use(express.json());
+  app.use(cookieParser());
+  app.use(authenticateUser);
+  app.use(isAdmin);
+  app.use((req, res, next) => {
+    res.locals['currentPath'] = req.path; // Make currentPath available in all templates
+    next();
+  });
+  // Set Handlebars as the view engine
+  app.engine(
+    'hbs',
+    engine({
+      helpers: {
+        eq: (a: unknown, b: unknown) => a === b, // Define the eq helper
+        not: (value: unknown) => !value, // Ensure `not` helper is also defined
+        and: (a: unknown, b: unknown) => a && b,
+        includes: function (item: string, list: Set<string>) {
+          return list && list.has(item);
+        },
+        flagIncludesCollection: (array: string[], value: string) => Array.isArray(array) && array.includes(value),
+        onclickRemoveFlag: function (userId: string, flag: string) {
+          return `removeFlag('${userId}', '${flag}')`;
+        },
+        ifCond: (condition: unknown, trueValue: string, falseValue = ''): string => {
+          return condition ? trueValue : falseValue;
+        },
+      },
+      extname: '.hbs',
+      layoutsDir: path.join(__dirname, 'user-interface/views', 'layouts'),
+      defaultLayout: 'main', // This is the base template
+      partialsDir: path.join(__dirname, 'user-interface/views/partials'),
+    }) as unknown as (path: string, options: object, callback: (e: Error | null, rendered?: string) => void) => void, // It is actually ok, just type mistake in the library
+  );
+  app.set('view engine', 'hbs');
+  app.set('views', 'src/user-interface/views/'); // Ensure views are found
+  app.set('views', path.join(__dirname, 'user-interface/views'));
 
   if (!databaseFile.isOpen()) {
     try {
@@ -247,7 +244,36 @@ export async function startServer(
 
   const db: Database = await Database.open(databaseFile);
 
-  if (replicationHosts.length > 0) new ReplicationNode(currentHost, replicationHosts, db);
+  if (!(await db.userOrFlagCollectionsExist())) {
+    await setupAuthCollections(db);
+  }
+
+  if (withFirstAdminUser) {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME]));
+    if ((await db.getCollection(USERCOLLECTIONNAME, transactionID))?.documents.size === 0) {
+      const firstAdminUser = 'admin';
+      const firstAdminPassword = 'admin';
+      await createUser(db, firstAdminUser, firstAdminPassword, transactionID);
+    }
+    await db.commit(transactionID);
+  }
+
+  app.use(createAuthRoutes(db));
+
+  const replicationNode =
+    replicationHosts.length > 0 ? new ReplicationNode(currentHost, replicationHosts, db) : undefined;
+
+  const getLeaderString = () => {
+    if (replicationNode === undefined || replicationNode.isLeader()) return '';
+    const leader = replicationNode.getLeader();
+    if (leader === undefined) return 'Unknown';
+    // if the leader's IP is unique among replication nodes, don't show the port
+    if (replicationHosts.filter((host) => host.address.ip === leader.ip).length === 1) {
+      return leader.ip;
+    } else {
+      return `${leader.ip}:${leader.port}`;
+    }
+  };
 
   /**
    *  GET REQUEST DONE
@@ -256,8 +282,12 @@ export async function startServer(
    *
    */
   app.get('/', (_req, res) => {
-    /* c8 ignore next unreachable */
-    res.sendFile('index.html', { root: path.join(__dirname, './user-interface') }); // Adjust path to locate index.html
+    // Check if the user is authenticated
+    res.render('homepage', {
+      title: 'Documents Viewer',
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: getLeaderString(),
+    });
   });
 
   /** start transaction
@@ -279,10 +309,36 @@ export async function startServer(
     } catch (err) {
       const error = err as Error;
       res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
+    }
+  });
+  app.get('/login', (req, res) => {
+    const token = (req.cookies as cookie).token;
+    try {
+      jwt.verify(token, SECRET);
+      return res.redirect('/');
+    } catch {
+      return res.render('login', {
+        title: 'Login Page',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
     }
   });
 
+  app.get('/register', (req, res) => {
+    const token = (req.cookies as cookie).token;
+    try {
+      jwt.verify(token, SECRET);
+      return res.redirect('/');
+    } catch {
+      return res.render('register', {
+        title: 'Register Page',
+        isLeader: replicationNode === undefined || replicationNode.isLeader(),
+        leader: getLeaderString(),
+      });
+    }
+  });
   /** get collection-name
    * GET REQUEST DONE
    *
@@ -300,9 +356,7 @@ export async function startServer(
       } as collectionsNamesResponse); // Send as JSON array
       /* c8 ignore next 5 unreachable */
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -325,9 +379,7 @@ export async function startServer(
         message: 'collection-names retrieved and sent to front succesfuly',
       } as collectionsNamesResponse); // Send as JSON array
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -342,16 +394,38 @@ export async function startServer(
   app.get('/api/collection/:transactionID/:collectionName', async (req, res) => {
     const { collectionName, transactionID } = req.params;
     const parsedID = parseInt(transactionID);
-
     try {
-      const collection: Collection | undefined = (await db.getCollection(collectionName, parsedID)) as Collection; // Assume this returns a Set
+      if (!(await db.getCollectionNames()).has(collectionName)) {
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `Collection "${collectionName}" does not exist`,
+        };
+        res.status(400).json(response);
+        return;
+      }
+      if (!(await db.getCollectionAccess(parsedID)).has(collectionName)) {
+        const response: errorResponse = {
+          result: undefined,
+          succesful: false,
+          message: `No access to collection "${collectionName}"`,
+        };
+        res.status(400).json(response);
+        return;
+      }
+      const userAuths = await getAuthsFromDB(req, db);
+      const collection: Collection | undefined = (await db.getCollection(
+        collectionName,
+        parsedID,
+        userAuths,
+      )) as Collection; // Assume this returns a Set
       if (collection === undefined) {
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: 'An internal server error occured whilst retrieving the existing collection in the database.',
+          message: 'Collection is undefined',
         };
-        res.status(500).json(response);
+        res.status(400).json(response);
         return;
       }
       // convert collection of Set<Map<string, value>> to array<<Array<fields>>
@@ -367,9 +441,7 @@ export async function startServer(
       };
       res.json(response); // Send the transformed array of objects
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -386,9 +458,13 @@ export async function startServer(
 
     // Create an empty collection asynchronously
     try {
-      await db.createEmptyCollection(collectionName, parsedID);
+      const userAuths = await getAuthsFromDB(req, db);
+      await db.createEmptyCollection(collectionName, parsedID, userAuths, true);
       // Get the updated list of collection names asynchronously
       const collectionNames = await db.getCollectionAccess(parsedID);
+      collectionNames.delete(FLAGCOLLECTIONNAME); // Remove the flag collection name from the set
+      collectionNames.delete(USERCOLLECTIONNAME);
+
       // Respond with the updated list of collection names and a success message
       const response: newCollectionResponse = {
         result: Array.from(collectionNames),
@@ -397,10 +473,7 @@ export async function startServer(
       };
       res.status(201).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -413,78 +486,89 @@ export async function startServer(
    * @param collectionName the name of the collection user wants to insert in
    */
   app.post('/api/insert/:transactionID/:collectionName', async (req: Request, res: Response) => {
-    const body = req.body as createCollectionRequest;
-    const fields = body.fields;
-    const { collectionName, transactionID } = req.params;
-    const parsedID = parseInt(transactionID);
+    try {
+      const userAuths = await getAuthsFromDB(req, db);
 
-    // Create a Set to store Field objects
-    const fieldMap = new Map<string, Value>();
+      const body = req.body as createCollectionRequest;
+      const fields = body.fields;
+      const { collectionName, transactionID } = req.params;
+      const parsedID = parseInt(transactionID);
+      if (isNaN(parsedID)) {
+        res.status(400).json({ error: 'Invalid transaction ID' });
+        return;
+      }
 
-    // Validate and populate the Set with fields
-    for (const item of fields) {
-      if (item.name !== undefined && item.value !== undefined) {
-        if (fieldMap.has(item.name)) {
+      // Create a Set to store Field objects
+      const fieldMap = new Map<string, Value>();
+
+      // Validate and populate the Set with fields
+      for (const item of fields) {
+        if (item.name !== undefined && item.value !== undefined) {
+          if (fieldMap.has(item.name)) {
+            const response: errorResponse = {
+              result: undefined,
+              succesful: false,
+              message: `Field ${item.name} was provided more than once in the document!`,
+            };
+            res.status(400).json(response);
+            return;
+          }
+          fieldMap.set(item.name, item.value);
+        } else {
           const response: errorResponse = {
             result: undefined,
             succesful: false,
-            message: `Field ${item.name} was provided more than once in the document!`,
+            message: `Invalid field format: {${item.name},${item.value}}`,
           };
           res.status(400).json(response);
+          return; // Exit the app.post function
+        }
+      }
+
+      if (fieldMap.has('id')) {
+        // insert the document
+        try {
+          await db.createDocument(fieldMap, collectionName, parsedID, userAuths);
+          const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName, parsedID, userAuths);
+          const result = documentToArrayFields(insertedDocument!);
+          const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
+          res.status(200).json(response);
+        } catch (err) {
+          await handleAPIError(res, err as Error);
           return;
         }
-        fieldMap.set(item.name, item.value);
+        return;
       } else {
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: `Invalid field format: {${item.name},${item.value}}`,
+          message: 'Provide an id for the document',
         };
         res.status(400).json(response);
         return; // Exit the app.post function
       }
-    }
-
-    if (fieldMap.has('id')) {
-      // insert the document
-      try {
-        await db.createDocument(fieldMap, collectionName, parsedID);
-        const insertedDocument = await db.getDocument(fieldMap.get('id')!, collectionName, parsedID);
-        const result = documentToArrayFields(insertedDocument!);
-        const response: insertResponse = { result: result, succesful: true, message: 'Document Created!' };
-        res.status(200).json(response);
-      } catch (err) {
-        const error = err as Error;
-        const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-        res.status(400).json(response);
-        server.close(finish);
-        return;
-      }
-      return;
-    } else {
-      const response: errorResponse = {
-        result: undefined,
-        succesful: false,
-        message: 'Provide an id for the document',
-      };
-      res.status(400).json(response);
-      return;
+    } catch (err) {
+      await handleAPIError(res, err as Error);
     }
   });
 
-  // field verwijderen
   app.delete('/api/delete-field/:transactionID', async (req: Request, res: Response) => {
-    const body = req.body as deleteFieldRequest;
-    const documentId = body.documentId;
-    const collectionName = body.collectionName as unknown as string;
-    const fieldName = body.fieldName as unknown as string;
-    const { transactionID } = req.params;
-    const parsedID = parseInt(transactionID);
+    try {
+      const userAuths = await getAuthsFromDB(req, db);
+      const body = req.body as deleteFieldRequest;
+      const documentId = body.documentId;
+      const collectionName = body.collectionName as unknown as string;
+      const fieldName = body.fieldName as unknown as string;
+      const { transactionID } = req.params;
+      const parsedID = parseInt(transactionID);
 
-    await db.deleteField(collectionName, documentId, fieldName, parsedID);
-    // Respond to the client
-    const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
-    res.json(response);
+      await db.deleteField(collectionName, documentId, fieldName, parsedID, userAuths);
+      // Respond to the client
+      const response: deleteFieldResponse = { result: undefined, succesful: true, message: 'field deleted succesfuly' };
+      res.json(response);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
   });
 
   // field toevoegen
@@ -494,22 +578,19 @@ export async function startServer(
     const collectionName = body.collectionName;
     const fieldName = body.fieldName;
     const fieldValue = body.fieldValue;
+    const newField: Field = { name: fieldName, value: fieldValue }; // make field
 
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
-    const newField: Field = { name: fieldName, value: fieldValue }; // make field
-
     try {
-      await db.addField(collectionName, documentId, newField, parsedID);
+      const userAuths = await getAuthsFromDB(req, db);
+      await db.addField(collectionName, documentId, newField, parsedID, userAuths);
       // Respond to the client
       const response: addFieldResponse = { result: newField, succesful: true, message: 'Field added succesfuly' };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -518,7 +599,8 @@ export async function startServer(
     const { transactionID, collectionName } = req.params;
     const parsedID = parseInt(transactionID);
     try {
-      await db.deleteCollection(collectionName, parsedID);
+      const userAuths = await getAuthsFromDB(req, db);
+      await db.deleteCollection(collectionName, parsedID, userAuths);
       const response: deleteCollectionResponse = {
         result: undefined,
         succesful: true,
@@ -526,10 +608,7 @@ export async function startServer(
       };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
       return;
     }
   });
@@ -543,7 +622,8 @@ export async function startServer(
     const documentId = body.documentId;
     const collectionName = body.collectionName;
     try {
-      await db.deleteDocument(documentId, collectionName, parsedID);
+      const userAuths = await getAuthsFromDB(req, db);
+      await db.deleteDocument(documentId, collectionName, parsedID, userAuths);
       // Respond to the client
       const response: deleteDocuementResponse = {
         result: undefined,
@@ -552,10 +632,7 @@ export async function startServer(
       };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
       return;
     }
   });
@@ -582,9 +659,10 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
     // dit zal aangepast moeten worden bij de nieuwe versie van de api
     try {
-      await db.changeFieldValue(collectionName, documentId, fieldName, newValue, parsedID);
-      const storedValue = await db.getField(collectionName, documentId, fieldName, parsedID);
-      if (storedValue) {
+      const userAuths = await getAuthsFromDB(req, db);
+      await db.changeFieldValue(collectionName, documentId, fieldName, newValue, parsedID, userAuths);
+      const storedValue = await db.getField(collectionName, documentId, fieldName, parsedID, userAuths);
+      if (storedValue !== undefined) {
         const response: mutateFieldResponse = {
           result: storedValue,
           succesful: true,
@@ -593,10 +671,7 @@ export async function startServer(
         res.status(200).json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
     return;
   });
@@ -609,8 +684,9 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
     try {
-      await db.renameCollection(oldName, newName, parsedID);
-      const storedCollection = await db.getCollection(newName, parsedID);
+      const userAuths = await getAuthsFromDB(req, db);
+      await db.renameCollection(oldName, newName, parsedID, userAuths);
+      const storedCollection = await db.getCollection(newName, parsedID, userAuths);
 
       if (storedCollection) {
         const storedName = storedCollection.name;
@@ -623,10 +699,7 @@ export async function startServer(
         return;
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -638,9 +711,7 @@ export async function startServer(
       const response: commitResponse = { result: undefined, succesful: true, message: `Commit made!` };
       res.status(200).json(response);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(500).json(response);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -653,7 +724,8 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
 
     try {
-      const document = await db.getDocument(documentId, collectionName, parsedID);
+      const userAuths = await getAuthsFromDB(req, db);
+      const document = await db.getDocument(documentId, collectionName, parsedID, userAuths);
       if (document) {
         const response: getDocumentResponse = {
           result: documentToArrayFields(document),
@@ -663,20 +735,17 @@ export async function startServer(
         res.status(200).json(response);
         return;
       } else {
+        // treed op als btreeKEY undefined terug geeft (kan niet getest worden want ik kan dit niet simuleren)
         const response: errorResponse = {
           result: undefined,
           succesful: false,
-          message: `An internal server error occured whilst finding your documemt in the collection ${collectionName}`,
+          message: `Document with ID ${documentId} does not exist`,
         };
         res.status(400).json(response);
       }
     } catch (err) {
-      // treed op als docID of collectionName invalid is.
-
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      // treedt op als docID of collectionName invalid is.
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -691,8 +760,11 @@ export async function startServer(
     const fieldName = body.fieldName;
     const sortOrder = body.sortOrder;
 
-    const btreeKey: FieldBTreeKey = { value: startValue, id: sortOrder ? false : '\uFFFF' };
+    const btreeKey: FieldBTreeKey | undefined = startValue
+      ? { value: startValue, id: sortOrder ? false : '\uFFFF' }
+      : undefined;
     try {
+      const userAuths = await getAuthsFromDB(req, db);
       globalCursor = await db.createCursor(
         collectionName,
         fieldName,
@@ -702,6 +774,7 @@ export async function startServer(
         undefined,
         true,
         parsedID,
+        userAuths,
       );
       const document = await globalCursor.retrieveDocument(parsedID);
       if (document) {
@@ -715,10 +788,7 @@ export async function startServer(
         return;
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -767,14 +837,13 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
     let result: Array<Array<Field>> = [];
+
+    const userAuths = await getAuthsFromDB(req, db);
     try {
-      result = (await db.search(collectionName, query, parsedID)).map(documentToArrayFields);
+      result = (await db.search(collectionName, query, parsedID, userAuths)).map(documentToArrayFields);
       res.json({ result: result, succesful: true, message: 'searched succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -787,22 +856,21 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
     let result: undefined | Array<Array<Field>> = undefined;
+
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       if (fieldName.startsWith('_')) {
-        result = (await sortNonTraversable(db, collectionName, fieldName, ascending, parsedID)).map((x) =>
+        result = (await sortNonTraversable(db, collectionName, fieldName, ascending, parsedID, userAuths)).map((x) =>
           documentToArrayFields(x),
         );
       } else {
-        result = (await sortTraversable(db, collectionName, fieldName, ascending, parsedID)).map((x) =>
+        result = (await sortTraversable(db, collectionName, fieldName, ascending, parsedID, userAuths)).map((x) =>
           documentToArrayFields(x),
         );
       }
       res.json({ result: result, succesful: true, message: 'sorted succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      if (!error.message.includes('(recoverable)')) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -817,22 +885,21 @@ export async function startServer(
     const parsedID = parseInt(transactionID);
 
     let result: undefined | Array<Array<Field>> = undefined;
+
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       if (fieldName.startsWith('_')) {
-        result = (await filterNonTraversable(db, collectionName, fieldName, startValue, endValue, parsedID)).map((x) =>
-          documentToArrayFields(x),
-        );
+        result = (
+          await filterNonTraversable(db, collectionName, fieldName, startValue, endValue, parsedID, userAuths)
+        ).map((x) => documentToArrayFields(x));
       } else {
-        result = (await filterTraversable(db, collectionName, fieldName, startValue, endValue, parsedID)).map((x) =>
-          documentToArrayFields(x),
-        );
+        result = (
+          await filterTraversable(db, collectionName, fieldName, startValue, endValue, parsedID, userAuths)
+        ).map((x) => documentToArrayFields(x));
       }
       res.json({ result: result, succesful: true, message: 'filtered succesfully' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -846,6 +913,8 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
     let result: undefined | Array<Array<Field>> = undefined;
+
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       if (fieldNames[0].startsWith('_') || fieldNames[1].startsWith('_')) {
         const collection = await joinOnNonTraversables(
@@ -854,6 +923,7 @@ export async function startServer(
           collectionName2,
           new Map([[fieldNames[1], fieldNames[0]]]),
           parsedID,
+          userAuths,
         );
         const documentsSet = collection.documents;
         result = Array.from(documentsSet).map((x) => documentToArrayFields(x));
@@ -866,6 +936,7 @@ export async function startServer(
           fieldNames[1],
           otherFieldNameMap ? otherFieldNameMap : new Map<string, string>(),
           parsedID,
+          userAuths,
         );
 
         const documentsSet = collection.documents;
@@ -875,10 +946,7 @@ export async function startServer(
       if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
       return;
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -892,6 +960,7 @@ export async function startServer(
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
 
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       let result = undefined;
       if (groupFieldName.startsWith('_')) {
@@ -902,18 +971,24 @@ export async function startServer(
           operatorFieldName,
           operator,
           parsedID,
+          userAuths,
         );
         result = Array.from(docArray).map((x) => documentToArrayFields(x));
       } else {
-        const docArray = await groupOnTraversable(db, colName1, groupFieldName, operatorFieldName, operator, parsedID);
+        const docArray = await groupOnTraversable(
+          db,
+          colName1,
+          groupFieldName,
+          operatorFieldName,
+          operator,
+          parsedID,
+          userAuths,
+        );
         result = Array.from(docArray).map((x) => documentToArrayFields(x));
       }
       if (result) res.json({ result: result, succesful: true, message: 'joined succesful' } as serverResponse);
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -926,8 +1001,9 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
+    const userAuths = await getAuthsFromDB(req, db);
     try {
-      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID);
+      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID, userAuths);
       if (result.length < 1) {
         const response: pageResponse = {
           result: undefined,
@@ -980,6 +1056,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await sortTraversablePaginated(
         db,
@@ -991,6 +1068,7 @@ export async function startServer(
         amount,
         inclusive,
         parsedID,
+        userAuths,
       );
       if (result[0] === undefined) {
         const response: pageResponse = {
@@ -1037,6 +1115,7 @@ export async function startServer(
     const sortOrder = body.sortOrder;
     const endValue = body.endValue;
     const startValue = body.startValue;
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const result = await filterTraversablePaginated(
         db,
@@ -1050,6 +1129,7 @@ export async function startServer(
         amount,
         inclusive,
         parsedID,
+        userAuths,
       );
       if (result[0] === undefined) {
         const response: pageResponse = {
@@ -1098,6 +1178,7 @@ export async function startServer(
     const amount = body.amount;
     const inclusive = body.inclusive;
     const sortOrder = body.sortOrder;
+    const userAuths = await getAuthsFromDB(req, db);
     try {
       const documents = await joinOnTraversablesPaginated(
         db,
@@ -1114,6 +1195,451 @@ export async function startServer(
         sortOrder,
         new Map<string, string>(),
         parsedID,
+        userAuths,
+      );
+      if (documents.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const result = documents.map((x) => documentToArrayFields(x));
+        const response: pageResponse = {
+          result: result,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
+  app.get('/me', isAuthenticated, async (_req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flags = Array.from(await getFlagsFromUser(db, (res.locals['user'] as tokenPayload).username, transactionID));
+    await db.commit(transactionID);
+
+    res.render('profile', {
+      title: 'Profile',
+      flags: flags,
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: getLeaderString(),
+    });
+  });
+
+  // render the user management page
+  app.get('/user-management', isAuthenticated, async (_req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const users = await getUsers(db, transactionID);
+    const availableFlags = await getAvailableFlags(db, transactionID);
+    await db.commit(transactionID);
+    res.render('user-management.hbs', {
+      title: 'User Management',
+      users: users,
+      availableFlags: Array.from(availableFlags),
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: getLeaderString(),
+    });
+  });
+
+  // Make user admin
+  app.post('/api/make-admin/:userid', isAdmin, async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const { userid } = req.params;
+
+    if (res.locals['isAdmin']) {
+      try {
+        await setUserAdmin(db, userid, true, transactionID);
+        await db.commit(transactionID);
+        res.status(200).json({ message: `User ${userid} is now an admin` });
+      } catch (err) {
+        await db.commit(transactionID);
+        await handleAPIError(res, err as Error);
+
+        return;
+      }
+    } else {
+      await db.commit(transactionID);
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+    }
+  });
+
+  // remove the admin status of a user
+  app.post('/api/remove-admin/:userid', isAdmin, async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const { userid } = req.params;
+    if (res.locals['isAdmin']) {
+      try {
+        await setUserAdmin(db, userid, false, transactionID);
+        await db.commit(transactionID);
+        res.status(200).json({ message: `User ${userid} is now a user` });
+      } catch (err) {
+        await db.commit(transactionID);
+        await handleAPIError(res, err as Error);
+        return;
+      }
+    } else {
+      await db.commit(transactionID);
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+    }
+  });
+
+  // Render the flags page
+  app.get('/flags', isAuthenticated, async (_req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const collections = Array.from(await db.getCollectionNames());
+    const flags = (await buildFlagsStructure(db, transactionID)).map((flag) => ({
+      ...flag,
+      collectionsNotEmpty: collections.length !== 0,
+    }));
+    await db.commit(transactionID);
+    res.render('flags', {
+      flags: flags,
+      collections: collections,
+      title: 'Groups',
+      collectionsNotEmpty: collections.length !== 0,
+      isLeader: replicationNode === undefined || replicationNode.isLeader(),
+      leader: getLeaderString(),
+    });
+  });
+
+  // flag permissions edit route
+  app.post('/api/flags/:flagName', isAdmin, async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flagName = req.params['flagName'];
+    const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
+    if (!res.locals['isAdmin']) {
+      await db.commit(transactionID);
+      res.status(403).json({ message: 'You are not authorized to perform this action' });
+      return;
+    }
+    try {
+      for (const key in updatedPermissions) {
+        if (key) {
+          if (updatedPermissions[key].read) {
+            await db.setCollectionPermission(key, flagName, 'read', true, transactionID);
+          } else {
+            await db.setCollectionPermission(key, flagName, 'read', false, transactionID);
+          }
+          if (updatedPermissions[key].write) {
+            await db.setCollectionPermission(key, flagName, 'write', true, transactionID);
+          } else {
+            await db.setCollectionPermission(key, flagName, 'write', false, transactionID);
+          }
+        }
+      }
+      await db.commit(transactionID);
+      res.status(200).json({ message: 'Permissions updated successfully' });
+    } catch (err) {
+      await db.commit(transactionID);
+      await handleAPIError(res, err as Error);
+    }
+  });
+
+  // api route to delete a flag
+  app.post('/api/delete-flag/:flag', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const { flag } = req.params;
+    try {
+      await deleteFlag(db, flag, transactionID);
+      await db.commit(transactionID);
+      res.status(200).json({ message: `Flag ${flag} deleted` });
+    } catch (error) {
+      const err = error as Error;
+      await db.commit(transactionID);
+      await handleAPIError(res, err);
+    }
+  });
+
+  // api route to add a flag to a user
+  app.post('/api/add-flag/:userid/:flag', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flagSet = await getAvailableFlags(db, transactionID);
+
+    if (!flagSet.has(req.params.flag)) {
+      await db.commit(transactionID);
+      res.status(400).json({ message: 'flag is not available or valid' } as serverResponse);
+      return;
+    }
+    try {
+      await setUserCollectionFlag(db, req.params.userid, req.params.flag, true, transactionID);
+      await db.commit(transactionID);
+      res.json({ message: `Flag ${req.params.flag} added to user ${req.params.userid}` });
+    } catch (error) {
+      await db.commit(transactionID);
+      await handleAPIError(res, error as Error);
+    }
+  });
+
+  // api route to remove a flag from a user
+  app.post('/api/remove-flag/:userid/:flag', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    const flagSet = await getAvailableFlags(db, transactionID);
+
+    if (!flagSet.has(req.params.flag)) {
+      await db.commit(transactionID);
+      res.status(400).json({ message: 'flag is not available / valid' });
+      return;
+    }
+    try {
+      await setUserCollectionFlag(db, req.params.userid, req.params.flag, false, transactionID);
+      await db.commit(transactionID);
+      res.status(200).json({ message: `Flag ${req.params.flag} removed from user ${req.params.userid}` });
+    } catch (error) {
+      await handleAPIError(res, error as Error, transactionID, db);
+    }
+  });
+
+  // api route to create a flag in general
+  app.post('/api/create-flag/:flagName', async (req, res) => {
+    const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
+    try {
+      await createFlag(db, req.params.flagName, transactionID);
+      await db.commit(transactionID);
+      res.json({
+        result: undefined,
+        message: `Flag ${req.params.flagName} created`,
+        succesful: true,
+      } as serverResponse);
+    } catch (error) {
+      await db.commit(transactionID);
+      await handleAPIError(res, error as Error);
+    }
+  });
+
+  app.post('/api/getPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: pageRequest = req.body as pageRequest;
+    const colName = body.colName;
+    const startId = body.startId;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const userAuths = await getAuthsFromDB(req, db);
+    try {
+      const result = await paginate(db, colName, sortOrder, startId, amount, inclusive, parsedID, userAuths);
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getSortedPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: sortedPageRequest = req.body as sortedPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startId = body.startId;
+    const startValue = body.startValue;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const userAuths = await getAuthsFromDB(req, db);
+    try {
+      const result = await sortTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        sortOrder,
+        startValue,
+        startId,
+        amount,
+        inclusive,
+        parsedID,
+
+        userAuths,
+      );
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getFilteredPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: filteredPageRequest = req.body as filteredPageRequest;
+    const colName = body.colName;
+    const fieldName = body.fieldName;
+    const startIdPage = body.startIdPage;
+    const startValuePage = body.startValuePage;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const endValue = body.endValue;
+    const startValue = body.startValue;
+    const userAuths = await getAuthsFromDB(req, db);
+    try {
+      const result = await filterTraversablePaginated(
+        db,
+        colName,
+        fieldName,
+        startValue,
+        endValue,
+        sortOrder,
+        startIdPage,
+        startValuePage,
+        amount,
+
+        inclusive,
+        parsedID,
+        userAuths,
+      );
+      if (result.length < 1) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Collection empty`,
+          lastPage: false,
+          emptyCollection: true,
+        };
+        res.json(response);
+      } else if (result[0] === undefined) {
+        const response: pageResponse = {
+          result: undefined,
+          succesful: true,
+          message: `Last page`,
+          lastPage: true,
+          emptyCollection: false,
+        };
+        res.json(response);
+      } else {
+        const documents = [];
+        for (const element of result) {
+          const doc = documentToArrayFields(element);
+          documents.push(doc);
+        }
+        const response: pageResponse = {
+          result: documents,
+          succesful: true,
+          message: `Page retrieved`,
+          lastPage: false,
+          emptyCollection: false,
+        };
+        res.json(response);
+      }
+    } catch (err) {
+      const error = err as Error;
+      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  });
+
+  app.post('/api/getJoinedPage/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const body: joinPageRequest = req.body as joinPageRequest;
+    const collectionName1 = body.collectionName1;
+    const collectionName2 = body.collectionName2;
+    const travFieldName1 = body.travFieldName1;
+    const travFieldName2 = body.travFieldName2;
+    const startId1 = body.startId1;
+    const startValue1 = body.startValue1;
+    const startId2 = body.startId2;
+    const startValue2 = body.startValue2;
+    const amount = body.amount;
+    const inclusive = body.inclusive;
+    const sortOrder = body.sortOrder;
+    const userAuths = await getAuthsFromDB(req, db);
+    try {
+      const documents = await joinOnTraversablesPaginated(
+        db,
+        collectionName1,
+        collectionName2,
+        travFieldName1,
+        travFieldName2,
+        startId1,
+        startValue1,
+        startId2,
+        startValue2,
+        amount,
+        inclusive,
+        sortOrder,
+
+        new Map<string, string>(),
+        parsedID,
+        userAuths,
       );
       if (documents.length < 1) {
         const response: pageResponse = {
@@ -1143,6 +1669,7 @@ export async function startServer(
     }
   });
 
+  // close the server closing server logic
   // Cleanup logic
   let cleanedUp = false;
   async function cleanup(forced = false) {
@@ -1160,6 +1687,7 @@ export async function startServer(
         console.error('Error closing file:', err);
       }
     }
+
     server.close(() => {
       if (!silent) console.log('Server closed');
       /* c8 ignore next 3 unreachable */
@@ -1186,6 +1714,28 @@ export async function startServer(
     await finishP;
   }
   return [() => server.close(finish), finishP];
+
+  async function handleAPIError(res: Response, error: Error, transactionID?: number, db?: Database) {
+    if (error.message.includes(RECOVERABLE_ERROR_KEYWORD)) {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+      };
+      if (transactionID && db) {
+        await db.commit(transactionID);
+      }
+      res.status(400).json(response);
+    } else {
+      const response: errorResponse = {
+        result: undefined,
+        succesful: false,
+        message: error.message,
+      };
+      res.status(400).json(response);
+      server.close(finish);
+    }
+  }
 }
 
 function documentToArrayFields(document: Document): Array<Field> {
@@ -1199,4 +1749,63 @@ function documentToArrayFields(document: Document): Array<Field> {
     result.push(newField);
   }
   return result;
+}
+
+type userinfo = {
+  username: Value;
+  isAdmin: boolean;
+  flags: Set<string>;
+};
+
+async function getUsers(db: Database, transactionID: number | undefined): Promise<{ [id: string]: userinfo }> {
+  const usersCollection: Collection = (await db.getCollection('Users', transactionID)) as Collection;
+  const users: { [id: string]: userinfo } = {};
+  if (usersCollection) {
+    const usersDocuments = usersCollection.documents;
+    for (const document of usersDocuments) {
+      const username = document.get('id') as Value;
+      const isAdmin = decompressUserFlags(document.get(AUTHFIELDNAME) as string).admin;
+      const userinfo: userinfo = { username: username, isAdmin: isAdmin, flags: new Set<string>() };
+      userinfo.flags = await getFlagsFromUser(db, username as string, transactionID);
+      users[username as string] = userinfo;
+    }
+    return users;
+  } else {
+    throw Error('Users collection has no users: Unpermitted request');
+  }
+}
+
+interface FlagEntry {
+  name: string;
+  permissions: {
+    read: string[];
+    write: string[];
+  };
+}
+
+async function buildFlagsStructure(db: Database, transactionID: number | undefined): Promise<FlagEntry[]> {
+  const flagSet = await getAvailableFlags(db, transactionID); // Set<string>
+  const flagList = Array.from(flagSet); // Use array for indexing
+  const collections = await db.getCollectionNames();
+
+  // Initialize each flag with empty read/write arrays
+  const flagsStructure: FlagEntry[] = flagList.map((flag) => ({
+    name: flag,
+    permissions: {
+      read: [],
+      write: [],
+    },
+  }));
+
+  for (const collectionName of collections) {
+    const permissions = await db.getCollectionPermissionsFlags(collectionName); // Array<CollectionPermissionSchema>
+
+    permissions.forEach((perm, index) => {
+      if (!flagList[index]) return; // skip if no corresponding flag
+      if (perm.read) flagsStructure[index].permissions.read.push(collectionName);
+      if (perm.write) flagsStructure[index].permissions.write.push(collectionName);
+    });
+  }
+
+  return flagsStructure;
 }

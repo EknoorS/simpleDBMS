@@ -1,0 +1,55 @@
+<!-- prettier-ignore -->
+{{> me}}
+
+
+
+<div class="new-flag-form">
+  <h2>Create Group</h2>
+  <form id="create-flag-form">
+    <input type="text" id="flag-name" name="flagName" placeholder="Enter group name" required/>
+    <button type="button" id="create-flag-button" style="width: fit-content;" class="btn btn-black">Create group</button>
+  </form>
+</div>
+
+
+<div class="flag-list" id="flag-list">
+  <h1>User Groups Panel</h1>   
+  {{#each flags}}
+  <div id="flag-card" class="flag-card">
+    <div class="flag">
+      <div class="flag-header">
+        <div class="flag-name">{{this.name}}</div>
+        <form style="display: flex; gap: 10px" >
+          <button class="delete-flag" id="delete-flag" type="button" data-flag="{{this.name}}">Delete</button>
+          {{#if collectionsNotEmpty}}
+          <button class="delete-flag edit-flag" type="button" data-flag="{{this.name}}">Edit</button>
+          {{/if}}
+        </form>
+      </div>
+
+  
+    {{#if collectionsNotEmpty}}
+      <div class="permissions" id="permissions">
+        <div><strong>Collection</strong></div>
+        <div><strong>Read</strong></div>
+        <div><strong>Write</strong></div>
+        {{#each ../collections}}
+          <div class="collection-row">{{this}}</div>
+          <div>
+            {{#if (flagIncludesCollection ../this.permissions.read this)}}✔️{{else}}—{{/if}}
+          </div>
+          <div>
+            {{#if (flagIncludesCollection ../this.permissions.write this)}}✔️{{else}}—{{/if}}
+          </div>
+        {{/each}}
+      </div>
+      {{else}}
+        <div class="no-permissions">No Collections available.</div>
+    {{/if}}
+    </div>
+  </div>
+
+
+  
+  {{/each}}
+</div>

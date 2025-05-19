@@ -1,0 +1,21 @@
+<div style='display: flex; justify-content: center; margin-top: 50px'>
+  <form class='login-logout-form' action='/login' method='post'>
+    <div class='form-group'>
+      <input autofocus class='form-control' type='text' name='username' placeholder='Username' required />
+    </div>
+    <div class='form-group'>
+      <input class='form-control' type='password' name='password' placeholder='Password' required />
+    </div>
+    <input class='btn btn-black' type='submit' value='Login' id='login-button' />
+
+    {{#if error}}
+      <span class='login-logout-error'>Error: {{error}}</span>
+    {{/if}}
+
+    <footer style='margin-top: 10px;'>
+      Don't have an account?
+      <a href='/register'>Register here.</a>
+    </footer>
+
+  </form>
+</div>

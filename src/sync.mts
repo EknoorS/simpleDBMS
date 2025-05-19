@@ -54,19 +54,45 @@ type Reply = AppendEntryReply | RequestVoteReply;
 
 export class NetworkNode {
   address: Address;
+  debug: boolean;
 
-  constructor(ip: string, port: number) {
+  constructor(ip: string, port: number, debug?: boolean) {
     this.address = { ip: ip, port: port };
+    this.debug = debug || false;
   }
 
   registerRequestHandler(requestHandler: (data: Buffer) => Promise<Buffer>) {
     console.log('listening on ' + this.address.ip + ':' + this.address.port);
-
+    let clientConnected = false;
     const server = net.createServer((socket) => {
+      if (clientConnected) {
+        socket.destroy();
+        return;
+      }
+
+      clientConnected = true;
+
       socket.on('data', (data) => {
         (async () => {
-          socket.write(await requestHandler(data));
+          if (this.debug) {
+            console.log('RECV');
+            console.log(data.toString().slice(0, 200));
+          }
+          const reply = await requestHandler(data);
+          if (this.debug) {
+            console.log('SEND REPL');
+            console.log(reply.toString().slice(0, 200));
+          }
+          socket.write(reply);
         })().catch(console.error);
+      });
+
+      socket.on('error', () => {
+        clientConnected = false;
+      });
+
+      socket.on('end', () => {
+        clientConnected = false;
       });
     });
 
@@ -74,11 +100,19 @@ export class NetworkNode {
   }
 
   sendData(data: Buffer, replyHandler: (data: Buffer, from: Address) => void) {
+    if (this.debug) {
+      console.log('SEND');
+      console.log(data.toString().slice(0, 200));
+    }
     const client = net.createConnection({ host: this.address.ip, port: this.address.port }, () => {
       client.write(data);
     });
 
     client.on('data', (data) => {
+      if (this.debug) {
+        console.log('RECV REPL');
+        console.log(data.toString().slice(0, 200));
+      }
       replyHandler(data, { ip: this.address.ip, port: this.address.port });
       client.end();
     });
@@ -106,6 +140,7 @@ export class ReplicationNode {
   electionTimeout?: NodeJS.Timeout;
   heartbeatInterval?: NodeJS.Timeout;
   lastCommitIndex: number = -1;
+  leader?: Address;
 
   constructor(self: NetworkNode, peers: NetworkNode[], db: Database) {
     this.db = db;
@@ -115,6 +150,14 @@ export class ReplicationNode {
     this.self.registerRequestHandler((data) => this.requestHandler(data));
     this.sentIndex = Array<number>(peers.length).fill(-1);
     this.ackIndex = Array<number>(peers.length).fill(-1);
+  }
+
+  isLeader() {
+    return this.role === Role.Leader;
+  }
+
+  getLeader() {
+    return this.leader;
   }
 
   private async getTerm() {
@@ -130,7 +173,9 @@ export class ReplicationNode {
   }
 
   private async getLastLogTerm() {
-    return await this.db.getLogTerm(this.getLastLogIndex());
+    const lastLogIndex = this.getLastLogIndex();
+    if (lastLogIndex === -1) return -1;
+    return await this.db.getLogTerm(lastLogIndex);
   }
 
   private getPeerIndex(address: Address) {
@@ -286,6 +331,8 @@ export class ReplicationNode {
     await this.db.rollback(request.prefixLogIndex);
     await this.db.executeRedo(request.suffixLog);
 
+    this.leader = request.leader;
+
     return {
       type: 'AppendEntryReply',
       term: await this.getTerm(),
@@ -333,6 +380,7 @@ export class ReplicationNode {
 
   private async becomeLeader() {
     this.role = Role.Leader;
+    this.leader = this.self.address;
     this.sentIndex = Array<number>(this.peers.length).fill(this.getLastLogIndex());
     this.ackIndex = Array<number>(this.peers.length).fill(-1);
     this.clearElectionTimer();

@@ -1,5 +1,5 @@
-// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov, Petar Vitorac
-// @date: 2025-05-06
+// @author: Ward Van Nuffelen, Ilias Deschuyter, Rik Robben, Vladislav Morozov, Petar Vitorac, Mats Vanhamel
+// @date: 2025-05-13
 
 import { BLOCK_SIZE, PageTableFile, type BlockFile, type VirtualAddress } from './freeblockfile.mjs';
 import { BTree } from './btree.mjs';
@@ -15,6 +15,14 @@ import { type File } from './file.mjs';
 import { embed1, EMBEDDING_DIM, makeRawDBChunk, type Embedding } from './ollama-api.mjs';
 import { LinkedBucketList } from './linked-bucket-list.mjs';
 import { lockAcquire, lockRelease, type AsyncLock } from './utils.mjs';
+import {
+  bitStringToBuffer,
+  decompressFlags,
+  DEFAULTPERMSFIELDNAME,
+  flagNameToIndex,
+  USERCOLLECTIONNAME,
+  type userAuth,
+} from './servermodules/auth.mjs';
 import assert from 'node:assert';
 import type { ReplicationEntry } from './sync.mjs';
 import { HNSWIndex, Layer } from './vector-index.mjs';
@@ -42,21 +50,40 @@ export type Field = { name: string; value: Value };
  * Type for Documents
  */
 export type Document = Map<string, Value>;
+
+export type CollectionPermissionSchema = {
+  valid: boolean;
+  write: boolean;
+  read: boolean;
+};
+export type Permission = keyof CollectionPermissionSchema;
+
+export const permissionSchemaKeys: Array<keyof CollectionPermissionSchema> = ['valid', 'write', 'read'];
+
+export type CollectionMetadata = { permissionFlags: Array<CollectionPermissionSchema> };
+
 /**
  * Type for Documents with Metadata like embedding addresses
  */
 export type DocumentWithMetadata = {
   document: Document;
   embeddingAddress?: [embeddingAddress: VirtualAddress, bucketAddress: VirtualAddress];
+  indexAddress?: [node: VirtualAddress, layer: number];
 };
 /**
  * Type for concatenated VA
  */
+
 export type TripleVirtualAddressLBL = {
+  metadata: CollectionMetadata;
   virtualAddress1: VirtualAddress;
   virtualAddress2: VirtualAddress;
   virtualAddress3: VirtualAddress;
   linkedBucketListBytes: ByteString;
+};
+export type DoubleVirtualAddress = {
+  virtualAddress1: VirtualAddress;
+  virtualAddress2: VirtualAddress;
 };
 
 export type VirtualAddressAndLength = { virtualAddress: VirtualAddress; length: number; maxLength: number };
@@ -135,6 +162,31 @@ export const OFFSET_REPLICATION_LOG_ADDRESS = 0;
 export const OFFSET_REPLICATION_TERMS_ADDRESS = 4; // for each replication log entry, what is the term
 export const OFFSET_CURRENT_TERM = 8;
 
+export const MAX_FLAGS = 8;
+export const BITS_PER_FLAG = permissionSchemaKeys.length;
+export const FLAGS_BYTES = Math.ceil((MAX_FLAGS * BITS_PER_FLAG) / 8);
+
+const FUNCTION_PERMISSIONS: Record<string, keyof CollectionPermissionSchema | 'admin'> = {
+  createEmptyCollection: 'admin',
+  deleteCollection: 'admin',
+  renameCollection: 'admin',
+  createDocument: 'write',
+  deleteDocument: 'write',
+  addField: 'write',
+  deleteField: 'write',
+  changeFieldValue: 'write',
+  renameTraversableFields: 'write',
+  createCursor: 'read',
+  getDatabase: 'read',
+  getCollection: 'read',
+  getDocument: 'read',
+  getField: 'read',
+  getCollectionNames: 'read',
+  search: 'read',
+};
+
+export const RECOVERABLE_ERROR_KEYWORD = '{recoverable}';
+export const FLAGCOLLECTIONNAME = 'Flags';
 const NO_HNSW_INDEX = 0;
 
 export class Database {
@@ -206,14 +258,12 @@ export class Database {
     return await Database.openFromBlockfile(blockFile);
   }
   /* Collection-level methods */
-  /**
-   * Create empty collections in the database
-   *
-   * @param collectionName Name of the to be created empty collection
-   */
-  public async createEmptyCollection(collectionName: string, transactionID: number | undefined): Promise<void> {
-    this.validateCollectionName(collectionName);
-    await lockAcquire(this.methodLock);
+
+  private async createEmptyCollectionPrivate(
+    collectionName: string,
+    transactionID: number | undefined,
+    useDefaultPerms = false,
+  ): Promise<void> {
     this.checkTransaction(transactionID);
     if ((await this.getCollectionNamesPrivate()).has(collectionName)) {
       lockRelease(this.methodLock);
@@ -224,7 +274,29 @@ export class Database {
     const documentBTreeRoot = await this.file.alloc();
     const indexBTreeRoot = await this.file.alloc();
     const embeddingsBucketList = LinkedBucketList.create(this.file, undefined, EMBEDDING_DIM * 4, 7);
+    if (transactionID !== TRANSACTION_ID_RESTORE) {
+      await this.addCollectionAccess(transactionID as number, FLAGCOLLECTIONNAME);
+    }
+
+    let standardCollectionPermissions = '';
+    if (useDefaultPerms) {
+      standardCollectionPermissions = (
+        (await this.getFieldPrivate(
+          FLAGCOLLECTIONNAME,
+          DEFAULTPERMSFIELDNAME,
+          DEFAULTPERMSFIELDNAME,
+          transactionID,
+        )) as Field
+      ).value as string;
+    }
+    const collectionMetadata: CollectionMetadata = {
+      permissionFlags: decompressFlags<CollectionPermissionSchema>(
+        bitStringToBuffer(standardCollectionPermissions),
+        permissionSchemaKeys,
+      ),
+    };
     const collectionAddresses = {
+      metadata: collectionMetadata,
       virtualAddress1: documentBTreeRoot,
       virtualAddress2: indexBTreeRoot,
       virtualAddress3: NO_HNSW_INDEX, // start without search index
@@ -234,13 +306,32 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
       return;
     }
+
     await this.addCollectionAccess(transactionID!, collectionName);
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'CEC', undoArguments: args, redoArguments: args };
     await this.writeToLog(transactionID!, operation);
+    return;
+  }
+  /**
+   * Create empty collections in the database
+   *
+   * @param collectionName Name of the to be created empty collection
+   */
+  public async createEmptyCollection(
+    collectionName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+    useDefaultPerms: boolean = false,
+  ): Promise<void> {
+    this.validateCollectionName(collectionName);
+    await lockAcquire(this.methodLock);
+    if (userAuth !== undefined) {
+      this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createEmptyCollection.name]);
+    }
+    await this.createEmptyCollectionPrivate(collectionName, transactionID, useDefaultPerms);
     lockRelease(this.methodLock);
   }
   public async createCollection(collection: Collection, transactionID?: number): Promise<void> {
@@ -249,13 +340,8 @@ export class Database {
     await this.createEmptyCollection(name, transactionID);
     for (const doc of documents) await this.createDocument(doc, name, transactionID);
   }
-  /**
-   * Delete a collection
-   *
-   * @param collectionName collection with this name has to exist
-   */
-  public async deleteCollection(collectionName: string, transactionID?: number): Promise<void> {
-    await lockAcquire(this.methodLock);
+
+  private async deleteCollectionPrivate(collectionName: string, transactionID?: number): Promise<void> {
     this.checkCollectionAccess(collectionName, transactionID);
 
     const collectionsBTree = this.getCollectionsBTree();
@@ -267,11 +353,6 @@ export class Database {
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
     const indexBTreeRoot = collectionAddresses.virtualAddress2;
     const HNSWRoot = collectionAddresses.virtualAddress3;
-    let embeddingsBucketList = await LinkedBucketList.fromBytes(
-      this.file,
-      undefined,
-      collectionAddresses.linkedBucketListBytes,
-    );
     if (HNSWRoot !== NO_HNSW_INDEX) {
       const index = await HNSWIndex.load(this.file, HNSWRoot);
       await index.clear();
@@ -305,7 +386,7 @@ export class Database {
     await this.deleteIndexBTree(indexBTreeRoot);
     collectionAddresses = await collectionsBTree.get(collectionName);
     await collectionsBTree.remove(collectionName);
-    embeddingsBucketList = await LinkedBucketList.fromBytes(
+    const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
       undefined,
       collectionAddresses!.linkedBucketListBytes,
@@ -314,13 +395,31 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
       return;
     }
     const args: Arguments = [{ type: 1, value: { name: collectionName, documents: docs } }];
     const redoArgs: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'DC', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
+  }
+
+  /**
+   * Delete a collection
+   *
+   * @param collectionName collection with this name has to exist
+   */
+  public async deleteCollection(
+    collectionName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<void> {
+    await lockAcquire(this.methodLock);
+
+    if (userAuth !== undefined) {
+      this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteCollection.name]);
+    }
+
+    await this.deleteCollectionPrivate(collectionName, transactionID);
     lockRelease(this.methodLock);
   }
   /**
@@ -333,10 +432,14 @@ export class Database {
     oldCollectionName: string,
     newCollectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     this.validateCollectionName(newCollectionName);
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(oldCollectionName, transactionID);
+    if (userAuth !== undefined) {
+      this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.renameCollection.name]);
+    }
     if ((await this.getCollectionNamesPrivate()).has(newCollectionName)) {
       lockRelease(this.methodLock);
       throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
@@ -348,8 +451,47 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error('Collection with this old name does not exist.');
     }
-    await collectionsBTree.insert(newCollectionName, collectionAddresses);
-    await collectionsBTree.remove(oldCollectionName);
+
+    if (this.isCollectionSearchable(oldCollectionName) && !this.isCollectionSearchable(newCollectionName)) {
+      // remove all embeddings
+      if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
+        await this.deleteHNSWIndexPrivate(oldCollectionName, transactionID);
+        collectionAddresses.virtualAddress3 = NO_HNSW_INDEX;
+        // we won't delete index address from all the documents as this would rewrite all the documents in the collection
+      }
+      const embeddingsBucketList = await LinkedBucketList.fromBytes(
+        this.file,
+        undefined,
+        collectionAddresses.linkedBucketListBytes,
+      );
+      await embeddingsBucketList.clear();
+      collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
+    }
+    if (this.isCollectionSearchable(newCollectionName) && !this.isCollectionSearchable(oldCollectionName)) {
+      // remake the collection, everything has to be rewritten anyway to embed the document, and write the embedding address
+      // this won't work for huge collections, because memory will be insufficient
+      const newCollection = { name: newCollectionName, documents: new Set<Document>() };
+
+      const documentBTree = new BTree<Value, VirtualAddressAndLength>(
+        new DocumentBTreeConfig(),
+        this.file,
+        collectionAddresses.virtualAddress1,
+      );
+      let documentAddress = await documentBTree.next();
+      while (documentAddress !== undefined) {
+        const [currentID, currentAddress, hint] = documentAddress;
+        const document = await this.addressToDocument(currentAddress);
+        newCollection.documents.add(document.document);
+        documentAddress = await documentBTree.next(currentID, hint);
+      }
+      await this.createEmptyCollectionPrivate(newCollection.name, transactionID);
+      for (const doc of newCollection.documents)
+        await this.createDocumentPrivate(doc, newCollection.name, transactionID);
+      await this.deleteCollectionPrivate(oldCollectionName, transactionID);
+    } else {
+      await collectionsBTree.insert(newCollectionName, collectionAddresses);
+      await collectionsBTree.remove(oldCollectionName);
+    }
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
@@ -370,18 +512,12 @@ export class Database {
     lockRelease(this.methodLock);
   }
   /* Document-level methods */
-  /**
-   * Creates a document
-   *
-   * @param document has field "id" which is unique within the collection
-   * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
-   */
-  public async createDocument(
+  private async createDocumentPrivate(
     document: Document,
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
-    await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
     const documentID = document.get('id');
     if (documentID === undefined) {
@@ -395,7 +531,11 @@ export class Database {
     }
 
     const idValue = document.get('id')!;
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createDocument.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
+
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
       this.file,
@@ -412,12 +552,13 @@ export class Database {
     // Store document and update document b-tree
     const documentWithMetadata: DocumentWithMetadata = { document: document };
     await this.addEmbedding(idValue, collectionName, documentWithMetadata); // modifies documentWithMetadata
+    const indexData = await this.addToIndex(collectionName, documentWithMetadata); // modifies documentWithMetadata
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     const maxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
     const documentBlockAddress = await this.file.alloc(maxLength);
     await this.file.write(documentBlockAddress, toWrite);
-    await this.addToIndex(collectionName, documentWithMetadata, documentBlockAddress, toWrite.length);
+    await this.addDocumentPointerIndex(indexData, documentBlockAddress, toWrite.length);
 
     await documentBTree.insert(idValue, {
       virtualAddress: documentBlockAddress,
@@ -443,7 +584,6 @@ export class Database {
 
     // Logging + Permissions
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
       return;
     }
     const args: Arguments = [
@@ -456,6 +596,21 @@ export class Database {
     ];
     const operation: Operation = { function: 'CD', undoArguments: args, redoArguments: redoArgs };
     await this.writeToLog(transactionID!, operation);
+  }
+  /**
+   * Creates a document
+   *
+   * @param document has field "id" which is unique within the collection
+   * @param collectionName if a collection with this name exists, it is added to that collection. If not, a new collection is made.
+   */
+  public async createDocument(
+    document: Document,
+    collectionName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<void> {
+    await lockAcquire(this.methodLock);
+    await this.createDocumentPrivate(document, collectionName, transactionID, userAuth);
     lockRelease(this.methodLock);
   }
   /**
@@ -468,11 +623,14 @@ export class Database {
     documentID: Value,
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteDocument.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const indexBTree = new BTree<string, VirtualAddress>(new StringVAConfig(), this.file, indexBTreeRoot);
     const documentBTree = new BTree<Value, VirtualAddressAndLength>(
       new DocumentBTreeConfig(),
@@ -535,6 +693,7 @@ export class Database {
     documentID: Value,
     field: Field,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -544,7 +703,9 @@ export class Database {
       throw new Error(`The field "id" already exists`);
     }
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.addField.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
@@ -563,7 +724,7 @@ export class Database {
     }
 
     document.set(field.name, field.value);
-    await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+    await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
     const serializedDocument = this.documentToJSON(documentWithMetadata);
     const toWrite = Buffer.from(serializedDocument) as ByteString;
     let newAddress = documentAddressInFile.virtualAddress;
@@ -582,6 +743,7 @@ export class Database {
       });
     }
     await this.file.write(newAddress, toWrite);
+    await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
 
     // Find/Create Field BTree
     if (this.isFieldNonTraversable(field.name)) {
@@ -631,6 +793,7 @@ export class Database {
     documentID: Value,
     fieldName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -639,7 +802,9 @@ export class Database {
       throw new Error(`Field with name "id" cannot be deleted`);
     }
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.deleteField.name], BTreeData.metadata.permissionFlags);
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
@@ -655,7 +820,7 @@ export class Database {
       const value = document.get(fieldName);
       field = { name: fieldName, value: value! };
       document.delete(fieldName);
-      await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+      await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
@@ -680,6 +845,7 @@ export class Database {
         });
       }
       await this.file.write(newAddress, toWrite);
+      await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
     } else {
       lockRelease(this.methodLock);
       throw new Error(
@@ -740,6 +906,7 @@ export class Database {
     fieldName: string,
     newValue: Value,
     transactionID: number | undefined,
+    userAuth?: userAuth,
     /* c8 ignore next unreachable */
   ): Promise<void> {
     await lockAcquire(this.methodLock);
@@ -749,8 +916,13 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Value of Field with name "id" cannot be changed`);
     }
-
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(
+      userAuth,
+      FUNCTION_PERMISSIONS[this.changeFieldValue.name],
+      BTreeData.metadata.permissionFlags,
+    );
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
@@ -763,7 +935,7 @@ export class Database {
     const valueFromDocument = document.get(fieldName);
     if (valueFromDocument !== undefined) {
       document.set(fieldName, newValue);
-      await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+      await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
       const serializedDocument = this.documentToJSON(documentWithMetadata);
       const toWrite = Buffer.from(serializedDocument) as ByteString;
       let newAddress = documentAddressInFile.virtualAddress;
@@ -788,6 +960,7 @@ export class Database {
         });
       }
       await this.file.write(newAddress, toWrite);
+      await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
     } else {
       lockRelease(this.methodLock);
       throw new Error(
@@ -806,7 +979,7 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
     }
-    const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
+    const fieldBTree = new BTree<FieldBTreeKey, void>(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     await fieldBTree.remove({ value: valueFromDocument, id: documentID });
     await fieldBTree.insert({ value: newValue, id: documentID });
 
@@ -843,6 +1016,7 @@ export class Database {
     oldFieldName: string,
     newFieldName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<void> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -861,7 +1035,13 @@ export class Database {
     }
     this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
-    const [documentBTreeRoot, indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(
+      userAuth,
+      FUNCTION_PERMISSIONS[this.renameTraversableFields.name],
+      BTreeData.metadata.permissionFlags,
+    );
+    const [documentBTreeRoot, indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeRoot);
     const fieldBTreeRoot = await indexBTree.get(oldFieldName);
     if (fieldBTreeRoot === undefined) {
@@ -898,7 +1078,7 @@ export class Database {
       if (valueFromDocument !== undefined) {
         document.delete(oldFieldName);
         document.set(newFieldName, valueFromDocument);
-        await this.updateEmbedding(documentID, collectionName, documentWithMetadata);
+        await this.updateEmbedding(documentID, collectionName, documentWithMetadata, documentAddressInFile);
         const serializedDocument = this.documentToJSON(documentWithMetadata);
         const toWrite = Buffer.from(serializedDocument) as ByteString;
         let newAddress = documentAddressInFile.virtualAddress;
@@ -923,6 +1103,7 @@ export class Database {
           });
         }
         await this.file.write(newAddress, toWrite);
+        await this.updateDocumentIndex(collectionName, documentWithMetadata, newAddress, toWrite.length);
       } /* c8 ignore next 4 unreachable*/ else {
         lockRelease(this.methodLock);
         throw new Error(
@@ -971,6 +1152,7 @@ export class Database {
     hint: number | undefined,
     inclusive: boolean | undefined,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Cursor> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
@@ -980,7 +1162,10 @@ export class Database {
     }
 
     // Find zero block of the Collection with given name
-    const [_, indexBTreeAddress] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.createCursor.name], BTreeData.metadata.permissionFlags);
+    const [_, indexBTreeAddress] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
+
     const indexBTree = new BTree(new StringVAConfig(), this.file, indexBTreeAddress);
     const fieldBTreeRoot = await indexBTree.get(fieldName);
     if (fieldBTreeRoot === undefined && fieldName === 'id') {
@@ -1017,6 +1202,7 @@ export class Database {
    * Commit the changes made
    */
   public async commit(transactionID: number | undefined): Promise<void> {
+    //console.log('Commiting: '+ transactionID);
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     if (transactionID !== TRANSACTION_ID_RESTORE) {
@@ -1039,8 +1225,12 @@ export class Database {
    *
    * @returns a set of collections
    */
-  public async getDatabase(transactionID: number | undefined): Promise<Map<string, Set<Document>>> {
+  public async getDatabase(
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Map<string, Set<Document>>> {
     await lockAcquire(this.methodLock);
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.getDatabase.name]);
     const collectionNames = await this.getCollectionNamesPrivate();
     for (const name of collectionNames) this.checkCollectionAccess(name, transactionID);
 
@@ -1073,6 +1263,7 @@ export class Database {
   public async getCollection(
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Collection | undefined> {
     await lockAcquire(this.methodLock);
     const names = await this.getCollectionNamesPrivate();
@@ -1082,7 +1273,11 @@ export class Database {
     }
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const documentBTree = await this.getDocumentBTree(collectionName);
+    const documentBTree = await this.getDocumentBTree(
+      collectionName,
+      FUNCTION_PERMISSIONS[this.getCollection.name],
+      userAuth,
+    );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
       return undefined;
@@ -1109,11 +1304,16 @@ export class Database {
     documentID: Value,
     collectionName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Document | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const documentBTree = await this.getDocumentBTree(collectionName);
+    const documentBTree = await this.getDocumentBTree(
+      collectionName,
+      FUNCTION_PERMISSIONS[this.getDocument.name],
+      userAuth,
+    );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
@@ -1127,8 +1327,16 @@ export class Database {
     lockRelease(this.methodLock);
     return document.document;
   }
-  async getDocumentPrivate(documentID: Value, collectionName: string): Promise<Document | undefined> {
-    const documentBTree = await this.getDocumentBTree(collectionName);
+  async getDocumentPrivate(
+    documentID: Value,
+    collectionName: string,
+    userAuth?: userAuth,
+  ): Promise<Document | undefined> {
+    const documentBTree = await this.getDocumentBTree(
+      collectionName,
+      FUNCTION_PERMISSIONS[this.getDocument.name],
+      userAuth,
+    );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
       throw new Error("Collection with given name doesn't exist");
@@ -1153,11 +1361,12 @@ export class Database {
     documentID: Value,
     fieldName: string,
     transactionID: number | undefined,
+    userAuth?: userAuth,
   ): Promise<Field | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
 
-    const doc = await this.getDocumentPrivate(documentID, collectionName);
+    const doc = await this.getDocumentPrivate(documentID, collectionName, userAuth);
     /* c8 ignore next unreachable */
     if (doc === undefined) {
       lockRelease(this.methodLock);
@@ -1169,6 +1378,27 @@ export class Database {
       return { name: fieldName, value: value } as Field;
     }
     lockRelease(this.methodLock);
+    return undefined;
+  }
+  async getFieldPrivate(
+    collectionName: string,
+    documentID: Value,
+    fieldName: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Field | undefined> {
+    this.checkCollectionAccess(collectionName, transactionID);
+
+    const doc = await this.getDocumentPrivate(documentID, collectionName, userAuth);
+    /* c8 ignore next unreachable */
+    if (doc === undefined) {
+      lockRelease(this.methodLock);
+      throw new Error("Document with given name doesn't exist");
+    }
+    const value = doc.get(fieldName);
+    if (value !== undefined) {
+      return { name: fieldName, value: value } as Field;
+    }
     return undefined;
   }
   /**
@@ -1187,20 +1417,41 @@ export class Database {
    *
    * @returns a set of collection names
    */
-  public async getCollectionNames(): Promise<Set<string>> {
+  public async getCollectionNames(userAuth?: userAuth): Promise<Set<string>> {
     await lockAcquire(this.methodLock);
-
+    this.checkPermission(userAuth, FUNCTION_PERMISSIONS[this.getCollectionNames.name]);
     const result = new Set<string>();
     const collectionsBTree = this.getCollectionsBTree();
     let collectionKeyValue = await collectionsBTree.next();
     while (collectionKeyValue !== undefined) {
-      result.add(collectionKeyValue[0]);
+      if (collectionKeyValue[0] !== USERCOLLECTIONNAME && collectionKeyValue[0] !== FLAGCOLLECTIONNAME)
+        result.add(collectionKeyValue[0]);
       const hint = collectionKeyValue[2];
       collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
     }
     lockRelease(this.methodLock);
     return result;
   }
+  /**
+   * Function to use when the server is started to set up the database with User collection or Flag collection if they dont exist yet
+   * @returns true if the collections USERCOLLECTIONNAME and FLAGCOLLECTIONNAME exist
+   */
+  public async userOrFlagCollectionsExist(): Promise<boolean> {
+    await lockAcquire(this.methodLock);
+    const collectionsBTree = this.getCollectionsBTree();
+    let collectionKeyValue = await collectionsBTree.next();
+    while (collectionKeyValue !== undefined) {
+      if (collectionKeyValue[0] === USERCOLLECTIONNAME || collectionKeyValue[0] === FLAGCOLLECTIONNAME) {
+        lockRelease(this.methodLock);
+        return true;
+      }
+      const hint = collectionKeyValue[2];
+      collectionKeyValue = await collectionsBTree.next(collectionKeyValue[0], hint);
+    }
+    lockRelease(this.methodLock);
+    return false;
+  }
+
   private async getCollectionNamesPrivate(): Promise<Set<string>> {
     const result = new Set<string>();
     const collectionsBTree = this.getCollectionsBTree();
@@ -1288,24 +1539,48 @@ export class Database {
    * @param collectionName name of the Collection whereof Document BTree & index BTree root have to be returned
    * @returns [root of BTree of Documents, root of index BTree of all traversable Fields of the Collection]
    */
+
   private async getDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
+    const collectionsBTree = this.getCollectionsBTree();
+    await collectionsBTree.visualize();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      /* c8 ignore next */
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.` + RECOVERABLE_ERROR_KEYWORD);
+    }
+    return collectionAddresses;
+  }
+
+  public async publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName: string) {
+    await lockAcquire(this.methodLock);
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
       /* c8 ignore next */
-      throw new Error(`Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist.` + RECOVERABLE_ERROR_KEYWORD);
     }
-    return [collectionAddresses.virtualAddress1, collectionAddresses.virtualAddress2];
+    lockRelease(this.methodLock);
+    return collectionAddresses;
   }
+
   /**
    *
    * @param collectionName name of collection
    * @returns BTree of collection with given name or undefined if it doesn't exist
    */
-  private async getDocumentBTree(collectionName: string): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
+
+  private async getDocumentBTree(
+    collectionName: string,
+    permission?: keyof CollectionPermissionSchema | 'admin',
+    userAuth?: userAuth,
+  ): Promise<BTree<Value, VirtualAddressAndLength> | undefined> {
     const collectionsBTree = new BTree(new StringTripleVALBLConfig(), this.file, ADDRESS_COLLECTION_BTREE);
     const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (permission !== undefined) {
+      this.checkPermission(userAuth, permission, collectionAddresses?.metadata.permissionFlags);
+    }
     if (collectionAddresses === undefined) {
       return undefined;
     }
@@ -1319,6 +1594,7 @@ export class Database {
     const json = {
       document: [...document.document],
       embeddingAddress: document.embeddingAddress,
+      indexAddress: document.indexAddress,
     };
     return JSON.stringify(json);
   }
@@ -1340,6 +1616,7 @@ export class Database {
     const result = {
       document: document,
       embeddingAddress: json.embeddingAddress,
+      indexAddress: json.indexAddress,
     };
     return result;
   }
@@ -1365,7 +1642,6 @@ export class Database {
     // Load document
     const document = await this.addressToDocument(serializedDocument);
     if (removeEmbedding) await this.removeEmbedding(documentID, collectionName, document);
-    // TO DO: delete this embedding from the index
 
     await this.file.free(serializedDocument.virtualAddress, serializedDocument.maxLength);
     await documentBTree.remove(documentID);
@@ -1471,27 +1747,65 @@ export class Database {
   private async addToIndex(
     collectionName: string,
     document: DocumentWithMetadata,
-    documentAddress: VirtualAddress,
-    documentLength: number,
-  ): Promise<void> {
+  ): Promise<{ index: HNSWIndex; bottomAddressInIndex: VirtualAddress } | undefined> {
+    const index = await this.getCollectionIndex(collectionName);
+    if (index === undefined) {
+      return;
+    }
+    const embeddingAddress = document.embeddingAddress!;
+    const res = await index.insert(embeddingAddress[0]);
+    document.indexAddress = [res.addressInIndex, res.layerNumber];
+    await index.save();
+    return { index: index, bottomAddressInIndex: res.bottomAddressInIndex };
+  }
+
+  private async getCollectionIndex(collectionName: string): Promise<HNSWIndex | undefined> {
     if (!this.isCollectionSearchable(collectionName)) return;
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
-      lockRelease(this.methodLock);
-      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+      return;
     }
-    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
-      const embeddingAddress = document.embeddingAddress!;
-      await index.insert(embeddingAddress[0], documentAddress, documentLength);
-      await index.save();
+    if (collectionAddresses.virtualAddress3 === NO_HNSW_INDEX) {
+      return;
     }
+    return HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+  }
+
+  private async updateDocumentIndex(
+    collectionName: string,
+    documentWithMetadata: DocumentWithMetadata,
+    documentAddress: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    const index = await this.getCollectionIndex(collectionName);
+    if (index === undefined) {
+      return;
+    }
+    const bottomAddressInIndex = await index.getLowestNode(
+      documentWithMetadata.indexAddress![0],
+      documentWithMetadata.indexAddress![1],
+    );
+    return this.addDocumentPointerIndex(
+      { index: index, bottomAddressInIndex: bottomAddressInIndex },
+      documentAddress,
+      documentLength,
+    );
+  }
+
+  private async addDocumentPointerIndex(
+    indexData: { index: HNSWIndex; bottomAddressInIndex: VirtualAddress } | undefined,
+    documentAddress: VirtualAddress,
+    documentLength: number,
+  ): Promise<void> {
+    if (indexData === undefined) {
+      return;
+    }
+    await indexData.index.addDocumentLength(indexData.bottomAddressInIndex, documentAddress, documentLength);
   }
 
   /**
    * Changes embedding of document, if document is too large adds multiple embeddings
-   * (this function doesn't work with search index for big changes)
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1500,21 +1814,18 @@ export class Database {
     documentID: Value,
     collectionName: string,
     document: DocumentWithMetadata,
+    documentAddress: VirtualAddressAndLength,
   ): Promise<DocumentWithMetadata> {
     if (!this.isCollectionSearchable(collectionName)) return document;
     if (document.embeddingAddress === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+      throw new Error(`Document ${collectionName}/${documentID} not yet embedded`);
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
-    }
-    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-      lockRelease(this.methodLock);
-      throw new Error(`Updating on HNSW Index is not yet supported`);
     }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
@@ -1531,12 +1842,22 @@ export class Database {
     collectionAddresses.linkedBucketListBytes = embeddingsBucketList.toBytes();
     await collectionsBTree.remove(collectionName);
     await collectionsBTree.insert(collectionName, collectionAddresses);
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX && document.indexAddress !== undefined) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      await index.remove(document.indexAddress[0], document.indexAddress[1]);
+      const indexAddress = await index.insert(
+        document.embeddingAddress[0],
+        documentAddress.virtualAddress,
+        documentAddress.length,
+      );
+      await index.save();
+      document.indexAddress = [indexAddress.addressInIndex, indexAddress.layerNumber];
+    }
     return document;
   }
 
   /**
-   * Removes embedding of document from the Vector Database, if document is too large - multiple embeddings
-   * (this function doesn't work with search index)
+   * Removes embedding of document from the Vector Database
    *
    * @param documentID Id of document to add embedding for
    * @param collectionName Collection of document to add embedding for
@@ -1550,7 +1871,7 @@ export class Database {
     if (!this.isCollectionSearchable(collectionName)) return;
     if (document.embeddingAddress === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document ${collectionName}/${documentID} already embedded`);
+      throw new Error(`Document ${collectionName}/${documentID} wasn't embedded`);
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
@@ -1558,9 +1879,11 @@ export class Database {
       lockRelease(this.methodLock);
       throw new Error(`Collection with name "${collectionName}" doesn't exist`);
     }
-    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
-      lockRelease(this.methodLock);
-      throw new Error(`Updating on HNSW Index is not yet supported`);
+    if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX && document.indexAddress !== undefined) {
+      const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
+      await index.remove(document.indexAddress[0], document.indexAddress[1]);
+      await index.save();
+      document.indexAddress = undefined;
     }
     const embeddingsBucketList = await LinkedBucketList.fromBytes(
       this.file,
@@ -1615,7 +1938,8 @@ export class Database {
    * @returns Top 5 results
    */
   private async searchLinear(collectionName: string, queryEmb: Embedding): Promise<Document[]> {
-    const [documentBTreeRoot, _indexBTreeRoot] = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    const [documentBTreeRoot, _indexBTreeRoot] = [BTreeData.virtualAddress1, BTreeData.virtualAddress2];
     const documentsBTree = new BTree(new DocumentBTreeConfig(), this.file, documentBTreeRoot);
     let res = await documentsBTree.next();
     const matches: [number, Document][] = [];
@@ -1640,13 +1964,24 @@ export class Database {
    * @param transactionID
    * @returns The top 5 collection
    */
-  public async search(collectionName: string, query: string, transactionID: number | undefined): Promise<Document[]> {
+  public async search(
+    collectionName: string,
+    query: string,
+    transactionID: number | undefined,
+    userAuth?: userAuth,
+  ): Promise<Document[]> {
     await lockAcquire(this.methodLock);
     const collectionAddresses = await this.getCollectionsBTree().get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection name ${collectionName} does not exist (recoverable)`);
+      throw new Error(`Collection name ${collectionName} does not exist ${RECOVERABLE_ERROR_KEYWORD}`);
     }
+    const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
+    this.checkPermission(
+      userAuth,
+      FUNCTION_PERMISSIONS[this.getCollectionNames.name],
+      BTreeData.metadata.permissionFlags,
+    );
     this.checkCollectionAccess(collectionName, transactionID);
     const queryEmb = makeRawDBChunk(await embed1(query));
     let res;
@@ -1660,14 +1995,7 @@ export class Database {
     return res;
   }
 
-  /**
-   * Removes the index for the collection, if no index was present, does nothing.
-   *
-   * @param collectionName Name of the collection to remove the HNSWIndex for
-   * @param transactionID
-   */
-  public async deleteHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
-    await lockAcquire(this.methodLock);
+  private async deleteHNSWIndexPrivate(collectionName: string, transactionID: number | undefined): Promise<void> {
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
@@ -1687,13 +2015,82 @@ export class Database {
     await collectionsBTree.insert(collectionName, collectionAddresses);
 
     if (transactionID === TRANSACTION_ID_RESTORE) {
-      lockRelease(this.methodLock);
       return;
     }
     const args: Arguments = [{ type: 0, value: collectionName }];
     const operation: Operation = { function: 'DI', undoArguments: args, redoArguments: args };
     await this.writeToLog(transactionID!, operation);
+  }
+
+  /**
+   * Removes the index for the collection, if no index was present, does nothing.
+   *
+   * @param collectionName Name of the collection to remove the HNSWIndex for
+   * @param transactionID
+   */
+  public async deleteHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+    await lockAcquire(this.methodLock);
+    await this.deleteHNSWIndexPrivate(collectionName, transactionID);
     lockRelease(this.methodLock);
+  }
+
+  private async addDocumentToIndex(
+    documentsBTree: BTree<Value, VirtualAddressAndLength>,
+    documentID: Value,
+    collectionName: string,
+    address: VirtualAddressAndLength,
+    index: HNSWIndex,
+  ): Promise<void> {
+    const documentWithMetadata = await this.addressToDocument(address);
+    const indexData = await index.insert(documentWithMetadata.embeddingAddress![0]);
+    documentWithMetadata.indexAddress = [indexData.addressInIndex, indexData.layerNumber];
+    const serializedDocument = this.documentToJSON(documentWithMetadata);
+    const toWrite = Buffer.from(serializedDocument) as ByteString;
+    let newAddress = address.virtualAddress;
+    if (toWrite.length !== address.length) {
+      let newMaxLength = address.maxLength;
+      if (Math.ceil(toWrite.length / BLOCK_SIZE) !== address.maxLength / BLOCK_SIZE) {
+        newMaxLength = Math.ceil(toWrite.length / BLOCK_SIZE) * BLOCK_SIZE;
+        // following line already removes in btree
+        await this.deleteDocumentFromAddress(documentsBTree, documentID, collectionName, address, false);
+        newAddress = await this.file.alloc(newMaxLength);
+      } else await documentsBTree.remove(documentID);
+      await documentsBTree.insert(documentID, {
+        virtualAddress: newAddress,
+        length: toWrite.length,
+        maxLength: newMaxLength,
+      });
+    }
+    await this.file.write(newAddress, toWrite);
+    await this.addDocumentPointerIndex(
+      { index: index, bottomAddressInIndex: indexData.bottomAddressInIndex },
+      newAddress,
+      toWrite.length,
+    );
+    address.length = toWrite.length;
+  }
+
+  /**
+   * @param collectionName Name of collection
+   * @param transactionID
+   * @returns If collection has index or not
+   */
+  public async hasHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<boolean> {
+    await lockAcquire(this.methodLock);
+    this.checkCollectionAccess(collectionName, transactionID);
+
+    if (!this.isCollectionSearchable(collectionName)) {
+      lockRelease(this.methodLock);
+      return false;
+    }
+    const collectionsBTree = this.getCollectionsBTree();
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (collectionAddresses === undefined) {
+      lockRelease(this.methodLock);
+      return false;
+    }
+    lockRelease(this.methodLock);
+    return collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX;
   }
 
   /**
@@ -1729,9 +2126,7 @@ export class Database {
     while (document !== undefined) {
       // suboptimal, we have to read whole document here
       const [id, address, hint] = document;
-      const documentWithMetadata = await this.addressToDocument(address);
-      const embeddingAddress = documentWithMetadata.embeddingAddress!;
-      await index.insert(embeddingAddress[0], address.virtualAddress, address.length);
+      await this.addDocumentToIndex(documentBTree, id, collectionName, address, index);
       document = await documentBTree.next(id, hint);
     }
     await index.save();
@@ -1756,6 +2151,7 @@ export class Database {
    * @returns the transaction ID or undefined if another user is already active
    */
   public async startTransaction(collectionNames: Set<string>): Promise<number | undefined> {
+    //console.log('Starting transaction: ' + this.transactionID);
     await lockAcquire(this.startTransactionLock);
     await this.loadTransactionID();
 
@@ -1773,12 +2169,12 @@ export class Database {
   checkTransaction(transactionID: number | undefined): void {
     if (transactionID === undefined) {
       lockRelease(this.methodLock);
-      throw new Error('Transaction ID cannot be undefined (recoverable)');
+      throw new Error('Transaction ID cannot be undefined' + RECOVERABLE_ERROR_KEYWORD);
     }
-    if (transactionID === -1) return; // Transaction ID reserved for restoring the database
+    if (transactionID === TRANSACTION_ID_RESTORE) return; // Transaction ID reserved for restoring the database
     if (!this.collectionAccess.has(transactionID)) {
       lockRelease(this.methodLock);
-      throw new Error(`Transaction with ID ${transactionID} is not valid (recoverable)`);
+      throw new Error(`Transaction with ID ${transactionID} is not valid` + RECOVERABLE_ERROR_KEYWORD);
     }
   }
   private getCollectionsBTree(): BTree<string, TripleVirtualAddressLBL> {
@@ -1905,7 +2301,7 @@ export class Database {
   private async acquireCollectionAccess(transactionID: number, collectionNames: Set<string>): Promise<void> {
     if (this.collectionAccess.get(transactionID) !== undefined) {
       lockRelease(this.startTransactionLock);
-      throw new Error(`Transaction ${transactionID} is already active (recoverable)`);
+      throw new Error(`Transaction ${transactionID} is already active ` + RECOVERABLE_ERROR_KEYWORD);
     }
     const existingCollections = await this.getCollectionNamesPrivate();
     const sets = this.collectionAccess.values();
@@ -1917,7 +2313,7 @@ export class Database {
       for (const set of sets) {
         if (set.has(coll)) {
           lockRelease(this.startTransactionLock);
-          throw new Error(`Collection "${coll}" is already in use by another transaction (recoverable)`);
+          throw new Error(`Collection "${coll}" is already in use by another transaction ` + RECOVERABLE_ERROR_KEYWORD);
         }
       }
     }
@@ -2026,7 +2422,7 @@ export class Database {
     await lockAcquire(this.methodLock);
     this.checkTransaction(transactionID);
     lockRelease(this.methodLock);
-    return this.collectionAccess.get(transactionID)!;
+    return this.collectionAccess.get(transactionID) as Set<string>;
   }
   private async loadTransactionID(): Promise<void> {
     const buf = await this.file.read(ADDRESS_TRANSACTION_ID, 8);
@@ -2170,6 +2566,82 @@ export class Database {
     lockRelease(this.startTransactionLock);
   }
 
+  /**
+   * Collection level permission functions
+   * make sure to set the valid bit to true prior to using this function
+   */
+
+  public async setCollectionPermission(
+    collectionName: string,
+    flagID: number | string,
+    permission: keyof CollectionPermissionSchema,
+    activate: boolean,
+    transactionID: number | undefined,
+  ) {
+    if (typeof flagID === 'string') {
+      flagID = await flagNameToIndex(this, flagID, transactionID);
+    }
+    await lockAcquire(this.methodLock);
+    this.checkTransaction(transactionID);
+    const collectionsBTree = new BTree<string, TripleVirtualAddressLBL>(new StringTripleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (!collectionAddresses) {
+      lockRelease(this.methodLock);
+      throw new Error('Collection with this name does not exist.');
+    }
+    if (!(flagID >= 0 && flagID < MAX_FLAGS)) {
+      lockRelease(this.methodLock);
+      throw new Error('Not a valid flag.');
+    }
+    collectionAddresses.metadata.permissionFlags[flagID][permission] = activate;
+    await collectionsBTree.remove(collectionName);
+    await collectionsBTree.insert(collectionName, collectionAddresses);
+    lockRelease(this.methodLock);
+  }
+
+  public async getCollectionPermissionsFlags(collectionName: string): Promise<CollectionPermissionSchema[]> {
+    await lockAcquire(this.methodLock);
+    const collectionsBTree = new BTree<string, TripleVirtualAddressLBL>(new StringTripleVALBLConfig(), this.file, 0);
+    const collectionAddresses = await collectionsBTree.get(collectionName);
+    if (!collectionAddresses) {
+      lockRelease(this.methodLock);
+      throw new Error('Collection with this name does not exist.');
+    }
+    lockRelease(this.methodLock);
+    return collectionAddresses.metadata.permissionFlags;
+  }
+
+  checkPermission<T extends Record<string, boolean>>(
+    userAuth: userAuth | undefined,
+    permission: keyof T | 'admin',
+    collectionFlags?: Array<T>,
+    holdingLock = true,
+  ) {
+    if (userAuth === undefined) {
+      return;
+    }
+    if (permission === 'admin') {
+      if (!userAuth.admin) {
+        if (holdingLock) lockRelease(this.methodLock);
+        throw new Error('User does not have admin permissions.' + RECOVERABLE_ERROR_KEYWORD);
+      }
+    } else {
+      if (collectionFlags === undefined) {
+        if (holdingLock) lockRelease(this.methodLock);
+        throw new Error('Collection flags are needed to check collection-level permissions.');
+      }
+      if (!checkCollectionPermission(collectionFlags, userAuth.collectionFlags, permission)) {
+        if (holdingLock) lockRelease(this.methodLock);
+        throw new Error(
+          'User does not have ' +
+            permission.toString() +
+            ' permissions in this collection.' +
+            RECOVERABLE_ERROR_KEYWORD,
+        );
+      }
+    }
+    return;
+  }
   /**
    * Append to replication log
    */
@@ -2452,4 +2924,17 @@ export class Cursor {
     const valueComparison = compareValues(key1.value, key2.value);
     return valueComparison !== 0 ? valueComparison : compareValues(key1.id, key2.id);
   }
+}
+
+export function checkCollectionPermission<T extends Record<string, boolean>>(
+  collectionFlags: Array<T>,
+  userAuthFlags: boolean[],
+  permission: keyof T,
+): boolean {
+  for (let i = 0; i < MAX_FLAGS; i++) {
+    if (userAuthFlags[i] && collectionFlags[i][permission] && collectionFlags[i]['valid']) {
+      return true;
+    }
+  }
+  return false;
 }

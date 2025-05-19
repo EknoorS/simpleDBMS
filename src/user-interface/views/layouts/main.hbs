@@ -1,0 +1,70 @@
+<html lang='en'>
+  <head>
+    <meta charset='UTF-8' />
+    <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+    <title>Documents Viewer</title>
+    <button id='debug' class=''></button>
+    <link rel='icon' type='image/svg' href='images/database.svg' />
+    <link
+      href='https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css'
+      rel='stylesheet'
+      integrity='sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC'
+      crossorigin='anonymous'
+    />
+    <link rel='stylesheet' href='../../public/css/styles.css' />
+    <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css' />
+
+  </head>
+  <body>
+
+    <div class='navbar' id='navbar'>
+
+      <div>
+        {{#if (and currentPath (not (eq currentPath '/')))}} <a href='/'>home</a>{{/if}}
+        {{#if user}}
+          {{#if (not (eq currentPath '/me'))}}
+            {{#if (not (eq currentPath '/flags'))}}
+              {{#if (not (eq currentPath '/user-management'))}}
+                {{#if (not (eq currentPath '/login'))}}
+                  {{#if (not (eq currentPath '/register'))}}
+                    <a href='/me' style='margin-left: 10px; '>management center - {{user.username}}</a>
+                  {{/if}}
+                {{/if}}
+              {{/if}}
+            {{/if}}
+          {{/if}}
+        {{/if}}
+      </div>
+
+      <div id='title' class='title'>
+        {{title}}&nbsp;•&nbsp;
+        {{#if isLeader}}
+          Leader Database
+        {{else}}
+          Follower Database (leader is
+          {{leader}})
+        {{/if}}
+      </div>
+
+      {{#if user}}
+        <div id='logout-container' class='user-info'>
+          <form action='/logout' method='post'>
+            <a href=''>
+              <button class='btn' id='logout-button'>Log out</button>
+            </a>
+
+          </form>
+
+        </div>
+      {{/if}}
+
+    </div>
+
+    <main>
+      {{{body}}}
+    </main>
+
+    <!-- Include the JavaScript file -->
+    <script src='script.js' type='module'></script>
+  </body>
+</html>
