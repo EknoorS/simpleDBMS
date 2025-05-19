@@ -1676,6 +1676,7 @@ export class Database {
     }
     this.checkCollectionAccess(collectionName, transactionID);
     if (collectionAddresses.virtualAddress3 === NO_HNSW_INDEX) {
+      lockRelease(this.methodLock);
       return;
     }
     const index = await HNSWIndex.load(this.file, collectionAddresses.virtualAddress3);
