@@ -40,7 +40,7 @@ async function main() {
   await db.createDocument(
     new Map([
       ['id', 'working hard'],
-      ['_image', JSON.stringify(image)],
+      ['_image', image],
     ]),
     colName,
     transactionID,
@@ -49,10 +49,10 @@ async function main() {
   //Make two collections to show join paged
   colName = 'Join1';
   await db.createEmptyCollection(colName, transactionID);
-  await insertJoinableDocuments(db, colName, transactionID, 100);
+  await insertJoinableDocuments(db, colName, transactionID, 1000);
   colName = 'Join2';
   await db.createEmptyCollection(colName, transactionID);
-  await insertJoinableDocuments(db, colName, transactionID, 100);
+  await insertJoinableDocuments(db, colName, transactionID, 1000);
 
   await db.commit(transactionID);
 }
