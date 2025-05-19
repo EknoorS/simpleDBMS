@@ -1783,7 +1783,7 @@ export async function startServer(
       const response: errorResponse = {
         result: undefined,
         succesful: false,
-        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''), // Oftentimes, the tag still gets displayed on the error msg in the GUI
       };
       if (transactionID && db) {
         await db.commit(transactionID);
