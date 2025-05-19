@@ -2089,15 +2089,16 @@ export class Database {
   /**
    * @param collectionName Name of collection
    * @param transactionID
-   * @returns If collection has index or not
+   * @returns If collection has index (true) or not (false) or if collection is not searchable (undefined)
+   *
    */
-  public async hasHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<boolean> {
+  public async hasHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<boolean | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
-
-    if (!this.isCollectionSearchable(collectionName)) {
+    const boole = !this.isCollectionSearchable(collectionName);
+    if (boole) {
       lockRelease(this.methodLock);
-      return false;
+      return undefined;
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);

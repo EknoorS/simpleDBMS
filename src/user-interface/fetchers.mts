@@ -40,6 +40,8 @@ import type {
   filteredPageRequest,
   searchRequest,
   joinPageRequest,
+  hasHNSWIndexResponse,
+  hasHNSWIndexRequest,
 } from '../servermodules/server-request-responses.mjs';
 import { storeTransactionID } from './html-util.mjs';
 
@@ -821,6 +823,27 @@ export async function fetchJoinedPage(
     } else if (result.emptyCollection) {
       return [];
     } else if (!result.lastPage) {
+      return result.result;
+    }
+  }
+}
+
+export async function fetchHNSWpossibility(
+  collections: Array<string>,
+  transactionID: number | undefined,
+): Promise<Array<boolean | undefined> | void> {
+  const body = {
+    collections: collections,
+  } as hasHNSWIndexRequest;
+  const result = await fetchToType<hasHNSWIndexResponse>(`/api/has-hnsw/${transactionID}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
       return result.result;
     }
   }

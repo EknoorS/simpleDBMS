@@ -852,20 +852,17 @@ export async function startServer(
   });
 
   app.post('/api/has-hnsw/:transactionID', async (req, res) => {
-    const body = req.body as hasHNSWIndexRequest;
-    const collectionName: string = body.collectionName;
-
     const { transactionID } = req.params;
     const parsedID = parseInt(transactionID);
+    const collections: string[] = (req.body as hasHNSWIndexRequest).collections;
 
-    // const userAuths = await getAuthsFromDB(req, db);
-    // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
     try {
-      const result = await db.hasHNSWIndex(collectionName, parsedID);
+      const results = await Promise.all(collections.map((colName) => db.hasHNSWIndex(colName, parsedID)));
+
       res.json({
-        result: result,
+        result: results,
         succesful: true,
-        message: 'HNSW index existence checked succesfully',
+        message: 'HNSW index existence checked for all collections',
       } as hasHNSWIndexResponse);
     } catch (err) {
       await handleAPIError(res, err as Error);
