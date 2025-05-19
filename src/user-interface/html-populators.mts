@@ -72,9 +72,13 @@ export async function populateCollections(
   const possibilities = await fetchHNSWpossibility(collections, transactionID);
   console.log('possibilities', possibilities);
   collections.forEach((colName, i) => {
-    const possibility = possibilities ? possibilities[i] : undefined;
-    console.log(colName, possibility);
-    populateCollection(colName, transactionID, possibility);
+    if (possibilities !== undefined) {
+      const possibility = possibilities[i];
+      console.log(colName, possibility);
+      populateCollection(colName, transactionID, possibility);
+    } else {
+      populateCollection(colName, transactionID);
+    }
   });
 }
 
