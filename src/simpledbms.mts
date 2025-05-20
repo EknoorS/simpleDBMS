@@ -263,12 +263,14 @@ export class Database {
     collectionName: string,
     transactionID: number | undefined,
     useDefaultPerms = false,
+    permissions: Array<CollectionPermissionSchema> | undefined = undefined,
   ): Promise<void> {
     this.checkTransaction(transactionID);
     if ((await this.getCollectionNamesPrivate()).has(collectionName)) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection "${collectionName}" already exists`);
+      throw new Error(`Collection "${collectionName}" already exists ` + RECOVERABLE_ERROR_KEYWORD);
     }
+    this.checkNewCollecitonName(collectionName, transactionID);
 
     const collectionsBTree = this.getCollectionsBTree();
     const documentBTreeRoot = await this.file.alloc();
@@ -289,12 +291,17 @@ export class Database {
         )) as Field
       ).value as string;
     }
-    const collectionMetadata: CollectionMetadata = {
-      permissionFlags: decompressFlags<CollectionPermissionSchema>(
-        bitStringToBuffer(standardCollectionPermissions),
-        permissionSchemaKeys,
-      ),
-    };
+    let collectionMetadata: CollectionMetadata;
+    if (permissions !== undefined) {
+      collectionMetadata = { permissionFlags: permissions };
+    } else {
+      collectionMetadata = {
+        permissionFlags: decompressFlags<CollectionPermissionSchema>(
+          bitStringToBuffer(standardCollectionPermissions),
+          permissionSchemaKeys,
+        ),
+      };
+    }
     const collectionAddresses = {
       metadata: collectionMetadata,
       virtualAddress1: documentBTreeRoot,
@@ -348,7 +355,7 @@ export class Database {
     let collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist ` + RECOVERABLE_ERROR_KEYWORD);
     }
     const documentBTreeRoot = collectionAddresses.virtualAddress1;
     const indexBTreeRoot = collectionAddresses.virtualAddress2;
@@ -442,14 +449,14 @@ export class Database {
     }
     if ((await this.getCollectionNamesPrivate()).has(newCollectionName)) {
       lockRelease(this.methodLock);
-      throw Error(`The new collection name "${newCollectionName}" is already occupied!`);
+      throw Error(`The new collection name "${newCollectionName}" is already occupied! ` + RECOVERABLE_ERROR_KEYWORD);
     }
 
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(oldCollectionName);
     if (!collectionAddresses) {
       lockRelease(this.methodLock);
-      throw new Error('Collection with this old name does not exist.');
+      throw new Error('Collection with this old name does not exist. ' + RECOVERABLE_ERROR_KEYWORD);
     }
 
     if (this.isCollectionSearchable(oldCollectionName) && !this.isCollectionSearchable(newCollectionName)) {
@@ -484,7 +491,8 @@ export class Database {
         newCollection.documents.add(document.document);
         documentAddress = await documentBTree.next(currentID, hint);
       }
-      await this.createEmptyCollectionPrivate(newCollection.name, transactionID);
+      const previousPerms = collectionAddresses.metadata.permissionFlags;
+      await this.createEmptyCollectionPrivate(newCollection.name, transactionID, false, previousPerms);
       for (const doc of newCollection.documents)
         await this.createDocumentPrivate(doc, newCollection.name, transactionID);
       await this.deleteCollectionPrivate(oldCollectionName, transactionID);
@@ -522,7 +530,7 @@ export class Database {
     const documentID = document.get('id');
     if (documentID === undefined) {
       lockRelease(this.methodLock);
-      throw new Error('Document must contain an "id" field.');
+      throw new Error('Document must contain an "id" field. ' + RECOVERABLE_ERROR_KEYWORD);
     }
 
     let keys = document.keys();
@@ -546,7 +554,8 @@ export class Database {
     if ((await documentBTree.get(idValue)) !== undefined) {
       lockRelease(this.methodLock);
       throw new Error(
-        `A document with the ID "${idValue}" already exists in the collection "${collectionName}", ID should be unique.`,
+        `A document with the ID "${idValue}" already exists in the collection "${collectionName}", ID should be unique. ` +
+          RECOVERABLE_ERROR_KEYWORD,
       );
     }
     // Store document and update document b-tree
@@ -640,7 +649,10 @@ export class Database {
     const documentAddressInFile = await documentBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with ID "${documentID}" does not exist in collection "${collectionName}".`);
+      throw new Error(
+        `Document with ID "${documentID}" does not exist in collection "${collectionName}". ` +
+          RECOVERABLE_ERROR_KEYWORD,
+      );
     }
     const documentWithMetadata = await this.deleteDocumentFromAddress(
       documentBTree,
@@ -700,7 +712,7 @@ export class Database {
     this.validateFieldNameAndValue(field.name, field.value);
     if (field.name === 'id') {
       lockRelease(this.methodLock);
-      throw new Error(`The field "id" already exists`);
+      throw new Error(`The field "id" already exists ` + RECOVERABLE_ERROR_KEYWORD);
     }
 
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
@@ -710,7 +722,10 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(
+        `Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist. ` +
+          RECOVERABLE_ERROR_KEYWORD,
+      );
     }
 
     // Load document
@@ -719,7 +734,8 @@ export class Database {
     if (document.has(field.name)) {
       lockRelease(this.methodLock);
       throw new Error(
-        `Document with id "${documentID}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}"`,
+        `Document with id "${documentID}" in Collection with name "${collectionName}" already has a Field with name "${field.name}" and value "${document.get(field.name)}" ` +
+          RECOVERABLE_ERROR_KEYWORD,
       );
     }
 
@@ -799,7 +815,7 @@ export class Database {
     this.checkCollectionAccess(collectionName, transactionID);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
-      throw new Error(`Field with name "id" cannot be deleted`);
+      throw new Error(`Field with name "id" cannot be deleted ` + RECOVERABLE_ERROR_KEYWORD);
     }
 
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
@@ -809,7 +825,10 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(
+        `Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist. ` +
+          RECOVERABLE_ERROR_KEYWORD,
+      );
     }
     const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
     const document = documentWithMetadata.document;
@@ -914,7 +933,7 @@ export class Database {
     this.validateFieldNameAndValue(fieldName, newValue);
     if (fieldName === 'id') {
       lockRelease(this.methodLock);
-      throw new Error(`Value of Field with name "id" cannot be changed`);
+      throw new Error(`Value of Field with name "id" cannot be changed ` + RECOVERABLE_ERROR_KEYWORD);
     }
     const BTreeData = await this.getDocumentBTreeRootAndIndexBTreeRoot(collectionName);
     this.checkPermission(
@@ -927,7 +946,10 @@ export class Database {
     const documentAddressInFile = await documentsBTree.get(documentID);
     if (documentAddressInFile === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist.`);
+      throw new Error(
+        `Document with id "${documentID}" in Collection with name "${collectionName}" doesn't exist. ` +
+          RECOVERABLE_ERROR_KEYWORD,
+      );
     }
     const documentWithMetadata: DocumentWithMetadata = await this.addressToDocument(documentAddressInFile);
     const document = documentWithMetadata.document;
@@ -1023,15 +1045,15 @@ export class Database {
 
     if (this.isFieldNonTraversable(oldFieldName)) {
       lockRelease(this.methodLock);
-      throw new Error(`Given Field is a non-traversable Field`);
+      throw new Error(`Given Field is a non-traversable Field ` + RECOVERABLE_ERROR_KEYWORD);
     }
     if (oldFieldName === 'id') {
       lockRelease(this.methodLock);
-      throw new Error(`Field "id" cannot be renamed`);
+      throw new Error(`Field "id" cannot be renamed ` + RECOVERABLE_ERROR_KEYWORD);
     }
     if (newFieldName === 'id') {
       lockRelease(this.methodLock);
-      throw new Error(`Field cannot be renamed to "id"`);
+      throw new Error(`Field cannot be renamed to "id" ` + RECOVERABLE_ERROR_KEYWORD);
     }
     this.validateFieldNameAndValue(newFieldName, 1); // validate just the name early
 
@@ -1046,7 +1068,7 @@ export class Database {
     const fieldBTreeRoot = await indexBTree.get(oldFieldName);
     if (fieldBTreeRoot === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Field with name "${oldFieldName}" doesn't exist`);
+      throw new Error(`Field with name "${oldFieldName}" doesn't exist ` + RECOVERABLE_ERROR_KEYWORD);
     }
     await indexBTree.remove(oldFieldName);
     await indexBTree.insert(newFieldName, fieldBTreeRoot);
@@ -1158,7 +1180,7 @@ export class Database {
     this.checkCollectionAccess(collectionName, transactionID);
     if (this.isFieldNonTraversable(fieldName)) {
       lockRelease(this.methodLock);
-      throw new Error(`Cursor objects can only be made of traversable Fields`);
+      throw new Error(`Cursor objects can only be made of traversable Fields ` + RECOVERABLE_ERROR_KEYWORD);
     }
 
     // Find zero block of the Collection with given name
@@ -1182,7 +1204,7 @@ export class Database {
       );
     } else if (fieldBTreeRoot === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection`);
+      throw new Error(`Field with name "${fieldName}" doesn't exist in the Collection ` + RECOVERABLE_ERROR_KEYWORD);
     }
     const fieldBTree = new BTree(new FieldBTreeConfig(), this.file, fieldBTreeRoot);
     lockRelease(this.methodLock);
@@ -1316,7 +1338,7 @@ export class Database {
     );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
-      throw new Error("Collection with given name doesn't exist");
+      throw new Error("Collection with given name doesn't exist " + RECOVERABLE_ERROR_KEYWORD);
     }
     const documentKeyValue = await documentBTree.get(documentID);
     if (documentKeyValue === undefined) {
@@ -1339,7 +1361,7 @@ export class Database {
     );
     if (documentBTree === undefined) {
       lockRelease(this.methodLock);
-      throw new Error("Collection with given name doesn't exist");
+      throw new Error("Collection with given name doesn't exist " + RECOVERABLE_ERROR_KEYWORD);
     }
     const documentKeyValue = await documentBTree.get(documentID);
     if (documentKeyValue === undefined) {
@@ -1370,7 +1392,7 @@ export class Database {
     /* c8 ignore next unreachable */
     if (doc === undefined) {
       lockRelease(this.methodLock);
-      throw new Error("Document with given name doesn't exist");
+      throw new Error("Document with given name doesn't exist " + RECOVERABLE_ERROR_KEYWORD);
     }
     const value = doc.get(fieldName);
     if (value !== undefined) {
@@ -1393,7 +1415,7 @@ export class Database {
     /* c8 ignore next unreachable */
     if (doc === undefined) {
       lockRelease(this.methodLock);
-      throw new Error("Document with given name doesn't exist");
+      throw new Error("Document with given name doesn't exist " + RECOVERABLE_ERROR_KEYWORD);
     }
     const value = doc.get(fieldName);
     if (value !== undefined) {
@@ -1410,7 +1432,7 @@ export class Database {
   public static getFieldOfDocument(document: Document, fieldName: string): Field {
     const value = document.get(fieldName);
     if (value !== undefined) return { name: fieldName, value: value } as Field;
-    throw new Error(`Field with name "${fieldName}" doesn't exist`);
+    throw new Error(`Field with name "${fieldName}" doesn't exist ` + RECOVERABLE_ERROR_KEYWORD);
   }
   /**
    * Get all the names of all the collections in the DataBase, without their contents
@@ -1651,24 +1673,26 @@ export class Database {
   private validateCollectionName(name: string): void {
     if (name.length === 0) {
       lockRelease(this.methodLock);
-      throw new Error(`Invalid collection name. Must be non-empty. Received ""`);
+      throw new Error(`Invalid collection name. Must be non-empty. Received "" ` + RECOVERABLE_ERROR_KEYWORD);
     }
     if (name.length > MAXIMUM_LENGTH_COLLECTION_NAME) {
       lockRelease(this.methodLock);
       throw new Error(
-        `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters. Received "${name}"`,
+        `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_COLLECTION_NAME} characters. Received "${name}" ` +
+          RECOVERABLE_ERROR_KEYWORD,
       );
     }
   }
   private validateFieldNameAndValue(name: string, value: Value): void {
     if (name.length === 0) {
       lockRelease(this.methodLock);
-      throw new Error(`Invalid field name. Must be non-empty. Received ""`);
+      throw new Error(`Invalid field name. Must be non-empty. Received "" ` + RECOVERABLE_ERROR_KEYWORD);
     }
     if (name.length > MAXIMUM_LENGTH_FIELD_NAME) {
       lockRelease(this.methodLock);
       throw new Error(
-        `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_FIELD_NAME} characters. Received "${name}"`,
+        `Invalid collection name. Must be less than ${MAXIMUM_LENGTH_FIELD_NAME} characters. Received "${name}" ` +
+          RECOVERABLE_ERROR_KEYWORD,
       );
     }
 
@@ -1676,12 +1700,13 @@ export class Database {
       if (!this.isFieldNonTraversable(name) && value.length > MAXIMUM_LENGTH_FIELD_VALUE) {
         lockRelease(this.methodLock);
         throw new Error(
-          `Traversable field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Consider making the field non-traversible. Received "${value}"`,
+          `Traversable field value too large (${value.length} > ${MAXIMUM_LENGTH_FIELD_VALUE}). Consider making the field non-traversible. Received "${value}" ` +
+            RECOVERABLE_ERROR_KEYWORD,
         );
       }
       if (value.length === 0) {
         lockRelease(this.methodLock);
-        throw new Error(`Field value empty. Received ""`);
+        throw new Error(`Field value empty. Received "" ` + RECOVERABLE_ERROR_KEYWORD);
       }
     }
   }
@@ -2000,7 +2025,7 @@ export class Database {
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist ` + RECOVERABLE_ERROR_KEYWORD);
     }
     this.checkCollectionAccess(collectionName, transactionID);
     if (collectionAddresses.virtualAddress3 === NO_HNSW_INDEX) {
@@ -2072,15 +2097,16 @@ export class Database {
   /**
    * @param collectionName Name of collection
    * @param transactionID
-   * @returns If collection has index or not
+   * @returns If collection has index (true) or not (false) or if collection is not searchable (undefined)
+   *
    */
-  public async hasHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<boolean> {
+  public async hasHNSWIndex(collectionName: string, transactionID: number | undefined): Promise<boolean | undefined> {
     await lockAcquire(this.methodLock);
     this.checkCollectionAccess(collectionName, transactionID);
-
-    if (!this.isCollectionSearchable(collectionName)) {
+    const boole = !this.isCollectionSearchable(collectionName);
+    if (boole) {
       lockRelease(this.methodLock);
-      return false;
+      return undefined;
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
@@ -2104,17 +2130,17 @@ export class Database {
 
     if (!this.isCollectionSearchable(collectionName)) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection "${collectionName}" isn't searchable`);
+      throw new Error(`Collection "${collectionName}" isn't searchable ` + RECOVERABLE_ERROR_KEYWORD);
     }
     const collectionsBTree = this.getCollectionsBTree();
     const collectionAddresses = await collectionsBTree.get(collectionName);
     if (collectionAddresses === undefined) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection with name "${collectionName}" doesn't exist`);
+      throw new Error(`Collection with name "${collectionName}" doesn't exist ` + RECOVERABLE_ERROR_KEYWORD);
     }
     if (collectionAddresses.virtualAddress3 !== NO_HNSW_INDEX) {
       lockRelease(this.methodLock);
-      throw new Error(`Collection with name "${collectionName}" already has a HNSW index`);
+      throw new Error(`Collection with name "${collectionName}" already has a HNSW index ` + RECOVERABLE_ERROR_KEYWORD);
     }
     const indexAddress = await this.file.alloc(HNSWIndex.lengthInBytes);
     const index = HNSWIndex.create(this.file, indexAddress);
@@ -2401,6 +2427,18 @@ export class Database {
       throw new Error(`This transaction doesn't have access to "${collectionName}"`);
     }
   }
+  private checkNewCollecitonName(collectionName: string, transactionID: number | undefined): void {
+    if (transactionID === TRANSACTION_ID_RESTORE) return;
+    for (const key of this.collectionAccess.keys()) {
+      if (key !== transactionID && this.collectionAccess.get(key)?.has(collectionName)) {
+        lockRelease(this.methodLock);
+        throw new Error(
+          `Collection "${collectionName}" is already in use by another transaction ` + RECOVERABLE_ERROR_KEYWORD,
+        );
+      }
+    }
+  }
+
   private async loadCollectionAccess(): Promise<void> {
     const result = new Map<number, Set<string>>();
     const logBTree = new BTree<number, FatPointerAndCollectionList>(new LogBTreeConfig(), this.file, ADDRESS_LOG_BTREE);

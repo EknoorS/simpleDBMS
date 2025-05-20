@@ -321,6 +321,31 @@ export async function setDefaultCollectionPermission(
 }
 
 /**
+ * Get the default valid/read/write permissions for a flag for a newly created collection in the database
+ * @param db Database instance
+ * @param flagID ID or string name of the flag to get permissions from
+ * @param transactionID Transaction ID of the current transaction
+ */
+export async function getDefaultCollectionPermissions(
+  db: Database,
+  flagID: number | string,
+  transactionID: number | undefined,
+): Promise<CollectionPermissionSchema> {
+  if (typeof flagID === 'string') {
+    flagID = await flagNameToIndex(db, flagID, transactionID);
+  }
+  const defaultPerms: string = (
+    (await db.getField(FLAGCOLLECTIONNAME, DEFAULTPERMSFIELDNAME, DEFAULTPERMSFIELDNAME, transactionID)) as Field
+  ).value as string;
+
+  return {
+    valid: defaultPerms[flagID * permissionSchemaKeys.length + 0] === '1',
+    write: defaultPerms[flagID * permissionSchemaKeys.length + 1] === '1',
+    read: defaultPerms[flagID * permissionSchemaKeys.length + 2] === '1',
+  };
+}
+
+/**
  * Convert string name of a flag to its index in the database
  * @param db Database instance
  * @param flagName String name of the flag to convert

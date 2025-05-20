@@ -13,6 +13,16 @@ export type searchRequest = {
   query: string;
 };
 
+export type buildHNSWIndexRequest = {
+  collectionName: string;
+};
+export type deleteHNSWIndexRequest = buildHNSWIndexRequest;
+export type hasHNSWIndexRequest = { collections: Array<string> };
+
+export type HNSWPossibilityRequest = {
+  collections: Array<string>;
+};
+
 export type sortRequest = {
   collectionName: string;
   fieldName: string;
@@ -152,6 +162,12 @@ export type traverseStartResponse = response & { result: Field[]; done: boolean 
 export type traverseNextResponse = response & { result: Field[] | undefined; done: boolean };
 export type collectionResponse = response & { result: Field[][] };
 export type pageResponse = response & { result: Field[][] | undefined; lastPage: boolean; emptyCollection: boolean };
+export type hasHNSWIndexResponse = response & { result: Array<boolean | undefined> };
+export type HNSWPossibilityResponse = {
+  possibilities: Array<boolean>;
+  message: string;
+  succesful: boolean;
+};
 
 export type loginResponse = response;
 
@@ -163,6 +179,14 @@ export type startTransactionResponse = response & { result?: number };
 
 export type CollectionPermissions = {
   [collectionName: string]: {
+    read: boolean;
+    write: boolean;
+  };
+};
+
+export type PermissionsPayload = {
+  updatedPermissions: CollectionPermissions;
+  standardPermissions: {
     read: boolean;
     write: boolean;
   };

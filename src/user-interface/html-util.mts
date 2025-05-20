@@ -484,7 +484,7 @@ export async function searchformFunction(event: SubmitEvent, transactionID: numb
  */
 export async function startTransaction(collectionNames: Set<string>): Promise<void> {
   storeTransactionID(await fetchStartTransaction(collectionNames));
-  populateCollections(Array.from(collectionNames), retrieveTransactionID());
+  //populateCollections(Array.from(collectionNames), retrieveTransactionID());
 }
 
 /**
@@ -751,7 +751,7 @@ export async function handleTransactionButtonInitialisation() {
     commitButton.disabled = true;
     addCollectionButton.disabled = true;
     showTransactionButton.style.visibility = 'visible';
-    populateCollections([], retrieveTransactionID());
+    await populateCollections([], retrieveTransactionID());
   } else {
     const activeCollection = getActiveCollectionName();
     commitButton.disabled = false;
@@ -759,7 +759,7 @@ export async function handleTransactionButtonInitialisation() {
     showTransactionButton.style.visibility = 'hidden';
     const collections = await fetchCollectionAccess(retrieveTransactionID()!);
     if (collections) {
-      populateCollections(collections, retrieveTransactionID());
+      await populateCollections(collections, retrieveTransactionID());
       activateCollection(activeCollection);
     }
   }

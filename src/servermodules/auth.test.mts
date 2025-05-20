@@ -17,6 +17,7 @@ import {
   deleteFlag,
   flagNameToIndex,
   getAvailableFlags,
+  getDefaultCollectionPermissions,
   getFlagsFromUser,
   HASHEDPWNAME,
   setDefaultCollectionPermission,
@@ -162,6 +163,11 @@ describe('flag functions', () => {
     collFlags = await db.getCollectionPermissionsFlags('test');
     expect(collFlags[1].read).toBeTruthy();
     await setDefaultCollectionPermission(db, 'flag1', 'write', true, transactionID);
+    expect(await getDefaultCollectionPermissions(db, 'flag1', transactionID)).toEqual({
+      valid: true,
+      read: false,
+      write: true,
+    });
 
     await db.createEmptyCollection('test2', transactionID, undefined, true);
     const collFlags2 = await db.getCollectionPermissionsFlags('test2');

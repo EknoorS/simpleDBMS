@@ -18,6 +18,7 @@ import {
   type Document,
   type Collection,
   FLAGCOLLECTIONNAME,
+  type CollectionPermissionSchema,
   //RECOVERABLE_ERROR_KEYWORD,
 } from './simpledbms.mjs';
 import { RealFile, type File } from './file.mjs';
@@ -73,8 +74,12 @@ import type {
   pageRequest,
   pageResponse,
   sortedPageRequest,
-  CollectionPermissions,
   cookie,
+  buildHNSWIndexRequest,
+  deleteHNSWIndexRequest,
+  hasHNSWIndexRequest,
+  hasHNSWIndexResponse,
+  PermissionsPayload,
 } from './servermodules/server-request-responses.mjs';
 import {
   AUTHFIELDNAME,
@@ -83,7 +88,9 @@ import {
   decompressUserFlags,
   deleteFlag,
   getAvailableFlags,
+  getDefaultCollectionPermissions,
   getFlagsFromUser,
+  setDefaultCollectionPermission,
   setupAuthCollections,
   setUserAdmin,
   setUserCollectionFlag,
@@ -307,9 +314,7 @@ export async function startServer(
         message: 'transaction started and ID sent to front succesfuly',
       } as startTransactionResponse);
     } catch (err) {
-      const error = err as Error;
-      res.status(400).json({ result: undefined, succesful: false, message: error.message } as errorResponse);
-      if (!error.message.includes(RECOVERABLE_ERROR_KEYWORD)) server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
   app.get('/login', (req, res) => {
@@ -847,6 +852,58 @@ export async function startServer(
     }
   });
 
+  app.post('/api/has-hnsw/:transactionID', async (req, res) => {
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+    const collections: string[] = (req.body as hasHNSWIndexRequest).collections;
+
+    try {
+      const results = await Promise.all(collections.map((colName) => db.hasHNSWIndex(colName, parsedID)));
+
+      res.json({
+        result: results,
+        succesful: true,
+        message: 'HNSW index existence checked for all collections',
+      } as hasHNSWIndexResponse);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
+  app.post('/api/build-hnsw/:transactionID', async (req, res) => {
+    const body = req.body as buildHNSWIndexRequest;
+    const collectionName: string = body.collectionName;
+
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+
+    // const userAuths = await getAuthsFromDB(req, db);
+    // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
+    try {
+      await db.buildHNSWIndex(collectionName, parsedID);
+      res.json({ result: undefined, succesful: true, message: 'HNSW index built succesfully' } as serverResponse);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
+  app.post('/api/delete-hnsw/:transactionID', async (req, res) => {
+    const body = req.body as deleteHNSWIndexRequest;
+    const collectionName: string = body.collectionName;
+
+    const { transactionID } = req.params;
+    const parsedID = parseInt(transactionID);
+
+    // const userAuths = await getAuthsFromDB(req, db);
+    // TO DO: I noticed you don't need auth for this func? Does this have to change @ Mats / Eknoor ?
+    try {
+      await db.deleteHNSWIndex(collectionName, parsedID);
+      res.json({ result: undefined, succesful: true, message: 'HNSW index deleted succesfully' } as serverResponse);
+    } catch (err) {
+      await handleAPIError(res, err as Error);
+    }
+  });
+
   app.post('/api/sort/:transactionID', async (req, res) => {
     const body = req.body as sortRequest;
     const collectionName: string = body.collectionName;
@@ -1038,10 +1095,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1095,10 +1149,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1156,10 +1207,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1315,7 +1363,8 @@ export async function startServer(
   app.post('/api/flags/:flagName', isAdmin, async (req, res) => {
     const transactionID = await db.startTransaction(new Set([USERCOLLECTIONNAME, FLAGCOLLECTIONNAME]));
     const flagName = req.params['flagName'];
-    const updatedPermissions = req.body as CollectionPermissions; // { collectionName: { read: true/false, write: true/false }, ... }
+    const { updatedPermissions, standardPermissions } = req.body as PermissionsPayload;
+
     if (!res.locals['isAdmin']) {
       await db.commit(transactionID);
       res.status(403).json({ message: 'You are not authorized to perform this action' });
@@ -1323,7 +1372,11 @@ export async function startServer(
     }
     try {
       for (const key in updatedPermissions) {
+        if (!Object.prototype.hasOwnProperty.call(updatedPermissions, key)) continue;
         if (key) {
+          if (key === 'Default') {
+            continue;
+          }
           if (updatedPermissions[key].read) {
             await db.setCollectionPermission(key, flagName, 'read', true, transactionID);
           } else {
@@ -1335,7 +1388,11 @@ export async function startServer(
             await db.setCollectionPermission(key, flagName, 'write', false, transactionID);
           }
         }
+        // set default permissions
+        await setDefaultCollectionPermission(db, flagName, 'write', standardPermissions.write, transactionID);
+        await setDefaultCollectionPermission(db, flagName, 'read', standardPermissions.read, transactionID);
       }
+
       await db.commit(transactionID);
       res.status(200).json({ message: 'Permissions updated successfully' });
     } catch (err) {
@@ -1461,10 +1518,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1528,10 +1582,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1599,10 +1650,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1662,10 +1710,7 @@ export async function startServer(
         res.json(response);
       }
     } catch (err) {
-      const error = err as Error;
-      const response: errorResponse = { result: undefined, succesful: false, message: error.message };
-      res.status(400).json(response);
-      server.close(finish);
+      await handleAPIError(res, err as Error);
     }
   });
 
@@ -1724,7 +1769,7 @@ export async function startServer(
       const response: errorResponse = {
         result: undefined,
         succesful: false,
-        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''),
+        message: error.message.replace(RECOVERABLE_ERROR_KEYWORD, ''), // Oftentimes, the tag still gets displayed on the error msg in the GUI
       };
       if (transactionID && db) {
         await db.commit(transactionID);
@@ -1785,6 +1830,7 @@ interface FlagEntry {
     read: string[];
     write: string[];
   };
+  default: CollectionPermissionSchema;
 }
 
 async function buildFlagsStructure(db: Database, transactionID: number | undefined): Promise<FlagEntry[]> {
@@ -1793,13 +1839,19 @@ async function buildFlagsStructure(db: Database, transactionID: number | undefin
   const collections = await db.getCollectionNames();
 
   // Initialize each flag with empty read/write arrays
-  const flagsStructure: FlagEntry[] = flagList.map((flag) => ({
-    name: flag,
-    permissions: {
-      read: [],
-      write: [],
-    },
-  }));
+  const flagsStructurePromises = flagList.map(
+    async (flag) =>
+      ({
+        name: flag,
+        permissions: {
+          read: [],
+          write: [],
+        },
+        default: await getDefaultCollectionPermissions(db, flag, transactionID),
+      }) as FlagEntry,
+  );
+
+  const flagsStructure = await Promise.all(flagsStructurePromises);
 
   for (const collectionName of collections) {
     const permissions = await db.getCollectionPermissionsFlags(collectionName); // Array<CollectionPermissionSchema>

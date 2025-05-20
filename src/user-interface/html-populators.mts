@@ -17,6 +17,9 @@ import {
   fetchSortedPage,
   fetchFilteredPage,
   fetchJoinedPage,
+  fetchHNSWpossibility,
+  fetchBuildIndex,
+  fetchDeleteIndex,
 } from './fetchers.mjs';
 import {
   getFieldNamesFromDocuments,
@@ -32,7 +35,6 @@ import {
   signalChange,
   fieldStringToValue,
   activateCollection,
-  handleTransactionButtonInitialisation,
   getFirstDocIdAndValue,
   getLastDocIdAndValue,
   getDocsFromJoin,
@@ -47,7 +49,10 @@ import { state, PAGE_SIZE, sortArgs, filterArgs, joinArgs } from './script.js';
  *
  * @param collections an array of the names of all the collections
  */
-export function populateCollections(collections: Array<string>, transactionID: number | undefined): void {
+export async function populateCollections(
+  collections: Array<string>,
+  transactionID: number | undefined,
+): Promise<void> {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   if (!colHTMLEl) {
     return;
@@ -63,65 +68,135 @@ export function populateCollections(collections: Array<string>, transactionID: n
     colHTMLEl.innerHTML = '<span class="no-collections">No collections available</span>';
     return;
   }
-  collections.forEach((colName) => {
-    populateCollection(colName, transactionID);
+
+  const possibilities = await fetchHNSWpossibility(collections, transactionID);
+
+  collections.forEach((colName, i) => {
+    if (possibilities !== undefined) {
+      const possibility = possibilities[i];
+
+      populateCollection(colName, transactionID, possibility);
+    } else {
+      populateCollection(colName, transactionID);
+    }
   });
 }
 
-export function populateCollection(colName: string, transactionID: number | undefined) {
+export function populateCollection(colName: string, transactionID: number | undefined, possibility?: boolean): void {
   const colHTMLEl = document.getElementById('collections') as HTMLElement;
   const collectionSelector1 = document.getElementById('join-collection-selector-1') as HTMLSelectElement;
   const collectionSelector2 = document.getElementById('join-collection-selector-2') as HTMLSelectElement;
   const collectionSelector3 = document.getElementById('group-collection-selector') as HTMLSelectElement;
 
-  const div: HTMLDivElement = document.createElement('div');
-  div.classList.add('collection');
-  const li: HTMLElement = document.createElement('li');
-  li.setAttribute('class', 'collection-item');
-  const button: HTMLButtonElement = document.createElement('button');
-  button.setAttribute('id', 'collection-' + colName);
-  button.setAttribute('data-collection', colName);
-  button.setAttribute('class', 'collection-button');
-  button.setAttribute('active', 'false');
-  button.setAttribute('selected', 'false');
-  button.innerHTML = colName;
-  button.addEventListener('mousedown', () => {
+  let indexHTMLButton = '';
+
+  if (possibility === false) {
+    indexHTMLButton = `        
+      <button class="small-button icon-button indexButton"  data-collection="${colName}">
+        <img src="images/wrench.svg" class="wrench-icon" title="Build index" data-collection="${colName}">
+      </button>`;
+  }
+  if (possibility === true) {
+    indexHTMLButton = `        
+      <button class="small-button icon-button indexButton" data-collection="${colName}">
+        <img src="images/bomb.svg" class="bomb-icon" title="Delete index" data-collection="${colName}">
+      </button>`;
+  }
+
+  const html = `
+  <li class="collection-item no-bullets">
+    <div class="collection">
+      <button 
+        id="collection-${colName}" 
+        data-collection="${colName}" 
+        class="collection-button" 
+        active="false" 
+        selected="false"
+      >
+        ${colName}
+      </button>
+      <div class="collection-side-buttons"> 
+        <button class="small-button icon-button">
+          <img src="images/modify.svg" id="edit-icon">
+        </button>
+        <button class="small-button icon-button">
+          <img src="images/delete.svg" id="delete-icon">
+        </button>
+        ${indexHTMLButton} 
+      </div> 
+    </div>
+  </li>
+`;
+
+  colHTMLEl.insertAdjacentHTML('beforeend', html);
+
+  // Get the inserted elements
+  const li = colHTMLEl.lastElementChild as HTMLElement;
+  const button = li.querySelector('.collection-button') as HTMLButtonElement;
+  const [renameDoc, deleteDoc] = li.querySelectorAll('.small-button');
+
+  button.addEventListener('click', () => {
     selectCollection(colName);
   });
 
-  const renameDoc = document.createElement('button');
-  renameDoc.classList.add('small-button');
-  renameDoc.innerHTML = '<img src="images/modify.svg" id="edit-icon">';
-  renameDoc.addEventListener('mousedown', () => {
+  renameDoc.addEventListener('click', () => {
     populateEditCollection(colName, li, transactionID);
   });
-  const deleteDoc = document.createElement('button');
-  deleteDoc.classList.add('small-button');
-  deleteDoc.innerHTML = '<img src="images/delete.svg" id="delete-icon">';
-  deleteDoc.addEventListener('mousedown', () => {
+
+  deleteDoc.addEventListener('click', () => {
     void (async () => {
       await deleteCollection(colName, transactionID);
       signalChange();
       colHTMLEl.removeChild(li);
     })();
   });
-  div.appendChild(button);
-  div.appendChild(renameDoc);
-  div.appendChild(deleteDoc);
-  li.appendChild(div);
-  colHTMLEl.appendChild(li);
 
-  const collectionOption1 = document.createElement('option');
-  collectionOption1.setAttribute('id', 'collection-option-1-' + colName);
-  collectionOption1.setAttribute('value', colName);
-  collectionOption1.textContent = colName;
-  const collectionOption2 = collectionOption1.cloneNode(true) as HTMLOptionElement;
-  collectionOption2.setAttribute('id', 'collection-option-2-' + colName);
-  const collectionOption3 = collectionOption1.cloneNode(true) as HTMLOptionElement;
-  collectionOption3.setAttribute('id', 'collection-option-group-' + colName);
-  collectionSelector1.appendChild(collectionOption1);
-  collectionSelector2.appendChild(collectionOption2);
-  collectionSelector3.appendChild(collectionOption3);
+  const iconButton = li.querySelector('.indexButton') as HTMLButtonElement;
+  const iconImg = iconButton?.querySelector('img') as HTMLImageElement;
+
+  if (iconButton && iconImg) {
+    iconButton.addEventListener('click', () => {
+      void (async () => {
+        const isCurrentlyWrench = iconImg.getAttribute('src') === 'images/wrench.svg';
+
+        // Toggle the image
+
+        const collectionName = colName;
+
+        try {
+          if (isCurrentlyWrench) {
+            console.log(iconButton);
+
+            // hide the icon and show the spinner
+            iconImg.style.display = 'none';
+            const spinner = document.createElement('div');
+            spinner.className = 'spinner-grow spinner-grow-sm';
+            iconButton.appendChild(spinner);
+
+            await fetchBuildIndex(collectionName, transactionID);
+
+            // show the apporpriate icon and remove the spinner
+            iconButton.removeChild(spinner);
+            iconImg.setAttribute('src', 'images/bomb.svg');
+            iconImg.setAttribute('class', 'bomb-icon');
+            iconImg.setAttribute('title', 'Delete index');
+            iconImg.style.display = '';
+          } else {
+            await fetchDeleteIndex(collectionName, transactionID);
+            iconImg.setAttribute('src', isCurrentlyWrench ? 'images/bomb.svg' : 'images/wrench.svg');
+          }
+        } catch (error) {
+          console.error('Failed to toggle index:', error);
+        }
+      })();
+    });
+  }
+
+  // Add collection options
+  const optionHTML = (id: string) => `<option id="${id}" value="${colName}">${colName}</option>`;
+  collectionSelector1.insertAdjacentHTML('beforeend', optionHTML('collection-option-1-' + colName));
+  collectionSelector2.insertAdjacentHTML('beforeend', optionHTML('collection-option-2-' + colName));
+  collectionSelector3.insertAdjacentHTML('beforeend', optionHTML('collection-option-group-' + colName));
 }
 
 /**
@@ -522,7 +597,7 @@ export function populateAddCollection(transactionID: number | undefined): void {
       if (collectionNames) {
         const oldSelectedColName = getSelectedCollectionName();
         const oldActiveColName = getActiveCollectionName();
-        populateCollections(collectionNames, transactionID);
+        await populateCollections(collectionNames, transactionID);
         selectCollection(oldSelectedColName);
         signalChange();
         closePopup();
@@ -1268,7 +1343,7 @@ export function openPopup() {
 export function closePopup() {
   const overlay = document.getElementById('overlay-1') as HTMLDivElement;
   overlay.setAttribute('view', 'hidden');
-  handleTransactionButtonInitialisation().catch((e: Error) => AlertUser('Error', e.toString()));
+  //handleTransactionButtonInitialisation().catch((e: Error) => AlertUser('Error', e.toString()));
 }
 
 /**

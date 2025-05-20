@@ -209,8 +209,14 @@ async function main() {
         const fields = getFieldNamesFromDocuments(documents);
         handleCollectionClick(documents, fields, retrieveTransactionID());
       }
-      const searchbar = document.getElementById('search-container') as HTMLInputElement;
-      if (searchbar) searchbar.style.visibility = 'visible';
+
+      if (colName.charAt(0) === '!') {
+        const searchbar = document.getElementById('search-container') as HTMLInputElement;
+        if (searchbar) searchbar.style.visibility = 'visible';
+      } else {
+        const searchbar = document.getElementById('search-container') as HTMLInputElement;
+        if (searchbar) searchbar.style.visibility = 'hidden';
+      }
     })();
   });
 
@@ -408,6 +414,19 @@ async function main() {
       const collectionDivs = Array.from(permissionsDiv.querySelectorAll('.collection-row'));
 
       const rows = collectionDivs.map((div) => (div.textContent ? div.textContent.trim() : ''));
+      rows.pop(); // REMOVES THE DEFAULT ARRAY THAT IS EXPECTED TO BE THE LAST ONE BUT THAT IS NOT A VALID COLLECTION
+
+      const collectionElements = Array.from(permissionsDiv.querySelectorAll('.collection-row'));
+
+      const collectionMeta: { name: string; hasRead: boolean; hasWrite: boolean }[] = collectionElements.map((el) => ({
+        name: el.getAttribute('data-collection-name') || '',
+        hasRead: el.getAttribute('data-has-read') === 'true',
+        hasWrite: el.getAttribute('data-has-write') === 'true',
+      }));
+
+      const standardDiv = flagCard.querySelector('.standard-permissions');
+      const standardRead = standardDiv?.getAttribute('data-standard-read') === 'true';
+      const standardWrite = standardDiv?.getAttribute('data-standard-write') === 'true';
 
       // Render the edit form
 
@@ -421,18 +440,37 @@ async function main() {
               <div class='collectionNameEditForm'><strong>Collection</strong></div>
             </div>
             <div class="collections-permissions">
-              ${rows
-                .map(
-                  (collection) => `
-                <div>
-                  <label>${collection}</label>
-                  <input type="checkbox" name="read_${collection}" /> Read
-                  <input type="checkbox" name="write_${collection}" /> Write
-                </div>
-              `,
-                )
-                .join('')}
+            ${collectionMeta
+              .map(
+                (c) => `
+              <div>
+                <label>${c.name}</label>
+                <input type="checkbox" name="read_${c.name}" ${c.hasRead ? 'checked' : ''}/> Read
+                <input type="checkbox" name="write_${c.name}" ${c.hasWrite ? 'checked' : ''}/> Write
+              </div>
+            `,
+              )
+              .join('')}
             </div>
+
+
+            <div class="new-flag-form">
+              <div class="permissions">  
+                  <div class='collectionNameEditForm'><strong>Settings</strong></div>
+              </div>
+              <div class='collections-permissions'>
+                <div> 
+                  <label>Standard permissions on new collection</label>
+                  <input type="checkbox" name="standard-read" ${standardRead ? 'checked' : ''}/> Read
+                  <input type="checkbox" name="standard-write" ${standardWrite ? 'checked' : ''}/> Write
+
+                </div>
+
+              </div>
+            </div>
+
+
+
             <div class="flag-card-footer">
               <button type="submit" class="btn btn-black" id="edit-flag-form-button">Save Changes</button>
             </div>
@@ -454,7 +492,10 @@ async function main() {
                 write: formData.has(`write_${collection}`),
               };
             });
-
+            const standardPermissions = {
+              read: formData.has('standard-read'),
+              write: formData.has('standard-write'),
+            };
             try {
               if (!flagName) {
                 console.error('Flag name is undefined');
@@ -465,7 +506,10 @@ async function main() {
                 headers: {
                   'Content-Type': 'application/json',
                 },
-                body: JSON.stringify(updatedPermissions),
+                body: JSON.stringify({
+                  updatedPermissions: updatedPermissions,
+                  standardPermissions: standardPermissions,
+                }),
               });
 
               if (response.ok) {

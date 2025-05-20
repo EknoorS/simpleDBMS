@@ -9,6 +9,7 @@ import {
   Database,
   type FieldBTreeKey,
   type CollectionPermissionSchema,
+  RECOVERABLE_ERROR_KEYWORD,
 } from '../simpledbms.mjs';
 import type { userAuth } from './auth.mjs';
 export type Operation = 'MAX' | 'MIN' | 'SUM' | 'COUNT';
@@ -140,7 +141,7 @@ export async function sortTraversablePaginated(
   const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
   db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (amount <= 0) {
-    throw new Error('amount of documents must be positive');
+    throw new Error('amount of documents must be positive' + RECOVERABLE_ERROR_KEYWORD);
   }
   const btreeKey: FieldBTreeKey = { value: startValue, id: startId };
   const cursor = await db.createCursor(
@@ -189,7 +190,7 @@ export async function paginate(
   const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
   db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (amount <= 0) {
-    throw new Error('amount of documents must be positive');
+    throw new Error('amount of documents must be positive' + RECOVERABLE_ERROR_KEYWORD);
   }
   const btreeKey: FieldBTreeKey = { value: startId, id: startId };
   const cursor = await db.createCursor(
@@ -234,7 +235,7 @@ export async function filterNonTraversable(
   const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
   db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (compareValues(startValue, endValue) > 0) {
-    throw new Error('Start value must be lower or equal to end value');
+    throw new Error('Start value must be lower or equal to end value' + RECOVERABLE_ERROR_KEYWORD);
   }
 
   const collection = (await db.getCollection(collectionName, transactionID)) as Collection;
@@ -276,7 +277,7 @@ export async function filterTraversable(
   const BTreeData = await db.publicGetDocumentBTreeRootAndIndexBTreeRoot(collectionName);
   db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (compareValues(startValue, endValue) > 0) {
-    throw new Error('Start value must be lower or equal to end value');
+    throw new Error('Start value must be lower or equal to end value' + RECOVERABLE_ERROR_KEYWORD);
   }
 
   const btreeKey: FieldBTreeKey = { value: startValue, id: false };
@@ -341,17 +342,17 @@ export async function filterTraversablePaginated(
   db.checkPermission(userAuth, DATA_PROCESSING_PERMISSION, BTreeData.metadata.permissionFlags, false);
   if (sortOrder) {
     if (compareValues(startValue, startValuePage) > 0) {
-      throw new Error('Starting value should be higher than starting value of filter');
+      throw new Error('Starting value should be higher than starting value of filter' + RECOVERABLE_ERROR_KEYWORD);
     }
     if (compareValues(startValuePage, endValue) > 0) {
-      throw new Error('Starting value should be lower than end value of filter');
+      throw new Error('Starting value should be lower than end value of filter' + RECOVERABLE_ERROR_KEYWORD);
     }
   } else {
     if (compareValues(startValuePage, startValue) > 0) {
-      throw new Error('Starting value should be lower than starting value of filter');
+      throw new Error('Starting value should be lower than starting value of filter' + RECOVERABLE_ERROR_KEYWORD);
     }
     if (compareValues(endValue, startValuePage) > 0) {
-      throw new Error('Starting value should be higher than end value of filter');
+      throw new Error('Starting value should be higher than end value of filter' + RECOVERABLE_ERROR_KEYWORD);
     }
   }
 
@@ -420,7 +421,7 @@ export async function joinOnNonTraversables(
       }
     }
   } else {
-    throw new Error('Retrieved undefined collection');
+    throw new Error('Retrieved undefined collection' + RECOVERABLE_ERROR_KEYWORD);
   }
 
   return joinedCollection;

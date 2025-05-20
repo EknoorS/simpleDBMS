@@ -40,6 +40,9 @@ import type {
   filteredPageRequest,
   searchRequest,
   joinPageRequest,
+  hasHNSWIndexResponse,
+  hasHNSWIndexRequest,
+  buildHNSWIndexRequest,
 } from '../servermodules/server-request-responses.mjs';
 import { storeTransactionID } from './html-util.mjs';
 
@@ -127,7 +130,7 @@ export async function fetchDocumentsFromCollection(
 
 /**
  * This function fetches the names of the collections
- * of the database from the daemion, after asking to
+ * of the database from the daemon, after asking to
  * add a new collection to the daemon.
  *
  * @param colName the name of the new collection
@@ -822,6 +825,58 @@ export async function fetchJoinedPage(
       return [];
     } else if (!result.lastPage) {
       return result.result;
+    }
+  }
+}
+
+export async function fetchHNSWpossibility(
+  collections: Array<string>,
+  transactionID: number | undefined,
+): Promise<Array<boolean | undefined> | void> {
+  const body = {
+    collections: collections,
+  } as hasHNSWIndexRequest;
+  const result = await fetchToType<hasHNSWIndexResponse>(`/api/has-hnsw/${transactionID}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
+    } else {
+      return result.result;
+    }
+  }
+}
+
+export async function fetchBuildIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+  console.log('fetchBuildIndex: ', collectionName);
+  const response = await fetchToType<serverResponse>(`/api/build-hnsw/${transactionID}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ collectionName: collectionName } as buildHNSWIndexRequest),
+  });
+  if (response) {
+    if (!response.succesful) {
+      AlertUser('Message', response.message);
+    }
+  }
+}
+export async function fetchDeleteIndex(collectionName: string, transactionID: number | undefined): Promise<void> {
+  console.log('fetchDeleteIndex: ', collectionName);
+  const result = await fetchToType<serverResponse>(`/api/delete-hnsw/${transactionID}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ collectionName: collectionName } as buildHNSWIndexRequest),
+  });
+  if (result) {
+    if (!result.succesful) {
+      AlertUser('Message', result.message);
     }
   }
 }
